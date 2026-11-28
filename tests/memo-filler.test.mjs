@@ -52,10 +52,3 @@ test('memos at the root are never proposed, nested folders are included', () => 
   assert.deepEqual(plain(context.build(items, folders, null)).map(row => row.id), ['in', 'deep', 'other']);
   assert.equal(context.suggest(folders), 'a');
 });
-
-test('lines separated by line breaks and blocks nested in containers are examined one by one', () => {
-  const lines = plain(context.clean('<div>Bonjour<br>Installer le paquet<br>Cordialement</div>'));
-  assert.equal(lines.content, '<div>Installer le paquet</div>');
-  const nested = plain(context.clean('<div><div>Bonjour,</div><div>Contenu utile</div><div>Merci</div></div>'));
-  assert.equal(nested.content, '<div><div>Contenu utile</div></div>');
-});

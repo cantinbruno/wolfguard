@@ -61,24 +61,12 @@ function removeFiller(content) {
     });
     return {content: collapseBlank(lines.join('\n')), removed};
   }
-  // Only innermost blocks are matched, so containers made of several blocks are examined block by block.
-  let next = source.replace(/<(p|div|li|h[1-6]|blockquote)\b[^>]*>((?:(?!<\/?(?:p|div|li|h[1-6]|blockquote|ul|ol|table)\b)[\s\S])*?)<\/\1>/gi, (block, tag, inner) => {
+  let next = source.replace(/<(p|div|li|h[1-6]|blockquote)\b[^>]*>([\s\S]*?)<\/\1>/gi, (block, tag, inner) => {
+    if (/<(?:p|div|li|ul|ol|table|blockquote|h[1-6])\b/i.test(inner)) return block;
     const text = textOfHtml(inner);
-    if (isFillerLine(text)) {
-      removed.push(text);
-      return '';
-    }
-    if (!/<br\b/i.test(inner)) return block;
-    // Several lines in one block, separated by line breaks: each line is examined on its own.
-    const kept = inner.split(/<br\s*\/?>/i).filter(line => {
-      const lineText = textOfHtml(line);
-      if (!lineText || !isFillerLine(lineText)) return true;
-      removed.push(lineText);
-      return false;
-    });
-    if (kept.length === inner.split(/<br\s*\/?>/i).length) return block;
-    const open = /^<[^>]*>/.exec(block)[0];
-    return kept.length ? `${open}${kept.join('<br>')}</${tag}>` : '';
+    if (!isFillerLine(text)) return block;
+    removed.push(text);
+    return '';
   });
   next = next.replace(/<(ul|ol)\b[^>]*>\s*<\/\1>/gi, '');
   next = next.replace(/(?:<(?:p|div)\b[^>]*>\s*(?:<br\s*\/?>)?\s*<\/(?:p|div)>\s*){2,}/gi, match => match.slice(0, match.search(/<\/(?:p|div)>/i) + 6));
