@@ -200,7 +200,7 @@
   align-items: baseline;
   gap: 5px 9px;
   margin-top: 3px;
-  font-size: .6875rem;
+  font-size: .75rem;
   line-height: 1.5;
   color: #9cacbf;
   overflow-wrap: anywhere;
@@ -284,7 +284,7 @@
 
 .search-more span {
   color: #8ca1b3;
-  font-size: .6875rem;
+  font-size: .75rem;
 }
 
 .search-suggestions {
@@ -299,7 +299,7 @@
 
 .search-suggestions>span {
   width: 100%;
-  font-size: .6875rem;
+  font-size: .75rem;
   color: #8fa2b4;
 }
 
@@ -354,3 +354,5 @@
     width: 120px;
   }
 }
+
+.search-group { padding: 10px 14px 4px; font-size: .75rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ui-muted, #8793a8); }

@@ -7,7 +7,7 @@ const webWorkspace = (() => {
   let queue = Promise.resolve(), epoch = 0, busy = false, locking = false, releaseTab = null;
   let enteredCode = '', creationCode = '', booting = true;
   let sessionClock = null, rotating = false, cloudHeartbeat = null, sessionTimerDue = 0;
-  let activityRevision=0,reportedActivity=0,lastCloudPulse=0,cloudPulse=null,cloudPulseFailed=false;
+  let activityRevision=0,reportedActivity=0,lastCloudPulse=0,cloudPulse=null,cloudPulseFailed=false,retryCountdown=0;
   let sharedTimer=null, sharedRefreshing=null, agentChoice=null,accountSetupActive=false,mfaWaiting=false,setupUsername='';
   window.addEventListener('wolfguard-user-changed',()=>{if(session&&cloud?.hasSession()){session.payload=hydrateVaultHomes(session.payload);window.workspaceSearch?.invalidate();}});
   const agentChoiceKey=()=> 'wolfguard-agent-choice-v1'+(cloud?.currentUser()?.id?':'+cloud.currentUser().id:'');
@@ -101,7 +101,7 @@ const webWorkspace = (() => {
       await pending;
       if(session===current){
         reportedActivity=Math.max(reportedActivity,revision);
-        if(cloudPulseFailed){cloudPulseFailed=false;saveStatus(savedMessage());}
+        if(cloudPulseFailed){cloudPulseFailed=false;clearInterval(retryCountdown);saveStatus(savedMessage());}
       }
     }catch(error){
       if(session!==current)return;
@@ -109,7 +109,15 @@ const webWorkspace = (() => {
       else if(error.code!=='CLOUD_STALE_SESSION'){
         // A failed heartbeat does not revoke the session. The next pulse retries
         // the unacknowledged activity; the local idle deadline still applies.
-        cloudPulseFailed=true;saveStatus('Connexion indisponible · Nouvelle tentative automatique');
+        cloudPulseFailed=true;
+        // Say when the next automatic attempt happens instead of a vague message.
+        clearInterval(retryCountdown);
+        const tick=()=>{
+          if(!cloudPulseFailed||session!==current){clearInterval(retryCountdown);return;}
+          const seconds=Math.max(0,Math.ceil((lastCloudPulse+25000-performance.now())/1000));
+          saveStatus(seconds>0?'Connexion indisponible · nouvel essai dans '+seconds+' s':'Connexion indisponible · nouvel essai en cours…');
+        };
+        tick();retryCountdown=setInterval(tick,1000);
       }
     }
     finally{if(cloudPulse===pending)cloudPulse=null;}
@@ -167,7 +175,12 @@ const webWorkspace = (() => {
     }
     return snapshot;
   }
-  const saveStatus = message => { $('#webSaveLabel').textContent = message;$('#webSharedRefresh').hidden=!cloud?.enabled||!session; };
+  const saveStatus = message => {
+    const label=$('#webSaveLabel');label.textContent = message;
+    // A confirmation fades after a few seconds; anything else (failure, draft, sync trouble) stays visible.
+    const box=label.closest('.web-save-state');if(box){box.classList.remove('is-quiet');void box.offsetWidth;if(/^Enregistré/.test(message))box.classList.add('is-quiet');}
+    $('#webSharedRefresh').hidden=!cloud?.enabled||!session;
+  };
   const savedMessage = () => cloud?.enabled ? 'Enregistré · Synchronisé et chiffré' : 'Enregistré · Chiffré sur cet appareil';
   function resetSessionSettings(records){resetSettingsCache(records);if(cloud?.enabled&&agentChoice!==null)settingsCache.set('scanAgentId',agentChoice);}
   function canRefreshShared(){

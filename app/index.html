@@ -95,7 +95,7 @@
     </button>
     <div class="search">
       <span class="global-search-icon" aria-hidden="true"><svg class="lucide lucide-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg></span>
-      <input id="globalSearch" type="search" maxlength="200" placeholder="Rechercher une fiche, une commande, un port…" aria-label="Rechercher dans la bibliothèque" role="combobox" aria-autocomplete="list" aria-controls="globalSearchList" aria-expanded="false" autocomplete="off" spellcheck="false" title="Rechercher (Ctrl+K)">
+      <input id="globalSearch" type="search" maxlength="200" placeholder="Rechercher une fiche, une commande, un port…" data-short-placeholder="Rechercher…" aria-label="Rechercher dans la bibliothèque" role="combobox" aria-autocomplete="list" aria-controls="globalSearchList" aria-expanded="false" autocomplete="off" spellcheck="false" title="Rechercher (Ctrl+K)">
       <button type="button" id="clearGlobalSearch" class="global-search-clear" aria-label="Effacer la recherche" title="Effacer la recherche" hidden><svg class="lucide lucide-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m18 6-12 12M6 6l12 12"/></svg></button>
       <div id="searchResults" class="search-results hidden" hidden></div>
     </div>
@@ -153,6 +153,7 @@
 <script src="js/data/aoe4-civilizations.js"></script>
 <script src="js/data/memo-templates.js"></script>
 <script src="js/data/memo-history.js"></script>
+<script src="js/data/memo-export.js"></script>
 <script src="js/data/workspace-weight.js"></script>
 <script src="js/data/library-migration.js?v=cleanup-20261020"></script>
 <script src="js/ui/shared-icons.js"></script>
@@ -176,6 +177,7 @@
 <script src="js/ui/agent-removal.js"></script>
 <script src="js/ui/item-relations.js?v=cleanup-20261020"></script>
 <script src="js/ui/navigation.js?v=cleanup-20261020"></script>
+<script src="js/ui/history-navigation.js"></script>
 <script src="js/ui/context-menu.js?v=cleanup-20261020"></script>
 <script src="js/ui/rich-editor.js?v=cleanup-20261020"></script>
 <script src="js/ui/items.js?v=cleanup-20261020"></script>
@@ -215,6 +217,7 @@
 <script src="js/ui/workspace-journal.js"></script>
 <script src="js/ui/fleet-overview.js"></script>
 <script src="js/ui/memo-history-view.js"></script>
+<script src="js/ui/memo-export-ui.js"></script>
 <script src="js/data/user-roles.js"></script>
 <script src="js/ui/workspace-users.js"></script>
 <script src="js/ui/workspace-groups.js"></script>

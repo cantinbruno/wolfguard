@@ -3220,8 +3220,17 @@ function buildMemoTemplates(snapshot, stamp = new Date().toISOString()) {
 // Previous versions of a memo, kept inside the memo itself: they are encrypted
 // with it, follow its rights and travel with it. Bounded so that one memo
 // cannot fill the shared workspace.
-const MEMO_HISTORY_LIMIT = 10, MEMO_HISTORY_ENTRY_CHARS = 200000, MEMO_HISTORY_TOTAL_CHARS = 600000;
+const MEMO_HISTORY_LIMIT_MAX = 20, MEMO_HISTORY_LIMIT = 10, MEMO_HISTORY_ENTRY_CHARS = 200000, MEMO_HISTORY_TOTAL_CHARS = 600000;
 const MEMO_HISTORY_FIELDS = ['title', 'description', 'content', 'commandBlocks'];
+
+// The number of versions kept per memo is a setting (Paramètres > Données); 10 when none is chosen.
+function memoHistoryLimit() {
+  try {
+    const chosen = Number(typeof settingsCache !== 'undefined' ? settingsCache.get('memoHistoryLimit') : NaN);
+    if (Number.isInteger(chosen) && chosen >= 1 && chosen <= MEMO_HISTORY_LIMIT_MAX) return chosen;
+  } catch {}
+  return MEMO_HISTORY_LIMIT;
+}
 
 function memoVersion(item, stamp) {
   return {
@@ -3245,7 +3254,7 @@ function withMemoHistory(previous, next, stamp = new Date().toISOString()) {
   if (!memoChanged(previous, next)) return {...next, history};
   const entry = memoVersion(previous, stamp);
   let list = JSON.stringify(entry).length <= MEMO_HISTORY_ENTRY_CHARS ? [entry, ...history] : history;
-  list = list.slice(0, MEMO_HISTORY_LIMIT);
+  list = list.slice(0, memoHistoryLimit());
   while (list.length && JSON.stringify(list).length > MEMO_HISTORY_TOTAL_CHARS) list = list.slice(0, -1);
   return {...next, history: list};
 }
@@ -3260,6 +3269,178 @@ function restoreMemoVersion(item, index, stamp = new Date().toISOString()) {
   // The restored entry itself is not kept twice.
   restored.history = restored.history.filter(entry => entry !== version && !(entry.at === version.at && entry.content === version.content && entry.title === version.title));
   return restored;
+}
+
+;
+/* js/data/memo-export.js */
+'use strict';
+
+// Memo <-> Markdown / plain text, in the browser only. A memo's content is limited HTML (headings, paragraphs,
+// lists, bold, italic, code, links, tables); everything else is reduced to its text. Nothing here is sent anywhere.
+const MEMO_SAFE_LINK = /^(https?:|mailto:)/i;
+
+function memoEscapeHtml(text) {
+  return String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+// ---- Markdown -> HTML (headings, lists, code blocks, quotes, bold, italic, inline code, links, rules, paragraphs)
+function memoInlineMarkdown(text) {
+  let html = memoEscapeHtml(text);
+  const codes = [];
+  html = html.replace(/`([^`\n]+)`/g, (_m, code) => '\u0000' + (codes.push('<code>' + code + '</code>') - 1) + '\u0000');
+  html = html.replace(/\*\*([^*\n]+)\*\*|__([^_\n]+)__/g, (_m, a, b) => '<strong>' + (a || b) + '</strong>');
+  html = html.replace(/(^|[^*\w])\*([^*\n]+)\*(?!\*)|(^|[^_\w])_([^_\n]+)_(?!_)/g, (_m, p1, a, p2, b) => (p1 || p2 || '') + '<em>' + (a || b) + '</em>');
+  html = html.replace(/\[([^\]\n]+)\]\(([^)\s]+)\)/g, (_m, label, href) => {
+    const clean = href.replace(/&amp;/g, '&');
+    return MEMO_SAFE_LINK.test(clean) ? '<a href="' + memoEscapeHtml(clean) + '" target="_blank" rel="noopener noreferrer">' + label + '</a>' : label;
+  });
+  return html.replace(/\u0000(\d+)\u0000/g, (_m, index) => codes[Number(index)]);
+}
+
+function markdownToHtml(source) {
+  const lines = String(source || '').replace(/\r\n?/g, '\n').split('\n');
+  const out = [];
+  let paragraph = [], list = null, quote = [], code = null;
+  const flushParagraph = () => { if (paragraph.length) out.push('<p>' + paragraph.map(memoInlineMarkdown).join('<br>') + '</p>'); paragraph = []; };
+  const flushList = () => { if (list) out.push('<' + list.tag + '>' + list.items.map(item => '<li>' + memoInlineMarkdown(item) + '</li>').join('') + '</' + list.tag + '>'); list = null; };
+  const flushQuote = () => { if (quote.length) out.push('<blockquote>' + quote.map(memoInlineMarkdown).join('<br>') + '</blockquote>'); quote = []; };
+  const flushAll = () => { flushParagraph(); flushList(); flushQuote(); };
+  for (const line of lines) {
+    if (code) {
+      if (/^```/.test(line)) { out.push('<pre><code>' + memoEscapeHtml(code.join('\n')) + '</code></pre>'); code = null; } else code.push(line);
+      continue;
+    }
+    if (/^```/.test(line)) { flushAll(); code = []; continue; }
+    const heading = /^(#{1,6})\s+(.*)$/.exec(line);
+    if (heading) { flushAll(); out.push('<h' + heading[1].length + '>' + memoInlineMarkdown(heading[2].trim()) + '</h' + heading[1].length + '>'); continue; }
+    if (/^\s*([-*_])\s*(\1\s*){2,}$/.test(line)) { flushAll(); out.push('<hr>'); continue; }
+    const bullet = /^\s*[-*+]\s+(.*)$/.exec(line), numbered = /^\s*\d+[.)]\s+(.*)$/.exec(line);
+    if (bullet || numbered) {
+      flushParagraph(); flushQuote();
+      const tag = bullet ? 'ul' : 'ol';
+      if (!list || list.tag !== tag) { flushList(); list = {tag, items: []}; }
+      list.items.push((bullet || numbered)[1]);
+      continue;
+    }
+    const quoted = /^>\s?(.*)$/.exec(line);
+    if (quoted) { flushParagraph(); flushList(); quote.push(quoted[1]); continue; }
+    if (!line.trim()) { flushAll(); continue; }
+    flushList(); flushQuote();
+    paragraph.push(line.trim());
+  }
+  if (code) out.push('<pre><code>' + memoEscapeHtml(code.join('\n')) + '</code></pre>');
+  flushAll();
+  return out.join('\n');
+}
+
+// Title of an imported file: its first heading, else its file name without extension.
+function memoTitleFromMarkdown(source, fileName = '') {
+  const heading = /^\s{0,3}#{1,6}\s+(.+?)\s*#*\s*$/m.exec(String(source || ''));
+  const base = String(fileName || '').replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').trim();
+  return (heading ? heading[1] : base || 'Fiche importée').replace(/[*_`[\]]/g, '').trim().slice(0, 200) || 'Fiche importée';
+}
+
+// ---- HTML -> blocks (needs a DOM) -> Markdown / PDF content
+function memoInlineText(node) {
+  let text = '';
+  for (const child of node.childNodes) {
+    if (child.nodeType === 3) { text += child.nodeValue.replace(/\s+/g, ' '); continue; }
+    if (child.nodeType !== 1) continue;
+    const tag = child.tagName.toLowerCase(), inner = memoInlineText(child);
+    if (tag === 'br') text += '\n';
+    else if (tag === 'strong' || tag === 'b') text += inner.trim() ? '**' + inner.trim() + '**' : inner;
+    else if (tag === 'em' || tag === 'i') text += inner.trim() ? '*' + inner.trim() + '*' : inner;
+    else if (tag === 'code') text += inner.trim() ? '`' + inner.trim() + '`' : inner;
+    else if (tag === 'a') text += MEMO_SAFE_LINK.test(child.getAttribute('href') || '') && inner.trim() ? '[' + inner.trim() + '](' + child.getAttribute('href') + ')' : inner;
+    else if (tag === 'img') text += /^https?:/i.test(child.getAttribute('src') || '') ? '![' + (child.getAttribute('alt') || '') + '](' + child.getAttribute('src') + ')' : '[image]';
+    else if (['script', 'style', 'template', 'iframe', 'object'].includes(tag)) continue;
+    else text += inner;
+  }
+  return text;
+}
+
+function htmlToMemoBlocks(html) {
+  const doc = new DOMParser().parseFromString('<body>' + String(html || '') + '</body>', 'text/html');
+  const blocks = [];
+  const pushText = (type, text, extra = {}) => { const value = text.replace(/[ \t]+\n/g, '\n').replace(/^\s+|\s+$/g, ''); if (value) blocks.push({type, text: value, ...extra}); };
+  const walk = (parent, depth = 0) => {
+    let loose = '';
+    const flush = () => { pushText('p', loose); loose = ''; };
+    for (const node of parent.childNodes) {
+      if (node.nodeType === 3) { loose += node.nodeValue.replace(/\s+/g, ' '); continue; }
+      if (node.nodeType !== 1) continue;
+      const tag = node.tagName.toLowerCase();
+      if (/^h[1-6]$/.test(tag)) { flush(); pushText('h', memoInlineText(node), {level: Number(tag[1])}); }
+      else if (tag === 'p' || tag === 'div') { flush(); if (node.querySelector('p,div,ul,ol,table,pre,h1,h2,h3,h4,h5,h6,blockquote')) walk(node, depth); else pushText('p', memoInlineText(node)); }
+      else if (tag === 'pre') { flush(); const value = node.textContent.replace(/\s+$/g, ''); if (value.trim()) blocks.push({type: 'code', text: value}); }
+      else if (tag === 'ul' || tag === 'ol') {
+        flush();
+        let number = 0;
+        for (const item of node.children) {
+          if (item.tagName.toLowerCase() !== 'li') continue;
+          number++;
+          const clone = item.cloneNode(true);
+          const nested = [...clone.querySelectorAll(':scope > ul, :scope > ol')];
+          nested.forEach(n => n.remove());
+          pushText('li', memoInlineText(clone), {ordered: tag === 'ol', number, depth});
+          for (const sub of nested) walk({childNodes: [sub]}, depth + 1);
+        }
+      } else if (tag === 'blockquote') { flush(); pushText('quote', memoInlineText(node)); }
+      else if (tag === 'table') {
+        flush();
+        const rows = [...node.querySelectorAll('tr')].map(row => [...row.children].map(cell => memoInlineText(cell).replace(/\s+/g, ' ').trim()));
+        if (rows.length) blocks.push({type: 'table', rows});
+      } else if (tag === 'hr') { flush(); blocks.push({type: 'rule'}); }
+      else if (tag === 'br') loose += '\n';
+      else if (['script', 'style', 'template', 'iframe', 'object'].includes(tag)) continue;
+      else loose += memoInlineText({childNodes: [node]});
+    }
+    flush();
+  };
+  walk(doc.body);
+  return blocks;
+}
+
+function memoBlocksToMarkdown(blocks, title = '') {
+  const out = title ? ['# ' + title, ''] : [];
+  let previous = '';
+  for (const block of blocks) {
+    // A blank line closes every list.
+    if (previous === 'li' && block.type !== 'li') out.push('');
+    previous = block.type;
+    if (block.type === 'h') out.push('#'.repeat(Math.min(6, block.level + (title ? 1 : 0))) + ' ' + block.text.replace(/\n/g, ' '), '');
+    else if (block.type === 'p') out.push(block.text.replace(/\n/g, '  \n'), '');
+    else if (block.type === 'li') out.push('  '.repeat(block.depth || 0) + (block.ordered ? block.number + '. ' : '- ') + block.text.replace(/\n/g, ' '));
+    else if (block.type === 'quote') out.push(block.text.split('\n').map(line => '> ' + line).join('\n'), '');
+    else if (block.type === 'code') out.push('```', block.text, '```', '');
+    else if (block.type === 'rule') out.push('---', '');
+    else if (block.type === 'table') {
+      const width = Math.max(...block.rows.map(row => row.length));
+      const line = row => '| ' + Array.from({length: width}, (_, i) => String(row[i] || '').replace(/\|/g, '\\|')).join(' | ') + ' |';
+      out.push(line(block.rows[0]), '| ' + Array.from({length: width}, () => '---').join(' | ') + ' |', ...block.rows.slice(1).map(line), '');
+    }
+  }
+  return out.join('\n').replace(/\n{3,}/g, '\n\n').trim() + '\n';
+}
+
+function memoBlocksToPdf(blocks, title, generated) {
+  const plain = text => text.replace(/\*\*([^*]+)\*\*/g, '$1').replace(/\*([^*]+)\*/g, '$1').replace(/`([^`]+)`/g, '$1').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1');
+  const content = [{text: title, fontSize: 20, bold: true, margin: [0, 0, 0, 10]}];
+  for (const block of blocks) {
+    if (block.type === 'h') content.push({text: plain(block.text), fontSize: [18, 15, 13, 12, 11, 11][block.level - 1] || 12, bold: true, margin: [0, 10, 0, 4]});
+    else if (block.type === 'p') content.push({text: plain(block.text), margin: [0, 0, 0, 6]});
+    else if (block.type === 'li') content.push({text: (block.ordered ? block.number + '. ' : '• ') + plain(block.text), margin: [12 + (block.depth || 0) * 14, 0, 0, 2]});
+    else if (block.type === 'quote') content.push({text: plain(block.text), italics: true, color: '#555', margin: [14, 2, 0, 6]});
+    else if (block.type === 'code') content.push({text: block.text, font: 'Roboto', fontSize: 8.5, background: '#eef1f5', margin: [0, 2, 0, 8], preserveLeadingSpaces: true});
+    else if (block.type === 'table') content.push({table: {headerRows: 1, body: block.rows.map(row => row.map(cell => ({text: plain(cell), fontSize: 9})))}, layout: 'lightHorizontalLines', margin: [0, 4, 0, 10]});
+  }
+  return {
+    pageSize: 'A4', pageMargins: [48, 56, 48, 48], compress: true,
+    info: {title, author: 'WolfGuard', creator: 'WolfGuard'},
+    defaultStyle: {font: 'Roboto', fontSize: 10, color: '#152638'},
+    footer: (page, total) => ({margin: [48, 12, 48, 0], columns: [{text: generated, fontSize: 7, color: '#5c6c7c'}, {text: page + ' / ' + total, fontSize: 7, color: '#5c6c7c', alignment: 'right'}]}),
+    content
+  };
 }
 
 ;
@@ -4056,6 +4237,9 @@ const ITEM_ACTION_ICONS = {
   check: '<svg class="lucide lucide-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m20 6-11 11-5-5"/></svg>'
 };
 
+ITEM_ACTION_ICONS.saveTemplate = ITEM_ACTION_ICONS.template;
+ITEM_ACTION_ICONS.export = '<svg class="lucide lucide-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg>';
+
 function itemCopyLabel(item) {
   if (item.type === 'vault') return 'Copier le mot de passe';
   if (sectionForItem(item) === 'library') return 'Copier la fiche';
@@ -4063,13 +4247,18 @@ function itemCopyLabel(item) {
   return 'Copier le contenu';
 }
 
-function itemActionsHTML(item, buttonClass = 'workspace-icon', copyButton = null) {
+const ACTION_SHORT_LABELS = {copy: 'Copier', edit: 'Modifier', delete: 'Supprimer', history: 'Historique', template: 'Utiliser', saveTemplate: 'Modèle', export: 'Exporter'};
+
+function itemActionsHTML(item, buttonClass = 'workspace-icon', copyButton = null, extras = {}) {
   const allowed=verb=>!window.WolfGuardAccess||WolfGuardAccess.can((item.type==='vault'?'vault':'library')+'.'+verb)&&item.accessLevel!=='read'&&(!item.secretsRestricted||verb!=='edit');
-  const button = (action, label, style) => `<button type="button" class="${style} item-action-button ${buttonClass}" data-item-action="${action}" data-item-id="${esc(item.id)}" title="${esc(label)}" aria-label="${esc(label)}">${ITEM_ACTION_ICONS[action]}</button>`;
+  const button = (action, label, style) => `<button type="button" class="${style} item-action-button ${buttonClass}" data-item-action="${action}" data-item-id="${esc(item.id)}" title="${esc(label)}" aria-label="${esc(label)}">${ITEM_ACTION_ICONS[action]}<span class="item-action-label">${esc(ACTION_SHORT_LABELS[action] || label)}</span></button>`;
   // A memo template offers a copy outside the templates folder, ready to fill in.
   const template=item.memoTemplateId&&(!window.WolfGuardAccess||WolfGuardAccess.can('library.create'))?button('template','Utiliser ce modèle','primary'):'';
   const history=item.type!=='vault'&&item.history?.length?button('history','Historique ('+item.history.length+')','secondary'):'';
-  return template + history + (item.secretsRestricted?'':copyButton ?? button('copy', itemCopyLabel(item), template?'secondary':'primary')) + (allowed('edit')?button('edit', 'Modifier', 'secondary'):'') + (allowed('delete')?button('delete', 'Supprimer', 'secondary item-delete-btn'):'');
+  // Any ordinary memo can become a template of its own, listed in the « Modèles » folder.
+  const saveTemplate=extras.saveTemplate&&item.type!=='vault'&&!item.memoTemplateId&&sectionForItem(item)==='library'&&(!window.WolfGuardAccess||WolfGuardAccess.can('library.create'))?button('saveTemplate','Enregistrer comme modèle','secondary'):'';
+  const exportMemo=extras.exportMemo&&item.type!=='vault'&&!item.secretsRestricted&&sectionForItem(item)==='library'?button('export','Exporter la fiche (Markdown ou PDF)','secondary'):'';
+  return template + history + saveTemplate + exportMemo + (item.secretsRestricted?'':copyButton ?? button('copy', itemCopyLabel(item), template?'secondary':'primary')) + (allowed('edit')?button('edit', 'Modifier', 'secondary'):'') + (allowed('delete')?button('delete', 'Supprimer', 'secondary item-delete-btn'):'');
 }
 
 function itemContentText(content) {
@@ -4141,6 +4330,14 @@ document.addEventListener('click', async event => {
     }
     if (action === 'template') {
       await duplicateItem(id);
+      return;
+    }
+    if (action === 'saveTemplate') {
+      await saveItemAsTemplate(id);
+      return;
+    }
+    if (action === 'export') {
+      await exportMemoDialog(id);
       return;
     }
     if (action !== 'copy') return;
@@ -4289,7 +4486,7 @@ function workspaceToolbarHTML(section, layout) {
     <div class="workspace-view-switch" role="group" aria-label="Affichage ${esc(sectionName())}">
       ${['cards','list'].map(mode=>`<button type="button" class="workspace-icon" data-workspace-layout="${mode}" title="${mode==='cards'?'Vue en grille':'Vue en liste'}" aria-label="${mode==='cards'?'Vue en grille':'Vue en liste'}" aria-pressed="${mode===layout}">${WORKSPACE_LAYOUT_ICONS[mode]}</button>`).join('')}
     </div>
-    <button type="button" class="primary workspace-icon" title="${create[1]}" aria-label="${create[1]}" data-wg-click="${create[0]}()">${PROTOCOL_ICONS.plus}</button>
+    ${section==='library'?'':`<button type="button" class="primary workspace-icon" title="${create[1]}" aria-label="${create[1]}" data-wg-click="${create[0]}()">${PROTOCOL_ICONS.plus}</button>`}
     <button type="button" class="secondary workspace-icon" title="Nouveau dossier" aria-label="Nouveau dossier" data-wg-click="newFolder()">${PROTOCOL_ICONS.folder}</button>
     ${section==='vault'?`<button type="button" class="secondary workspace-icon" title="Importer des accès (CSV)" aria-label="Importer des accès (CSV)" data-wg-click="openVaultImport()">${settingsIcon('upload')}</button>`:''}
   </div>`;
@@ -4429,14 +4626,20 @@ function workspaceCatalogText(value) {
   return String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 }
 
+// « Aujourd'hui », « Hier », « il y a 3 j », puis la date complète au-delà d'un mois.
+function relativeDateLabel(date, now = Date.now()) {
+  const days = Math.floor((new Date(now).setHours(0, 0, 0, 0) - new Date(date).setHours(0, 0, 0, 0)) / 86400000);
+  if (days <= 0) return 'Aujourd’hui';
+  if (days === 1) return 'Hier';
+  if (days < 7) return 'il y a ' + days + ' j';
+  if (days < 31) return 'il y a ' + Math.floor(days / 7) + ' sem.';
+  return date.toLocaleDateString('fr-FR', {day: 'numeric', month: 'short', year: 'numeric'});
+}
+
 function workspaceCatalogDateHTML(item) {
   const date = new Date(item.updatedAt || item.createdAt || '');
   if (!Number.isFinite(date.getTime())) return '<span class="catalog-date">Sans date</span>';
-  return '<time class="catalog-date" datetime="' + date.toISOString() + '" title="' + esc(date.toLocaleString('fr-FR')) + '">' + esc(date.toLocaleDateString('fr-FR', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric'
-  })) + '</time>';
+  return '<time class="catalog-date" datetime="' + date.toISOString() + '" title="' + esc(date.toLocaleString('fr-FR')) + '">' + esc(relativeDateLabel(date)) + '</time>';
 }
 
 function workspaceCatalogMetaHTML({
@@ -4825,6 +5028,19 @@ const topNavigation = (() => {
     refresh() { if (!navigation || signature() === permissionSignature) return; navigation = null; init(); },
     setActive
   };
+})();
+
+// Phone width: a short placeholder keeps the search field readable.
+(() => {
+  const media = matchMedia('(max-width:640px)');
+  const apply = () => {
+    const field = document.getElementById('globalSearch');
+    if (!field) return;
+    if (!field.dataset.longPlaceholder) field.dataset.longPlaceholder = field.getAttribute('placeholder') || '';
+    field.setAttribute('placeholder', media.matches ? (field.dataset.shortPlaceholder || 'Rechercher…') : field.dataset.longPlaceholder);
+  };
+  apply();
+  media.addEventListener?.('change', apply);
 })();
 
 ;
@@ -6315,7 +6531,47 @@ async function renderWorkspace({preserveExplorer=false,isCurrent=()=>true}={}) {
   if (['library', 'vault'].includes(state.section)) installWorkspaceDetailNavigation();
   if (workspaceModules.has('tools')) mountToolboxNavigation();
   syncMemoDraftIndicator();
+  window.recordNavigation?.();
 }
+
+;
+/* js/ui/history-navigation.js */
+'use strict';
+
+// Browser Back / Forward follow the screens the user opened (section, folder, fiche) instead of leaving the app.
+// Each new screen adds one history entry; going back reopens the previous screen through the normal navigation.
+(() => {
+  let last = '', applying = false;
+  const screenKey = entry => JSON.stringify([entry.section || null, entry.item || null, entry.folder || null]);
+  const locked = () => $('#app').classList.contains('hidden') || !state.vaultKey;
+
+  window.recordNavigation = () => {
+    if (applying || locked() || !state.section) return;
+    const entry = {wg: 1, section: state.section, item: state.item || null, folder: state.folder || null};
+    const key = screenKey(entry);
+    if (key === last) return;
+    try {
+      if (!last) history.replaceState(entry, '');
+      else history.pushState(entry, '');
+      last = key;
+    } catch {}
+  };
+
+  // After a lock, the next unlocked screen starts a fresh history.
+  window.resetNavigationHistory = () => { last = ''; };
+
+  window.addEventListener('popstate', async event => {
+    const entry = event.state;
+    if (!entry?.wg || locked() || screenKey(entry) === last) return;
+    applying = true;
+    try {
+      last = screenKey(entry);
+      await openSection(entry.section, entry.item, {resume: {section: entry.section, folder: entry.folder, item: entry.item}});
+    } catch {} finally {
+      applying = false;
+    }
+  });
+})();
 
 ;
 /* js/ui/context-menu.js */
@@ -6953,6 +7209,31 @@ async function toggleFavorite(id) {
   await put('items', x);
   await renderWorkspace()
 }
+// Copies a memo into the « Modèles » folder as a template of the user's own; « Utiliser ce modèle » then works on it.
+async function saveItemAsTemplate(id) {
+  const key = state.vaultKey;
+  const source = await get('items', id);
+  if (!source || !itemActionSessionValid(key)) return;
+  const name = await appPrompt('Nom du modèle', source.title || 'Fiche', {title: 'Enregistrer comme modèle'});
+  if (name === null || name === undefined || !itemActionSessionValid(key)) return;
+  const title = String(name).trim().slice(0, 200) || source.title || 'Modèle';
+  const stamp = now();
+  if (!await get('folders', MEMO_TEMPLATES_FOLDER)) await put('folders', {id: MEMO_TEMPLATES_FOLDER, name: 'Modèles', section: 'library', parentId: null, createdAt: stamp, updatedAt: stamp});
+  const copy = structuredClone(source);
+  copy.id = uid();
+  copy.title = title;
+  copy.folderId = MEMO_TEMPLATES_FOLDER;
+  copy.memoTemplateId = 'user-' + copy.id;
+  copy.memoTemplateTitle = source.title || 'Nouvelle fiche';
+  copy.memoTemplateVersion = 1;
+  copy.userTemplate = true;
+  copy.tags = [...new Set([...(copy.tags || []), 'Modèle'])];
+  copy.createdAt = copy.updatedAt = stamp;
+  delete copy.history;
+  delete copy.favorite;
+  await put('items', copy);
+  appNotify('Modèle « ' + title + ' » enregistré dans le dossier Modèles.');
+}
 async function duplicateItem(id) {
   const x = await get('items', id);
   const c = structuredClone(x);
@@ -7441,8 +7722,7 @@ async function renderVaultCatalog(isCurrent=()=>true) {
   }));
 
   $('#detailHost').innerHTML = `<div class="workspace-catalog section-catalog catalog-vault">
-    <div class="vault-personal-banner" role="note">${settingsIcon('lock')}<div><strong>Coffre-fort individuel</strong><span>Les autres utilisateurs et administrateurs n’ont pas accès à ton coffre.</span></div></div>
-    <header class="workspace-catalog-heading">${workspaceNavigationButton()}<div><h2>${esc(folder?.name || 'Coffre-fort')}</h2><p id="workspaceResultsCount" role="status" aria-live="polite"></p></div></header>
+    <header class="workspace-catalog-heading">${workspaceNavigationButton()}<div><h2>${esc(folder?.name || 'Coffre-fort')}</h2><p id="workspaceResultsCount" role="status" aria-live="polite"></p></div><span class="vault-private-chip" tabindex="0" title="Les autres utilisateurs et administrateurs n’ont pas accès à ton coffre.">${settingsIcon('lock')}Coffre individuel</span></header>
     <div class="catalog-controls"><label class="workspace-catalog-search">${PROTOCOL_ICONS.search}<input id="workspaceLocalSearch" type="search" maxlength="200" aria-label="Rechercher dans le coffre" placeholder="Rechercher dans le coffre" value="${esc(view.query)}">${collectionSearchClearHTML('clearWorkspaceSearch')}</label>
       <label class="catalog-select"><span>Tri</span><select id="workspaceCatalogSort"><option value="title" ${view.sort === 'title' ? 'selected' : ''}>Titre A–Z</option><option value="recent" ${view.sort === 'recent' ? 'selected' : ''}>Modification récente</option></select></label>
     </div>
@@ -7501,7 +7781,10 @@ async function renderVaultCatalog(isCurrent=()=>true) {
     $('#workspaceResultsCount').textContent = filtered.length + ' / ' + scoped.length + ' accès';
     const empty = $('#workspaceCatalogEmpty');
     empty.hidden = filtered.length > 0;
-    empty.textContent = scoped.length ? 'Aucun résultat.' : 'Cette collection est vide.';
+    if (scoped.length) empty.textContent = 'Aucun résultat.';
+    else empty.innerHTML = '<strong>Ton coffre est vide.</strong><span>Ajoute un premier accès : identifiant, mot de passe, adresse et notes restent chiffrés.</span><button type="button" class="primary" data-wg-click="newVault()">Ajouter un accès</button>';
+    const columns = $('.catalog-vault-columns');
+    if (columns) columns.hidden = !scoped.length;
     renderCollectionPagination($('.workspace-catalog-scroll'), view, filtered.length, update);
   }
 
@@ -9066,7 +9349,7 @@ async function renderDocumentReader(item, crumb, options = {}) {
   host.innerHTML = `<div class="document-reader ${personal?'personal-note-view note-reader':'memo-reader'}" data-reader-kind="${personal?'note':procedure?'procedure':'memo'}">
     <div class="reader-toolbar">
       <div class="reader-location"><div class="reader-navigation-slot"></div><div class="reader-breadcrumb">${crumb}</div></div>
-      <div class="reader-tools"><div class="reader-font-tools" role="group" aria-label="Taille du texte"><button type="button" class="secondary" data-reader-font="-1" title="Réduire le texte" aria-label="Réduire le texte">A−</button><span data-reader-font-label>100 %</span><button type="button" class="secondary" data-reader-font="1" title="Agrandir le texte" aria-label="Agrandir le texte">A+</button></div><button type="button" class="secondary reader-wide-button" data-reader-wide aria-pressed="false" title="Élargir la lecture" aria-label="Élargir la lecture">${READER_EXPAND_ICON}</button><div class="detail-actions reader-item-actions">${itemActionsHTML(item)}</div></div>
+      <div class="reader-tools"><div class="reader-font-tools" role="group" aria-label="Taille du texte"><button type="button" class="secondary" data-reader-font="-1" title="Réduire le texte" aria-label="Réduire le texte">A−</button><span data-reader-font-label>100 %</span><button type="button" class="secondary" data-reader-font="1" title="Agrandir le texte" aria-label="Agrandir le texte">A+</button></div><button type="button" class="secondary reader-wide-button" data-reader-wide aria-pressed="false" title="Élargir la lecture" aria-label="Élargir la lecture">${READER_EXPAND_ICON}</button><div class="detail-actions reader-item-actions">${itemActionsHTML(item, 'workspace-icon', null, {saveTemplate: true, exportMemo: true})}</div></div>
     </div>
     <div class="reader-scroll ${personal?'memo-document personal-note-document':'procedure-body-wrap'}" role="region" aria-label="${personal?'Contenu de la note':'Contenu du mémo'}" tabindex="0">
       <div class="reader-layout">
@@ -9403,8 +9686,9 @@ async function renderLibraryCatalog(isCurrent=()=>true) {
   if (!isCurrent()) return false;
   view.kind = 'all';
   $('#detailHost').innerHTML = `<div class="workspace-catalog library-catalog">
-    <header class="library-heading">${workspaceNavigationButton()}<div><h1>${esc(folder?.name||'Mes fiches')} <span class="library-heading-count">${scoped.length}</span></h1></div><button type="button" class="primary library-create" aria-label="Nouvelle fiche" data-wg-click="newLibraryItem()">${PROTOCOL_ICONS.plus}<span>Nouvelle fiche</span></button></header>
+    <header class="library-heading">${workspaceNavigationButton()}<div><h1>${esc(folder?.name||'Toutes les fiches')}</h1></div><button type="button" class="secondary library-import" aria-label="Importer un fichier Markdown ou texte" title="Importer un fichier Markdown ou texte" data-wg-click="openMemoImport()"><span>Importer</span></button><button type="button" class="primary library-create" aria-label="Nouvelle fiche" data-wg-click="newLibraryItem()">${PROTOCOL_ICONS.plus}<span>Nouvelle fiche</span></button></header>
     <div class="catalog-controls"><label class="workspace-catalog-search">${PROTOCOL_ICONS.search}<input id="workspaceLocalSearch" type="search" maxlength="200" aria-label="Rechercher dans les fiches" placeholder="Titre, contenu, commande, dossier…" value="${esc(view.query)}">${collectionSearchClearHTML('clearWorkspaceSearch')}</label><label class="catalog-select"><span>Tri</span><select id="workspaceCatalogSort"><option value="title" ${view.sort==='title'?'selected':''}>Titre A–Z</option><option value="recent" ${view.sort==='recent'?'selected':''}>Modification récente</option></select></label><span id="workspaceResultsCount" role="status" aria-live="polite"></span></div>
+    <div class="library-legend" aria-label="Légende des couleurs">${[['violet','Automatisation'],['coral','Sécurité'],['cyan','Réseau'],['amber','Données'],['mint','Cloud et messagerie'],['blue','Systèmes']].map(([tone,label])=>'<span><i data-tone="'+tone+'"></i>'+label+'</span>').join('')}</div>
     <div class="workspace-catalog-scroll ${view.layout==='cards'?'library-grid-view':'library-list-view'}"><div class="library-list-columns" aria-hidden="true"><span>Fiche</span><span>Dossier</span><span>Commandes</span><span>Mise à jour</span><span></span></div><div id="workspaceCatalogItems" class="workspace-catalog-items ${view.layout==='cards'?'is-grid':'is-list'}"></div><div id="workspaceCatalogEmpty" class="workspace-catalog-empty" hidden></div></div></div>`;
   const entries = scoped.map(item => ({
     item,
@@ -12451,7 +12735,8 @@ const agentsWorkspace = (() => {
     }
     function contactHTML(value){
       const date=new Date(value);if(!value||!Number.isFinite(date.getTime()))return '<span>Aucun contact</span>';
-      const day=date.toDateString()===new Date().toDateString()?'Aujourd’hui':date.toLocaleDateString('fr-FR',{day:'2-digit',month:'short'});
+      const minutes=Math.max(0,Math.floor((Date.now()-date.getTime())/60000));
+      const day=minutes<1?'À l’instant':minutes<60?'il y a '+minutes+' min':date.toDateString()===new Date().toDateString()?(minutes<720?'il y a '+Math.floor(minutes/60)+' h':'Aujourd’hui'):date.toLocaleDateString('fr-FR',{day:'2-digit',month:'short'});
       return '<time datetime="'+date.toISOString()+'" title="'+esc(timestamp(value))+'">'+esc(day)+'<small>'+esc(date.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}))+'</small></time>';
     }
     async function updateAgent(id) {
@@ -14891,6 +15176,7 @@ async function setSettingsTab(name, focus = false) {
   workspaceGroups.unmount();
   workspaceJournal.unmount();
   if(name==='data'){loadSettingsStorageUsage(dialog);loadSettingsWeight(dialog);}
+  if(name==='about')loadSettingsHealth(dialog);
   if (name === 'journal') workspaceJournal.mount(dialog.querySelector('#settings-journal'));
   if (name === 'access' || name === 'blocking') workspaceAccess.mount(dialog.querySelector('#settings-'+name),name);
   if (name === 'groups') workspaceGroups.mount(dialog.querySelector('#settings-groups'));
@@ -14974,6 +15260,8 @@ async function openSettings(initialTab = 'account') {
             <div><dt>Agents compatibles</dt><dd>Windows, Linux et macOS</dd></div>
             <div><dt>Mises à jour des agents</dt><dd>Automatiques · toutes les 5 minutes lorsque le poste est disponible</dd></div>
           </dl>
+          <h4 class="settings-group-title">État du service</h4>
+          <div id="settingsHealth" class="settings-health" aria-live="polite"><p class="settings-row-desc">Vérification en cours…</p></div>
           <h4 class="settings-group-title">Les fonctions de WolfGuard</h4>
           <div class="settings-row">${settingsIcon('folder-open')}<div class="settings-row-copy"><div class="settings-row-title">Documentation et outils IT</div><div class="settings-row-desc">Procédures, mémos, commandes et outils pour les interventions du quotidien.</div></div></div>
           <div class="settings-row">${settingsIcon('lock')}<div class="settings-row-copy"><div class="settings-row-title">Coffre et espace de travail</div><div class="settings-row-desc">Informations sensibles dans le coffre chiffré, accès par code personnel et gestion des droits.</div></div></div>
@@ -15161,6 +15449,33 @@ function showChangeCodeForm() {
   $('#oldAccessCode').focus();
 }
 
+// Service health, checked live from this browser: nothing here is stored.
+async function loadSettingsHealth(dialog){
+  const host=dialog.querySelector('#settingsHealth');if(!host)return;
+  const rows=[];const add=(label,state,detail)=>rows.push('<div class="settings-health-row" data-state="'+state+'"><i aria-hidden="true"></i><span>'+esc(label)+'</span><b>'+esc(detail)+'</b></div>');
+  const cloud=typeof WolfGuardCloud!=='undefined'?WolfGuardCloud:null;
+  if(cloud?.enabled){
+    const started=performance.now();
+    try{await cloud.status();const ms=Math.round(performance.now()-started);add('Serveur (API)',ms<1500?'ok':'warn','Joignable · '+ms+' ms');}
+    catch(error){add('Serveur (API)','bad','Injoignable : '+error.message);}
+  }else add('Serveur (API)','warn','Service partagé non utilisé sur cet appareil');
+  try{
+    const response=await fetch('build-info.json',{cache:'no-cache'}),info=response.ok?await response.json():null;
+    add('Site',info?'ok':'warn',info?info.files.toLocaleString('fr-FR')+' fichiers publiés · '+(info.repositoryBytes/1048576).toLocaleString('fr-FR',{maximumFractionDigits:1})+' Mo':'Informations indisponibles');
+  }catch{add('Site','warn','Informations indisponibles');}
+  try{
+    const release=typeof WolfGuardAgentUpdates!=='undefined'?await WolfGuardAgentUpdates.release():null;
+    add('Agents publiés',release?'ok':'warn',release?'Version '+(release.version||release.revision||'publiée'):'Aucune version publiée');
+  }catch{add('Agents publiés','warn','Informations indisponibles');}
+  try{
+    if(cloud?.enabled&&cloud.can?.('agents.read')){
+      const snapshot=await workspaceAgents.snapshot(),online=snapshot.agents.filter(agent=>agent.online).length,total=snapshot.agents.length;
+      add('Parc de postes',total&&online<total?'warn':'ok',online+' en ligne sur '+total);
+    }
+  }catch{}
+  if(host.isConnected)host.innerHTML=rows.join('');
+}
+
 // What weighs the workspace down: computed here, in the browser, from the decrypted data. Each enregistrement
 // handles the whole copy on the server, so a lighter space saves faster. Only the history can be emptied here.
 async function loadSettingsWeight(dialog){
@@ -15169,11 +15484,13 @@ async function loadSettingsWeight(dialog){
   const [items,folders,activity,settings]=await Promise.all([all('items'),all('folders'),all('activity'),all('settings')]);
   if(!host.isConnected||!itemActionSessionValid(key))return;
   const weight=workspaceWeight({items,folders,activity,settings}),top=weight.categories[0]?.bytes||1;
+  const historyLimit=memoHistoryLimit();
   const bar=row=>'<div class="settings-weight-row"><span>'+esc(row.label)+(row.hint?' <small>('+esc(row.hint)+')</small>':'')+'</span><span class="settings-weight-bar"><i style="width:'+Math.max(2,Math.round(row.bytes/top*100))+'%"></i></span><b>'+esc(formatWeight(row.bytes))+'</b></div>';
   const withHistory=weight.top.filter(row=>row.history>0);
   host.innerHTML='<h4 class="settings-group-title">Ce qui pèse dans l’espace : '+esc(formatWeight(weight.total))+'</h4>'
     +'<p class="settings-row-desc">Chaque enregistrement traite l’espace entier : plus il est léger, plus c’est rapide. Ce calcul est fait ici, dans ton navigateur ; rien n’est envoyé.</p>'
     +'<div class="settings-weight-list">'+weight.categories.map(bar).join('')+'</div>'
+    +'<label class="settings-weight-setting" for="memoHistoryLimit">Versions gardées dans l’historique de chaque fiche <select id="memoHistoryLimit">'+[3,5,10,20].map(n=>'<option value="'+n+'"'+(n===historyLimit?' selected':'')+'>'+n+'</option>').join('')+'</select></label>'
     +'<h4 class="settings-group-title">Les fiches les plus lourdes</h4>'
     +'<div class="settings-weight-table" role="table"><div class="settings-weight-head" role="row"><span>Fiche</span><span>Taille</span><span>Historique</span><span>Images</span><span></span></div>'
     +weight.top.map(row=>'<div role="row"><span title="'+esc(row.title)+'">'+esc(row.title)+'</span><b>'+esc(formatWeight(row.bytes))+'</b><span>'+(row.history?esc(formatWeight(row.history))+' · '+row.versions+' v.':'—')+'</span><span>'+(row.images?esc(formatWeight(row.images)):'—')+'</span><span>'+(row.history?'<button type="button" class="settings-btn" data-weight-clear="'+esc(row.id)+'">Vider l’historique</button>':'')+'</span></div>').join('')+'</div>'
@@ -15191,13 +15508,17 @@ async function loadSettingsWeight(dialog){
     }catch(error){appNotify('Historique non vidé : '+error.message,{kind:'warning'});}
     host.innerHTML='<p>Calcul de ce qui pèse dans l’espace…</p>';loadSettingsWeight(dialog);
   };
+  host.querySelector('#memoHistoryLimit')?.addEventListener('change',async event=>{
+    try{await setSetting('memoHistoryLimit',Number(event.target.value));appNotify('Historique : '+event.target.value+' versions par fiche. Les fiches déjà plus longues sont raccourcies à leur prochain enregistrement.');}
+    catch(error){appNotify('Réglage non enregistré : '+error.message,{kind:'warning'});}
+  });
   host.querySelectorAll('[data-weight-clear]').forEach(button=>button.onclick=()=>clear([button.dataset.weightClear]));
   host.querySelector('#weightClearAll')?.addEventListener('click',()=>clear(items.filter(item=>Array.isArray(item.history)&&item.history.length).map(item=>item.id)));
 }
 
 async function loadSettingsStorageUsage(dialog){
   const host=dialog.querySelector('#settingsStorageUsage');if(!host||host.dataset.loading||host.dataset.loaded)return;host.dataset.loading='true';
-  if(typeof WolfGuardCloud==='undefined'||!WolfGuardCloud.enabled){host.textContent='La répartition par compte est disponible avec le service partagé.';return;}
+  if(typeof WolfGuardCloud==='undefined'||!WolfGuardCloud.enabled){host.innerHTML='<p class="settings-row-desc">La répartition par compte est disponible avec le service partagé.</p>';return;}
   const format=value=>new Intl.NumberFormat('fr-FR',{style:'unit',unit:value>=1048576?'megabyte':'kilobyte',maximumFractionDigits:1}).format(value/(value>=1048576?1048576:1024));
   try{const data=await WolfGuardCloud.agentRequest('storage/usage');if(!host.isConnected)return;
     const rows=[...data.accounts.map(row=>[row.name,row.bytes,row.items+' fiche(s) · '+row.folders+' dossier(s)']),[data.shared.name,data.shared.bytes,data.shared.items+' fiche(s) · '+data.shared.folders+' dossier(s)'],...(data.administrator?[['Réglages partagés',data.metadataBytes,'Métadonnées']]:[])];
@@ -15330,7 +15651,7 @@ const workspaceJournal=(()=>{
       +'<label class="reputation-search" for="wgJournalKind">Type d’événement<select id="wgJournalKind"><option value="">Tous</option>'
       +Object.entries(LABELS).map(([value,label])=>'<option value="'+value+'">'+esc(label)+'</option>').join('')+'</select></label>'
       +'<p class="access-error" id="wgJournalError" role="alert"></p><div class="access-list" id="wgJournalList" aria-live="polite"></div>'
-      +'<div class="reputation-pagination"><span id="wgJournalCount"></span><button type="button" class="settings-btn" id="wgJournalMore" hidden>Plus ancien</button></div>';
+      +'<div class="reputation-pagination"><span id="wgJournalCount"></span><button type="button" class="settings-btn" id="wgJournalExport" disabled>Exporter en CSV</button><button type="button" class="settings-btn" id="wgJournalMore" hidden>Plus ancien</button></div>';
     const find=selector=>root.querySelector(selector);
     function render(){
       const list=find('#wgJournalList');list.replaceChildren();
@@ -15348,6 +15669,16 @@ const workspaceJournal=(()=>{
       }
       find('#wgJournalCount').textContent=events.length?events.length+' événement'+(events.length>1?'s':'')+' affiché'+(events.length>1?'s':''):'';
       find('#wgJournalMore').hidden=done||!events.length;
+      find('#wgJournalExport').disabled=!events.length;
+    }
+    // CSV of the events currently listed (use « Plus ancien » first to include older ones).
+    function exportCsv(){
+      if(!events.length)return;
+      const cell=value=>'"'+String(value??'').replace(/^(\s*[=+@-]|[\t\r\n])/,"'$1").replaceAll('"','""')+'"';
+      const lines=[['Date','Type','Niveau','Détails'],...events.map(event=>[new Date(event.createdAt).toISOString(),LABELS[event.kind]||event.kind,LEVELS[event.level]||event.level,describe(event)||''])];
+      const url=URL.createObjectURL(new Blob(['\ufeff'+lines.map(row=>row.map(cell).join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
+      const link=document.createElement('a');link.href=url;link.download='WolfGuard-journal-'+new Date().toISOString().slice(0,10)+'.csv';link.click();
+      setTimeout(()=>URL.revokeObjectURL(url),60000);
     }
     async function load(more=false){
       if(busy||!cloud?.enabled||!cloud.hasSession())return;
@@ -15362,6 +15693,7 @@ const workspaceJournal=(()=>{
     }
     find('#wgJournalRefresh').addEventListener('click',()=>load());
     find('#wgJournalMore').addEventListener('click',()=>load(true));
+    find('#wgJournalExport').addEventListener('click',exportCsv);
     find('#wgJournalKind').addEventListener('change',event=>{kind=event.target.value;load();});
     load();
   }
@@ -15442,7 +15774,7 @@ const fleetOverview = (() => {
   }
 
   async function open() {
-    modal('État du parc', '<div class="fleet-overview" id="fleetOverview" aria-busy="true"><p class="muted" role="status">Chargement de l’état du parc…</p></div><div class="actions"><button class="secondary" id="fleetOverviewPdf" disabled>Exporter en PDF</button><button class="secondary" id="fleetOverviewRefresh">Actualiser</button><button class="secondary" data-wg-click="closeModal()">Fermer</button></div>');
+    modal('État du parc', '<div class="fleet-overview" id="fleetOverview" aria-busy="true"><p class="muted" role="status">Chargement de l’état du parc…</p></div><div class="actions"><button class="secondary" id="fleetOverviewPdf" disabled>Exporter en PDF</button><button class="secondary" id="fleetOverviewCsv" disabled>Exporter en CSV</button><button class="secondary" id="fleetOverviewRefresh">Actualiser</button><button class="secondary" data-wg-click="closeModal()">Fermer</button></div>');
     let last = null;
     $('#fleetOverviewPdf').onclick = async () => {
       const button = $('#fleetOverviewPdf');
@@ -15459,6 +15791,19 @@ const fleetOverview = (() => {
       } finally {
         if (button.isConnected) { button.disabled = false; button.textContent = 'Exporter en PDF'; }
       }
+    };
+    $('#fleetOverviewCsv').onclick = () => {
+      if (!last) return;
+      // A cell starting with = + - @ is neutralised so a spreadsheet never runs it as a formula.
+      const cell = value => '"' + String(value ?? '').replace(/^(\s*[=+@-]|[\t\r\n])/, "'$1").replaceAll('"', '""') + '"';
+      const protection = last.withProtection;
+      const rows = [...last.summary.rows].sort((a, b) => (ORDER[a.health] - ORDER[b.health]) || a.name.localeCompare(b.name, 'fr'));
+      const header = ['Poste', 'Connexion', ...(protection ? ['Protection', 'Raisons'] : []), 'Dernier contact'];
+      const lines = [header, ...rows.map(row => [row.name, row.online ? 'En ligne' : 'Hors ligne', ...(protection ? [HEALTH[row.health], row.reasons.join(' · ')] : []), row.lastSeen && Number.isFinite(new Date(row.lastSeen).getTime()) ? new Date(row.lastSeen).toISOString() : ''])];
+      const url = URL.createObjectURL(new Blob(['\ufeff' + lines.map(line => line.map(cell).join(';')).join('\r\n')], {type: 'text/csv;charset=utf-8'}));
+      const link = document.createElement('a');
+      link.href = url; link.download = 'WolfGuard-parc-' + new Date().toISOString().slice(0, 10) + '.csv'; link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
     };
     const key = state.vaultKey;
     const render = async () => {
@@ -15477,6 +15822,8 @@ const fleetOverview = (() => {
         last = {summary, withProtection: !!edr};
         const pdfButton = $('#fleetOverviewPdf');
         if (pdfButton) pdfButton.disabled = false;
+        const csvButton = $('#fleetOverviewCsv');
+        if (csvButton) csvButton.disabled = false;
         const updated = new Date().toLocaleTimeString('fr-FR', {hour: '2-digit', minute: '2-digit'});
         const attention = summary.attentionRows.slice(0, 50).map(row => '<tr><th scope="row">' + esc(row.name) + '</th><td>' + esc(row.online ? 'En ligne' : 'Hors ligne') + '</td><td><span class="fleet-health" data-health="' + row.health + '">' + esc(HEALTH[row.health]) + '</span></td><td>' + esc(row.reasons.join(' · ')) + '</td><td>' + (row.lastSeen ? esc(new Date(row.lastSeen).toLocaleString('fr-FR')) : '—') + '</td></tr>').join('');
         host.innerHTML = (summary.total ? '' : '<p class="muted">Aucun poste associé ou visible avec tes droits. Ajoute un poste depuis Sécurité → Ajouter un poste.</p>')
@@ -15539,6 +15886,91 @@ async function openMemoHistory(id) {
       }
     };
   }
+}
+
+;
+/* js/ui/memo-export-ui.js */
+'use strict';
+
+// Export of a memo (Markdown or PDF) and import of Markdown / text files as new memos. Everything happens
+// in the browser; the file never goes through the server.
+function memoDownload(fileName, type, data) {
+  const url = URL.createObjectURL(new Blob([data], {type}));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = fileName;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+
+function memoFileName(title, extension) {
+  const base = String(title || 'fiche').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80) || 'fiche';
+  return 'WolfGuard-' + base + '.' + extension;
+}
+
+async function exportMemoDialog(id) {
+  const key = state.vaultKey;
+  const item = await get('items', id);
+  if (!item || !itemActionSessionValid(key)) return;
+  const title = item.title || 'Fiche';
+  modal('Exporter la fiche', `<p class="muted">« ${esc(title)} » est converti dans ton navigateur ; le fichier n’est envoyé nulle part.</p>
+    <div class="actions"><button type="button" class="primary" id="exportMemoMarkdown">Markdown (.md)</button><button type="button" class="secondary" id="exportMemoPdf">PDF</button><button type="button" class="secondary" data-wg-click="closeModal()">Fermer</button></div>`);
+  // The memo's own text plus its separate command blocks; the screen's frame (metadata, panels) is left out.
+  const exportHtml = () => (item.content || '') + (Array.isArray(item.commandBlocks) ? item.commandBlocks : []).filter(block => block && block.code && !block.fromMemo).map(block => '<h2>' + esc(block.title || 'Commande') + '</h2>' + (block.context ? '<p>' + esc(block.context) + '</p>' : '') + '<pre>' + esc(block.code) + '</pre>' + (block.example ? '<p>' + esc(block.example) + '</p>' : '')).join('');
+  const blocks = () => htmlToMemoBlocks(exportHtml());
+  $('#exportMemoMarkdown').onclick = () => {
+    memoDownload(memoFileName(title, 'md'), 'text/markdown;charset=utf-8', memoBlocksToMarkdown(blocks(), title));
+    closeModal();
+  };
+  $('#exportMemoPdf').onclick = async () => {
+    const button = $('#exportMemoPdf');
+    button.disabled = true;
+    button.textContent = 'Préparation du PDF…';
+    try {
+      const generated = 'Exporté le ' + new Date().toLocaleString('fr-FR');
+      const content = await webScanPDF.render(() => memoBlocksToPdf(blocks(), title, generated));
+      memoDownload(memoFileName(title, 'pdf'), 'application/pdf', content);
+      closeModal();
+    } catch (error) {
+      if (button.isConnected) { button.disabled = false; button.textContent = 'PDF'; }
+      appNotify(error.message || 'PDF indisponible.', {kind: 'error'});
+    }
+  };
+}
+
+function openMemoImport() {
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = '.md,.markdown,.txt,text/markdown,text/plain';
+  input.multiple = true;
+  input.onchange = () => importMemoFiles([...input.files]);
+  input.click();
+}
+
+async function importMemoFiles(files) {
+  const key = state.vaultKey;
+  if (!files.length || !itemActionSessionValid(key)) return;
+  const folderId = normalFolder();
+  let imported = 0, refused = 0, last = null;
+  for (const file of files.slice(0, 20)) {
+    if (file.size > 1048576) { refused++; continue; }
+    try {
+      const text = await file.text();
+      if (!itemActionSessionValid(key)) return;
+      const html = markdownToHtml(text);
+      const stamp = now();
+      const item = {
+        id: uid(), type: 'memo', originalType: 'memo', unifiedDocument: true, unifiedDocumentVersion: 2,
+        title: memoTitleFromMarkdown(text, file.name), content: html, description: '', facets: libraryFacets(), commandBlocks: [],
+        tags: ['Importé'], attachments: [], folderId, createdAt: stamp, updatedAt: stamp
+      };
+      await put('items', item);
+      imported++;
+      last = item;
+    } catch (error) { refused++; }
+  }
+  if (last) { state.item = last.id; state.mode = 'view'; state.folder = last.folderId || null; await renderWorkspace(); }
+  appNotify(imported + ' fiche' + (imported > 1 ? 's importées' : ' importée') + (refused ? ' · ' + refused + ' fichier' + (refused > 1 ? 's refusés' : ' refusé') + ' (plus de 1 Mo ou illisible)' : '') + '.', {kind: refused && !imported ? 'warning' : 'info'});
 }
 
 ;

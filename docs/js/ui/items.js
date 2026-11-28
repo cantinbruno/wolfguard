@@ -83,6 +83,31 @@ async function toggleFavorite(id) {
   await put('items', x);
   await renderWorkspace()
 }
+// Copies a memo into the « Modèles » folder as a template of the user's own; « Utiliser ce modèle » then works on it.
+async function saveItemAsTemplate(id) {
+  const key = state.vaultKey;
+  const source = await get('items', id);
+  if (!source || !itemActionSessionValid(key)) return;
+  const name = await appPrompt('Nom du modèle', source.title || 'Fiche', {title: 'Enregistrer comme modèle'});
+  if (name === null || name === undefined || !itemActionSessionValid(key)) return;
+  const title = String(name).trim().slice(0, 200) || source.title || 'Modèle';
+  const stamp = now();
+  if (!await get('folders', MEMO_TEMPLATES_FOLDER)) await put('folders', {id: MEMO_TEMPLATES_FOLDER, name: 'Modèles', section: 'library', parentId: null, createdAt: stamp, updatedAt: stamp});
+  const copy = structuredClone(source);
+  copy.id = uid();
+  copy.title = title;
+  copy.folderId = MEMO_TEMPLATES_FOLDER;
+  copy.memoTemplateId = 'user-' + copy.id;
+  copy.memoTemplateTitle = source.title || 'Nouvelle fiche';
+  copy.memoTemplateVersion = 1;
+  copy.userTemplate = true;
+  copy.tags = [...new Set([...(copy.tags || []), 'Modèle'])];
+  copy.createdAt = copy.updatedAt = stamp;
+  delete copy.history;
+  delete copy.favorite;
+  await put('items', copy);
+  appNotify('Modèle « ' + title + ' » enregistré dans le dossier Modèles.');
+}
 async function duplicateItem(id) {
   const x = await get('items', id);
   const c = structuredClone(x);

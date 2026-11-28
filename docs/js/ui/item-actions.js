@@ -9,6 +9,9 @@ const ITEM_ACTION_ICONS = {
   check: '<svg class="lucide lucide-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m20 6-11 11-5-5"/></svg>'
 };
 
+ITEM_ACTION_ICONS.saveTemplate = ITEM_ACTION_ICONS.template;
+ITEM_ACTION_ICONS.export = '<svg class="lucide lucide-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg>';
+
 function itemCopyLabel(item) {
   if (item.type === 'vault') return 'Copier le mot de passe';
   if (sectionForItem(item) === 'library') return 'Copier la fiche';
@@ -16,13 +19,18 @@ function itemCopyLabel(item) {
   return 'Copier le contenu';
 }
 
-function itemActionsHTML(item, buttonClass = 'workspace-icon', copyButton = null) {
+const ACTION_SHORT_LABELS = {copy: 'Copier', edit: 'Modifier', delete: 'Supprimer', history: 'Historique', template: 'Utiliser', saveTemplate: 'Modèle', export: 'Exporter'};
+
+function itemActionsHTML(item, buttonClass = 'workspace-icon', copyButton = null, extras = {}) {
   const allowed=verb=>!window.WolfGuardAccess||WolfGuardAccess.can((item.type==='vault'?'vault':'library')+'.'+verb)&&item.accessLevel!=='read'&&(!item.secretsRestricted||verb!=='edit');
-  const button = (action, label, style) => `<button type="button" class="${style} item-action-button ${buttonClass}" data-item-action="${action}" data-item-id="${esc(item.id)}" title="${esc(label)}" aria-label="${esc(label)}">${ITEM_ACTION_ICONS[action]}</button>`;
+  const button = (action, label, style) => `<button type="button" class="${style} item-action-button ${buttonClass}" data-item-action="${action}" data-item-id="${esc(item.id)}" title="${esc(label)}" aria-label="${esc(label)}">${ITEM_ACTION_ICONS[action]}<span class="item-action-label">${esc(ACTION_SHORT_LABELS[action] || label)}</span></button>`;
   // A memo template offers a copy outside the templates folder, ready to fill in.
   const template=item.memoTemplateId&&(!window.WolfGuardAccess||WolfGuardAccess.can('library.create'))?button('template','Utiliser ce modèle','primary'):'';
   const history=item.type!=='vault'&&item.history?.length?button('history','Historique ('+item.history.length+')','secondary'):'';
-  return template + history + (item.secretsRestricted?'':copyButton ?? button('copy', itemCopyLabel(item), template?'secondary':'primary')) + (allowed('edit')?button('edit', 'Modifier', 'secondary'):'') + (allowed('delete')?button('delete', 'Supprimer', 'secondary item-delete-btn'):'');
+  // Any ordinary memo can become a template of its own, listed in the « Modèles » folder.
+  const saveTemplate=extras.saveTemplate&&item.type!=='vault'&&!item.memoTemplateId&&sectionForItem(item)==='library'&&(!window.WolfGuardAccess||WolfGuardAccess.can('library.create'))?button('saveTemplate','Enregistrer comme modèle','secondary'):'';
+  const exportMemo=extras.exportMemo&&item.type!=='vault'&&!item.secretsRestricted&&sectionForItem(item)==='library'?button('export','Exporter la fiche (Markdown ou PDF)','secondary'):'';
+  return template + history + saveTemplate + exportMemo + (item.secretsRestricted?'':copyButton ?? button('copy', itemCopyLabel(item), template?'secondary':'primary')) + (allowed('edit')?button('edit', 'Modifier', 'secondary'):'') + (allowed('delete')?button('delete', 'Supprimer', 'secondary item-delete-btn'):'');
 }
 
 function itemContentText(content) {
@@ -94,6 +102,14 @@ document.addEventListener('click', async event => {
     }
     if (action === 'template') {
       await duplicateItem(id);
+      return;
+    }
+    if (action === 'saveTemplate') {
+      await saveItemAsTemplate(id);
+      return;
+    }
+    if (action === 'export') {
+      await exportMemoDialog(id);
       return;
     }
     if (action !== 'copy') return;

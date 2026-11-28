@@ -138,7 +138,7 @@ function normalizePublishedText(folder) {
 normalizePublishedText(output);
 // Shareable agent invitations are public; keep their assets versioned and
 // integrity-checked without exposing the private application entry key.
-for(const publicPage of ['agent-download.html','share.html']){
+for(const publicPage of ['agent-download.html','share.html','empreintes.html']){
 const agentDownloadPage=path.join(output,publicPage);
 writeFileSync(agentDownloadPage,readFileSync(agentDownloadPage,'utf8').replace(/<(script|link)\b[^>]*(?:src|href)="([^"?]+)"[^>]*>/g,(tag,_name,filename)=>{
   if(!/\.(?:js|css)$/.test(filename))return tag;

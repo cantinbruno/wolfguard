@@ -42,3 +42,16 @@ test('restoring a version makes it current and keeps the replaced text in histor
   assert.deepEqual(restored.history.map(entry => entry.content), ['<p>v3</p>', '<p>v2</p>'], 'the restored version is not listed twice');
   assert.throws(() => context.restore(item, 9), /n’existe plus/);
 });
+
+test('the number of kept versions follows the setting and falls back to ten', () => {
+  const custom = vm.createContext({structuredClone, JSON, Array, String, Object, Error, Date, Number, settingsCache: new Map([['memoHistoryLimit', 3]])});
+  vm.runInContext(readFileSync(new URL('../app/js/data/memo-history.js', import.meta.url), 'utf8') + '\nthis.add=withMemoHistory;', custom);
+  let item = base;
+  for (let i = 0; i < 8; i++) item = plain(custom.add(item, {...item, content: '<p>' + i + '</p>'}, 'x'));
+  assert.equal(item.history.length, 3, 'only the chosen number of versions is kept');
+  const invalid = vm.createContext({structuredClone, JSON, Array, String, Object, Error, Date, Number, settingsCache: new Map([['memoHistoryLimit', 99]])});
+  vm.runInContext(readFileSync(new URL('../app/js/data/memo-history.js', import.meta.url), 'utf8') + '\nthis.add=withMemoHistory;', invalid);
+  let other = base;
+  for (let i = 0; i < 15; i++) other = plain(invalid.add(other, {...other, content: '<p>' + i + '</p>'}, 'x'));
+  assert.equal(other.history.length, 10, 'an out-of-range setting is ignored');
+});

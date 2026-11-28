@@ -512,4 +512,5 @@ async function renderWorkspace({preserveExplorer=false,isCurrent=()=>true}={}) {
   if (['library', 'vault'].includes(state.section)) installWorkspaceDetailNavigation();
   if (workspaceModules.has('tools')) mountToolboxNavigation();
   syncMemoDraftIndicator();
+  window.recordNavigation?.();
 }

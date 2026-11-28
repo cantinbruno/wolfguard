@@ -100,7 +100,7 @@
 
 .item-related-name small {
   display: block;
-  font-size: .6875rem;
+  font-size: .75rem;
   line-height: 1.6;
   color: var(--muted);
   overflow-wrap: anywhere

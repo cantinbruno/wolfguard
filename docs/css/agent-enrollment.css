@@ -12,7 +12,7 @@
 .enrollment-platforms button>span[aria-hidden=true]:first-child{font-size:1.625rem;color:var(--ui-muted)}
 .enrollment-platforms button>span:not([aria-hidden]){min-width:0;flex:1}
 .enrollment-platforms strong{display:block;font-size:.875rem;font-weight:600;line-height:1.5}
-.enrollment-platforms small{display:block;font-size:.6875rem;color:var(--ui-muted);line-height:1.5;overflow-wrap:anywhere}
+.enrollment-platforms small{display:block;font-size:.75rem;color:var(--ui-muted);line-height:1.5;overflow-wrap:anywhere}
 .enrollment-platform-check{flex:none;align-self:flex-start;font-size:.75rem;color:var(--agent-accent)}
 .enrollment-platforms button[aria-pressed=true]{border-color:var(--agent-accent);background:color-mix(in srgb,var(--agent-accent) 9%,var(--ui-sidebar))}
 .enrollment-platforms button:hover{border-color:var(--agent-accent)}
@@ -27,7 +27,7 @@
 .enrollment-install-actions{display:flex;flex-wrap:wrap;align-items:center;gap:9px}
 #settings-agents.agent-enrollment .settings-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;font-size:.75rem;min-height:38px;padding:9px 12px;white-space:normal;text-decoration:none}
 #settings-agents.agent-enrollment .settings-btn svg{width:15px;height:15px;flex:none}
-.enrollment-ticket-note{font-size:.6875rem;line-height:1.6;color:var(--ui-muted);margin:12px 0 0}
+.enrollment-ticket-note{font-size:.75rem;line-height:1.6;color:var(--ui-muted);margin:12px 0 0}
 .enrollment-share{border-top:1px solid var(--ui-border);margin-top:18px;padding-top:16px}
 .enrollment-share label{display:block;font-size:.8125rem;line-height:1.6;margin-bottom:8px}
 .enrollment-share>div{display:flex;gap:7px}
@@ -51,7 +51,7 @@
   .agents-modal.agent-enrollment-modal>h2{font-size:1.1875rem}
   .enrollment-platforms button{flex-direction:column;align-items:flex-start;gap:5px;position:relative;padding:10px 8px}
   .enrollment-platforms strong{font-size:.8125rem}
-  .enrollment-platforms small{font-size:.625rem}
+  .enrollment-platforms small{font-size:.75rem}
   .enrollment-platform-check{position:absolute;right:7px;top:8px}
   .enrollment-platforms button>span[aria-hidden=true]:first-child{height:22px;line-height:22px}
   .enrollment-install{padding:15px}

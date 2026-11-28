@@ -20,8 +20,7 @@ async function renderVaultCatalog(isCurrent=()=>true) {
   }));
 
   $('#detailHost').innerHTML = `<div class="workspace-catalog section-catalog catalog-vault">
-    <div class="vault-personal-banner" role="note">${settingsIcon('lock')}<div><strong>Coffre-fort individuel</strong><span>Les autres utilisateurs et administrateurs n’ont pas accès à ton coffre.</span></div></div>
-    <header class="workspace-catalog-heading">${workspaceNavigationButton()}<div><h2>${esc(folder?.name || 'Coffre-fort')}</h2><p id="workspaceResultsCount" role="status" aria-live="polite"></p></div></header>
+    <header class="workspace-catalog-heading">${workspaceNavigationButton()}<div><h2>${esc(folder?.name || 'Coffre-fort')}</h2><p id="workspaceResultsCount" role="status" aria-live="polite"></p></div><span class="vault-private-chip" tabindex="0" title="Les autres utilisateurs et administrateurs n’ont pas accès à ton coffre.">${settingsIcon('lock')}Coffre individuel</span></header>
     <div class="catalog-controls"><label class="workspace-catalog-search">${PROTOCOL_ICONS.search}<input id="workspaceLocalSearch" type="search" maxlength="200" aria-label="Rechercher dans le coffre" placeholder="Rechercher dans le coffre" value="${esc(view.query)}">${collectionSearchClearHTML('clearWorkspaceSearch')}</label>
       <label class="catalog-select"><span>Tri</span><select id="workspaceCatalogSort"><option value="title" ${view.sort === 'title' ? 'selected' : ''}>Titre A–Z</option><option value="recent" ${view.sort === 'recent' ? 'selected' : ''}>Modification récente</option></select></label>
     </div>
@@ -80,7 +79,10 @@ async function renderVaultCatalog(isCurrent=()=>true) {
     $('#workspaceResultsCount').textContent = filtered.length + ' / ' + scoped.length + ' accès';
     const empty = $('#workspaceCatalogEmpty');
     empty.hidden = filtered.length > 0;
-    empty.textContent = scoped.length ? 'Aucun résultat.' : 'Cette collection est vide.';
+    if (scoped.length) empty.textContent = 'Aucun résultat.';
+    else empty.innerHTML = '<strong>Ton coffre est vide.</strong><span>Ajoute un premier accès : identifiant, mot de passe, adresse et notes restent chiffrés.</span><button type="button" class="primary" data-wg-click="newVault()">Ajouter un accès</button>';
+    const columns = $('.catalog-vault-columns');
+    if (columns) columns.hidden = !scoped.length;
     renderCollectionPagination($('.workspace-catalog-scroll'), view, filtered.length, update);
   }
 
