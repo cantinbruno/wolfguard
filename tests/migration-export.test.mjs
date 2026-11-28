@@ -6,7 +6,8 @@ import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {createMigrationExport, EXPORT_PATH, SECRET_NAMES} from '../scripts/migration-export/worker.mjs';
-import {decodeEnvelope, restoreDatabase, verifyArchive, protect, sealLocal} from '../scripts/migration-export/backup.mjs';
+import {decodeEnvelope, restoreDatabase, verifyArchive, protect, sealLocal, databaseFingerprint} from '../scripts/migration-export/backup.mjs';
+import {migrationMaintenance} from '../scripts/migration-export/maintenance.mjs';
 
 const pair = generateKeyPairSync('rsa', {modulusLength: 2048});
 function fixture() {
@@ -125,7 +126,52 @@ test('Windows-protected archive restores and verifies without plaintext files; t
     assert.equal(report.restoredIntegrity, 'ok'); assert.equal(report.r2.objects, 1);
     assert.equal(report.requiredOriginalSecrets.length, 5);
     assert.deepEqual(report.excludedProviderTables, ['_cf_KV']);
+    const finalManifest = {op: 'manifest', plaintextSha256: report.plaintextSha256,
+      objectSha256: {'security/synthetic': createHash('sha256').update('abc').digest('hex')},
+      vaultVersionStable: true, finalCopy: true, databaseStable: false, sourceDatabaseSha256: databaseFingerprint(records[0].result)};
+    writeFileSync(filename, prefix + JSON.stringify(sealLocal(finalManifest, pair.privateKey, s.config)) + '\n');
+    await assert.rejects(verifyArchive(filename), /Final database snapshot was not verified stable/);
+    finalManifest.databaseStable = true;
+    writeFileSync(filename, prefix + JSON.stringify(sealLocal(finalManifest, pair.privateKey, s.config)) + '\n');
+    const finalReport = await verifyArchive(filename);
+    assert.equal(finalReport.finalCopy, true); assert.equal(finalReport.databaseStableDuringCopy, true);
     writeFileSync(filename, prefix);
     await assert.rejects(verifyArchive(filename), /Incomplete backup/);
   } finally {s.sqlite.close(); rmSync(filename, {force: true}); rmdirSync(directory);}
+});
+test('final-copy fingerprint covers non-vault rows and ignores observation time', async () => {
+  const s = fixture();
+  try {
+    const before = (await s.call({op: 'database'})).result;
+    assert.equal(databaseFingerprint(before), databaseFingerprint({...before, observedAt: 'later', databaseBytes: 90000}));
+    s.sqlite.exec("UPDATE parent SET value='changed'");
+    const after = (await s.call({op: 'database'})).result;
+    assert.notEqual(databaseFingerprint(before), databaseFingerprint(after));
+  } finally {s.sqlite.close();}
+});
+test('maintenance prevents all API and agent operations and any router fallback', async () => {
+  const forbidden = {get DB() {assert.fail('Maintenance must not touch D1');}};
+  for (const path of ['/api/vault', '/api/agent/poll', '/api/login', '/api/me', '/api%2Fvault', '/']) {
+    for (const method of ['GET', 'POST', 'PUT', 'OPTIONS', 'DELETE']) {
+      const response = await migrationMaintenance(new Request('https://old.invalid' + path, {method}), forbidden);
+      assert.ok(response.status === 503 || response.status === 404 || (path === '/api/agent/poll' && method === 'POST' && response.status === 401));
+    }
+  }
+  const db = {prepare(sql) {assert.equal(sql, 'SELECT id FROM vault WHERE id=1'); return {async first() {return {id: 1};}};}};
+  const status = await migrationMaintenance(new Request('https://old.invalid/api/status'), {DB: db});
+  assert.equal(status.status, 200); assert.deepEqual(await status.json(), {initialized: true, maintenance: true});
+  const unavailable = await migrationMaintenance(new Request('https://old.invalid/api/status'), {DB: undefined});
+  assert.equal(unavailable.status, 503);
+});
+test('maintenance authenticates idle agent polls using SELECT only, so updates remain possible', async () => {
+  const token = 'c'.repeat(64), expected = createHash('sha256').update(token).digest('hex');
+  let queries = 0;
+  const DB = {prepare(sql) {
+    assert.match(sql, /^SELECT id FROM scan_agents WHERE token_hash=\?/);
+    assert.ok(!/UPDATE|INSERT|DELETE/.test(sql)); queries++;
+    return {bind(hash) {assert.equal(hash, expected); return {async first() {return {id: 'synthetic-agent'};}};}};
+  }};
+  const response = await migrationMaintenance(new Request('https://old.invalid/api/agent/poll', {method: 'POST', headers: {Authorization: 'Agent ' + token}}), {DB});
+  assert.equal(response.status, 200); assert.equal(queries, 1);
+  assert.deepEqual(await response.json(), {job: null, remote: null, ai: null, maintenance: true});
 });

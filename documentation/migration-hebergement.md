@@ -180,3 +180,38 @@ Ouvrir le lien local complet affiché, puis saisir le code personnel et un code 
 Le test appelle uniquement la nouvelle API : connexion, lecture du snapshot, déchiffrement en mémoire avec les modules habituels, puis déconnexion. Il vérifie qu’Authenticator est actif et affiche les nombres de fiches et de dossiers accessibles. Il n’envoie aucune modification du contenu du coffre. L’authentification et ses journaux habituels écrivent uniquement dans la copie Cloudflare. Les codes, jetons, clés et contenus déchiffrés ne sont ni enregistrés ni renvoyés à la page.
 
 Après réussite, `.cache/migration-handoff/new-api-login-test.json` conserve seulement le résultat, la cible, la date, les nombres de fiches/dossiers, la version du coffre et l’état de fermeture de la session. « Terminer le test local » arrête le serveur ; il expire aussi après une heure. La réussite de ce test doit précéder la copie finale, avec arrêt des écritures sur l’ancienne API et validation des données finales. Le changement d’adresse du site et des agents sera présenté au propriétaire pour validation avant publication.
+
+## Export final avant la bascule
+
+Le test du propriétaire est réussi : 818 fiches et 431 dossiers ont été lus et déchiffrés sur Cloudflare, coffre 1024, puis la session de test a été fermée. Les branches `migration-cadence-15min` et `migration-cutover` restent séparées de `main`. Les compléments de l’export final sont sur `migration-final-export` ; leur publication Git n’autorise aucune fusion ni aucun changement d’adresse.
+
+Pour la copie finale, le Worker Sites reçoit temporairement `scripts/migration-export/maintenance.mjs` en plus de l’export authentifié. Le statut reste disponible par une requête D1 en lecture seule. Les routes applicatives, y compris les lectures dont l’authentification écrit normalement dans D1, sont bloquées. Après l’export, une exception en lecture seule conserve `POST /api/agent/poll` : le jeton est contrôlé par `SELECT` (révocation et génération comprises), puis un résultat sans tâche est renvoyé, sans mise à jour de `last_seen`. C’est nécessaire pour que les anciens agents puissent rechercher et installer la future mise à jour GitHub après sa publication ; leurs autres échanges restent bloqués. Les autres chemins répondent 404 sans atteindre l’ancien routeur. Les données et les secrets restent intacts. Le mode maintenance n’expire pas automatiquement : rouvrir les écritures pendant la préparation de la cible rendrait l’archive finale périmée.
+
+Une nouvelle copie utilise un répertoire privé distinct et une nouvelle clé de **transfert**, sans remplacer les secrets de l’application ni les protections de la première archive :
+
+```powershell
+$env:WOLFGUARD_MIGRATION_DIRECTORY = 'C:/Users/Cantin/AppData/Local/WolfGuardWeb/migration/export-final-20261128'
+node scripts/migration-export/backup.mjs setup 'C:/Users/Cantin/AppData/Local/WolfGuardWeb/migration/sites-source-20261128/.sites-checkout'
+# Installer et déployer l’export temporaire avec la maintenance sur le Site existant.
+node scripts/migration-export/backup.mjs backup --final
+```
+
+`--final` exige que le statut public confirme la maintenance. Il compare non seulement la version du coffre et tous les objets R2, mais également une empreinte de **toutes les lignes et du schéma applicatif D1**, obtenue par deux lectures transactionnelles au début et à la fin de la copie. Une différence fait échouer l’export sans produire de manifeste valide. La vérification de l’archive exige ensuite cette preuve de stabilité pour une archive déclarée finale.
+
+Après vérification, retirer la route d’export et sa configuration publique, puis redéployer le Worker avec **la maintenance seule**. Garder ce blocage pendant la restauration, le déploiement du Worker Cloudflare de `migration-cutover` et le nouveau test du propriétaire. La fusion et la publication restent soumises à son accord. Les 1 024 snapshots historiques sont conservés dans l’archive complète ; la restauration D1 de destination peut continuer à importer seulement le snapshot courant et les caches publics, comme prévu.
+
+Le reçu opérationnel local `.cache/migration-handoff/final-export-status.json` indique l’état exact de l’opération, l’archive à utiliser, le rapport de vérification et le déploiement Sites. Ne pas traiter un fichier `.enc` encore en cours d’écriture comme une sauvegarde finalisée. En cas d’abandon de la bascule, remettre explicitement la version Sites normale `appgprj_6adf92c01c00819180c9ac557121425f~appgver_29b43570de1081918aa103137b914c48` ; cela permet de reprendre les écritures, mais oblige à refaire un export final avant une nouvelle tentative.
+
+### Copie finale vérifiée le 28 novembre à 14 h 01 (Paris)
+
+L’archive à utiliser pour la restauration finale est :
+
+`C:/Users/Cantin/AppData/Local/WolfGuardWeb/migration/export-final-20261128/sauvegarde-2026-11-28T12-53-13-337Z.enc`
+
+Le rapport privé `verification.json`, dans le même dossier, confirme : **copie finale**, empreinte de la base identique avant/après, version du coffre stable à **1024**, intégrité SQLite et références étrangères valides, **33 tables et 351 lignes** restaurées, **1 025 objets R2** conservés avec leurs clés et métadonnées, **1 024 snapshots** et deux champs de comptes déchiffrés. Les cinq secrets d’origine et les réglages historiques sont présents ; aucun secret applicatif n’a été remplacé. La base occupe 1 122 304 octets ; les objets totalisent 3 585 612 920 octets. Les quatre nouveaux événements depuis la première sauvegarde sont inclus. Les archives et reçus restent liés au même profil Windows DPAPI.
+
+Le fichier chiffré fait **6 382 670 701 octets**. Son SHA-256 est `34dd0b99c4dbe057fd627af2be2b1a5358f4c70baf0e56ff0b3378159cde159f` ; celui du flux clair vérifié est `027e83b9d4a4fd431aa323a416b1662a6fc7a86ac958f4220f324e3741d20216`. L’empreinte de toutes les lignes et du schéma applicatif D1 est `9ca0e0d9d026dd1b46419911f72fe70a46ae8b56af899d05a0f253db68aebc20`.
+
+Sites est en maintenance depuis **13 h 52**. La route d’export a été retirée puis le serveur redéployé avec succès à **14 h 02**, source `312b7315d82b476b272e9d41381a1f04b436e48b`, environnement toujours à la révision 10. La version Sites active est `appgprj_6adf92c01c00819180c9ac557121425f~appgver_0197b37342d48191912766a08d454ea3`, déploiement `appgdep_6b0ad0c8f0d88191b3541ff24524d0d1`. Le statut renvoie `initialized: true, maintenance: true`, l’export signé répond 404, les écritures du coffre, connexions et rapports des agents répondent 503. Le contact sans tâche d’un agent associé est conservé en lecture seule pour ne pas bloquer sa mise à jour automatique après la publication approuvée ; sans jeton, il répond 401.
+
+**La restauration finale dans Cloudflare, le déploiement de `migration-cutover`, le nouveau test du propriétaire et la fusion ne sont pas effectués par cet export.** Garder Sites dans cet état sans écriture pendant ces étapes. `main` reste au commit `dd22aaf0a3166cea90319fff40e5595aeef7b31a` ; les branches de cadence et de bascule restent non fusionnées. Ne pas remettre Sites en écriture tout en utilisant cette archive comme copie finale.
