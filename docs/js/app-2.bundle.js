@@ -3263,6 +3263,66 @@ function restoreMemoVersion(item, index, stamp = new Date().toISOString()) {
 }
 
 ;
+/* js/data/workspace-weight.js */
+'use strict';
+
+// What the shared workspace weighs, by kind of content, computed from the decrypted data in the browser.
+// Nothing leaves the page: the server never sees this breakdown. Sizes are in characters of the saved
+// JSON, which is within a few percent of the bytes (accented letters count once here, twice on the wire).
+const WEIGHT_IMAGE = /data:[a-z]+\/[a-z0-9.+-]+;base64,[A-Za-z0-9+/=]+/gi;
+
+function weightSize(value) {
+  const text = JSON.stringify(value);
+  return text ? text.length : 0;
+}
+
+function weightImages(value) {
+  let total = 0;
+  for (const match of String(value || '').matchAll(WEIGHT_IMAGE)) total += match[0].length;
+  return total;
+}
+
+function workspaceWeight({items = [], folders = [], activity = [], settings = []} = {}, topCount = 10) {
+  const categories = {text: 0, images: 0, history: 0, vault: 0, activity: weightSize(activity), folders: weightSize(folders), settings: weightSize(settings)};
+  const rows = [];
+  for (const item of items) {
+    if (item.deletedAt && item.type !== 'vault' && !item.content) continue;
+    const total = weightSize(item);
+    const history = Array.isArray(item.history) ? weightSize(item.history) : 0;
+    const images = item.type === 'vault' ? 0 : weightImages(item.content);
+    if (item.type === 'vault') categories.vault += total - history;
+    else {
+      categories.images += images;
+      categories.text += Math.max(0, total - history - images);
+    }
+    categories.history += history;
+    rows.push({id: item.id, title: String(item.title || 'Sans titre'), type: item.type || 'memo', bytes: total, history, images, versions: Array.isArray(item.history) ? item.history.length : 0});
+  }
+  const total = Object.values(categories).reduce((sum, value) => sum + value, 0);
+  rows.sort((a, b) => b.bytes - a.bytes);
+  return {
+    total,
+    items: rows.length,
+    categories: [
+      {id: 'text', label: 'Texte des fiches', bytes: categories.text},
+      {id: 'images', label: 'Images intégrées aux fiches', bytes: categories.images},
+      {id: 'history', label: 'Historique des versions', bytes: categories.history, hint: 'Peut être vidé'},
+      {id: 'vault', label: 'Coffre-fort (secrets)', bytes: categories.vault},
+      {id: 'activity', label: 'Journal d’activité', bytes: categories.activity},
+      {id: 'folders', label: 'Dossiers', bytes: categories.folders},
+      {id: 'settings', label: 'Réglages', bytes: categories.settings}
+    ].sort((a, b) => b.bytes - a.bytes),
+    top: rows.slice(0, topCount)
+  };
+}
+
+function formatWeight(bytes) {
+  return bytes >= 1048576
+    ? (bytes / 1048576).toLocaleString('fr-FR', {maximumFractionDigits: 1}) + ' Mo'
+    : Math.max(1, Math.round(bytes / 1024)).toLocaleString('fr-FR') + ' Ko';
+}
+
+;
 /* js/data/library-migration.js */
 'use strict';
 
@@ -14830,7 +14890,7 @@ async function setSettingsTab(name, focus = false) {
   workspaceUsers.unmount();
   workspaceGroups.unmount();
   workspaceJournal.unmount();
-  if(name==='data')loadSettingsStorageUsage(dialog);
+  if(name==='data'){loadSettingsStorageUsage(dialog);loadSettingsWeight(dialog);}
   if (name === 'journal') workspaceJournal.mount(dialog.querySelector('#settings-journal'));
   if (name === 'access' || name === 'blocking') workspaceAccess.mount(dialog.querySelector('#settings-'+name),name);
   if (name === 'groups') workspaceGroups.mount(dialog.querySelector('#settings-groups'));
@@ -14934,7 +14994,8 @@ async function openSettings(initialTab = 'account') {
           </div>
           ${multipleDatabases ? '<div class="settings-database-list">' + databaseFiles.map(file => '<div class="settings-database-file"><div><strong>' + esc(file.name) + '</strong><code>' + esc(file.path) + '</code><span>' + (file.id === 'main' ? 'Reglages partages' : file.itemCount.toLocaleString('fr-FR') + ' element(s)') + '</span></div><button type="button" class="settings-btn" data-storage-folder="' + esc(file.id) + '" aria-label="Afficher le dossier ' + esc(file.name) + '">' + settingsIcon('folder-open') + 'Dossier</button></div>').join('') + '</div>' : ''}
           <section class="settings-transfer" aria-labelledby="settingsTransferTitle"><h4 id="settingsTransferTitle">Importer et exporter</h4><p>Transférez vos mémos et accès autorisés dans un fichier chiffré avec un code de transfert. L’import ajoute des copies et conserve les fiches existantes.</p><div class="actions"><button type="button" class="settings-btn" id="exportDataBtn">${settingsIcon('download')}Exporter</button><button type="button" class="settings-btn" id="importDataBtn">${settingsIcon('upload')}Importer</button><input type="file" id="importDataFile" accept=".json,application/json" hidden></div><p id="dataTransferStatus" role="status" aria-live="polite"></p></section>
-          <section id="settingsStorageUsage" aria-live="polite"><p>Chargement de la répartition des espaces…</p></section><dl class="settings-data-facts">
+          <section id="settingsStorageUsage" aria-live="polite"><p>Chargement de la répartition des espaces…</p></section>
+          <section id="settingsWeight" class="settings-weight" aria-live="polite"><p>Calcul de ce qui pèse dans l’espace…</p></section><dl class="settings-data-facts">
             <div><dt>Éléments</dt><dd>${n.toLocaleString('fr-FR')}</dd></div>
             <div><dt>Données chiffrées</dt><dd>${esc(totalLabel)}</dd></div>
             <div><dt>Dépôt complet</dt><dd id="wgRepositorySize">Chargement…</dd></div>
@@ -15098,6 +15159,40 @@ function showChangeCodeForm() {
       </div>
     </div>`;
   $('#oldAccessCode').focus();
+}
+
+// What weighs the workspace down: computed here, in the browser, from the decrypted data. Each enregistrement
+// handles the whole copy on the server, so a lighter space saves faster. Only the history can be emptied here.
+async function loadSettingsWeight(dialog){
+  const host=dialog.querySelector('#settingsWeight');if(!host)return;
+  const key=state.vaultKey;
+  const [items,folders,activity,settings]=await Promise.all([all('items'),all('folders'),all('activity'),all('settings')]);
+  if(!host.isConnected||!itemActionSessionValid(key))return;
+  const weight=workspaceWeight({items,folders,activity,settings}),top=weight.categories[0]?.bytes||1;
+  const bar=row=>'<div class="settings-weight-row"><span>'+esc(row.label)+(row.hint?' <small>('+esc(row.hint)+')</small>':'')+'</span><span class="settings-weight-bar"><i style="width:'+Math.max(2,Math.round(row.bytes/top*100))+'%"></i></span><b>'+esc(formatWeight(row.bytes))+'</b></div>';
+  const withHistory=weight.top.filter(row=>row.history>0);
+  host.innerHTML='<h4 class="settings-group-title">Ce qui pèse dans l’espace : '+esc(formatWeight(weight.total))+'</h4>'
+    +'<p class="settings-row-desc">Chaque enregistrement traite l’espace entier : plus il est léger, plus c’est rapide. Ce calcul est fait ici, dans ton navigateur ; rien n’est envoyé.</p>'
+    +'<div class="settings-weight-list">'+weight.categories.map(bar).join('')+'</div>'
+    +'<h4 class="settings-group-title">Les fiches les plus lourdes</h4>'
+    +'<div class="settings-weight-table" role="table"><div class="settings-weight-head" role="row"><span>Fiche</span><span>Taille</span><span>Historique</span><span>Images</span><span></span></div>'
+    +weight.top.map(row=>'<div role="row"><span title="'+esc(row.title)+'">'+esc(row.title)+'</span><b>'+esc(formatWeight(row.bytes))+'</b><span>'+(row.history?esc(formatWeight(row.history))+' · '+row.versions+' v.':'—')+'</span><span>'+(row.images?esc(formatWeight(row.images)):'—')+'</span><span>'+(row.history?'<button type="button" class="settings-btn" data-weight-clear="'+esc(row.id)+'">Vider l’historique</button>':'')+'</span></div>').join('')+'</div>'
+    +(weight.categories.find(row=>row.id==='history')?.bytes>0?'<div class="settings-file-actions"><button type="button" class="settings-btn" id="weightClearAll">Vider l’historique de toutes les fiches ('+esc(formatWeight(weight.categories.find(row=>row.id==='history').bytes))+')</button></div>':'');
+  const clear=async ids=>{
+    if(!await appConfirm('Les anciennes versions de '+(ids.length===1?'cette fiche':'ces '+ids.length+' fiches')+' seront supprimées définitivement. Le contenu actuel n’est pas modifié.',{title:'Vider l’historique ?',confirmLabel:'Vider',danger:true}))return;
+    if(!itemActionSessionValid(key))return;
+    const current=await all('items'),targets=current.filter(item=>ids.includes(item.id)&&Array.isArray(item.history)&&item.history.length);
+    if(!targets.length)return;
+    const records=targets.map(item=>({...item,history:[]}));
+    try{
+      if(db?.native)await db.batch(records.map(record=>({action:'put',store:'items',record})));
+      else for(const record of records)await put('items',record);
+      appNotify('Historique vidé ('+records.length+' fiche'+(records.length>1?'s':'')+').');
+    }catch(error){appNotify('Historique non vidé : '+error.message,{kind:'warning'});}
+    host.innerHTML='<p>Calcul de ce qui pèse dans l’espace…</p>';loadSettingsWeight(dialog);
+  };
+  host.querySelectorAll('[data-weight-clear]').forEach(button=>button.onclick=()=>clear([button.dataset.weightClear]));
+  host.querySelector('#weightClearAll')?.addEventListener('click',()=>clear(items.filter(item=>Array.isArray(item.history)&&item.history.length).map(item=>item.id)));
 }
 
 async function loadSettingsStorageUsage(dialog){
