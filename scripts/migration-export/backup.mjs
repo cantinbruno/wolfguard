@@ -9,7 +9,7 @@ import path from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
 import {EXPORT_PATH, SECRET_NAMES, identifier} from './worker.mjs';
 
-const ROOT = path.resolve(process.env.LOCALAPPDATA || '', 'WolfGuardWeb/migration/export-20261128');
+const ROOT = path.resolve(process.env.WOLFGUARD_MIGRATION_DIRECTORY || path.join(process.env.LOCALAPPDATA || '', 'WolfGuardWeb/migration/export-20261128'));
 const ORIGIN = 'https://wolfguard-web-cantin.cantin-bruno.chatgpt.site';
 const sha = value => createHash('sha256').update(value).digest('hex');
 export function protect(operation, value) {
@@ -27,6 +27,7 @@ export function setup(checkout) {
   const acl = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
     '$p=[Console]::In.ReadToEnd().Trim();$s=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value;& icacls $p /inheritance:r /grant:r "*${s}:(OI)(CI)F" "*S-1-5-18:(OI)(CI)F" | Out-Null;exit $LASTEXITCODE'], {input: ROOT, windowsHide: true, encoding: 'utf8'});
   if (acl.status !== 0) throw new Error('Cannot protect backup directory ACL');
+  if (existsSync(configFile()) !== existsSync(keyFile())) throw new Error('Incomplete transfer configuration; use a new private directory without overwriting recovery material');
   let config;
   if (existsSync(configFile()) && existsSync(keyFile())) config = JSON.parse(readFileSync(configFile(), 'utf8'));
   else {
@@ -67,6 +68,11 @@ export function decodeEnvelope(envelope, key, config) {
     }
     return {bytes, result: payload.result};
   } finally {raw.fill(0);}
+}
+export function databaseFingerprint(database) {
+  // Ignore sampling time and allocated file size, but cover every exported
+  // application row, sequence, column definition, constraint and index.
+  return sha(JSON.stringify({schema: database.schema, tables: database.tables}));
 }
 export function sealLocal(result, key, config) {
   // Local manifest uses the same envelope format and recipient.
@@ -238,6 +244,7 @@ export async function verifyArchive(filename) {
     }
   }
   if (!manifest || manifest.plaintextSha256 !== hash.digest('hex') || !data || !data.atomic || !values || active) throw new Error('Incomplete backup');
+  if (manifest.finalCopy && (!manifest.databaseStable || manifest.sourceDatabaseSha256 !== databaseFingerprint(data))) throw new Error('Final database snapshot was not verified stable');
   if (SECRET_NAMES.slice(0, 5).some(n => !values[n])) throw new Error('Missing original runtime secrets');
   if (expectedObjects.size !== objects.size) throw new Error('Missing objects');
   for (const [name, expected] of expectedObjects) {
@@ -259,11 +266,17 @@ export async function verifyArchive(filename) {
       r2: storageSummary([...expectedObjects.values()]), requiredOriginalSecrets: SECRET_NAMES.slice(0, 5).map(name => ({name, present: !!values[name]})),
       historicalPushKeyPreserved: !!values.PUSH_VAPID_PRIVATE_KEY, restoredIntegrity: 'ok', testedRecords, testedSnapshots,
       atomicDatabaseSnapshot: true, vaultVersionStableDuringCopy: manifest.vaultVersionStable, vaultVersion: vault?.version,
+      finalCopy: !!manifest.finalCopy, databaseStableDuringCopy: manifest.databaseStable === true,
+      sourceDatabaseSha256: manifest.sourceDatabaseSha256 || null,
       excludedProviderTables: (data.providerSchema || []).filter(e => e.type === 'table').map(e => e.name),
       dailyWritesMeasured: false};
   } finally {db.close();}
 }
-export async function backup() {
+export async function backup({final = false} = {}) {
+  if (final) {
+    const status = await fetch(ORIGIN + '/api/status', {redirect: 'error', signal: AbortSignal.timeout(30000)});
+    if (!status.ok || (await status.json()).maintenance !== true) throw new Error('Final copy requires the old API to be in migration maintenance');
+  }
   const config = JSON.parse(readFileSync(configFile(), 'utf8')), key = loadPrivate();
   const filename = path.join(ROOT, 'sauvegarde-' + new Date().toISOString().replaceAll(/[:.]/g, '-') + '.enc');
   const fd = openSync(filename, 'wx', 0o600), digest = createHash('sha256');
@@ -307,7 +320,15 @@ export async function backup() {
     const stableObjects = objects.length === afterObjects.length && objects.every((o, i) => JSON.stringify(o) === JSON.stringify(afterObjects[i]));
     const stableVault = JSON.stringify(before.vault) === JSON.stringify(after.vault);
     if (!stableObjects || !stableVault) throw new Error('Source changed during copy; retry before treating this backup as complete');
-    const manifest = {op: 'manifest', completedAt: new Date().toISOString(), plaintextSha256: digest.digest('hex'), objectSha256, vaultVersionStable: stableVault};
+    const sourceDatabaseSha256 = databaseFingerprint(database.result);
+    let databaseStable = false;
+    if (final) {
+      const latest = await requestExport({op: 'database'}, key, config);
+      databaseStable = sourceDatabaseSha256 === databaseFingerprint(latest.result);
+      if (!databaseStable) throw new Error('Application database changed during final copy; do not restore this incomplete archive');
+    }
+    const manifest = {op: 'manifest', completedAt: new Date().toISOString(), plaintextSha256: digest.digest('hex'), objectSha256,
+      vaultVersionStable: stableVault, finalCopy: final, databaseStable, sourceDatabaseSha256};
     writeSync(fd, JSON.stringify(sealLocal(manifest, key, config)) + '\n');
   } finally {closeSync(fd);}
   const report = await verifyArchive(filename);
@@ -321,7 +342,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
     else if (command === 'inventory') await inventory();
     else if (command === 'diagnostics') await diagnostics();
     else if (command === 'inspect' && arg) await databaseMetadata(path.resolve(arg));
-    else if (command === 'backup') await backup();
+    else if (command === 'backup') await backup({final: arg === '--final'});
     else if (command === 'verify' && arg) console.log(JSON.stringify(await verifyArchive(path.resolve(arg)), null, 2));
     else throw new Error('Usage: backup.mjs setup CHECKOUT | inventory | backup | verify FILE');
   } catch (error) {console.error(error.message); process.exitCode = 1;}
