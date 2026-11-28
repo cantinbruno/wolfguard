@@ -96,7 +96,8 @@ async function load(){
   version=remoteVersion;return data;
 }
 async function readSnapshot(since){
-  const response=await request('vault',{skipVersion:since});
+  // `have` lets the server answer "unchanged" without preparing the whole workspace.
+  const response=await request('vault'+(Number.isSafeInteger(since)&&since>0?'?have='+since:''),{skipVersion:since});
   const latest=Number(response.headers.get('X-WG-Version'));
   if(!Number.isSafeInteger(latest)||latest<1)throw new Error('Version distante invalide.');
   if(response.data===null)return null;

@@ -71,6 +71,22 @@ test('two independent sessions recover identical ciphertext; immutable uploads u
   s.env.DB.db.close();
 });
 
+test('a client already at the current version gets an empty answer without the server opening the copy',async()=>{
+  const s=setup(),a=await activate(s),encrypted=await create(payload,'07942685');
+  try{
+    assert.equal((await s.upload(encrypted.envelope,0,a.token)).status,200);
+    const gets=s.env.BUCKET.objects,reads=[];const original=s.env.BUCKET.get.bind(s.env.BUCKET);
+    s.env.BUCKET.get=key=>{reads.push(key);return original(key);};
+    const same=await s.api('vault?have=1','GET',undefined,a.token);
+    assert.equal(same.status,204);assert.equal(same.headers.get('X-WG-Version'),'1');assert.equal(await same.text(),'');
+    assert.equal(reads.length,0,'no object is read when the version is unchanged');
+    const older=await s.api('vault?have=0','GET',undefined,a.token);
+    assert.equal(older.status,200);assert.deepEqual((await open(await older.json(),'07942685')).payload,payload);
+    const junk=await s.api('vault?have=abc','GET',undefined,a.token);assert.equal(junk.status,200);await junk.arrayBuffer();
+    assert.equal(gets.size,1);
+  }finally{s.env.DB.db.close();}
+});
+
 test('background requests do not extend four idle hours and sessions can still be revoked earlier',async()=>{
   const s=setup(),auth=await activate(s);
   try{
