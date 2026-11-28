@@ -442,24 +442,37 @@ async function boundedJSON(stream, limit = SCOPED_MAX_BYTES) {
     fail(400, 'Copie partagée invalide.');
   }
 }
+// Stored snapshots are immutable (a new object key per save), so the opened workspace of the latest one
+// is kept in memory: a warm isolate then skips reading, decrypting and parsing the whole copy again.
+// Every use works on a private clone, and a save primes the cache with what it just wrote.
+let snapshotCache = null;
 async function canonicalSnapshot(row, env) {
-  const object = await env.BUCKET.get(row.object_key);
-  if (!object?.body) fail(503, 'Copie distante indisponible.');
-  const stream = await decryptedStream(object, env);
-  if (stream.length > SCOPED_MAX_BYTES) {
-    await stream.body.cancel();
-    fail(413, 'La copie partagée dépasse la limite autorisée de 46 Mo. Réduis les pièces jointes.');
-  }
-  const envelope = await boundedJSON(stream.body),
-    master = await canonicalMaterial(row, env);
-  let source;
-  try {
-    source = await openEnvelope(envelope, master);
-  } catch {
-    fail(409, 'Le propriétaire doit ouvrir et mettre à jour la copie partagée.');
+  const master = await canonicalMaterial(row, env),
+    cacheKey = row.object_key + ':' + master.salt;
+  let source, revision;
+  if (snapshotCache?.key === cacheKey) {
+    revision = snapshotCache.revision;
+    source = structuredClone(snapshotCache.source);
+  } else {
+    const object = await env.BUCKET.get(row.object_key);
+    if (!object?.body) fail(503, 'Copie distante indisponible.');
+    const stream = await decryptedStream(object, env);
+    if (stream.length > SCOPED_MAX_BYTES) {
+      await stream.body.cancel();
+      fail(413, 'La copie partagée dépasse la limite autorisée de 46 Mo. Réduis les pièces jointes.');
+    }
+    const envelope = await boundedJSON(stream.body);
+    try {
+      source = await openEnvelope(envelope, master);
+    } catch {
+      fail(409, 'Le propriétaire doit ouvrir et mettre à jour la copie partagée.');
+    }
+    revision = envelope.revision;
+    snapshotCache = { key: cacheKey, source, revision };
+    source = structuredClone(source);
   }
   source = withVaultHomes(source, await allVaultHomes(env));
-  return { source, master, revision: envelope.revision };
+  return { source, master, revision };
 }
 async function scopedSnapshot(row, env, user, now) {
   const { source, master, revision } = await canonicalSnapshot(row, env),
@@ -488,7 +501,8 @@ async function putSnapshot(request, env, session, now) {
   const row = await state(env);
   if (row.version !== expected)
     fail(409, 'Une autre copie a changé. Verrouille puis rouvre WolfGuard pour la récupérer.');
-  let rotation = null;
+  let rotation = null,
+    primed = null;
   const rotationToken = request.headers.get('X-WG-Rotation');
   if (row.users_enabled) {
     if (rotationToken) fail(403, 'Modifie ton code personnel dans les paramètres.');
@@ -510,6 +524,7 @@ async function putSnapshot(request, env, session, now) {
       now,
       fail
     );
+    primed = { merged, salt: scoped.master.salt, revision: scoped.revision + 1 };
     const text = JSON.stringify(await sealEnvelope(merged, scoped.master, scoped.revision + 1));
     length = encoder.encode(text).length;
     incoming = new Response(text).body;
@@ -562,6 +577,13 @@ async function putSnapshot(request, env, session, now) {
       await authorize(request, env, now);
       fail(409, 'Une autre copie a changé. Verrouille puis rouvre WolfGuard pour la récupérer.');
     }
+    // The copy just committed is what the next request will read: keep it opened (JSON round trip = what a read yields).
+    if (primed && !rotation)
+      snapshotCache = {
+        key: objectKey + ':' + primed.salt,
+        source: JSON.parse(JSON.stringify(primed.merged)),
+        revision: primed.revision
+      };
     // Previous immutable objects remain available as encrypted recovery history.
     if (rotation)
       await env.DB.batch([
