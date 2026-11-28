@@ -11,6 +11,28 @@ npm run preview    # http://127.0.0.1:4173
 
 Le fichier privé est `%LOCALAPPDATA%\WolfGuardWeb\private\site-access.json` (ou le dossier de `WOLFGUARD_PRIVATE_DIR`). S'il manque, retrouver la configuration existante : ne pas créer de nouvelle clé pour contourner l'erreur. Reconstruire avant un test navigateur après toute modification des sources.
 
+## Préparer l’environnement
+
+```powershell
+node --version
+python --version
+python -m pip install -r tests/requirements.txt
+python -m playwright install chromium
+```
+
+Le frontend n’a pas de dépendances npm à installer à la racine. Le serveur a son lockfile : utiliser `npm ci` dans `server/` seulement si cette chaîne de compilation est nécessaire. Réutiliser une installation valide plutôt que dupliquer les dépendances dans plusieurs checkouts.
+
+## Frontend
+
+```powershell
+npm run build
+npm run preview
+```
+
+La prévisualisation écoute sur `http://127.0.0.1:4173`. Le build exige le fichier privé de lien déjà existant (`%LOCALAPPDATA%\WolfGuardWeb\private\site-access.json`, ou le dossier indiqué par `WOLFGUARD_PRIVATE_DIR`). S’il manque, retrouver la configuration privée ; ne pas créer une nouvelle clé pour contourner l’erreur.
+
+Les tests utilisent `.cache/site-document.html` et les sorties de compilation. Reconstruire avant un test navigateur après modification des sources.
+
 ## Les suites de tests
 
 ```mermaid
@@ -76,3 +98,7 @@ npm run format               # Prettier sur lib/wolfguard
 ```
 
 Le déploiement et les migrations sont décrits dans [Serveur](serveur.md).
+
+## Fin de tâche
+
+Mettre à jour la documentation, sélectionner les fichiers du changement, vérifier les différences préparées et suivre [Publication](publication.md). Lancer les tests sur des données synthétiques ; ne pas employer les comptes, jetons ou agents personnels pour une vérification.

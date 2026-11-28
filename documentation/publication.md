@@ -70,6 +70,42 @@ GitHub Pages publie le site dès le push, alors que l'API se déploie à part et
 
 `tests/private_entry_test.py` vérifie que seuls les en-têtes `x-wg-*` historiques sont envoyés.
 
-## Confidentialité
+## Vérifier puis publier (détail)
 
-La clé du lien privé, les fichiers `.env`, bases, secrets de signature, sauvegardes de migration et profils personnels ne sont jamais préparés ni commités ; vérifier les chemins sans afficher leurs valeurs (`node scripts/check-publication.mjs`). Après intégration, supprimer les worktrees temporaires devenus inutiles, sans nettoyer `.cache/` globalement.
+```powershell
+git status --short --untracked-files=all
+git diff
+git diff --cached
+```
+
+Repérer les changements déjà préparés avant la tâche. Ne jamais utiliser `git add .` ou `git commit -am` pour publier un travail dans un dépôt qui contient d’autres modifications.
+
+Pour une modification de `app/`, `browser/` ou d’un agent distribué : lancer `npm run build`, vérifier les sorties attendues dans `docs/`, puis les tests adaptés. Pour une modification limitée à la documentation et aux règles de reprise : vérifier les liens et chemins, le contrôle de publication et les différences ; aucune reconstruction du site n’est nécessaire.
+
+```powershell
+node scripts/check-publication.mjs
+git diff --check
+git add -- <liste-des-fichiers-du-changement>
+git diff --cached --check
+git diff --cached --stat
+git commit -m "Description du changement"
+git push origin main
+```
+
+Les chevrons ci-dessus désignent une liste à remplacer par les chemins exacts. Si des fichiers étrangers sont déjà préparés, utiliser un worktree ou un commit à chemins explicites après vérification ; ne pas les inclure silencieusement.
+
+Après le push, comparer `git rev-parse HEAD` et `git rev-parse origin/main`. Pour une publication frontend, vérifier aussi la disponibilité de la nouvelle révision publique ; un push réussi ne prouve pas à lui seul que GitHub Pages a fini.
+
+En cas de rejet du push, examiner le motif et l’état distant. Ne pas forcer l’historique. Conserver le commit local et signaler clairement ce qui reste à publier.
+
+## Ce qui est automatique
+
+Chaque changement terminé se conclut par les vérifications adaptées, un commit et un **push Git explicite**. GitHub Pages publie ensuite le dossier `docs/` de `main`.
+
+La tâche Windows `WolfGuard-Web-AutoPublish` est désactivée et ses scripts de surveillance ont été supprimés. **Ne pas la réactiver** ni recréer de surveillance. Le « push auto » de fin de tâche ne signifie pas surveiller et publier tout le dossier en continu.
+
+## Confidentialité et nettoyage (détail)
+
+La clé du lien privé, les fichiers `.env`, bases, secrets de signature et profils personnels ne doivent pas être préparés. Vérifier les chemins sans afficher leurs valeurs.
+
+Après intégration, contrôles et push : supprimer les worktrees temporaires et leurs artefacts devenus inutiles. Vérifier les chemins absolus avant toute suppression et préserver tout travail non intégré. Ne pas nettoyer globalement `.cache/` lorsqu’un autre chantier l’utilise.
