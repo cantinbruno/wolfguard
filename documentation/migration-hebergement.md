@@ -166,3 +166,7 @@ node scripts/migration-restore/restore.mjs secrets <archive.enc> wolfguard-api s
 Contrôles effectués le 28 novembre : intégrité SQLite et clés étrangères valides ; migrations 0021 à 0024 appliquées sur le schéma réel ; snapshot relu depuis D1, identique octet pour octet et déchiffré avec la vraie clé de stockage ; `GET /api/status` → `{"initialized":true}` sur les deux hôtes ; la racine répond 404 ; sans clé d’entrée, `/api/login` répond 404 « Adresse inconnue. ». Non vérifié : connexion avec le code du propriétaire et sa MFA, transition des agents, volume d’écritures quotidien.
 
 **Reste à faire avant de basculer** : une copie finale (les données ont pu changer depuis la sauvegarde de 12 h 06), la transition des agents (identifiants épinglés à l’ancienne origine ; l’ancien serveur refuse toute redirection), puis le changement d’adresse dans `browser/cloud.js`, `browser/private-entry.js`, `scripts/build-web.mjs` (CSP) et `agent/agent.mjs`, avec un retour arrière possible tant que l’ancien hébergement existe.
+
+### Rythme des agents et mise en ligne
+
+Le passage des agents à un contact toutes les 15 minutes (voir [Agents](agents/README.md)) est livré **sur la branche `migration-cadence-15min`**, pas sur `main` : l'ancien serveur considère un poste hors ligne après 20 secondes, et la mise à jour automatique des agents publierait ce rythme avant la bascule. À fusionner avec le changement d'adresse, au moment de la bascule, en déployant le serveur de la même branche sur Cloudflare.

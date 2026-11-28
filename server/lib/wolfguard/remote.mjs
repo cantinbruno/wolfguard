@@ -3,6 +3,7 @@ import { REMOTE_LIVE, desktopInput, desktopFrame } from './remote-spec.mjs';
 import { terminalView, handleTerminalAPI } from './terminal.mjs';
 import { handleFileAPI, clearFileCommands } from './files.mjs';
 import { userPolicy } from './permission-store.mjs';
+import { REACHABLE_MS, WAKE_MS } from './presence.mjs';
 const liveSQL = "('requested','preparing','active')";
 const validId = value => typeof value === 'string' && /^[a-f0-9]{32}$/.test(value);
 const key = id => 'remote/' + id + '/frame';
@@ -34,7 +35,8 @@ export async function expireRemote(env, now, h) {
       liveSQL +
       " AND ((status='requested' AND created_at<=?) OR expires_at<=? OR viewer_until<=? OR (status<>'requested' AND agent_until<=?) OR NOT EXISTS(SELECT 1 FROM sessions s WHERE s.token_hash=owner_hash AND s.expires_at>?) OR generation<>(SELECT generation FROM vault WHERE id=1) OR NOT EXISTS(SELECT 1 FROM scan_agents a WHERE a.id=agent_id AND a.revoked_at IS NULL))"
   )
-    .bind(now - 90000, now, now, now, now)
+    // A request waits for the agent's next contact before it is given up.
+    .bind(now - WAKE_MS, now, now, now, now)
     .all();
   for (const row of stale.results)
     await closeRemote(env, row.id, 'closed', now, 'Session terminée : connexion interrompue ou durée dépassée.', h);
@@ -52,9 +54,10 @@ export async function claimRemote(env, agent, now, h) {
       .first();
   if (!candidate) return null;
   const row = await env.DB.prepare(
-    "UPDATE remote_sessions SET status='preparing',lease_hash=?,agent_until=? WHERE id=? AND status='requested' RETURNING id,expires_at,mode"
+    "UPDATE remote_sessions SET status='preparing',lease_hash=?,agent_until=?,expires_at=? WHERE id=? AND status='requested' RETURNING id,expires_at,mode"
   )
-    .bind(await h.digest(lease), now + 15000, candidate.id)
+    // The 20 minutes of a session start when the agent accepts it, not while it waited for its next contact.
+    .bind(await h.digest(lease), now + 15000, now + 20 * 60000, candidate.id)
     .first();
   return row
     ? { id: row.id, lease, expiresAt: row.expires_at, ...(row.mode !== 'desktop' ? { mode: row.mode } : {}) }
@@ -77,7 +80,7 @@ export async function handleRemoteAPI(request, env, now, h) {
       .bind(agentId, auth.generation)
       .first();
     if (!agent) fail(404, 'Poste introuvable.');
-    if (agent.last_seen <= now - 20000) fail(409, 'Démarre l’agent sur le poste distant.');
+    if (agent.last_seen <= now - REACHABLE_MS) fail(409, 'Démarre l’agent sur le poste distant.');
     const metadata = await open(agent.name_cipher, agent.id + ':name');
     if (
       !metadata.capabilities?.includes('remote-consent-v1') ||
@@ -98,7 +101,7 @@ export async function handleRemoteAPI(request, env, now, h) {
     const inserted = await env.DB.prepare(
       "INSERT INTO remote_sessions(id,agent_id,generation,owner_hash,status,created_at,expires_at,viewer_until,agent_until,mode,transfer_seq) SELECT ?,?,?,?,'requested',?,?,?,0,?,0 WHERE NOT EXISTS(SELECT 1 FROM scan_jobs WHERE agent_id=? AND status IN ('queued','running')) ON CONFLICT DO NOTHING RETURNING id"
     )
-      .bind(id, agent.id, auth.generation, auth.hash, now, now + 20 * 60000, now + 120000, mode, agent.id)
+      .bind(id, agent.id, auth.generation, auth.hash, now, now + WAKE_MS, now + 120000, mode, agent.id)
       .first();
     if (!inserted)
       fail(409, 'Le poste exécute déjà un scan ou une prise en main. Termine cette opération avant de te connecter.');

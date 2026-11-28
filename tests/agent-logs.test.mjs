@@ -70,3 +70,19 @@ test('an idle agent polls less often after a quiet period',async()=>{
   assert.ok(gaps.at(-1)>=170,'slow polling once idle: '+gaps.slice(-3));
   assert.ok(times.length<30,'far fewer polls than the fast rate would give: '+times.length);
 });
+
+test('by default an idle agent contacts the server every 15 minutes, and its protection loop follows the same rhythm', async()=>{
+  const {runAgent,IDLE_POLL_MS,ACTIVE_PROTECTION_MS}=await import('../agent/agent.mjs');
+  assert.equal(IDLE_POLL_MS,15*60*1000);
+  let protection,answer={job:null,remote:null,ai:null};
+  const client={origin:'https://example.invalid',async post(){return answer;}},controller=new AbortController();
+  const realSetTimeout=globalThis.setTimeout;
+  // Only the agent loops matter: capture the delay they request without sleeping for 15 minutes.
+  const run=runAgent(client,{signal:controller.signal,pollMs:5,idleAfterMs:60,updateChecker:null,onStatus(){},protectionRunner:async(_client,options)=>{protection=options.intervalMs;}});
+  await new Promise(resolve=>realSetTimeout(resolve,20));
+  assert.equal(typeof protection,'function');
+  assert.equal(protection(),ACTIVE_PROTECTION_MS,'30 s protection reports right after startup or work');
+  await new Promise(resolve=>realSetTimeout(resolve,120));
+  assert.equal(protection(),IDLE_POLL_MS,'15 minutes once the agent has been quiet');
+  controller.abort();await run;
+});
