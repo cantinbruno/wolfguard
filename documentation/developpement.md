@@ -35,17 +35,6 @@ Les tests utilisent `.cache/site-document.html` et les sorties de compilation. R
 
 ## Les suites de tests
 
-```mermaid
-flowchart TB
-  N["npm run test:node<br>tous les tests Node, ~10 s"] --> CI["npm run test:ci<br>ce que lance GitHub Actions"]
-  PUB["Contrôle de publication"] --> CI
-  SIG["Signature"] --> CI
-  NAV["Tests navigateur clés<br>entrée privée, CSP/SRI, sessions, IP"] --> CI
-  CI --> ALL["npm test<br>suite étendue Node puis Python, longue"]
-  SEC["npm run test:security"] --> ALL
-  REP["npm run test:report"] --> ALL
-```
-
 | Commande | Contenu | Durée |
 | --- | --- | --- |
 | `npm run test:node` | Tous les tests Node (API sur D1 en mémoire, agents, droits, publication) ; `agent-signing` se lance seul | ~10 s |

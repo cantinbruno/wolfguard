@@ -2,25 +2,7 @@
 
 Cette page décrit le source du projet. Pour connaître ce qui est effectivement publié, vérifier les commits et les déploiements.
 
-
 ## Navigation et données
-
-```mermaid
-flowchart TB
-  APP["WolfGuard"] --> MEMO["Mémo<br>dossiers, fiches riches, pièces jointes,<br>modèles, historique des versions"]
-  APP --> COF["Coffre-fort<br>accès chiffrés, personnels,<br>robustesse, TOTP, partage, import CSV"]
-  APP --> OUT["Outils<br>utilitaires réseau et fichiers"]
-  APP --> SEC["Sécurité"]
-  APP --> PAR["Paramètres<br>Mon compte, Interface, Utilisateurs,<br>Groupes, Connexions, Journal, Données"]
-  SEC --> PARC["Parc de postes<br>état du parc, fiche du poste"]
-  SEC --> SCAN["Scans<br>4 parcours et cartographie"]
-  SEC --> RAP["Rapports PDF<br>et avis CERT-FR"]
-  SEC --> REM["Prise en main<br>bureau, terminal, fichiers"]
-  SRCH["Recherche Ctrl+K"] -.-> MEMO
-  SRCH -.-> COF
-  SRCH -.-> OUT
-  SRCH -.-> PAR
-```
 
 Le Mémo conserve les dossiers, sous-dossiers, fiches, contenus riches, images, pièces jointes, commandes et recherches. Le Coffre-fort classe les accès et masque les champs sensibles ; il reste personnel, y compris pour les administrateurs. Outils regroupe les utilitaires réseau et de fichiers.
 
@@ -46,34 +28,9 @@ L’enregistrement partagé envoie directement la copie chiffrée avec la versio
 
 ### Enregistrement partagé : conflits
 
-```mermaid
-sequenceDiagram
-  participant N as Navigateur
-  participant A as API
-  N->>A: PUT copie chiffrée + version chargée
-  alt version inchangée
-    A-->>N: enregistré (comparaison atomique)
-  else un autre appareil a enregistré
-    A-->>N: conflit
-    N->>A: recharge la copie récente
-    N->>N: fusionne les changements indépendants
-    N->>A: réessaie (3 tentatives au total)
-  end
-```
-
 Une modification concurrente ne perd jamais de données : le navigateur recharge la copie récente, fusionne les changements indépendants et réessaie (trois tentatives au total). Deux modifications incompatibles du même contenu restent refusées et le brouillon chiffré est conservé sur l'appareil.
 
 ## Coffre-fort
-
-```mermaid
-flowchart LR
-  F["Fiche d'accès"] --> R["Robustesse<br>estimation en bits"]
-  F --> RE["Réutilisation<br>comparée dans le navigateur"]
-  F --> PW["Fuites connues<br>k-anonymat, sur clic"]
-  F --> T["TOTP<br>code et compte à rebours"]
-  F --> SH["Lien à usage unique<br>1 h, 24 h ou 7 j"]
-  CSV["Import CSV<br>Bitwarden, KeePass, 1Password,<br>Chrome, Edge, Firefox"] --> F
-```
 
 Source : `app/js/views/vault-tools.js` (fonctions sans dépendance, testées par `tests/vault-tools.test.mjs`), `vault.js` et `vault-import.js`.
 
@@ -85,13 +42,6 @@ Source : `app/js/views/vault-tools.js` (fonctions sans dépendance, testées par
 - **Import CSV** : bouton « Importer des accès (CSV) » de la barre du coffre. Formats reconnus par leurs en-têtes : Bitwarden, KeePass, 1Password, Chrome, Edge, Firefox et CSV générique. Le fichier (5 Mo, 5 000 lignes maximum) est lu dans le navigateur, un aperçu sans mot de passe indique les accès prêts, les doublons ignorés (même nom, identifiant et URL) et les secrets TOTP invalides, puis chaque accès est chiffré à l’import dans le dossier ouvert. Le fichier n’est pas conservé : il faut le supprimer soi-même.
 
 ## Mémo : modèles, historique et tableaux
-
-```mermaid
-flowchart LR
-  FI["Fiche du Mémo"] --> H["Historique (n)<br>10 versions, chiffrées avec la fiche"]
-  H --> RS["Restaurer<br>la version remplacée est gardée"]
-  MOD["Dossier Modèles<br>6 fiches prêtes à remplir"] --> UT["Utiliser ce modèle<br>crée une fiche ordinaire"]
-```
 
 ### Modèles de fiches
 
@@ -107,14 +57,6 @@ Les versions sont stockées dans la fiche elle-même : chiffrées avec elle, sou
 
 ## Données et ergonomie (rapport du 26 novembre 2026)
 
-```mermaid
-flowchart LR
-  E["Exporter<br>fiches autorisées"] --> C["Fichier chiffré<br>code de transfert à 8 chiffres"]
-  C --> I["Importer<br>aperçu et confirmation du nombre de fiches"]
-  I --> AJ["Copies ajoutées dans les dossiers importés<br>secrets rechiffrés pour l'espace courant"]
-  I -. "fichier abîmé, code faux, droits insuffisants" .-> AN["Opération annulée en entier"]
-```
-
 Le déplacement d’une fiche ou d’un dossier conserve le dossier consulté. Le coffre regroupe le titre et l’URL dans la colonne Accès, avec une commande de copie juste à côté de chaque valeur et sans répéter le nom. Les colonnes Dossier, Protection et Actions restent alignées, même sans dossier. Les longs titres se replient sur petit écran ; les URL restent sur une ligne avec une ellipse, leur valeur complète étant disponible au survol et à la copie. La fiche permet aussi de copier l’identifiant, le mot de passe et l’hôte.
 
 Dans les mémos, sélectionner une cellule affiche la barre Tableau : fond sur les cellules sélectionnées, la ligne ou le tableau, suppression du fond et ajout/retrait de lignes et colonnes. Glisser près du bord droit d’une cellule règle la largeur, près du bord inférieur la hauteur. Les modifications se sauvegardent et s’annulent. Les couleurs explicites gardent la priorité sur les couleurs par défaut, notamment pour la cellule Économie du mémo russe. Aucun contenu personnel n’est réécrit automatiquement pour cette correction d’affichage. Les champs de mots clés sont retirés de la présentation, avec conservation des anciennes métadonnées pour la recherche.
@@ -126,16 +68,6 @@ Les enregistrements multiples du même éditeur sont empêchés. Les erreurs con
 Vérification synthétique sans fenêtre : `python tests/rapport_improvements_test.py`. Groupes et Blocage : voir [Droits](droits.md) et [Sécurité](securite.md).
 
 ## Sécurité : scans, rapports et protection
-
-```mermaid
-flowchart LR
-  P["Poste choisi"] --> S["4 scans distincts<br>cibles et réglages séparés"]
-  S --> J["Exécution sur l'agent"]
-  J --> R["Résultats chiffrés"]
-  R --> H["Fiche du poste → Historique"]
-  H --> PDF["PDF individuel ou ZIP"]
-  R --> CERT["Rapprochement CERT-FR<br>sans envoyer IP ni noms"]
-```
 
 ### Scans et cartographie
 
@@ -174,14 +106,6 @@ Dans la section Sécurité, le bouton **État du parc** ouvre une vue d’ensemb
 `Ctrl+K` (ou `Cmd+K`) ouvre la recherche sur les fiches du Mémo, les outils, le Coffre-fort et les onglets des Paramètres. Le filtre propose Tout, Mes fiches, Coffre-fort, Outils et Paramètres. Le coffre n’est indexé que par son titre, son dossier et ses étiquettes : un identifiant, un mot de passe ou une note n’est jamais recherché. Les onglets de paramètres proposés suivent les droits du compte ; choisir un résultat ouvre l’onglet. Sources : `app/js/search/engine.js`, `controller.js`, test `tests/global_search_test.py`.
 
 ## Apparence et accessibilité
-
-```mermaid
-flowchart LR
-  AM["Ambiance"] --> D["3 sombres<br>Bleu nuit, Ardoise, Contraste"]
-  AM --> CL["Clair<br>inversion de l'interface sombre"]
-  AM --> AU["Automatique<br>suit le système en direct"]
-  CL --> KEEP["Images, vidéos, bureau distant,<br>feuilles d'édition et de lecture<br>gardent leurs couleurs"]
-```
 
 ### Ambiances : Bleu nuit, Ardoise, Contraste, Clair et Automatique
 

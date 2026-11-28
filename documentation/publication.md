@@ -24,26 +24,9 @@ Fusionner sur `main` un changement d'`agent/` ou d'`app/downloads/` **publie** u
 
 ## Intégration continue
 
-```mermaid
-flowchart LR
-  PUSH["push ou pull request"] --> J1["Site, agents et API (Windows)<br>build avec une clé de lien jetable<br>publication, tests Node, signature,<br>tests navigateur clés"]
-  PUSH --> J2["Serveur (Ubuntu)<br>npm ci, npm audit, TypeScript,<br>ESLint, tests de sécurité, build"]
-  PUSH --> CQ["CodeQL<br>à chaque push et chaque lundi"]
-```
-
 La clé réelle du lien privé et les secrets du serveur ne sont jamais fournis à GitHub. Le build de CI est jeté : GitHub Pages sert le `docs/` commité. Un échec de CI ne bloque pas Pages : corriger puis pousser un nouveau commit. Le résultat se lit dans l'onglet Actions ou par `https://api.github.com/repos/cantinbruno/wolfguard/actions/runs`. Pousser un fichier de `.github/workflows/` exige un identifiant Git avec le droit `workflow`.
 
 ## Fin de chaque tâche
-
-```mermaid
-flowchart TD
-  A["1. Mettre à jour la documentation"] --> B["2. npm run build si le site ou l'agent change"]
-  B --> C["3. Tests adaptés, git diff --check"]
-  C --> D["4. git add avec des chemins explicites"]
-  D --> E["5. git diff --cached, puis commit"]
-  E --> F["6. git push origin main"]
-  F --> G["7. Vérifier GitHub Actions et Pages"]
-```
 
 ```powershell
 git status --short --untracked-files=all

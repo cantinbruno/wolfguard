@@ -2,22 +2,6 @@
 
 ## Que vérifier ?
 
-```mermaid
-flowchart TD
-  S{"Symptôme"} --> A["Le site n'a pas changé"]
-  S --> B["Le site est à jour mais pas l'API"]
-  S --> C["Session expirée malgré l'usage"]
-  S --> D["Le build refuse la clé du lien"]
-  S --> E["Un poste apparaît hors ligne"]
-  S --> F["Connexion au stockage impossible"]
-  A --> A1["Build docs/, commit, push, fin de GitHub Pages"]
-  B --> B1["L'API se déploie à part :<br>npx wrangler deploy dans server/standalone"]
-  C --> C1["Vérifier l'activité réelle, X-WG-Activity,<br>POST /api/touch et tests de reprise.<br>Ne pas remettre de durée absolue autre que 24 h"]
-  D --> D1["Retrouver le fichier privé existant,<br>ne pas générer de clé"]
-  E --> E1["En ligne = contact dans les 16 dernières minutes :<br>attendre 15 min ou le prochain contact"]
-  F --> F1["Un en-tête HTTP nouveau ou un champ obligatoire<br>incompatible avec l'API en production"]
-```
-
 | Symptôme | Vérification |
 | --- | --- |
 | Agent image Windows muet | Ressources natives et version réellement installée ([Agents](agents/README.md)) |

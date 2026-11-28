@@ -2,17 +2,6 @@
 
 Ce tableau décrit les modifications apportées à `rapport.txt` et leur vérification. Le contrôle initial du point 2 vérifiait la sélection du dossier personnel sans vérifier son masquage ; il a été remplacé par un parcours visible propriétaire/utilisateur. La reprise a aussi corrigé le plafond de 2 000 événements du journal des droits, l’état WolfGuard indûment confirmé par certains anciens relevés Defender, la perte des observations sans réponse dans les cartographies et le retour d’un checkout de compilation de plus de 800 Mo dans le projet. Les vérifications utilisent des comptes, postes et données synthétiques. Elles ne prouvent ni la mise à jour effective de chaque agent installé, ni une couverture de sécurité illimitée. Les volumes de stockage mesurent les enregistrements sérialisés. Les modifications préexistantes des scans et des groupes ont été conservées. La documentation reste dans `documentation/` ; `app/` et `browser/` sont les sources et `docs/` leur distribution générée nécessaire à GitHub Pages.
 
-```mermaid
-flowchart LR
-  R["Rapport en 25 points"] --> M["Mémo et coffre<br>1, 2, 20"]
-  R --> PA["Parc et sections<br>3, 8, 9, 10"]
-  R --> PR["Protection<br>4, 5, 6, 7, 14, 15"]
-  R --> RM["Prise en main<br>11, 12, 13"]
-  R --> SC["Scans<br>16"]
-  R --> CP["Compte et droits<br>17, 18, 19, 21, 22, 23"]
-  R --> OP["Recherche et poids<br>24, 25"]
-```
-
 | Point | Comportement intégré | Vérification |
 | --- | --- | --- |
 | 1. Mémo : déplacer un dossier à la racine | Action explicite au clic droit d’un sous-dossier. Le déplacement par glisser-déposer et le choix Racine dans le formulaire restent disponibles. | `report_workspace_test.py` : clic droit, déplacement effectif et présence au premier niveau |
@@ -42,14 +31,6 @@ flowchart LR
 | 25. Poids et structure | Documentation centralisée dans `documentation/`. Le checkout de publication de l’API 57 et ses dépendances sont sortis de `myapp`, après contrôle du commit publié et de l’absence de modifications. Les anciens travaux non intégrés restent préservés hors projet. Ce déplacement allège `myapp` mais ne libère pas d’espace disque global. | Chemins vérifiés, état Git propre du checkout déplacé, taille mesurée après nettoyage ; compilation et tests conservés |
 
 ## Portée de la protection
-
-```mermaid
-flowchart LR
-  OK["Fourni"] --> A["Analyse réactive ClamAV<br>quarantaine chiffrée"]
-  OK --> B["Surveillance système<br>selon privilèges et journaux"]
-  NO["Non fourni"] --> C["Blocage avant ouverture<br>ou exécution"]
-  NO --> D["Observation exhaustive<br>en temps réel"]
-```
 
 ClamAV assure ici une analyse réactive et une quarantaine chiffrée. Le parcours progressif des disques ne constitue pas un blocage avant ouverture ou exécution. Les liens, les fichiers partagés par liens physiques, les fichiers de plus de 64 Mo et les emplacements inaccessibles sont ignorés et comptabilisés. Une passe automatique examine au plus 100 fichiers nouveaux ou modifiés ; une passe manuelle, 2 000. Le curseur reprend ensuite son parcours plutôt que de recommencer indéfiniment par les premiers fichiers.
 

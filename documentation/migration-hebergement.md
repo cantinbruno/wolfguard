@@ -35,20 +35,6 @@ Le test préalable d'une Worker jetable a montré que l'offre gratuite ne coupe 
 
 ## Restaurer depuis une sauvegarde
 
-```mermaid
-flowchart TD
-  A["archive .enc"] --> P["restore.mjs prepare<br>déchiffre en mémoire"]
-  P --> D["data.sql<br>schéma réel + lignes"]
-  P --> O["objects.sql<br>snapshot courant en blocs"]
-  X["Migrations 0021 à 0024"] --> W
-  D --> W["wrangler d1 execute --remote --file"]
-  O --> W
-  A --> S["restore.mjs secrets<br>directement vers wrangler secret bulk"]
-  W --> DEP["npx wrangler deploy"]
-  S --> DEP
-  DEP --> T["node scripts/migration-test/server.mjs<br>test de connexion local"]
-```
-
 ```powershell
 node scripts/migration-restore/restore.mjs prepare <archive.enc> <dossier>
 cd server/standalone
@@ -70,31 +56,9 @@ L'outil `scripts/migration-export/` installe temporairement une route d'export s
 
 ## Bascule et retour arrière
 
-```mermaid
-sequenceDiagram
-  participant O as Propriétaire
-  participant S as Sites (ancien)
-  participant C as Cloudflare (nouveau)
-  participant G as GitHub Pages
-  participant A as Agents
-  O->>S: fenêtre sans écriture (maintenance)
-  O->>C: copie finale réimportée, test de connexion réussi
-  O->>G: fusion dans main et push
-  G-->>O: site pointant vers la nouvelle API
-  A->>G: mise à jour automatique vérifiée toutes les 15 min au plus
-  A->>C: identifiant migré une fois, premier contact
-```
-
 **Retour arrière** (premières heures seulement) : revenir au commit précédent de `main` renvoie le site vers Sites. Ce qui a été écrit sur Cloudflare depuis la bascule n'y est pas, et un poste déjà migré ne retrouve pas l'ancien serveur tant qu'un agent de l'ancienne adresse n'est pas republié.
 
 ## Agents : changement d'origine
-
-```mermaid
-flowchart LR
-  OLD["Identifiant du poste<br>api = ancien hôte"] --> CC["currentCredential()<br>au démarrage de la nouvelle version"]
-  CC --> NEW["api = nouvel hôte<br>même jeton, écrit une seule fois"]
-  NEW --> POLL["Contact sur la nouvelle API"]
-```
 
 `currentCredential()` (`agent/agent.mjs`) ne réécrit que l'identifiant d'un hôte connu avec un jeton bien formé ; un hôte inconnu, un jeton malformé ou un relais n'est jamais modifié. `agent/install-service.mjs` accepte les deux origines et enregistre la nouvelle. Un poste éteint migre à son prochain démarrage. Test : `tests/agent-credential-move.test.mjs`.
 
@@ -108,7 +72,6 @@ flowchart LR
 ## Annexe technique (détail de la préparation)
 
 Ces sections détaillent les mesures et outils de la préparation. Elles décrivent l’état du **28 novembre 2026** ; ce qui parle de « bascule à venir » est désormais fait (voir le haut de la page).
-
 
 ### Mesures de production du 28 novembre 2026
 

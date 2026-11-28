@@ -35,15 +35,6 @@ Le moteur reste **épinglé** à une version validée : les mises à jour autono
 
 ## Analyse et limites
 
-```mermaid
-flowchart LR
-  R["Racines : disques locaux fixes"] --> W["Parcours progressif<br>fichiers nouveaux ou modifiés,<br>30 s après la passe précédente"]
-  W --> L["Limites<br>profondeur 64, 10 000 visités,<br>64 Mio par fichier, lots de 20"]
-  L --> C["Copie privée des octets lus"]
-  C --> V["Verdict ClamAV"]
-  V -- "détection" --> Q["Vérification de l'identité et de l'empreinte<br>puis quarantaine"]
-```
-
 Les racines Windows sont les disques locaux fixes remontés par `Win32_LogicalDisk` ; avant leur découverte, la racine du disque du compte est utilisée. Le parcours comprend les répertoires accessibles des autres comptes selon les droits du service. **Non couverts** : volumes réseau, liens et jonctions, fichiers OneDrive seulement présents dans le cloud. Consulter les racines effectivement remontées et le compteur des fichiers ignorés.
 
 La surveillance vérifie les fichiers nouveaux ou modifiés, 30 secondes après la fin de la passe précédente ; un curseur reprend le parcours pour ne pas laisser les derniers répertoires sans visite (il n'est pas persisté après un redémarrage de l'agent). Limites : profondeur 64, 10 000 fichiers visités par passe, **100 fichiers examinés automatiquement ou 2 000 manuellement**, 64 Mio par fichier, analyse des archives bornée ; un lot contient 20 fichiers et 64 Mio au plus. Les opérations sont annulables et une analyse dure dix minutes au maximum. La mise en route du scanner et la taille des bases peuvent ajouter un délai notable. Une limite ou une erreur est signalée **sans produire un verdict sain**. Cette couverture ne détecte pas toutes les menaces, les attaques en mémoire ni un processus déjà exécuté.
@@ -54,15 +45,6 @@ Le moteur analyse une **copie privée** des octets lus et chaque verdict est ass
 
 ## Quarantaine et droits
 
-```mermaid
-flowchart LR
-  F["Fichier détecté"] --> E["Chiffré AES-256-GCM<br>IV aléatoire, métadonnées authentifiées"]
-  E --> K["Clé protégée par DPAPI<br>du compte de l'agent, ACL restreintes"]
-  K --> ST["Magasin local<br>ne jamais supprimer sa clé"]
-  ST --> RE["Restaurer<br>sans écraser un fichier existant"]
-  ST --> SU["Supprimer la copie<br>définitif"]
-```
-
 Les commandes sont intégrées à la fiche du poste, sans page EDR séparée. **Protection** réunit installation, analyse, signatures, activation ou suspension et politique ; **Quarantaine** présente les fichiers isolés avec recherche, Restaurer et Supprimer la copie (deux actions avec confirmation) ; les alertes s'acquittent depuis **Journal**. Pour envoyer une commande, le poste doit être connecté, ses relevés récents et les droits de gestion accordés ; les résultats restent en attente jusqu'à leur confirmation par l'agent.
 
 Contenu et métadonnées sont chiffrés en **AES-256-GCM** (IV aléatoire, données authentifiées distinctes). La clé aléatoire est protégée par **DPAPI** pour le compte Windows de l'agent ; les ACL limitent le magasin au compte autorisé, aux administrateurs et à SYSTEM, et une exécution élevée protège aussi son écriture contre le jeton non élevé. Cela ne rend pas le magasin inaccessible à un administrateur ou à un compte d'agent compromis. **Ne pas supprimer sa clé** : elle est nécessaire à la restauration.
@@ -72,13 +54,6 @@ Le magasin est dans le dossier de données de l'agent, sous `antivirus/`, limit�
 Toutes les commandes passent par les droits `edr.manage` et les restrictions **poste par poste**, contrôlés à la demande, à l'attribution et au résultat. Les requêtes ne transportent pas un chemin libre à supprimer ou restaurer, mais un **identifiant opaque** local. Une révocation ou une expiration annule une commande en cours au prochain échange ; la suspension peut annuler une analyse ou une installation déjà attribuée. Les états hors ligne sont présentés comme non confirmés. Aucun contenu de fichier analysé n'est envoyé au serveur : chemins et verdicts remontent dans la télémétrie chiffrée existante.
 
 ## Maintenance et validation
-
-```mermaid
-flowchart LR
-  S["Scripts PowerShell sources"] --> PK["Packaging<br>analyse de la syntaxe avec les octets<br>et l'encodage de l'archive"]
-  PK --> OK["Distribution"]
-  PK -. "erreur de syntaxe" .-> X["Packaging refusé"]
-```
 
 ### Incident de collecte Windows du 21 novembre 2026
 
