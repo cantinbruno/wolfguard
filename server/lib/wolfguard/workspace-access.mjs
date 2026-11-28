@@ -2,7 +2,13 @@ import { openWorkspaceKey } from './workspace-key.mjs';
 import { can, canRecord, recordLevel, recordSection, isVaultHome } from './permissions.mjs';
 const encoder = new TextEncoder(),
   decoder = new TextDecoder('utf-8', { fatal: true });
-const from64 = value => Uint8Array.from(atob(value), c => c.charCodeAt(0));
+const from64 = value => {
+  // A plain loop is several times cheaper than Uint8Array.from with a callback on multi-megabyte payloads.
+  const text = atob(value),
+    bytes = new Uint8Array(text.length);
+  for (let index = 0; index < text.length; index++) bytes[index] = text.charCodeAt(index);
+  return bytes;
+};
 const to64 = value => {
   let text = '';
   const bytes = new Uint8Array(value);

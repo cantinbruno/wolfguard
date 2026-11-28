@@ -906,7 +906,12 @@ export async function handleAPI(request, env, clock = Date.now) {
           const row = await state(env);
           if (!row.object_key)
             fail(404, 'Ouvre d’abord WolfGuard sur ton appareil principal pour transférer tes données.');
-          if (row.users_enabled) {
+          // Version check: a client that already holds this version learns it without the server
+          // decrypting, filtering and re-encrypting the whole workspace (the browser asks every 10 seconds).
+          const have = new URL(request.url).searchParams.get('have');
+          if (/^\d{1,15}$/.test(have || '') && Number(have) === row.version)
+            response = new Response(null, { status: 204, headers: { 'X-WG-Version': String(row.version) } });
+          else if (row.users_enabled) {
             const scoped = await scopedSnapshot(row, env, session.user, now);
             response = json(await sealEnvelope(scoped.visible, scoped.delivery, scoped.revision));
             response.headers.set('X-WG-Version', String(row.version));
