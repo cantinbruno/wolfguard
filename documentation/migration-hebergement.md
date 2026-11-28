@@ -2,16 +2,7 @@
 
 **État au 28 novembre 2026 : la bascule est faite.** Le site et les agents utilisent l'API Cloudflare (Worker + D1). L'ancien hébergement Sites reste en maintenance, en lecture seule, comme retour arrière provisoire.
 
-```mermaid
-flowchart LR
-  A["Sauvegarde chiffrée de Sites<br>6,38 Go, clés d'origine conservées"] --> B["Restauration locale vérifiée<br>intégrité, migrations, déchiffrement"]
-  B --> C["Copie de test sur Cloudflare<br>Worker + D1"]
-  C --> D["Test de connexion du propriétaire<br>code + MFA, 818 fiches lues"]
-  D --> E["Rythme des agents : 15 min"]
-  E --> F["Maintenance de Sites<br>puis export final"]
-  F --> G["Réimport dans une D1 neuve<br>+ nouveau test de connexion"]
-  G --> H["Fusion dans main<br>site + agents vers la nouvelle API"]
-```
+![Schéma : Migration d'hébergement : de Sites à Cloudflare](schemas/migration-hebergement.png)
 
 ## Ce qui a été décidé
 

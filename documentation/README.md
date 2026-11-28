@@ -52,5 +52,5 @@ npm run preview        # http://127.0.0.1:4173
 ## Règles de documentation
 
 - Une page par sujet, mise à jour **dans le même commit** que le changement de comportement ; pas de copie concurrente.
-- Quelques schémas Mermaid (rendus par GitHub) seulement là où ils aident vraiment ; le reste en texte et tableaux.
+- Les schémas sont des images PNG dans [`schemas/`](schemas/), avec leur source Mermaid dans `schemas/source/` pour les régénérer ; le reste est en texte et tableaux.
 - Les faits de sécurité se vérifient dans le code et les tests cités.

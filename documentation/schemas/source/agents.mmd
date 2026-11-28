@@ -1,0 +1,7 @@
+flowchart LR
+  subgraph poste["Poste"]
+    AG["agent.mjs<br>association, échanges"]
+    M["Modules<br>réseau, topologie, collecte,<br>protection, bureau, terminal, fichiers"]
+    AG --- M
+  end
+  AG -- "HTTPS, jeton d'agent" --> API["API"]

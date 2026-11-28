@@ -2,13 +2,7 @@
 
 ## La chaîne d'autorisation
 
-```mermaid
-flowchart LR
-  U["Utilisateur"] --> GM["Groupes métier<br>ex. GG_Equipe_Support"]
-  GM --> GI["Groupes d'accès<br>un par section, par niveau et par action"]
-  GI --> P["Autorisations<br>lecture, écriture, actions précises"]
-  GM -. "un groupe peut en inclure d'autres" .-> GM
-```
+![Schéma : Droits, postes et confidentialité](schemas/droits.png)
 
 Les droits suivent la chaîne **utilisateurs → groupes métier → groupes d'accès → autorisations**, inspirée des groupes de sécurité d'Active Directory. Un groupe peut contenir des utilisateurs et d'autres groupes ; ses droits s'appliquent à tous leurs membres, directement ou par imbrication. Les cycles sont refusés côté serveur, avec une profondeur maximale de 32 niveaux. Les noms et identifiants existants sont conservés. Ce modèle concerne les autorisations WolfGuard : il ne configure ni connexion LDAP ni synchronisation d'annuaire externe. Référence du modèle : [Microsoft Learn — Groupes de sécurité Active Directory](https://learn.microsoft.com/en-us/windows-server/identity/ad-ds/manage/understand-security-groups).
 
