@@ -135,6 +135,35 @@ test('the opened copy is kept between requests: reads stay correct and a save pr
   }finally{s.env.DB.db.close();}
 });
 
+test('a partial save applies only the changed records, with the same permission checks as a full save',async()=>{
+  const s=await setup();try{
+    await s.initialize();const login=await s.login('CANTIN.BRUNO@GMX.FR','09876543');const imported=await importWorkspaceMaterial(login.workspace);
+    const fetchVault=async(token=login.token,key=imported.key,salt=imported.salt)=>{const r=await s.api('vault',undefined,token);assert.equal(r.status,200);return{version:Number(r.headers.get('X-WG-Version')),opened:await openWithKey(await r.json(),key,salt)};};
+    const first=await fetchVault();
+    const send=async(token,key,salt,version,revision,patch)=>{const sealed=await sealWorkspace({settings:[],settingsDelete:[],folders:[],foldersDelete:[],activity:[],activityDelete:[],items:[],itemsDelete:[],version:2,patch:1,...patch},key,salt,revision);const body=JSON.stringify(sealed);
+      return handleAPI(new Request('https://test.invalid/api/vault?patch=1',{method:'PUT',headers:{Authorization:'Bearer '+token,'X-WG-Version':String(version),'X-WG-Size':String(Buffer.byteLength(body))},body}),s.env,()=>s.clock());};
+    const original=first.opened.payload.items[0];
+    assert.equal((await send(login.token,imported.key,imported.salt,first.version,first.opened.envelope.revision+1,{items:[{...original,title:'Titre partiel'},{id:'added-by-patch',type:'memo',title:'Ajoutée',content:'<p>x</p>',folderId:null}]})).status,200);
+    const afterPut=await fetchVault();
+    assert.equal(afterPut.opened.payload.items.find(row=>row.id===original.id).title,'Titre partiel');
+    assert.ok(afterPut.opened.payload.items.some(row=>row.id==='added-by-patch'));
+    assert.equal(afterPut.opened.payload.items.length,first.opened.payload.items.length+1,'records outside the patch are untouched');
+    assert.equal((await send(login.token,imported.key,imported.salt,afterPut.version,afterPut.opened.envelope.revision+1,{itemsDelete:['added-by-patch']})).status,200);
+    assert.ok(!(await fetchVault()).opened.payload.items.some(row=>row.id==='added-by-patch'));
+    const stale=await send(login.token,imported.key,imported.salt,first.version,first.opened.envelope.revision+1,{items:[{...original,title:'Périmé'}]});
+    assert.equal(stale.status,409,'a patch against an older version is refused like a full save');
+    const junk=await send(login.token,imported.key,imported.salt,afterPut.version+1,afterPut.opened.envelope.revision+2,{items:[{title:'sans identifiant'}]});
+    assert.equal(junk.status,400);
+    // A member who cannot see or edit that memo cannot change it through a patch either.
+    const added=await s.createMember('patch-member@example.test','12345678',login.token),member=await s.login('patch-member@example.test','12345678');
+    const memberKey=await importWorkspaceMaterial(member.workspace),current=await fetchVault(member.token,memberKey.key,memberKey.salt);
+    const denied=await send(member.token,memberKey.key,memberKey.salt,current.version,current.opened.envelope.revision+1,{items:[{...original,title:'Piraté'}]});
+    assert.ok([400,403].includes(denied.status),'unexpected '+denied.status);
+    assert.equal((await fetchVault()).opened.payload.items.find(row=>row.id===original.id).title,'Titre partiel');
+    assert.ok(added.user);
+  }finally{s.env.DB.db.close();}
+});
+
 test('a repeated account login reuses an unexpired session and renews its four-hour idle deadline',async()=>{
   const s=await setup();try{
     await s.initialize();const first=await s.login('cantin.bruno@gmx.fr','09876543');

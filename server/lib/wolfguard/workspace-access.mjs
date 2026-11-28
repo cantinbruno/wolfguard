@@ -163,6 +163,46 @@ export function validateWorkspace(payload) {
   }
   return payload;
 }
+// A save may carry only what changed: records to put and ids to delete per collection, relative to the version
+// the user currently sees. The result is the same full workspace a complete save would have sent, and it goes
+// through exactly the same permission checks (mergeScopedWorkspace).
+const PATCH_COLLECTIONS = [
+  ['items', 'id'],
+  ['folders', 'id'],
+  ['activity', 'id'],
+  ['settings', 'key']
+];
+export function applyWorkspacePatch(visible, patch) {
+  if (!patch || patch.patch !== 1 || patch.version !== 2) throw new Error('Correctif invalide.');
+  const result = { ...visible };
+  for (const [name, field] of PATCH_COLLECTIONS) {
+    const puts = patch[name],
+      deletions = patch[name + 'Delete'];
+    if (!Array.isArray(puts) || !Array.isArray(deletions) || puts.length > 100000 || deletions.length > 100000)
+      throw new Error('Correctif invalide.');
+    const replaced = new Map();
+    for (const row of puts) {
+      if (!row || typeof row !== 'object' || typeof row[field] !== 'string' || replaced.has(row[field]))
+        throw new Error('Correctif invalide.');
+      replaced.set(row[field], row);
+    }
+    const removed = new Set();
+    for (const id of deletions) {
+      if (typeof id !== 'string' || replaced.has(id)) throw new Error('Correctif invalide.');
+      removed.add(id);
+    }
+    const kept = [],
+      seen = new Set();
+    for (const row of visible[name]) {
+      seen.add(row[field]);
+      if (removed.has(row[field])) continue;
+      kept.push(replaced.has(row[field]) ? replaced.get(row[field]) : row);
+    }
+    for (const [id, row] of replaced) if (!seen.has(id)) kept.push(row);
+    result[name] = kept;
+  }
+  return result;
+}
 export async function projectWorkspace(source, user, master, delivery, now) {
   validateWorkspace(source);
   const folders = source.folders

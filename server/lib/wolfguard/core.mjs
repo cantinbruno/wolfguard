@@ -31,7 +31,8 @@ import {
   openEnvelope,
   sealEnvelope,
   projectWorkspace,
-  mergeScopedWorkspace
+  mergeScopedWorkspace,
+  applyWorkspacePatch
 } from './workspace-access.mjs';
 import { workspaceUsage } from './storage-usage.mjs';
 import { addVaultIdentity, allVaultHomes, withVaultHomes } from './personal-vault.mjs';
@@ -503,13 +504,16 @@ async function putSnapshot(request, env, session, now) {
     fail(409, 'Une autre copie a changé. Verrouille puis rouvre WolfGuard pour la récupérer.');
   let rotation = null,
     primed = null;
-  const rotationToken = request.headers.get('X-WG-Rotation');
+  const rotationToken = request.headers.get('X-WG-Rotation'),
+    patchMode = new URL(request.url).searchParams.get('patch') === '1';
+  if (patchMode && (!row.users_enabled || rotationToken)) fail(400, 'Enregistrement partiel indisponible.');
   if (row.users_enabled) {
     if (rotationToken) fail(403, 'Modifie ton code personnel dans les paramètres.');
     const scoped = await scopedSnapshot(row, env, session.user, now);
     let wanted;
     try {
-      wanted = await openEnvelope(await boundedJSON(request.body), scoped.delivery);
+      const opened = await openEnvelope(await boundedJSON(request.body), scoped.delivery);
+      wanted = patchMode ? applyWorkspacePatch(scoped.visible, opened) : opened;
     } catch (error) {
       if (error instanceof Failure) throw error;
       fail(400, 'Copie chiffrée invalide.');
