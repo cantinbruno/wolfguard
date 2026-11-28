@@ -75,6 +75,20 @@ def run():
             owner.locator('#shareRevoke').click();expect(owner.locator('#shareResult')).to_contain_text('Lien annulé')
             revoked=context().new_page();revoked.goto(link2);revoked.locator('#shareOpen').click()
             expect(revoked.locator('#shareStatus')).to_contain_text('expiré ou a déjà été utilisé',timeout=15000)
+
+            # A memo is shared the same way: read-only text, and its HTML never runs on the public page.
+            owner.get_by_role('button',name='Fermer',exact=True).click()
+            owner.locator('.workspace-section-button[data-section=library]').click();owner.wait_for_function('()=>!sectionTransition.active')
+            owner.evaluate("""async()=>{const stamp=new Date().toISOString();await put('items',{id:'m-share',type:'memo',originalType:'memo',unifiedDocument:true,unifiedDocumentVersion:2,title:'Procédure partagée',description:'',content:'<h2>Étapes</h2><p>Redémarrer <b>le service</b> <img src=x onerror=alert(1)></p>',commandBlocks:[],tags:[],facets:libraryFacets(),attachments:[],folderId:null,createdAt:stamp,updatedAt:stamp});openItem('m-share')}""")
+            owner.get_by_role('button',name='Partager avec un lien à usage unique').click()
+            owner.locator('#shareCreate').click();expect(owner.locator('#shareLink')).to_be_visible(timeout=15000)
+            memo_link=owner.locator('#shareLink').input_value()
+            reader=context().new_page();reader.goto(memo_link);reader.locator('#shareOpen').click()
+            expect(reader.locator('.share-document')).to_be_visible(timeout=15000)
+            document_text=reader.locator('.share-document').inner_text()
+            assert 'Redémarrer **le service**' in document_text and 'Étapes' in document_text,document_text
+            assert reader.locator('.share-document img').count()==0
+            owner.get_by_role('button',name='Fermer',exact=True).click()
             for width in [390,320]:
                 guest.set_viewport_size({'width':width,'height':844});assert guest.evaluate('document.documentElement.scrollWidth<=innerWidth'),width
             assert not errors,errors
