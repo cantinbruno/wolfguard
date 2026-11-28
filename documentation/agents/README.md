@@ -16,36 +16,11 @@ Le moteur commun `agent.mjs` gère l'association et les échanges avec l'API ; d
 
 ## Association d'un poste
 
-```mermaid
-sequenceDiagram
-  participant U as Utilisateur
-  participant S as Site
-  participant A as API
-  participant P as Poste
-  U->>S: Ajouter un poste, choisir le système
-  S->>A: demande un code d'association
-  A-->>S: installateur personnel ou lien d'une heure, un seul poste
-  U->>P: lance l'installateur
-  P->>A: enroll avec le code
-  A-->>P: jeton d'agent
-  S-->>U: confirmation de l'arrivée du poste
-```
-
 L'association est **indépendante** de la connexion du compte navigateur. Un lien personnel permet une association unique pendant une heure ; les jetons d'agent restent hors des archives publiques. Les permissions se règlent poste par poste et restent limitées par les droits de section ([Droits](../droits.md)) ; les opérations déjà en cours sont révoquées lorsque les accès nécessaires disparaissent.
 
 Dans le parc, le bouton **« Ajouter un poste »** ouvre une fenêtre consacrée à l'association : choix Windows, Linux ou macOS, installateur personnel ou lien à ouvrir sur un autre poste, puis confirmation automatique de son arrivée (ou signalement d'expiration). Cette fenêtre ne présente ni liste de postes, ni sélecteur du poste utilisé, ni commande de révocation ou de désinstallation. L'en-tête du parc ne contient qu'**un seul bouton d'ajout** : ne pas réintroduire un second accès de gestion dans la fiche.
 
 ## Rythme de contact
-
-```mermaid
-stateDiagram-v2
-  direction LR
-  [*] --> Rapide: démarrage
-  Rapide --> Repos: 2 min sans travail
-  Repos --> Rapide: travail reçu
-  Rapide: Rapide<br>contact toutes les 4 s,<br>protection toutes les 30 s
-  Repos: Repos<br>un contact toutes les 15 min
-```
 
 | Situation | Rythme |
 | --- | --- |
@@ -55,27 +30,9 @@ stateDiagram-v2
 
 Le serveur n'a aucun moyen d'appeler un poste : tout passe par ses contacts. Ses délais sont définis une seule fois dans `server/lib/wolfguard/presence.mjs` :
 
-```mermaid
-flowchart LR
-  C["Dernier contact"] --> E["En ligne pendant 16 min"]
-  C --> F["Relevé frais pendant 17 min"]
-  Q["Travail en attente<br>scan, session distante, commande, IA"] --> V["Valable 20 min"]
-  V --> S["Session distante : ses 20 min<br>commencent à l'acceptation"]
-```
-
 Ce rythme est ce qui permet d'héberger l'API sur l'offre gratuite de Cloudflare (100 000 requêtes par jour) : à 4 s, quelques postes l'épuiseraient. Les anciennes versions de l'agent (4 à 10 s) restent compatibles. Une session distante demandée garde ses 20 minutes complètes à partir de l'**acceptation** par le poste, pas de la demande ; la demande elle-même reste valable jusqu'à 20 minutes tant que le visionneur reste sur la page.
 
 ## Prise en main : l'accord du poste
-
-```mermaid
-flowchart TD
-  D["Demande Bureau, Terminal ou Fichiers"] --> C{"Agent récent<br>remote-consent-v1 ?"}
-  C -- non --> R["Refusé"]
-  C -- oui --> P["Popup native sur le poste"]
-  P --> Q{"Accepté ?"}
-  Q -- "refus ou 60 s sans réponse<br>ou aucun dialogue possible" --> R
-  Q -- oui --> S["Session ouverte, rien n'est échangé avant"]
-```
 
 Les trois accès exigent un **accord local pour chaque session**. Le lanceur Windows affiche une popup native ; macOS utilise le dialogue système, Linux zenity, kdialog ou xmessage. Le **refus est le choix par défaut** et l'absence de réponse expire après 60 secondes. La capture, les commandes et l'accès aux fichiers ne sont ouverts qu'après acceptation, avec maintien du bail pendant l'attente. L'API exige `remote-consent-v1` et bloque les échanges avant l'accord. Un poste sans interface graphique ou sans outil de dialogue ne donne aucun accès distant. Les mises à jour et désinstallations déclenchées via le terminal suivent aussi cet accord ; les anciens agents restent actualisables par leur mise à jour autonome ou par un installateur local.
 
@@ -86,18 +43,6 @@ Les trois accès exigent un **accord local pour chaque session**. Le lanceur Win
 Contrôles : `node --test tests/terminal.test.mjs tests/remote.test.mjs`, puis `python tests/remote_desktop_test.py` et `python tests/remote_terminal_test.py` après compilation. Le shell est testé sans fenêtre ; écrans multiples et clics sont simulés, sans capturer ni piloter le bureau de l'utilisateur.
 
 ## Le parc dans l'interface
-
-```mermaid
-flowchart LR
-  T["Tableau du parc<br>hauteur fixe, tris, filtres"] --> F["Fiche du poste"]
-  F --> V["Vue d'ensemble"]
-  F --> PR["Protection<br>moteur, politique, journal de l'agent"]
-  F --> Q["Quarantaine"]
-  F --> J["Journal<br>alertes et événements"]
-  F --> O["Outils"]
-  F --> DE["Détails<br>retirer ce poste"]
-  T --> SEL["Sélection multiple<br>mise à jour, désinstallation, réservation, export CSV"]
-```
 
 **Tableau.** Il occupe la hauteur disponible de l'écran, même avec un seul poste ; la molette et le défilement tactile restent dans la liste, les filtres, les commandes et le pied restent accessibles et les titres de colonnes restent en place. Sur téléphone, il devient des cartes avec les mêmes tris et filtres (une sélection de colonne et un bouton de sens remplacent les en-têtes), sans défilement horizontal.
 
@@ -112,16 +57,6 @@ flowchart LR
 **Menu contextuel.** Clic droit, Maj + F10 ou appui long. Sur un poste coché au sein d'une sélection multiple, il cible tous les postes cochés et affiche leur nombre ; sur un poste non coché, il cible ce seul poste. Il donne accès à la fiche, au journal, à « Outils et diagnostics » et au déplacement vers un groupe existant ou nouveau ; il défile dans les limites de l'écran et garde la navigation au clavier.
 
 ## Mise à jour et désinstallation
-
-```mermaid
-sequenceDiagram
-  participant P as Poste
-  participant W as Site (downloads)
-  P->>W: agent-release.json (vérifié après un contact sans travail)
-  W-->>P: version et empreintes SHA-256
-  P->>P: télécharge, contrôle le manifeste et les empreintes
-  P->>P: installe et redémarre, association conservée
-```
 
 La mise à jour télécharge uniquement les fichiers autorisés, contrôle le manifeste et les empreintes, puis attend le retour du poste avec la **version attendue** ; l'association est préservée. Un SHA-256 vérifié n'est **pas** une signature d'éditeur Windows : le binaire n'est pas signé Authenticode et l'achat d'un certificat a été abandonné ([Signature Windows](signature-windows.md)). Une mise à jour automatique ne s'exécute qu'après un contact authentifié sans travail : elle n'interrompt jamais un scan, une session distante ou une tâche IA.
 

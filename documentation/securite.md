@@ -27,18 +27,6 @@ L'ouverture du frontend exige le **lien privé**. La clé de ce lien n'est pas p
 
 ## Vie d'une session
 
-```mermaid
-stateDiagram-v2
-  direction LR
-  [*] --> Active: connexion code et MFA
-  Active: Active<br>chaque activité réelle<br>repousse l'échéance de 4 h
-  Active --> Expiree: 4 h sans activité
-  Active --> Expiree: 24 h après la connexion
-  Active --> Revoquee: verrouillage, changement de code ou de droits
-  Expiree --> [*]
-  Revoquee --> [*]
-```
-
 L'expiration est de **4 heures après la dernière activité réelle**, et au plus **24 heures après la connexion** (colonne `sessions.created_at`, vérifiée par le serveur et par le navigateur). Une nouvelle connexion complète (code et MFA) redémarre ce plafond. Le navigateur suit l'horloge civile et monotone. Le serveur renouvelle l'échéance via `POST /api/touch` avec un âge d'activité valide ; **le polling seul ne renouvelle pas**. Un jeton expiré ne se réactive pas. Verrouillage, révocation, changements de code ou de droits restent applicables.
 
 **Pannes réseau.** Une erreur réseau, un délai dépassé ou une indisponibilité temporaire pendant `POST /api/touch` conserve la session et déclenche une nouvelle tentative automatique ; l'activité non confirmée est renvoyée avec son âge réel. Une réponse qui refuse la session verrouille toujours l'application. Le délai local d'inactivité continue de s'appliquer pendant la coupure.
@@ -49,15 +37,6 @@ Sources : `browser/adapter.js`, `browser/tab-session.js`, `server/lib/wolfguard/
 
 ## Authenticator (MFA)
 
-```mermaid
-flowchart LR
-  A["Changer de téléphone"] --> B["Code personnel<br>+ ancien OTP ou code de secours"]
-  B --> C["Nouvel enrôlement temporaire<br>(l'ancien facteur reste actif)"]
-  C --> D{"Confirmation<br>du nouveau code ?"}
-  D -- oui --> E["Secret remplacé<br>codes de secours renouvelés<br>anciennes sessions invalidées"]
-  D -- "non ou expiré" --> F["Ancien facteur conservé"]
-```
-
 TOTP utilise six chiffres et des périodes de 30 secondes, avec consommation atomique des compteurs. Les secrets et états en attente sont chiffrés. Les codes de secours sont à usage unique ; ce ne sont pas des sauvegardes des données.
 
 Le **remplacement** exige le code personnel et l'ancien OTP ou un code de secours. Le nouvel enrôlement est temporaire ; l'ancien facteur reste actif jusqu'à confirmation du nouveau. La confirmation remplace le secret, renouvelle les codes de secours et invalide les anciennes sessions ; une annulation ou une expiration laisse l'ancien facteur actif. Source : `server/lib/wolfguard/otp.mjs`.
@@ -65,22 +44,6 @@ Le **remplacement** exige le code personnel et l'ancien OTP ou un code de secour
 Authenticator est le **seul** second facteur : Duo et la validation par notification sur téléphone ont été retirés le 27 novembre 2026 (leurs routes répondent `410`, leurs tables sont supprimées par la migration 0022). Dans Mon compte, un seul bloc « Double authentification » réunit le statut MFA, le rappel du code à six chiffres, « Changer de téléphone » et le rappel des codes de secours.
 
 ## Données et clés
-
-```mermaid
-flowchart TB
-  subgraph nav["Navigateur"]
-    K["Code personnel<br>PBKDF2 600 000 itérations"] --> KEY["Clé AES-256-GCM<br>non extractible"]
-    KEY --> ES["Espace local chiffré"]
-  end
-  subgraph srv["Serveur"]
-    SK["STORAGE_KEY<br>objets par blocs de 64 Kio"]
-    WK["WORKSPACE_KEY_ENCRYPTION_KEY<br>enveloppe de la clé partagée"]
-    AP["AUTH_PEPPER<br>codes et empreintes HMAC"]
-  end
-  ES -- "copie chiffrée" --> SK
-  SK --> D1[("D1")]
-  WK --> D1
-```
 
 **Dans le navigateur**, l'espace enregistré est chiffré avec AES-256-GCM ; la dérivation emploie PBKDF2-HMAC-SHA-256 à 600 000 itérations et les clés Web Crypto sont non extractibles. La reprise après un rafraîchissement conserve temporairement une clé non extractible et le jeton du même onglet, jamais le code personnel.
 
@@ -91,19 +54,6 @@ Les coffres personnels et le filtrage des documents restent contrôlés côté s
 Limite connue : le code à huit chiffres reste faible face à des essais **hors ligne** sur d'anciens fichiers chiffrés avec ce seul code. La MFA protège la connexion au serveur, pas ces fichiers. Une session ouverte ou un serveur compromis reste une frontière importante.
 
 ## Partage à usage unique
-
-```mermaid
-sequenceDiagram
-  participant E as Expéditeur
-  participant A as API
-  participant D as Destinataire
-  E->>E: chiffre les champs choisis (clé dans le fragment du lien)
-  E->>A: POST /api/share/create (texte chiffré seul)
-  E->>D: lien complet (canal sûr)
-  D->>A: POST /api/share/open (identifiant 128 bits)
-  A-->>D: texte chiffré, supprimé dans la même requête
-  D->>D: déchiffre avec la clé du fragment
-```
 
 La clé de déchiffrement ne quitte jamais le fragment du lien (jamais envoyé au serveur). L'ouverture lit et supprime le texte chiffré en une seule requête ; un identifiant de 128 bits aléatoires rend les essais inutiles. **Quiconque possède le lien complet peut lire le secret une fois** : l'envoyer par un canal sûr.
 
@@ -118,16 +68,6 @@ La clé de déchiffrement ne quitte jamais le fragment du lien (jamais envoyé a
 | Fichiers livrés | SHA-256 contrôle l'intégrité mais ne remplace pas Authenticode ([Signature Windows](agents/signature-windows.md)). |
 
 ## Réputation des IP
-
-```mermaid
-flowchart LR
-  R["Requête"] --> M{"Blocage manuel ?"}
-  M -- oui --> B["404 Adresse inconnue."]
-  M -- non --> S{"Réseau dans Spamhaus DROP ?"}
-  S -- oui --> B
-  S -- non --> OK["Traitement normal"]
-  L["Liste Spamhaus<br>IPv4 et IPv6"] -.-> S
-```
 
 L'API filtre l'adresse `CF-Connecting-IP` de l'edge, **jamais** un `X-Forwarded-For` fourni par le client. Les blocages manuels et les réseaux [Spamhaus DROP](https://www.spamhaus.org/blocklists/do-not-route-or-peer/) renvoient la même réponse `404 Adresse inconnue.` qu'une mauvaise URL, y compris sur `/api/entry` ; le navigateur de production rejoint alors la même destination introuvable.
 

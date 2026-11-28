@@ -2,16 +2,6 @@
 
 Page à lire au début d'une tâche : elle réunit les règles de travail du dépôt.
 
-```mermaid
-flowchart TD
-  A["1. Lire décisions et architecture"] --> B["2. git status, git diff, git log -5"]
-  B --> C["3. Repérer ce qui est déjà modifié<br>ne pas l'écraser ni le commiter sans rapport"]
-  C --> D["4. Chercher avec rg, lire le nécessaire"]
-  D --> E["5. Changement ciblé + tests adaptés"]
-  E --> F["6. Fin de tâche : doc, build, tests,<br>commit sélectif, git push origin main"]
-  F --> G["7. Vérifier GitHub Actions avant d'annoncer"]
-```
-
 Des modifications en attente ne sont pas un motif pour s'arrêter : utiliser au besoin un worktree temporaire dans `.cache/`. Jamais `git reset --hard`, `git clean -fd` ni un ajout global pour les résoudre.
 
 ## Première lecture (détail)

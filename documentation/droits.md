@@ -24,14 +24,6 @@ Dans **Paramètres → Groupes**, on crée par exemple `GG_Equipe_Support`, on y
 
 ## Les rôles
 
-```mermaid
-flowchart LR
-  I["Invité<br>rien de visible"] --> O["Observateur<br>lecture partout"]
-  O --> E["Éditeur<br>écriture partout,<br>utilisateurs en lecture"]
-  E --> AD["Administrateur<br>accès complet"]
-  PR["Propriétaire<br>protégé, non attribuable"] -.-> AD
-```
-
 Dans **Paramètres → Utilisateurs et droits → Droits**, chaque compte se règle d'abord par un **rôle**. Un rôle n'est qu'un ensemble prêt à l'emploi de groupes automatiques : le choisir coche exactement ces groupes, puis **Enregistrer les appartenances** l'applique par le même circuit qu'avant (révision des droits, déconnexion des sessions, journal des droits). Aucune modification de l'API n'a été nécessaire : les rôles vivent dans `app/js/data/user-roles.js`.
 
 | Rôle | Groupes cochés |
@@ -45,15 +37,6 @@ Dans **Paramètres → Utilisateurs et droits → Droits**, chaque compte se rè
 Les groupes métier et les groupes d'autorisation précise d'un compte ne sont **jamais modifiés** par un changement de rôle. Une combinaison qui ne correspond à aucun rôle s'affiche **Personnalisé** ; le volet « Personnaliser avec les groupes » permet de l'ajuster section par section. Tests : `tests/user-roles.test.mjs` et `tests/access_groups_workspace_test.py`.
 
 ## Groupes automatiques
-
-```mermaid
-flowchart TB
-  S["Chaque section ou paramètre"] --> L["GG_Acces_Nom_lecture"]
-  S --> W["GG_Acces_Nom_ecriture"]
-  X["Chaque action<br>créer, modifier, scanner, terminal…"] --> GA["Groupe d'action<br>(consultation incluse)"]
-  AA["GG_Acces_Application_administrateur"] --> TOUT["Accès complet"]
-  F["Section de postes<br>créée, renommée, supprimée"] --> FL["Deux groupes lecture et écriture<br>créés, renommés, supprimés avec elle"]
-```
 
 Chaque section ou paramètre possède deux groupes automatiques, `GG_Acces_<Nom>_lecture` et `GG_Acces_<Nom>_ecriture` ; `GG_Acces_Application_administrateur` donne l'accès complet. Chaque **action** possède aussi son groupe automatique (créer, modifier, supprimer, lancer un scan, ouvrir un terminal…) ; la consultation de la section est incluse lorsque la section a un droit de lecture. Les droits de postes demandent en plus la consultation Agents et le périmètre de section de postes approprié. Les groupes automatiques ont des **droits fixes** : on gère uniquement leurs utilisateurs membres et leurs groupes inclus.
 
@@ -73,41 +56,17 @@ Le premier chargement des paramètres par le propriétaire a préparé les group
 
 ## Sections de postes
 
-```mermaid
-flowchart LR
-  U["Compte"] --> G1["Groupe de l'outil<br>ex. scan, terminal"]
-  U --> G2["Groupe de la section de postes<br>ex. Serveurs en écriture"]
-  G1 --> OK{"Les deux<br>au niveau requis ?"}
-  G2 --> OK
-  OK -- oui --> A["Action sur le poste"]
-  OK -- non --> R["Refusé"]
-```
-
 Une **section de postes** organise les machines (Atelier, Bureau, Serveurs…) et crée automatiquement ses groupes `_lecture` et `_ecriture`. Pour utiliser un outil sur une section, le compte cumule le groupe de l'outil et celui de la section au niveau nécessaire. Une nouvelle section naît sans membre : elle est invisible par défaut. Dans Sécurité, créer, renommer, dupliquer, supprimer et déplacer des postes concerne les sections ; la section par défaut s'appelle **Sans section** et les nouveaux postes y arrivent. Dupliquer ne copie ni postes ni droits ; supprimer une section supprime ses deux groupes, retire ces appartenances, révoque les sessions concernées et replace ses postes dans Sans section. Déplacer un poste applique les droits de sa nouvelle section et arrête les opérations devenues interdites.
 
 Les autorisations se règlent **uniquement** dans Paramètres → Groupes : le tableau des postes et les en-têtes de section ne proposent aucun raccourci vers les droits. Les contrôles serveur couvrent l'inventaire, les scans et historiques, l'EDR, le bureau, le terminal et les fichiers. Les noms techniques `fleet_groups` et `groupLevels` restent compatibles avec le stockage existant ; la table `access_groups` reste la source unique des groupes d'accès.
 
 ## Coffres personnels et partage
 
-```mermaid
-flowchart LR
-  C["Coffre-fort"] --> P["Dossier de l'adresse mail du compte<br>ouvert directement, conteneur masqué"]
-  P --> X["Isolé, administrateurs compris"]
-  V["vault.all"] -. "n'ouvre pas les coffres des autres" .-> X
-```
-
 Les coffres sont personnels, administrateurs compris. Ouvrir le Coffre-fort sélectionne directement le dossier de l'adresse mail du compte ; revenir à la racine conserve ce dossier personnel. Le conteneur technique portant l'adresse mail reste dans les données mais n'apparaît ni dans l'arborescence, ni dans le titre, ni dans les chemins ou listes de dossiers : ses enfants sont affichés au premier niveau, et le choix **Racine** des formulaires et des déplacements désigne ce coffre personnel (son identifiant reste le parent). Le serveur filtre la copie remise au navigateur avec une clé liée au compte et à la révision des droits ; les écritures préservent les données invisibles et contrôlent les conflits de version. Supprimer un compte retire son coffre de la copie courante ; les copies techniques de récupération déjà présentes ne sont pas à effacer lors d'une réorganisation.
 
 Vérification du résultat visible : `python tests/personal_vault_navigation_test.py` (propriétaire et utilisateur classique, titres, chemins, recherche, formulaires, déplacements, rechargement, largeurs 1440, 390 et 320 px).
 
 ## Quand les droits changent
-
-```mermaid
-flowchart LR
-  M["Modification d'un groupe<br>ou d'une imbrication"] --> T["Même transaction<br>versions des comptes + groupe"]
-  T --> R["Sessions et opérations<br>des membres directs et indirects révoquées"]
-  T --> J["Journal des droits<br>chiffré, 30 jours"]
-```
 
 Tout changement de droit ou d'imbrication révoque les sessions et opérations des membres, y compris indirects, dans la même transaction de révision. Modifier les droits d'un groupe révoque tous ses membres ; déplacer un membre ne touche que lui. Un **gestionnaire délégué** ne peut pas attribuer de droits au-delà de son propre périmètre ni de son échéance, et doit pouvoir gérer les droits de tous les groupes parents concernés : un groupe vide inclus dans un groupe privilégié ne contourne pas cette règle.
 

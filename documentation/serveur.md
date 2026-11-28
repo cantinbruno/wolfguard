@@ -19,18 +19,6 @@ flowchart LR
 
 ## Modules
 
-```mermaid
-flowchart TB
-  C["core.mjs<br>entrée, connexion, sessions, snapshots"] --> U["users.mjs, otp.mjs<br>comptes et MFA"]
-  C --> P["permissions.mjs, access-groups.mjs,<br>permission-store.mjs<br>droits"]
-  C --> WS["workspace-access.mjs, personal-vault.mjs<br>espaces et coffres"]
-  C --> AC["access.mjs, threat-list.mjs<br>IP et Spamhaus"]
-  C --> AG["agents.mjs, fleet-groups.mjs,<br>presence.mjs<br>postes"]
-  AG --> RM["remote.mjs, terminal.mjs, files.mjs,<br>endpoints.mjs<br>outils distants et protection"]
-  C --> SH["share.mjs, journal.mjs, retention.mjs"]
-  C --> OS["object-store.mjs<br>objets dans D1"]
-```
-
 ### Table des modules
 
 | Domaine | Modules dans `server/lib/wolfguard/` |
@@ -53,26 +41,11 @@ L’ordre des contrôles d’une requête et la carte des routes sont décrits d
 
 ## Stockage des objets dans D1
 
-```mermaid
-flowchart LR
-  PUT["put(clé, octets)"] --> CH["Blocs de 384 Kio en base64<br>écrits sous une révision neuve"]
-  CH --> PUB["Lot atomique<br>publie la révision, supprime l'ancienne"]
-  GET["get(clé)"] --> RD["Lecture en flux, bloc par bloc<br>le total d'octets doit correspondre"]
-  PUB --> PR["Nettoyage<br>1 snapshot précédent gardé,<br>images de bureau supprimées dès la fin de session"]
-```
-
 `object-store.mjs` imite le sous-ensemble de R2 utilisé (`get`, `put`, `delete`, `customMetadata`, `httpMetadata`) dans les tables `objects` et `object_chunks` (migration 0024). Un remplacement n'est jamais visible à moitié et un envoi interrompu ne laisse aucun bloc orphelin. Seuls des octets chiffrés et des caches publics y sont stockés. La lecture accepte toute taille de bloc, ce qui permet d'importer une sauvegarde en blocs plus petits.
 
 Limites de l'offre gratuite : **500 Mo par base** et **100 000 lignes écrites par jour**. D'où un seul snapshot précédent conservé (en plus de celui du coffre), et le rythme de 15 minutes des agents. Test : `node --test tests/object-store.test.mjs`.
 
 ## Déployer l'API
-
-```mermaid
-flowchart LR
-  T["Tests et lint<br>npm run lint, tsc, node --test"] --> M["Migration éventuelle<br>wrangler d1 execute --remote --file"]
-  M --> D["npx wrangler deploy<br>depuis server/standalone"]
-  D --> V["Vérifier /api/status<br>et un test de connexion"]
-```
 
 ```powershell
 cd server

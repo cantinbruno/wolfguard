@@ -33,24 +33,6 @@ flowchart LR
 
 `server/standalone/worker.mjs` ne laisse passer que `/api/*` vers `handleAPI` (`server/lib/wolfguard/core.mjs`) ; tout le reste répond 404.
 
-```mermaid
-flowchart TD
-  R["Requête /api/…"] --> IP{"1. Adresse IP<br>bloquée ou Spamhaus ?"}
-  IP -- oui --> N404["404 Adresse inconnue."]
-  IP -- non --> CORS{"2. Origine CORS autorisée ?"}
-  CORS -- non --> N403["Refus"]
-  CORS -- oui --> CFG{"3. D1 et secrets présents ?"}
-  CFG -- non --> E503["503"]
-  CFG -- oui --> ROUTE{"4. Quelle route ?"}
-  ROUTE -- "entrée, connexion" --> PUB["Clé du lien privé<br>puis code et OTP"]
-  ROUTE -- "/api/agent/*" --> AUTHA["Jeton d'agent"]
-  ROUTE -- "autres" --> SES{"5. Session valide ?<br>4 h d'inactivité, 24 h au plus,<br>compte actif, MFA, IP"}
-  SES -- non --> E401["401"]
-  SES -- oui --> DROIT{"6. Droit can() ?<br>puis droits par poste"}
-  DROIT -- non --> E403["403"]
-  DROIT -- oui --> OK["7. Réponse<br>no-store, CSP, HSTS"]
-```
-
 Origines CORS acceptées : `wolfguard.wavetools.fr`, `cantinbruno.github.io` et l'adresse de l'API elle-même. L'IP vient uniquement de `CF-Connecting-IP`. Une erreur inattendue renvoie un message générique avec une référence de 8 caractères, retrouvable dans le journal.
 
 ### Circulation des données
@@ -93,31 +75,9 @@ Le navigateur charge le site GitHub Pages, vérifie le lien privé auprès de l�
 
 Les migrations sont dans `server/drizzle/` : une par changement, jamais réécrite. Les valeurs sensibles sont chiffrées en AES-256-GCM avec un contexte propre à chaque champ ; les identifiants recherchables sont des empreintes HMAC.
 
-```mermaid
-flowchart LR
-  D1[("D1")] --> E["Espace et sessions<br>vault, sessions, rotations,<br>login_throttle"]
-  D1 --> C["Comptes et MFA<br>users, user_invitations"]
-  D1 --> DR["Droits<br>access_groups, fleet_groups,<br>permission_audit"]
-  D1 --> RS["Réseau et journal<br>access_connections, access_blocks,<br>app_logs"]
-  D1 --> SH["Partage<br>shared_secrets"]
-  D1 --> PO["Postes et scans<br>scan_agents, scan_pairings,<br>scan_jobs, scan_intelligence"]
-  D1 --> PR["Protection<br>endpoint_states, endpoint_events,<br>endpoint_policies, endpoint_commands"]
-  D1 --> RM["Prise en main<br>remote_sessions, remote_inputs,<br>terminal_commands, remote_file_commands"]
-  D1 --> IA["IA et discussion<br>ai_jobs, chat_*"]
-  D1 --> OB["Objets chiffrés<br>objects, object_chunks"]
-```
-
 Les objets chiffrés (copies de l'espace par blocs de 64 Kio, images de bureau temporaires, liste Spamhaus) sont rangés dans D1 par `object-store.mjs` : voir [Serveur](serveur.md#stockage-des-objets-dans-d1).
 
 ## Compilation du site
-
-```mermaid
-flowchart LR
-  S["Sources<br>app/, browser/, agent/,<br>server/lib/wolfguard/permissions.mjs"] --> B["scripts/build-web.mjs"]
-  B --> G["docs/<br>bundles, SRI sha384,<br>page d'entrée chiffrée"]
-  B --> P["Archives des agents<br>app/downloads/, docs/downloads/"]
-  B --> M["Fichiers générés<br>browser/permissions.js,<br>agent-update-command.js"]
-```
 
 Le build regroupe les scripts et feuilles de style consécutifs en `app-N.bundle.*` (environ 20 scripts au lieu de 102), refuse deux déclarations globales de même nom, applique une CSP sans `unsafe-inline` ni `unsafe-eval`, calcule les SRI sur du texte normalisé en LF et chiffre le document principal avec la clé du lien privé. Ne jamais modifier `docs/` ni les archives de `downloads/` à la main : modifier les sources puis `npm run build`.
 
