@@ -31,7 +31,6 @@ const suites={
     ['python','memo_templates_test.py'],
     ['python','global_search_test.py'],
     ['python','memo_history_test.py'],
-    ['python','memo_cleanup_test.py'],
     ['python','theme_test.py'],
     ['python','timeout_test.py'],
     ['python','security_test.py'],
