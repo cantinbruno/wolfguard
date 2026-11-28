@@ -79,6 +79,23 @@ test('server rejects older agents and every exchange or action before mandatory 
   }finally{s.env.DB.db.close();}
 });
 
+test('an agent that contacts the server every 15 minutes is online, and a requested session waits for its next contact',async()=>{
+  const s=await setup();try{
+    const agent=await s.pair(['remote-consent-v1','remote-desktop-v1']);
+    await s.api('agent/poll',{},agent.auth);
+    s.advance(10*60000);
+    const list=await(await s.api('agents',undefined,s.user)).json();assert.equal(list.agents.find(a=>a.id===agent.id).online,true,'seen 10 minutes ago is still online');
+    const started=await(await s.api('remote/start',{agentId:agent.id,mode:'desktop'},s.user)).json();assert.ok(started.id);
+    // The viewer page keeps asking every minute; the agent only shows up 14 minutes later (inside its 15 minute period).
+    for(let i=0;i<14;i++){s.advance(60000);assert.equal((await(await s.api('remote/session?id='+started.id,undefined,s.user)).json()).status,'requested');}
+    const claimed=(await(await s.api('agent/poll',{},agent.auth)).json()).remote;assert.equal(claimed.id,started.id,'the next contact picks the request up');
+    assert.ok(claimed.expiresAt-s.clock()>=19*60000,'the 20 minutes of the session start at acceptance, not at the request');
+    s.advance(17*60000+1);
+    const gone=await(await s.api('agents',undefined,s.user)).json();assert.equal(gone.agents.find(a=>a.id===agent.id).online,false,'silent for more than one period plus a minute is offline');
+    assert.equal((await s.api('remote/start',{agentId:agent.id,mode:'desktop'},s.user)).status,409,'no session can be requested from an offline agent');
+  }finally{s.env.DB.db.close();}
+});
+
 test('a throttled background viewer survives ninety seconds while the agent remains alive',async()=>{
   const s=await setup();try{
     const agent=await s.pair(),session=await s.start(agent);

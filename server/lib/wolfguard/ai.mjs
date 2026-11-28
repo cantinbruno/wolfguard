@@ -4,6 +4,7 @@ export { chatInput } from './ai-input.mjs';
 import { seal, open } from './access.mjs';
 import { can, requirePermission } from './permissions.mjs';
 import { userPolicy } from './permission-store.mjs';
+import { WAKE_MS } from './presence.mjs';
 
 const validId = value => typeof value === 'string' && /^[a-f0-9]{32}$/.test(value);
 const pending = "('queued','running')";
@@ -123,7 +124,7 @@ export async function handleAI(request, env, now, h) {
         session.generation,
         cipher,
         now,
-        now + 120000,
+        now + WAKE_MS,
         agent.id,
         agent.id,
         agent.id

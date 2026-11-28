@@ -1,6 +1,7 @@
 import { accessibleAgent } from './agent-access.mjs';
 import { can, requirePermission } from './permissions.mjs';
 import { userPolicy } from './permission-store.mjs';
+import { REACHABLE_MS, REPORT_FRESH_MS, WAKE_MS } from './presence.mjs';
 import {
   endpointSnapshot,
   endpointPolicy,
@@ -115,7 +116,9 @@ export async function handleEndpointAPI(request, env, now, h) {
         ok: data.ok,
         message: typeof data.message === 'string' ? data.message.slice(0, 700) : '',
         code: typeof data.code === 'string' ? data.code.slice(0, 80) : '',
-        ...(command.action === 'collect-logs' && typeof data.logs === 'string' ? {logs: data.logs.slice(-AGENT_LOG_MAX_CHARS)} : {})
+        ...(command.action === 'collect-logs' && typeof data.logs === 'string'
+          ? { logs: data.logs.slice(-AGENT_LOG_MAX_CHARS) }
+          : {})
       };
       await env.DB.prepare(
         "UPDATE endpoint_commands SET status=?,updated_at=?,result_cipher=? WHERE id=? AND status='running'"
@@ -212,8 +215,12 @@ export async function handleEndpointAPI(request, env, now, h) {
         snapshot = row.snapshot_cipher
           ? independentWindowsProtection(await open(row.snapshot_cipher, row.id + ':endpoint-state'), now)
           : null,
-        online = row.last_seen > now - 90000,
-        fresh = online && !!row.received_at && now - row.received_at < 120000 && now - row.collected_at < 120000;
+        online = row.last_seen > now - REACHABLE_MS,
+        fresh =
+          online &&
+          !!row.received_at &&
+          now - row.received_at < REPORT_FRESH_MS &&
+          now - row.collected_at < REPORT_FRESH_MS;
       endpoints.push({
         id: row.id,
         ...metadata,
@@ -236,14 +243,21 @@ export async function handleEndpointAPI(request, env, now, h) {
   if (path === '/api/edr/command-logs' && request.method === 'GET') {
     const commandId = url.searchParams.get('id');
     if (!idOK(commandId)) fail(400, 'Action invalide.');
-    const row = await env.DB.prepare("SELECT * FROM endpoint_commands WHERE id=? AND action='collect-logs' AND status='completed'")
+    const row = await env.DB.prepare(
+      "SELECT * FROM endpoint_commands WHERE id=? AND action='collect-logs' AND status='completed'"
+    )
       .bind(commandId)
       .first();
     if (!row) fail(404, 'Journal introuvable ou pas encore reçu.');
     await permit(row.agent_id, 'edr.manage');
     requirePermission(user, 'edr.manage', fail, now);
     const result = row.result_cipher ? await open(row.result_cipher, row.id + ':endpoint-result') : null;
-    return json({id: row.id, agentId: row.agent_id, receivedAt: row.updated_at, logs: typeof result?.logs === 'string' ? result.logs : ''});
+    return json({
+      id: row.id,
+      agentId: row.agent_id,
+      receivedAt: row.updated_at,
+      logs: typeof result?.logs === 'string' ? result.logs : ''
+    });
   }
   if (path === '/api/edr/events' && request.method === 'GET') {
     const id = url.searchParams.get('agentId');
@@ -388,7 +402,7 @@ export async function handleEndpointAPI(request, env, now, h) {
           data.action,
           now,
           now,
-          now + 15 * 60000,
+          now + WAKE_MS,
           agent.id,
           now,
           user.id,

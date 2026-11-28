@@ -123,7 +123,7 @@ export async function runEndpointProtection(client,{signal,onStatus=()=>{},colle
         else onStatus('La politique de protection nécessite une intervention sur le poste.',{state:'protection-warning'});
       }
     }catch(error){if(signal?.aborted)break;if(error.status===401||error.status===403)throw error;onStatus('La surveillance locale continue ; la remontée EDR sera retentée.',{state:'protection-offline'});}
-    await delay(intervalMs,undefined,{signal}).catch(()=>{});
+    await delay(typeof intervalMs==='function'?intervalMs():intervalMs,undefined,{signal}).catch(()=>{});
   }
   }finally{pending?.controller.abort();await pending?.promise;}
 }

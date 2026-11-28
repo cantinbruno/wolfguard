@@ -12158,6 +12158,10 @@ window.WolfGuardFleetGroups=(()=>{
 /* js/ui/agent-protection.js */
 'use strict';
 
+// Agents contact the server every 15 minutes (see server/lib/wolfguard/presence.mjs): a poste is reachable for
+// 16 minutes after its last contact and its report stays fresh for one more minute.
+const AGENT_REACHABLE_MS=16*60*1000,AGENT_REPORT_FRESH_MS=17*60*1000;
+
 window.WolfGuardAgentProtection=(()=>{
   const names={'collect-logs':'Journal de l’agent','av-install':'Installation du moteur','av-scan':'Analyse des disques','av-update':'Actualisation des signatures','av-pause':'Suspension de la surveillance','av-resume':'Activation de la surveillance',refresh:'Collecte de l’état'};
   const states={queued:'En attente du poste',running:'En cours',completed:'Confirmée par le poste',failed:'Échec signalé par le poste',expired:'Expirée',cancelled:'Annulée'};
@@ -12167,7 +12171,7 @@ window.WolfGuardAgentProtection=(()=>{
     const active=()=>!signal.aborted&&id&&can('edr.read',model?.agent);
     const live=()=>active()&&host?.isConnected;
     const find=selector=>host?.querySelector(selector);
-    const fresh=()=>active()&&!model.stale&&model.agent?.online&&model.endpoint?.online&&Date.now()-model.endpoint.receivedAt<120000&&Date.now()-model.endpoint.collectedAt<120000;
+    const fresh=()=>active()&&!model.stale&&model.agent?.online&&model.endpoint?.online&&Date.now()-model.endpoint.receivedAt<AGENT_REPORT_FRESH_MS&&Date.now()-model.endpoint.collectedAt<AGENT_REPORT_FRESH_MS;
     const manage=()=>active()&&can('edr.manage',model.agent);
     const request=(path,value)=>WolfGuardCloud.agentRequest('edr'+path,value,{signal:AbortSignal.any([signal,controller.signal])});
     const actionName=action=>names[action]||(action.startsWith('av-restore:')?'Restauration du fichier':action.startsWith('av-delete:')?'Suppression de la copie':action);
@@ -12200,8 +12204,8 @@ window.WolfGuardAgentProtection=(()=>{
         if(av?.message)html+='<p class="agent-protection-description">'+esc(av.message)+'</p>';
         if(av?.scope?.length)html+='<p class="agent-protection-description"><strong>Disques surveillés</strong> '+av.scope.map(path=>'<code>'+esc(path)+'</code>').join(' ')+'</p>';
         if(!av)html+='<p class="agent-protection-description">Mettez à jour l’agent pour disposer des commandes antivirus.</p>';
-        else if(manage())html+='<div class="agent-protection-actions">'+(!av.installed?button('av-install','Réessayer l’installation',working||queued)+(working?button('av-pause','Annuler l’opération',pauseQueued):''):button('av-scan','Analyser les disques',working||queued)+button('av-update','Actualiser les signatures',working||queued)+button(av.enabled?'av-pause':'av-resume',av.enabled?'Suspendre la surveillance':'Activer la surveillance',av.enabled?pauseQueued:working||queued||row?.policy.mode==='observe'))+button('refresh','Collecter l’état',queued)+(model.agent.capabilities?.includes('agent-logs-v1')?button('collect-logs','Récupérer le journal',queued):'')+'</div>';
-        html+='<p class="agent-record-caption">Analyse progressive des fichiers nouveaux ou modifiés, sans blocage avant ouverture. Les protections du système restent actives. Les signatures sont vérifiées chaque heure.</p></section>';
+        else if(manage())html+='<div class="agent-protection-actions">'+(!av.installed?button('av-install','Réessayer l’installation',working||queued)+(working?button('av-pause','Annuler l’opération',pauseQueued):''):button('av-scan','Analyser les disques',working||queued)+button('av-update','Actualiser les signatures',working||queued)+button(av.enabled?'av-pause':'av-resume',av.enabled?'Suspendre la surveillance':'Activer la surveillance',av.enabled?pauseQueued:working||queued||row?.policy.mode==='observe'))+button('refresh','Forcer la synchronisation',queued)+(model.agent.capabilities?.includes('agent-logs-v1')?button('collect-logs','Récupérer le journal',queued):'')+'</div>';
+        html+='<p class="agent-record-caption">Analyse progressive des fichiers nouveaux ou modifiés, sans blocage avant ouverture. Les protections du système restent actives. Les signatures sont vérifiées chaque heure. Le poste contacte WolfGuard toutes les 15 minutes : une action ou une synchronisation forcée est prise en compte à son prochain contact (15 minutes au plus), puis le poste passe en rythme rapide le temps de la tâche.</p></section>';
         const policy=draft||row?.policy||{mode:'protect',realtime:true,firewall:true},disabled=!manage()||!known||busy||!model.agent.capabilities?.includes('endpoint-protection-v1');
         html+='<section class="agent-record-card agent-protection-policy"><header><h3>'+settingsIcon('sliders-horizontal')+'Politique du poste</h3></header><form data-protection-policy><fieldset '+(disabled?'disabled':'')+'><label>Mode de protection<select data-protection-field="mode"><option value="protect" '+(policy.mode==='protect'?'selected':'')+'>Protéger</option><option value="observe" '+(policy.mode==='observe'?'selected':'')+'>Observer</option></select></label><label class="agent-protection-checkbox"><input type="checkbox" data-protection-field="realtime" '+(policy.realtime?'checked':'')+'>Maintenir la surveillance WolfGuard</label><label class="agent-protection-checkbox"><input type="checkbox" data-protection-field="firewall" '+(policy.firewall?'checked':'')+'>Maintenir le pare-feu activé</label><p class="agent-record-caption">Observer suspend les analyses automatiques WolfGuard et conserve les protections du système.</p><div class="agent-protection-actions"><button type="submit" class="settings-btn primary" '+(!draft?'disabled':'')+'>Enregistrer la politique</button>'+(draft?'<button type="button" class="settings-btn" data-discard-protection>Annuler les modifications</button>':'')+'</div></fieldset></form>'+(draft&&row?.revision!==draftRevision?'<p class="agent-record-notice">La politique a changé sur le serveur. Annulez les modifications pour recharger sa nouvelle version.</p>':'')+'</section>';
         const monitor=row?.snapshot?.systemMonitor;
@@ -12357,7 +12361,7 @@ const agentsWorkspace = (() => {
       if (!can('edr.read') || !workspaceModules.allows('edr')) return {...unknown, label:'Accès non accordé'};
       if (stale || protectionStale || !endpoint?.collectedAt) return unknown;
       const age = Date.now() - endpoint.collectedAt;
-      const fresh = agent.online && age >= -300000 && age < 120000 && (!endpoint.receivedAt || Date.now() - endpoint.receivedAt < 120000);
+      const fresh = agent.online && age >= -300000 && age < AGENT_REPORT_FRESH_MS && (!endpoint.receivedAt || Date.now() - endpoint.receivedAt < AGENT_REPORT_FRESH_MS);
       const labels = {protected:'Protégé', attention:'À protéger', unknown:'À confirmer', unsupported:'Non intégrée'};
       return {health:fresh && labels[endpoint.health] ? endpoint.health : 'unknown', label:fresh ? labels[endpoint.health] || labels.unknown : 'État non confirmé', alerts:Number.isSafeInteger(endpoint.alerts) && endpoint.alerts >= 0 ? endpoint.alerts : null, snapshot:fresh ? endpoint.snapshot : null, collectedAt:endpoint.collectedAt};
     }
@@ -12921,7 +12925,7 @@ const agentsWorkspace = (() => {
         if (!data.agents.length && summary?.data?.endpoints?.length) {
           const serverTime = summary.data.serverTime || Date.now(), preferred = await setting('scanAgentId','');
           if (!live()) return;
-          data.agents = summary.data.endpoints.map(endpoint => ({...endpoint, online:endpoint.online && endpoint.lastSeen > serverTime - 20000}));
+          data.agents = summary.data.endpoints.map(endpoint => ({...endpoint, online:endpoint.online && endpoint.lastSeen > serverTime - AGENT_REACHABLE_MS}));
           data.selected = data.agents.find(agent => agent.id === preferred) || data.agents.at(-1);
         }
         if (desktopBridge.available && !data.agents.length) {

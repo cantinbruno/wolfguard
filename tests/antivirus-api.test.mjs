@@ -53,7 +53,7 @@ test('per-post read rights cannot restore files and a revoked issuer cannot comp
 test('expired antivirus work is cancelled during reporting and malformed quarantine states are refused',async()=>{
   const s=await fixture();try{
     await s.report({wolfguardAntivirus:antivirus(s.clock())});await s.api('edr/command',{agentId:s.agent.id,action:'av-update'},s.owner.token);
-    const command=(await(await s.report({wolfguardAntivirus:antivirus(s.clock())})).json()).command;s.advance(16*60000);
+    const command=(await(await s.report({wolfguardAntivirus:antivirus(s.clock())})).json()).command;s.advance(21*60000);
     const report=await(await s.report({wolfguardAntivirus:{...antivirus(s.clock()),commandId:command.id}})).json();assert.equal(report.cancelCommand,command.id);assert.equal(report.command,null);
     assert.equal((await s.report({wolfguardAntivirus:{...antivirus(s.clock()),quarantine:[{id:'../escape',status:'quarantined'}]}})).status,400);
   }finally{s.env.DB.db.close();}

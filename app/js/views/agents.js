@@ -80,7 +80,7 @@ const agentsWorkspace = (() => {
       if (!can('edr.read') || !workspaceModules.allows('edr')) return {...unknown, label:'Accès non accordé'};
       if (stale || protectionStale || !endpoint?.collectedAt) return unknown;
       const age = Date.now() - endpoint.collectedAt;
-      const fresh = agent.online && age >= -300000 && age < 120000 && (!endpoint.receivedAt || Date.now() - endpoint.receivedAt < 120000);
+      const fresh = agent.online && age >= -300000 && age < AGENT_REPORT_FRESH_MS && (!endpoint.receivedAt || Date.now() - endpoint.receivedAt < AGENT_REPORT_FRESH_MS);
       const labels = {protected:'Protégé', attention:'À protéger', unknown:'À confirmer', unsupported:'Non intégrée'};
       return {health:fresh && labels[endpoint.health] ? endpoint.health : 'unknown', label:fresh ? labels[endpoint.health] || labels.unknown : 'État non confirmé', alerts:Number.isSafeInteger(endpoint.alerts) && endpoint.alerts >= 0 ? endpoint.alerts : null, snapshot:fresh ? endpoint.snapshot : null, collectedAt:endpoint.collectedAt};
     }
@@ -644,7 +644,7 @@ const agentsWorkspace = (() => {
         if (!data.agents.length && summary?.data?.endpoints?.length) {
           const serverTime = summary.data.serverTime || Date.now(), preferred = await setting('scanAgentId','');
           if (!live()) return;
-          data.agents = summary.data.endpoints.map(endpoint => ({...endpoint, online:endpoint.online && endpoint.lastSeen > serverTime - 20000}));
+          data.agents = summary.data.endpoints.map(endpoint => ({...endpoint, online:endpoint.online && endpoint.lastSeen > serverTime - AGENT_REACHABLE_MS}));
           data.selected = data.agents.find(agent => agent.id === preferred) || data.agents.at(-1);
         }
         if (desktopBridge.available && !data.agents.length) {
