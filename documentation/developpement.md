@@ -1,82 +1,78 @@
 # Développement et vérifications
 
-Exécuter les commandes depuis la racine du dépôt, sauf mention contraire. Le projet web utilise Node.js (version 22.13 ou plus récente, `node:sqlite` est requis par les tests) et les tests navigateur utilisent Python avec Playwright.
-
-## Préparer
+Exécuter les commandes depuis la racine. Node.js 22.13 ou plus récent (`node:sqlite` est requis par les tests) ; les tests navigateur utilisent Python avec Playwright.
 
 ```powershell
-node --version
-python --version
 python -m pip install -r tests/requirements.txt
 python -m playwright install chromium
+npm run build      # exige le fichier privé du lien, jamais une clé de remplacement
+npm run preview    # http://127.0.0.1:4173
 ```
 
-Le frontend n’a pas de dépendances npm à installer à la racine. Le serveur a son lockfile : utiliser `npm ci` dans `server/` seulement si cette chaîne de compilation est nécessaire. Réutiliser une installation valide plutôt que dupliquer les dépendances dans plusieurs checkouts.
+Le fichier privé est `%LOCALAPPDATA%\WolfGuardWeb\private\site-access.json` (ou le dossier de `WOLFGUARD_PRIVATE_DIR`). S'il manque, retrouver la configuration existante : ne pas créer de nouvelle clé pour contourner l'erreur. Reconstruire avant un test navigateur après toute modification des sources.
 
-## Frontend
+## Les suites de tests
 
-```powershell
-npm run build
-npm run preview
+```mermaid
+flowchart TB
+  N["npm run test:node<br>tous les tests Node, ~10 s"] --> CI["npm run test:ci<br>ce que lance GitHub Actions"]
+  PUB["Contrôle de publication"] --> CI
+  SIG["Signature"] --> CI
+  NAV["Tests navigateur clés<br>entrée privée, CSP/SRI, sessions, IP"] --> CI
+  CI --> ALL["npm test<br>suite étendue Node puis Python, longue"]
+  SEC["npm run test:security"] --> ALL
+  REP["npm run test:report"] --> ALL
 ```
 
-La prévisualisation écoute sur `http://127.0.0.1:4173`. Le build exige le fichier privé de lien déjà existant (`%LOCALAPPDATA%\WolfGuardWeb\private\site-access.json`, ou le dossier indiqué par `WOLFGUARD_PRIVATE_DIR`). S’il manque, retrouver la configuration privée ; ne pas créer une nouvelle clé pour contourner l’erreur.
-
-Les tests utilisent `.cache/site-document.html` et les sorties de compilation. Reconstruire avant un test navigateur après modification des sources.
-
-## Suites de tests
-
-Les listes de tests sont définies une seule fois dans `scripts/run-tests.mjs` ; les scripts npm l’appellent (`node scripts/run-tests.mjs --list` affiche les suites). Les étapes s’exécutent dans l’ordre et s’arrêtent au premier échec.
-
-| Commande | Contenu | Durée indicative |
+| Commande | Contenu | Durée |
 | --- | --- | --- |
-| `npm run test:node` | Tous les tests Node (sauf `agent-signing`, à lancer seul) : API sur D1 en mémoire, agents, permissions, publication | ~10 s |
-| `npm run test:ci` | Ce que lance GitHub Actions : publication, tous les tests Node, signature, tests navigateur clés | quelques minutes |
-| `npm run test:security` | Contrôle de publication et tests de sécurité Node | ~10 s |
-| `npm run test:report` | Rapports, groupes, antivirus, outils distants, tests navigateur associés | quelques minutes |
-| `npm test` | Suite étendue Node puis Python | longue |
+| `npm run test:node` | Tous les tests Node (API sur D1 en mémoire, agents, droits, publication) ; `agent-signing` se lance seul | ~10 s |
+| `npm run test:ci` | Publication, tests Node, signature, tests navigateur clés | quelques minutes |
+| `npm run test:security` | Publication et sécurité | ~10 s |
+| `npm run test:report` | Rapports, groupes, antivirus, outils distants | quelques minutes |
 | `node --test tests/security.test.mjs` dans `server/` | Contrôles propres au Worker | ~1 s |
 
-Pour ajouter un test à une suite, modifier uniquement `scripts/run-tests.mjs`. Un nouveau fichier `tests/*.test.mjs` est inclus automatiquement dans `test:node` et `test:ci`.
-
-Seuls les tests importants sont conservés (sécurité, connexion, droits, coffre, agents, publication) ; les tests d’apparence et d’animation ont été supprimés le 27 novembre 2026. Les tests Python lancent Chromium **sans fenêtre** (`p.chromium.launch()`, mode headless par défaut) avec des profils temporaires et des comptes synthétiques.
+Les listes sont définies **une seule fois** dans `scripts/run-tests.mjs` (`--list` les affiche). Un nouveau `tests/*.test.mjs` entre tout seul dans `test:node` et `test:ci`. Seuls les tests importants sont gardés (sécurité, connexion, droits, coffre, agents, publication) ; les tests d'apparence et d'animation ont été supprimés. Les tests navigateur lancent Chromium **sans fenêtre**, avec des profils temporaires et des comptes synthétiques.
 
 ## Choisir les tests utiles
 
-| Sujet modifié | Contrôles ciblés |
+| Sujet modifié | Contrôles |
 | --- | --- |
-| Documentation, liens et règles de reprise | Liens Markdown locaux, chemins cités, absence de secrets, `git diff --check` |
-| Connexion, MFA | `node --test tests/users.test.mjs tests/cloud.test.mjs` ; tests sans fenêtre `tests/otp_workspace_test.py`, `tests/mandatory_mfa_test.py` |
-| Inactivité et rafraîchissement | `node --test tests/users.test.mjs tests/cloud.test.mjs` ; `python tests/session_resume_test.py` |
-| Blocage d’IP et réputation | `node --test tests/threat-list.test.mjs tests/access.test.mjs` ; `python tests/access_workspace_test.py` |
-| Permissions par poste | `node --test tests/permissions.test.mjs tests/access.test.mjs` ; `python tests/security_permissions_test.py` |
-| Frontend et navigation Sécurité | `python tests/security_navigation_test.py` et `python tests/agents_console_test.py` |
+| Connexion, MFA | `node --test tests/users.test.mjs tests/cloud.test.mjs` ; `python tests/otp_workspace_test.py`, `tests/mandatory_mfa_test.py` |
+| Inactivité, rafraîchissement | `python tests/session_resume_test.py` |
+| IP et réputation | `node --test tests/threat-list.test.mjs tests/access.test.mjs` ; `python tests/access_workspace_test.py` |
+| Droits | `node --test tests/permissions.test.mjs tests/access-groups.test.mjs tests/user-roles.test.mjs` ; `python tests/access_groups_workspace_test.py` |
 | Sécurité et chiffrement | `npm run test:security` ; `python tests/security_test.py` |
-| Agent et mises à jour | `node --test tests/agent.test.mjs tests/agent-update.test.mjs tests/agent-posix.test.mjs` |
-| Antivirus intégré et quarantaine | `node --test tests/antivirus.test.mjs tests/antivirus-api.test.mjs tests/endpoint.test.mjs` ; `python tests/antivirus_workspace_test.py` |
-| Bureau, terminal et fichiers | `node --test tests/remote.test.mjs tests/terminal.test.mjs tests/files.test.mjs tests/hardening.test.mjs` |
+| Agent et mises à jour | `node --test tests/agent.test.mjs tests/agent-update.test.mjs tests/agent-posix.test.mjs tests/agent-credential-move.test.mjs` |
+| Antivirus et quarantaine | `node --test tests/antivirus*.test.mjs tests/endpoint.test.mjs` ; `python tests/antivirus_workspace_test.py` |
+| Bureau, terminal, fichiers | `node --test tests/remote.test.mjs tests/terminal.test.mjs tests/files.test.mjs` |
+| Stockage D1 | `node --test tests/object-store.test.mjs` |
 | Publication | `node scripts/check-publication.mjs` ; `node --test tests/publication.test.mjs` |
 
-Vérifier que chaque fichier existe avant de lancer la commande. Les scripts de `package.json` sont la référence pour les commandes du dépôt. Le contrôle de publication vérifie aussi les archives d’agents et peut donc prendre du temps.
-
-`npm test` est la suite étendue. Ne pas la relancer entièrement après un changement de prose si les contrôles adaptés suffisent. Les tests natifs Windows, PowerShell de durée de vie de l’agent et `remote-windows-native.mjs` ne sont pas à lancer sur le bureau de l’utilisateur sans demande explicite.
+Vérifier que chaque fichier existe avant de le lancer. Les tests natifs Windows, de capture, de saisie ou de fenêtres ne se lancent **jamais** sur le bureau de l'utilisateur sans demande explicite.
 
 ## Écrire un test
 
-- Un agent de test déclare les capacités qu’il simule lors de son premier `agent/poll`. Une session Bureau, Terminal ou Fichiers exige `remote-consent-v1` puis l’accord explicite `POST /api/agent/remote/consent` avec `status:'accepted'` avant tout échange (voir `remote()` dans `tests/hardening.test.mjs`).
-- Les tests navigateur démarrent l’API de test avec `node_executable()` (`tests/node_runtime.py`) : le runtime privé de l’agent s’il existe, sinon le Node du `PATH`.
-- Comparer les chemins Windows sous leur forme canonique (`fs.realpath`) : l’agent renvoie la lettre de lecteur dans sa casse réelle (`C:`), alors que le terminal de VS Code peut démarrer en `c:`.
-- `tests/publication.test.mjs` modifie temporairement `app/downloads/WolfGuard-Agent-Windows.exe` pour vérifier le refus. Ne pas l’exécuter en parallèle de `tests/agent-signing.test.mjs`, qui contrôle que ces fichiers restent inchangés ; lancer ce dernier seul.
-- Dans un test Playwright qui intercepte l’API avec `context.route`, appeler `context.unroute_all(behavior='wait')` avant `context.close()` pour laisser finir les requêtes en cours.
+- Un agent de test déclare ses capacités au premier `agent/poll`. Bureau, Terminal et Fichiers exigent `remote-consent-v1` puis l'accord `POST /api/agent/remote/consent` avec `status:'accepted'` avant tout échange.
+- Les tests navigateur démarrent l'API de test avec `node_executable()` (`tests/node_runtime.py`).
+- Comparer les chemins Windows sous forme canonique (`fs.realpath`) : l'agent renvoie la lettre de lecteur dans sa casse réelle.
+- `tests/publication.test.mjs` modifie temporairement un exécutable d'agent : ne pas le lancer en parallèle de `tests/agent-signing.test.mjs`.
+- Avec `context.route` dans Playwright, appeler `context.unroute_all(behavior='wait')` avant `context.close()`.
+- Une insertion CSS peut casser un sélecteur voisin : après toute insertion, vérifier le contexte du sélecteur ; `tests/theme_test.py` contrôle que la page remplit la fenêtre sur quatre écrans. Ne jamais baisser un seuil de test avant d'avoir compris l'échec.
 
 ## Tests à remettre à jour
 
-`tests/scan_workspace_test.py`, `tests/agent_workspace_test.py` et `tests/certfr_workspace_test.py` attendent encore l’ancien affichage des rapports et de l’historique de scans (`#wgScanMetrics`, `#wgScanReportStamp`, `[data-history-open]`), retiré par la décision du 26 novembre 2026 (rapports en PDF dans la fiche du poste). Ils échouaient déjà avant les changements du 27 novembre et sont sortis des suites ; leurs fonctions utilitaires restent utilisées par d’autres tests.
+`tests/scan_workspace_test.py`, `tests/agent_workspace_test.py` et `tests/certfr_workspace_test.py` attendent l'ancien affichage des rapports de scan, retiré par la décision du 26 novembre (rapports en PDF dans la fiche du poste). Ils sont sortis des suites ; leurs fonctions utilitaires servent encore à d'autres tests.
 
 ## Serveur
 
-Dans `server/` : `npm ci`, `node --test tests/security.test.mjs`, `npm run lint` (aucun avertissement toléré), `npm run build`. Le code de `server/lib/wolfguard/` est mis en forme par Prettier (`npm run format`, réglages dans `server/.prettierrc.json`) : le relancer après une modification. Une modification de schéma exige une migration supplémentaire ; ne pas modifier une migration déjà utilisée en production. Le déploiement est décrit dans [Serveur](serveur.md).
+```powershell
+cd server
+npm ci
+npm run lint                 # aucun avertissement toléré
+npx tsc --noEmit -p .
+node --test tests/security.test.mjs
+npm run format               # Prettier sur lib/wolfguard
+```
 
-## Fin de tâche
-
-Mettre à jour la documentation, sélectionner les fichiers du changement, vérifier les différences préparées et suivre [Publication](publication.md). Lancer les tests sur des données synthétiques ; ne pas employer les comptes, jetons ou agents personnels pour une vérification.
+Le déploiement et les migrations sont décrits dans [Serveur](serveur.md).
