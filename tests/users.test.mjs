@@ -4,7 +4,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {readFileSync,readdirSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {handleAPI} from '../server/lib/wolfguard/core.mjs';
-import {create,workspaceMaterial,importWorkspaceMaterial,openWithKey} from '../browser/crypto.js';
+import {create,workspaceMaterial,importWorkspaceMaterial,openWithKey,seal as sealWorkspace} from '../browser/crypto.js';
 import {normalizeUsername,usernameHash} from '../server/lib/wolfguard/users.mjs';
 import {seal} from '../server/lib/wolfguard/access.mjs';
 import {encodeSecret,otpAt,matchingStep} from '../server/lib/wolfguard/otp.mjs';
@@ -114,6 +114,26 @@ async function setup(){
   const createMember=async(username,code,token)=>{const response=await api('users/create',{username},token);assert.equal(response.status,201,await response.clone().text());const result=await response.json();assert.equal((await api('account/complete',{ticket:result.invitation.ticket,username,code})).status,200);return result;};
   return{env,api,owner,initialize,login,createMember,encrypted,payload,material,clock:()=>now,advance:ms=>{now+=ms;}};
 }
+
+test('the opened copy is kept between requests: reads stay correct and a save primes the next one',async()=>{
+  const s=await setup();try{
+    await s.initialize();const login=await s.login('CANTIN.BRUNO@GMX.FR','09876543');const imported=await importWorkspaceMaterial(login.workspace);
+    const original=s.env.BUCKET.get.bind(s.env.BUCKET);let reads=0;s.env.BUCKET.get=key=>{reads++;return original(key);};
+    const fetchVault=async()=>{const r=await s.api('vault',undefined,login.token);assert.equal(r.status,200);return{version:Number(r.headers.get('X-WG-Version')),opened:await openWithKey(await r.json(),imported.key,imported.salt)};};
+    const first=await fetchVault();const afterFirst=reads;assert.ok(afterFirst>=1);
+    const second=await fetchVault();assert.equal(reads,afterFirst,'a second read of the same copy does not open the stored object again');
+    assert.deepEqual(second.opened.payload,first.opened.payload);
+    const save=async(version,title)=>{const payload=structuredClone((await fetchVault()).opened.payload);payload.items[0].title=title;
+      const sealed=await sealWorkspace(payload,imported.key,imported.salt,first.opened.envelope.revision+version);const body=JSON.stringify(sealed);
+      return handleAPI(new Request('https://test.invalid/api/vault',{method:'PUT',headers:{Authorization:'Bearer '+login.token,'X-WG-Version':String(version),'X-WG-Size':String(Buffer.byteLength(body))},body}),s.env,()=>s.clock());};
+    const readsBeforeSaves=reads;
+    assert.equal((await save(first.version,'Titre A')).status,200);
+    assert.equal((await save(first.version+1,'Titre B')).status,200);
+    assert.equal(reads,readsBeforeSaves,'saves reuse the copy they just wrote instead of reading it back');
+    assert.equal((await fetchVault()).opened.payload.items[0].title,'Titre B');
+    assert.equal(reads,readsBeforeSaves,'the next read is served from the primed copy and equals what was saved');
+  }finally{s.env.DB.db.close();}
+});
 
 test('a repeated account login reuses an unexpired session and renews its four-hour idle deadline',async()=>{
   const s=await setup();try{
