@@ -53,8 +53,6 @@ Les modèles sont ajoutés une seule fois, avec les autres migrations atomiques 
 
 Chaque enregistrement d’une fiche du Mémo qui change son titre, sa description, son contenu ou ses commandes conserve la version précédente. Le bouton **Historique (n)** de la fiche liste les versions avec leur date et un aperçu ; « Restaurer cette version » la remet en place après confirmation, et la version remplacée reste dans l’historique. Restaurer exige le droit de modifier la fiche.
 
-Le bouton **Nettoyer** de la section Mémo retire les phrases de remplissage (formules de politesse, introductions, signatures, séparateurs) des fiches d’un dossier, avec ses sous-dossiers ; le dossier « À trier » est proposé par défaut. Les fiches placées directement à la racine ne sont jamais modifiées, ni les blocs de code et de commandes. Une fenêtre montre pour chaque fiche le texte qui serait retiré ; seules les fiches cochées sont changées, et leur version précédente reste dans l’historique.
-
 Les versions sont stockées dans la fiche elle-même : chiffrées avec elle, soumises aux mêmes droits et transférées avec elle. Limites : 10 versions, 200 000 caractères par version (une version plus grosse, avec de grandes images par exemple, n’est pas gardée) et 600 000 caractères au total par fiche. Sources : `app/js/data/memo-history.js`, `app/js/ui/memo-history-view.js` ; tests `tests/memo-history.test.mjs` et `tests/memo_history_test.py`.
 
 ## Données et ergonomie (rapport du 26 novembre 2026)
