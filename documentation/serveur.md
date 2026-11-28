@@ -31,7 +31,25 @@ flowchart TB
   C --> OS["object-store.mjs<br>objets dans D1"]
 ```
 
-Les modules `*-spec.mjs` définissent les contrats partagés avec les agents. Carte des routes et ordre des contrôles : [Architecture](architecture.md).
+### Table des modules
+
+| Domaine | Modules dans `server/lib/wolfguard/` |
+| --- | --- |
+| Entrée, connexion, sessions, snapshots | `core.mjs`, `request.mjs`, `session-policy.mjs` |
+| Comptes, invitations et réinitialisations | `users.mjs` |
+| Connexions, blocage d’IP et réputation Spamhaus | `access.mjs`, `threat-list.mjs`, `threat-seed.mjs` |
+| TOTP et remplacement de téléphone | `otp.mjs` |
+| Modèle et stockage des droits | `permissions.mjs`, `permission-store.mjs`, `access-groups.mjs`, `group-membership.mjs` |
+| Espaces partagés et coffres personnels | `workspace-access.mjs`, `workspace-key.mjs`, `personal-vault.mjs` |
+| Postes, sections de postes et contrôle d’accès | `agents.mjs`, `agent-access.mjs`, `fleet-groups.mjs` |
+| Outils distants | `remote.mjs`, `terminal.mjs`, `files.mjs`, `endpoints.mjs` |
+| Rapprochement des avis publics | `certfr.mjs` |
+| Conservation des journaux et répartition du stockage | `retention.mjs`, `storage-usage.mjs` |
+| Journal de l’application (Paramètres → Journal) | `journal.mjs` |
+| Liens de partage à usage unique | `share.mjs` |
+| IA via un poste et discussion | `ai.mjs`, `ai-input.mjs`, `chat-api.mjs`, `chat-history.mjs` |
+
+L’ordre des contrôles d’une requête et la carte des routes sont décrits dans [Architecture](architecture.md#une-requête-vers-lapi). Le reste de `server/` est la chaîne héritée de l’ancien hébergement Sites (conservée tant qu’il sert de retour arrière) : `app/` (route API unique et page racine qui répond 404), `worker/index.ts`, `lib/connector*` (liaison de la plateforme), `scripts/` (installation et compilation), `db/` et `drizzle/` (schéma et migrations), `vendor/` (thème CSS). Les suffixes `*-spec.mjs` définissent des contrats et limites utilisés par les API et agents. Lire le contrat avant de changer un format de message ou les limites d’un transfert.
 
 ## Stockage des objets dans D1
 
@@ -86,4 +104,29 @@ Ne jamais afficher, exporter ni régénérer ces valeurs pendant une tâche ordi
 
 - Les envois d'espace sont immuables : D1 valide la référence et la révision par comparaison atomique, une écriture obsolète est refusée et une erreur d'envoi ne remplace pas la copie validée.
 - Les sessions et le filtrage par droits sont décrits dans [Sécurité](securite.md) et [Droits](droits.md).
-- Groupes d'accès : `access-groups.mjs` (table chiffrée `access_groups`), routes `users/groups`, écritures à révision commune qui refusent les clients obsolètes ; `fleet_groups` organise les postes et réconcilie ses deux groupes d'accès à chaque changement.
+
+## Authentification et données
+
+Le lien privé est vérifié sans donner de session de données. L’utilisateur s’authentifie avec son code personnel et le facteur MFA requis. Les codes personnels sont uniques entre comptes et les essais sont limités côté serveur. L’adresse de compte reste utile à l’administration, même lorsqu’elle n’est pas saisie à la connexion.
+
+Les sessions expirent après quatre heures d’inactivité. Une activité déclarée et validée peut prolonger l’échéance ; une ancienne session expirée ne peut pas être réanimée. La reprise après rafraîchissement concerne le même onglet et ne renouvelle pas automatiquement l’activité.
+
+Les envois d’objets sont immuables ; D1 valide la référence et la révision par comparaison atomique. Les écritures obsolètes sont refusées et une erreur d’upload ne doit pas remplacer la copie validée. Le filtrage serveur des espaces et coffres fait partie du contrat de partage choisi par l’utilisateur.
+
+## Développement local
+
+Depuis `server/` :
+
+```powershell
+npm ci
+node --test tests/security.test.mjs
+npm run build
+```
+
+Les scripts `dev`, `preview` et `start` de `server/package.json` décrivent les modes locaux. Employer des bases et jetons synthétiques pour les essais. Les tests de la racine couvrent aussi l’API avec des bases temporaires.
+
+Une modification de schéma demande une migration additionnelle dans la chaîne existante `server/db/` et `server/drizzle/`. Ne pas réécrire l’historique déjà appliqué ni réinitialiser D1.
+
+## Groupes d’autorisations
+
+`access-groups.mjs` gère les groupes d’accès et les appartenances multiples dans la table chiffrée `access_groups` (migration `0020_stiff_purifiers.sql`). `users/groups` expose lecture, reprise, création, duplication, renommage, politique, ajout, retrait et remplacement atomique des appartenances. Les écritures utilisent une révision commune et refusent les clients obsolètes. Les groupes automatiques suivent la nomenclature `GG_Acces_<Nom>_lecture|ecriture`, avec `GG_Acces_Application_administrateur` pour l’accès complet. Les politiques antérieures sont reprises sans élargissement dans des groupes conservés. `fleet_groups` reste distinct pour l’organisation des postes, mais sa création, son renommage et sa suppression réconcilient immédiatement les deux groupes d’accès associés, retirent les appartenances obsolètes et révoquent les sessions concernées.

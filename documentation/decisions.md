@@ -61,3 +61,9 @@ timeline
 | 20 nov | Les groupes deviennent la référence d'accès aux postes ; « section » pour les machines, « groupes » pour les utilisateurs ; tous les droits depuis Paramètres, sans raccourci ni exception individuelle ; coffre ouvert directement dans le dossier de l'adresse mail. |
 
 Avant de reprendre un chantier, examiner aussi les changements Git en attente : une documentation du source local ne prouve pas que tout est déjà en production.
+
+## Historique détaillé des demandes
+
+### 28 novembre 2026 — Migration, agents et droits
+
+Quitter Sites pour un hébergement gratuit : Cloudflare Worker et D1 seul (R2 exige une carte). Ne jamais régénérer les clés, préserver comptes, droits et associations des agents, garder l’ancien hébergement en maintenance comme retour arrière. Agents : un contact toutes les 15 minutes, synchronisation forcée prise en compte au prochain contact. Garder un seul snapshot précédent et supprimer les images de bureau dès la fin de session. Refonte des droits par utilisateur en rôles simples (Invité, Observateur, Éditeur, Administrateur) au-dessus des groupes. Documentation en schémas, avec leur explication complète.

@@ -14,6 +14,16 @@ flowchart TD
 
 Des modifications en attente ne sont pas un motif pour s'arrêter : utiliser au besoin un worktree temporaire dans `.cache/`. Jamais `git reset --hard`, `git clean -fd` ni un ajout global pour les résoudre.
 
+## Première lecture (détail)
+
+1. Lire [les décisions](decisions.md) et [l’architecture](architecture.md), puis la page utile depuis le [sommaire](README.md).
+2. Examiner `git status --short --untracked-files=all`, `git diff`, `git diff --cached` et `git log -5 --oneline`.
+3. Identifier les fichiers déjà modifiés par le propriétaire. Ne pas les écraser ni les inclure dans un commit sans rapport avec la tâche.
+4. Chercher avec `rg`, puis lire seulement les portions de fichiers utiles.
+5. Réaliser un changement ciblé, avec les contrôles de [développement](developpement.md).
+
+Un dépôt avec des modifications en attente n’est pas un motif pour s’arrêter. Utiliser si nécessaire un worktree temporaire vérifié dans `.cache/`. Ne jamais exécuter `git reset --hard`, `git clean -fd`, ni un ajout global pour résoudre les changements en attente.
+
 ## Repères de comportement
 
 | Sujet | Règle |
@@ -47,3 +57,11 @@ La surveillance du dossier et la tâche Windows `WolfGuard-Web-AutoPublish` rest
 ## Ne pas ouvrir
 
 Clés privées, `.env`, profils de connexion, bases, jetons, sauvegardes de migration et données utilisateur ne servent pas à comprendre l'architecture. Ne pas en afficher le contenu, ne pas les ajouter à Git, masquer les valeurs dans les contrôles.
+
+## Nettoyage après chaque modification
+
+Ne pas conserver de versions de travail obsolètes. Après intégration, vérification et publication, supprimer les worktrees temporaires, anciens checkouts, archives de déploiement, artefacts d’essai et dépendances dupliquées devenus inutiles. Conserver uniquement les fichiers utiles à la version courante.
+
+Avant suppression, vérifier que les changements utiles sont intégrés ou publiés et que les chemins restent dans le dossier temporaire prévu. Préserver les clés privées, les données utilisateur, les sauvegardes encore nécessaires et tout travail non intégré.
+
+Ne pas lancer de tests qui ouvrent des fenêtres, prennent le focus ou injectent des clics et touches sur le poste sans demande explicite.
