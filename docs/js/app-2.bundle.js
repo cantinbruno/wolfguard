@@ -3444,6 +3444,60 @@ function memoBlocksToPdf(blocks, title, generated) {
 }
 
 ;
+/* js/data/memo-tags.js */
+'use strict';
+
+// Tags of memos: free labels typed in the editor, each shown with a colour (chosen in « Gérer les étiquettes »,
+// else a stable colour derived from the name). Pure helpers, no DOM.
+const MEMO_TAG_COLORS = ['blue', 'green', 'amber', 'red', 'violet', 'cyan', 'pink', 'slate'];
+const MEMO_TAG_LIMIT = 12, MEMO_TAG_LENGTH = 32;
+
+// "réseau, Urgent ,client" -> ['réseau', 'Urgent', 'client'] (trimmed, unique ignoring case, bounded).
+function normalizeMemoTags(value) {
+  const list = Array.isArray(value) ? value : String(value || '').split(/[,;\n]/);
+  const seen = new Set(), tags = [];
+  for (const raw of list) {
+    const tag = String(raw).replace(/\s+/g, ' ').trim().slice(0, MEMO_TAG_LENGTH);
+    const key = tag.toLocaleLowerCase('fr');
+    if (!tag || seen.has(key)) continue;
+    seen.add(key);
+    tags.push(tag);
+    if (tags.length >= MEMO_TAG_LIMIT) break;
+  }
+  return tags;
+}
+
+function memoTagColor(tag, overrides = {}) {
+  const chosen = overrides && overrides[tag];
+  if (MEMO_TAG_COLORS.includes(chosen)) return chosen;
+  let hash = 0;
+  for (const character of String(tag).toLocaleLowerCase('fr')) hash = (hash * 31 + character.codePointAt(0)) >>> 0;
+  return MEMO_TAG_COLORS[hash % MEMO_TAG_COLORS.length];
+}
+
+// Tags in use with their number of memos, most used first.
+function collectMemoTags(items) {
+  const counts = new Map();
+  for (const item of items || []) {
+    if (item.deletedAt || item.type === 'vault') continue;
+    for (const tag of Array.isArray(item.tags) ? item.tags : []) counts.set(tag, (counts.get(tag) || 0) + 1);
+  }
+  return [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'fr')).map(([tag, count]) => ({tag, count}));
+}
+
+// Records to save when a tag is renamed (or merged into an existing one) or removed (`to` empty).
+function retagMemos(items, from, to = '') {
+  const changed = [];
+  const target = normalizeMemoTags([to])[0] || '';
+  for (const item of items || []) {
+    if (item.deletedAt || !Array.isArray(item.tags) || !item.tags.includes(from)) continue;
+    const tags = normalizeMemoTags(item.tags.map(tag => (tag === from ? target : tag)).filter(Boolean));
+    changed.push({...item, tags});
+  }
+  return changed;
+}
+
+;
 /* js/data/workspace-weight.js */
 'use strict';
 
@@ -9355,7 +9409,7 @@ async function renderDocumentReader(item, crumb, options = {}) {
       <div class="reader-layout">
         <article class="reader-article ${personal?'memo-paper personal-note-paper':procedure?'procedure-document':'memo-paper'}">
           <header class="reader-document-heading"><div class="reader-eyebrow">${workspaceSectionIcon(personal?'personal':'memo')}<span>${kind}</span>${content.words?'<span class="reader-reading-time">'+minutes+' min de lecture</span>':''}</div><h1>${esc(item.title||'Sans titre')}</h1>
-            <div class="reader-metadata">${date?'<span>Mis à jour le '+date+'</span>':''}<span>${content.words.toLocaleString('fr-FR')} mot${content.words===1?'':'s'}</span>${item.vendor?'<span>'+esc(item.vendor)+'</span>':''}</div>
+            <div class="reader-metadata">${memoTagChipsHTML(item.tags,8)}${date?'<span>Mis à jour le '+date+'</span>':''}<span>${content.words.toLocaleString('fr-FR')} mot${content.words===1?'':'s'}</span>${item.vendor?'<span>'+esc(item.vendor)+'</span>':''}</div>
           </header>
           ${personal&&options.outline!==false?'<details class="reader-note-outline" hidden><summary>Dans cette note <span data-reader-outline-count></span></summary><nav aria-label="Sommaire de la note" data-reader-outline></nav></details>':''}
           <div class="reader-rich-content">${content.html||'<div class="reader-empty"><h2>'+ (personal?'Une note à écrire':'Un mémo à compléter')+'</h2><p>'+ (personal?'Ajoute tes idées, tes repères ou tes prochaines actions.':'Ajoute le contexte, les étapes et les contrôles utiles.')+'</p><button type="button" class="primary" data-item-action="edit" data-item-id="'+esc(item.id)+'">'+ITEM_ACTION_ICONS.edit+'Commencer à écrire</button></div>'}</div>
@@ -9685,9 +9739,14 @@ async function renderLibraryCatalog(isCurrent=()=>true) {
   } = await explorerData(), view = workspaceView(), key = state.vaultKey, folder = folders.find(folder => folder.id === state.folder), scoped = workspaceScopedItems(folders, items), names = new Map(folders.map(folder => [folder.id, folder.name]));
   if (!isCurrent()) return false;
   view.kind = 'all';
+  const tagOptions = collectMemoTags(scoped);
+  if (view.tag && !tagOptions.some(entry => entry.tag === view.tag)) view.tag = '';
+  const typeLabels = {memo: 'Mémo', command: 'Commande', procedure: 'Procédure', personal: 'Note', template: 'Modèle'};
+  const typeOptions = [...new Set(scoped.map(item => item.originalType || item.type))].filter(Boolean).map(value => [value, typeLabels[value] || value]);
+  if (view.typeFilter && !typeOptions.some(([value]) => value === view.typeFilter)) view.typeFilter = '';
   $('#detailHost').innerHTML = `<div class="workspace-catalog library-catalog">
     <header class="library-heading">${workspaceNavigationButton()}<div><h1>${esc(folder?.name||'Toutes les fiches')}</h1></div><button type="button" class="secondary library-import" aria-label="Importer un fichier Markdown ou texte" title="Importer un fichier Markdown ou texte" data-wg-click="openMemoImport()"><span>Importer</span></button><button type="button" class="primary library-create" aria-label="Nouvelle fiche" data-wg-click="newLibraryItem()">${PROTOCOL_ICONS.plus}<span>Nouvelle fiche</span></button></header>
-    <div class="catalog-controls"><label class="workspace-catalog-search">${PROTOCOL_ICONS.search}<input id="workspaceLocalSearch" type="search" maxlength="200" aria-label="Rechercher dans les fiches" placeholder="Titre, contenu, commande, dossier…" value="${esc(view.query)}">${collectionSearchClearHTML('clearWorkspaceSearch')}</label><label class="catalog-select"><span>Tri</span><select id="workspaceCatalogSort"><option value="title" ${view.sort==='title'?'selected':''}>Titre A–Z</option><option value="recent" ${view.sort==='recent'?'selected':''}>Modification récente</option></select></label><span id="workspaceResultsCount" role="status" aria-live="polite"></span></div>
+    <div class="catalog-controls"><label class="workspace-catalog-search">${PROTOCOL_ICONS.search}<input id="workspaceLocalSearch" type="search" maxlength="200" aria-label="Rechercher dans les fiches" placeholder="Titre, contenu, commande, dossier…" value="${esc(view.query)}">${collectionSearchClearHTML('clearWorkspaceSearch')}</label><label class="catalog-select"><span>Tri</span><select id="workspaceCatalogSort"><option value="title" ${view.sort==='title'?'selected':''}>Titre A–Z</option><option value="recent" ${view.sort==='recent'?'selected':''}>Modification récente</option></select></label>${tagOptions.length?'<label class="catalog-select"><span>Étiquette</span><select id="workspaceTagFilter"><option value="">Toutes</option>'+tagOptions.map(entry=>'<option value="'+esc(entry.tag)+'" '+(view.tag===entry.tag?'selected':'')+'>'+esc(entry.tag)+' ('+entry.count+')</option>').join('')+'</select></label>':''}<label class="catalog-select"><span>Type</span><select id="workspaceTypeFilter"><option value="">Tous</option>${typeOptions.map(([value,label])=>'<option value="'+esc(value)+'" '+(view.typeFilter===value?'selected':'')+'>'+esc(label)+'</option>').join('')}</select></label><button type="button" class="secondary catalog-tags-button" data-wg-click="manageMemoTags()">Étiquettes…</button><span id="workspaceResultsCount" role="status" aria-live="polite"></span></div>
     <div class="library-legend" aria-label="Légende des couleurs">${[['violet','Automatisation'],['coral','Sécurité'],['cyan','Réseau'],['amber','Données'],['mint','Cloud et messagerie'],['blue','Systèmes']].map(([tone,label])=>'<span><i data-tone="'+tone+'"></i>'+label+'</span>').join('')}</div>
     <div class="workspace-catalog-scroll ${view.layout==='cards'?'library-grid-view':'library-list-view'}"><div class="library-list-columns" aria-hidden="true"><span>Fiche</span><span>Dossier</span><span>Commandes</span><span>Mise à jour</span><span></span></div><div id="workspaceCatalogItems" class="workspace-catalog-items ${view.layout==='cards'?'is-grid':'is-list'}"></div><div id="workspaceCatalogEmpty" class="workspace-catalog-empty" hidden></div></div></div>`;
   const entries = scoped.map(item => ({
@@ -9695,13 +9754,16 @@ async function renderLibraryCatalog(isCurrent=()=>true) {
     appearance: libraryCardAppearance(item, names.get(item.folderId)),
     commands: libraryCommands(item),
     folder: names.get(item.folderId) || '',
+    kindOfItem: item.originalType || item.type,
     search: workspaceCatalogText([item.title, libraryText(item), item.context, item.example, item.vendor, item.platform, ...(item.tags || []), names.get(item.folderId)].join(' '))
   }));
-  let previous = JSON.stringify([view.query, view.kind, view.sort]), sortedBy, orderedEntries;
+  let previous = JSON.stringify([view.query, view.kind, view.sort, view.tag, view.typeFilter]), sortedBy, orderedEntries;
   const update = () => {
     view.query = $('#workspaceLocalSearch').value;
     view.sort = $('#workspaceCatalogSort').value;
-    const filter = JSON.stringify([view.query, view.kind, view.sort]);
+    view.tag = $('#workspaceTagFilter')?.value || '';
+    view.typeFilter = $('#workspaceTypeFilter')?.value || '';
+    const filter = JSON.stringify([view.query, view.kind, view.sort, view.tag, view.typeFilter]);
     if (filter !== previous) {
       view.page = 0;
       previous = filter
@@ -9711,7 +9773,7 @@ async function renderLibraryCatalog(isCurrent=()=>true) {
       orderedEntries = entries.slice().sort((a, b) => (view.sort === 'recent' ? timestamp(b.item.updatedAt) - timestamp(a.item.updatedAt) : 0) || (a.item.title || '').localeCompare(b.item.title || '', 'fr'));
     }
     const terms = collectionSearchTerms(view.query),
-      filtered = orderedEntries.filter(entry => collectionSearchMatches(entry.search, terms));
+      filtered = orderedEntries.filter(entry => collectionSearchMatches(entry.search, terms) && (!view.tag || (entry.item.tags || []).includes(view.tag)) && (!view.typeFilter || entry.kindOfItem === view.typeFilter));
     const nodes = collectionPageSlice(filtered, view).map(entry => {
       const {
         item
@@ -9734,6 +9796,7 @@ async function renderLibraryCatalog(isCurrent=()=>true) {
         footer.append(node.querySelector('.catalog-folder'), node.querySelector('.library-card-updated'));
       } else footer.append(node.querySelector('.library-card-command-count'), node.querySelector('.library-card-updated'));
       node.append(footer);
+      if ((item.tags || []).length) footer.before(Object.assign(document.createElement('div'), {className: 'library-card-tags', innerHTML: memoTagChipsHTML(item.tags)}));
       const open = () => {
         if (itemActionSessionValid(key)) {
           view.focusId = item.id;
@@ -9767,6 +9830,8 @@ async function renderLibraryCatalog(isCurrent=()=>true) {
     renderCollectionPagination($('.workspace-catalog-scroll'), view, filtered.length, update);
   };
   $('#workspaceCatalogSort').onchange = update;
+  if ($('#workspaceTagFilter')) $('#workspaceTagFilter').onchange = update;
+  $('#workspaceTypeFilter').onchange = update;
   bindCollectionSearch($('#workspaceLocalSearch'), $('#clearWorkspaceSearch'), update);
 }
 
@@ -9812,9 +9877,10 @@ async function renderLibraryEdit(item, isCurrent=()=>true) {
   const hasReference=referenceFields.some(([field])=>item[field]);
   const referenceEditor=hasReference?'<section class="library-editor-reference" aria-labelledby="libraryReferenceTitle"><h3 id="libraryReferenceTitle">Description et contexte</h3><div>'+referenceFields.map(([field,label])=>'<label>'+label+(['description','context','prerequisites'].includes(field)?'<textarea data-reference-field="'+field+'" rows="'+(field==='prerequisites'?2:3)+'">'+esc(item[field]??'')+'</textarea>':'<input data-reference-field="'+field+'" value="'+esc(item[field]??'')+'">')+'</label>').join('')+'</div></section>':'';
   selectedEditorImage = null;
+  const knownTags = collectMemoTags(await all('items'));
   $('#detailHost').innerHTML = `<div class="library-editor"><header class="library-editor-heading"><h2>Modifier la fiche</h2><div class="actions"><button type="button" class="secondary" data-wg-click="cancelLibraryEdit()">Annuler</button><button type="button" class="primary" data-wg-click="saveLibraryItem('${item.id}')">Enregistrer</button></div></header>
     <div class="library-editor-scroll">
-    <div class="library-editor-fields"><label for="fTitle">Titre de la fiche<input id="fTitle" value="${esc(item.title)}"></label><label for="fFolder">Dossier<select id="fFolder"><option value="">Racine des fiches</option>${folderSelectOptions(folders,item.folderId)}</select></label></div>
+    <div class="library-editor-fields"><label for="fTitle">Titre de la fiche<input id="fTitle" value="${esc(item.title)}"></label><label for="fFolder">Dossier<select id="fFolder"><option value="">Racine des fiches</option>${folderSelectOptions(folders,item.folderId)}</select></label><label for="fTags">Étiquettes<input id="fTags" list="knownMemoTags" value="${esc((item.tags||[]).join(', '))}" placeholder="réseau, urgent, client…" autocomplete="off" maxlength="400"><datalist id="knownMemoTags">${knownTags.map(entry=>'<option value="'+esc(entry.tag)+'"></option>').join('')}</datalist></label></div>
     ${referenceEditor}
     <div class="library-compose-surface" role="group" aria-label="Éditeur de la fiche">
       <div class="library-text-editor">
@@ -9874,6 +9940,7 @@ function libraryItemFromEditor(source) {
     originalType: source.originalType || source.type,
     title: $('#fTitle').value.trim() || 'Sans titre',
     folderId: $('#fFolder').value || null,
+    tags: normalizeMemoTags($('#fTags') ? $('#fTags').value : source.tags),
     content,
     commandBlocks,
     facets: libraryFacets(),
@@ -15971,6 +16038,77 @@ async function importMemoFiles(files) {
   }
   if (last) { state.item = last.id; state.mode = 'view'; state.folder = last.folderId || null; await renderWorkspace(); }
   appNotify(imported + ' fiche' + (imported > 1 ? 's importées' : ' importée') + (refused ? ' · ' + refused + ' fichier' + (refused > 1 ? 's refusés' : ' refusé') + ' (plus de 1 Mo ou illisible)' : '') + '.', {kind: refused && !imported ? 'warning' : 'info'});
+}
+
+;
+/* js/ui/memo-tags-ui.js */
+'use strict';
+
+// Display and management of memo tags: coloured chips, and the « Gérer les étiquettes » window
+// (rename, merge, remove, choose the colour). Colours live in the workspace settings ('memoTagColors').
+function memoTagColors() {
+  try {
+    const stored = typeof settingsCache !== 'undefined' ? settingsCache.get('memoTagColors') : null;
+    return stored && typeof stored === 'object' ? stored : {};
+  } catch { return {}; }
+}
+
+function memoTagChipsHTML(tags, limit = 3) {
+  const list = Array.isArray(tags) ? tags : [];
+  if (!list.length) return '';
+  const colors = memoTagColors();
+  const shown = list.slice(0, limit).map(tag => '<span class="memo-tag" data-color="' + memoTagColor(tag, colors) + '">' + esc(tag) + '</span>').join('');
+  return '<span class="memo-tags">' + shown + (list.length > limit ? '<span class="memo-tag memo-tag-more" title="' + esc(list.slice(limit).join(', ')) + '">+' + (list.length - limit) + '</span>' : '') + '</span>';
+}
+
+const MEMO_TAG_COLOR_LABELS = {blue: 'Bleu', green: 'Vert', amber: 'Ambre', red: 'Rouge', violet: 'Violet', cyan: 'Cyan', pink: 'Rose', slate: 'Gris'};
+
+async function manageMemoTags() {
+  const key = state.vaultKey;
+  const draw = async () => {
+    const items = await all('items');
+    if (!itemActionSessionValid(key)) return;
+    const tags = collectMemoTags(items), colors = memoTagColors();
+    modal('Gérer les étiquettes', `<p class="muted">Renommer une étiquette vers un nom existant les fusionne. Supprimer une étiquette ne supprime aucune fiche.</p>
+      <div class="memo-tag-manager">${tags.length ? tags.map((entry, index) => `<div class="memo-tag-row" data-tag-index="${index}">
+        <span class="memo-tag" data-color="${memoTagColor(entry.tag, colors)}">${esc(entry.tag)}</span><small>${entry.count} fiche${entry.count > 1 ? 's' : ''}</small>
+        <select aria-label="Couleur de ${esc(entry.tag)}" data-tag-color="${index}">${MEMO_TAG_COLORS.map(color => `<option value="${color}" ${memoTagColor(entry.tag, colors) === color ? 'selected' : ''}>${MEMO_TAG_COLOR_LABELS[color]}</option>`).join('')}</select>
+        <button type="button" class="secondary" data-tag-rename="${index}">Renommer</button><button type="button" class="secondary" data-tag-remove="${index}">Retirer</button></div>`).join('') : '<p class="muted">Aucune étiquette pour le moment. Ajoute-en depuis l’éditeur d’une fiche.</p>'}</div>
+      <div class="actions"><button type="button" class="secondary" data-wg-click="closeModal()">Fermer</button></div>`);
+    const root = $('#modalRoot');
+    root.querySelectorAll('[data-tag-color]').forEach(select => select.onchange = async () => {
+      const entry = tags[Number(select.dataset.tagColor)];
+      await setSetting('memoTagColors', {...memoTagColors(), [entry.tag]: select.value});
+      await draw();
+      if (typeof renderWorkspace === 'function') renderWorkspace();
+    });
+    root.querySelectorAll('[data-tag-rename]').forEach(button => button.onclick = async () => {
+      const entry = tags[Number(button.dataset.tagRename)];
+      const name = await appPrompt('Nouveau nom de l’étiquette « ' + entry.tag + ' »', entry.tag, {title: 'Renommer l’étiquette'});
+      if (name === null || !itemActionSessionValid(key)) return;
+      const target = normalizeMemoTags([name])[0];
+      if (!target || target === entry.tag) return;
+      await applyTagChange(retagMemos(await all('items'), entry.tag, target));
+      const stored = memoTagColors();
+      if (stored[entry.tag] && !stored[target]) await setSetting('memoTagColors', {...stored, [target]: stored[entry.tag]});
+      await draw();
+      if (typeof renderWorkspace === 'function') renderWorkspace();
+    });
+    root.querySelectorAll('[data-tag-remove]').forEach(button => button.onclick = async () => {
+      const entry = tags[Number(button.dataset.tagRemove)];
+      if (!await appConfirm('Retirer l’étiquette « ' + entry.tag + ' » de ' + entry.count + ' fiche' + (entry.count > 1 ? 's' : '') + ' ?', {title: 'Retirer l’étiquette', confirmLabel: 'Retirer', danger: true}) || !itemActionSessionValid(key)) return;
+      await applyTagChange(retagMemos(await all('items'), entry.tag, ''));
+      await draw();
+      if (typeof renderWorkspace === 'function') renderWorkspace();
+    });
+  };
+  await draw();
+}
+
+async function applyTagChange(records) {
+  if (!records.length) return;
+  if (db?.native) await db.batch(records.map(record => ({action: 'put', store: 'items', record})));
+  else for (const record of records) await put('items', record);
 }
 
 ;

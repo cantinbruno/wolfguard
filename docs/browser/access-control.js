@@ -25,7 +25,7 @@ window.WolfGuardAccess=(()=>{
       }
     }
   }
-  const clickRules={newMemo:'library.create',newItem:'library.create',newLibraryItem:'library.create',openMemoImport:'library.create',newProcedure:'library.create',newVault:'vault.create',saveVault:'vault.edit',saveMemo:'library.edit',saveLibraryItem:'library.edit',generatePairing:'agents.pair'};
+  const clickRules={newMemo:'library.create',newItem:'library.create',newLibraryItem:'library.create',openMemoImport:'library.create',manageMemoTags:'library.edit',newProcedure:'library.create',newVault:'vault.create',saveVault:'vault.edit',saveMemo:'library.edit',saveLibraryItem:'library.edit',generatePairing:'agents.pair'};
   function paint(){
     if(!cloud()?.hasSession())return;
     const agentsButton=document.querySelector('#agentsBtn');if(agentsButton)agentsButton.hidden=!can('agents.read');
