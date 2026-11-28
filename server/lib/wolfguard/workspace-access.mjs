@@ -2,17 +2,20 @@ import { openWorkspaceKey } from './workspace-key.mjs';
 import { can, canRecord, recordLevel, recordSection, isVaultHome } from './permissions.mjs';
 const encoder = new TextEncoder(),
   decoder = new TextDecoder('utf-8', { fatal: true });
+// Multi-megabyte payloads go through these on every request: the platform's native codec is used when it
+// exists, otherwise plain loops (spreading arguments or Uint8Array.from with a callback is several times slower).
 const from64 = value => {
-  // A plain loop is several times cheaper than Uint8Array.from with a callback on multi-megabyte payloads.
+  if (typeof Uint8Array.fromBase64 === 'function') return Uint8Array.fromBase64(value);
   const text = atob(value),
     bytes = new Uint8Array(text.length);
   for (let index = 0; index < text.length; index++) bytes[index] = text.charCodeAt(index);
   return bytes;
 };
 const to64 = value => {
-  let text = '';
   const bytes = new Uint8Array(value);
-  for (let i = 0; i < bytes.length; i += 16000) text += String.fromCharCode(...bytes.subarray(i, i + 16000));
+  if (typeof bytes.toBase64 === 'function') return bytes.toBase64();
+  let text = '';
+  for (let i = 0; i < bytes.length; i += 8192) text += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
   return btoa(text);
 };
 const keyFor = material =>
