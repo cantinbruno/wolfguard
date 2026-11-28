@@ -4,7 +4,7 @@
 
 La migration de l’API hors de Sites a été demandée le 28 novembre 2026. Le but est de pouvoir modifier et publier le serveur avec des outils de déploiement standards. Cette demande autorise la préparation et la migration ; il n’est pas nécessaire de redemander l’autorisation de principe.
 
-Contraintes confirmées : aucun service payant et aucun nouveau compte d’hébergement. Aucun serveur de destination n’a été fourni. L’utilisation de ce PC comme serveur permanent n’a pas été confirmée. La disponibilité lorsque le PC est éteint reste à préciser si cette piste est retenue. Une sauvegarde chiffrée a été réalisée et vérifiée le 28 novembre ; la destination et la bascule restent à traiter.
+La destination préparée est désormais le Worker Cloudflare gratuit décrit en fin de page, avec D1 seul. Une sauvegarde chiffrée a été réalisée et vérifiée le 28 novembre ; une copie de test est en ligne sur cette destination. La production utilise encore Sites. La connexion du propriétaire avec son code et sa MFA, la copie finale et la bascule restent à traiter.
 
 L’application en ligne utilise toujours son hébergement actuel. Le source local contient une couche de stockage d’objets dans D1 lorsque R2 est absent ; cela ne constitue pas un hébergement de destination. Aucun changement de DNS, d’URL d’API, de secret ou de données de production n’a été effectué pour la sauvegarde. Seule une route d’export temporaire a été publiée, puis retirée ; le source Sites final retrouve exactement le contenu déployé avant l’opération.
 
@@ -166,3 +166,17 @@ node scripts/migration-restore/restore.mjs secrets <archive.enc> wolfguard-api s
 Contrôles effectués le 28 novembre : intégrité SQLite et clés étrangères valides ; migrations 0021 à 0024 appliquées sur le schéma réel ; snapshot relu depuis D1, identique octet pour octet et déchiffré avec la vraie clé de stockage ; `GET /api/status` → `{"initialized":true}` sur les deux hôtes ; la racine répond 404 ; sans clé d’entrée, `/api/login` répond 404 « Adresse inconnue. ». Non vérifié : connexion avec le code du propriétaire et sa MFA, transition des agents, volume d’écritures quotidien.
 
 **Reste à faire avant de basculer** : une copie finale (les données ont pu changer depuis la sauvegarde de 12 h 06), la transition des agents (identifiants épinglés à l’ancienne origine ; l’ancien serveur refuse toute redirection), puis le changement d’adresse dans `browser/cloud.js`, `browser/private-entry.js`, `scripts/build-web.mjs` (CSP) et `agent/agent.mjs`, avec un retour arrière possible tant que l’ancien hébergement existe.
+
+### Test manuel de connexion avant la copie finale
+
+Le site publié pointe toujours vers Sites : s’y connecter ne vérifie pas la nouvelle API. Pour tester la copie Cloudflare depuis ce PC, sans modifier le site ni les agents :
+
+```powershell
+node scripts/migration-test/server.mjs
+```
+
+Ouvrir le lien local complet affiché, puis saisir le code personnel et un code Authenticator actuel. Le lien contient uniquement une capacité temporaire du test local ; la clé du lien privé existant est lue dans la configuration privée de ce PC sans être affichée. Le serveur écoute exclusivement sur `127.0.0.1`, contrôle Host, Origin et cette capacité, et ne permet aucun choix d’API ou de route arbitraire.
+
+Le test appelle uniquement la nouvelle API : connexion, lecture du snapshot, déchiffrement en mémoire avec les modules habituels, puis déconnexion. Il vérifie qu’Authenticator est actif et affiche les nombres de fiches et de dossiers accessibles. Il n’envoie aucune modification du contenu du coffre. L’authentification et ses journaux habituels écrivent uniquement dans la copie Cloudflare. Les codes, jetons, clés et contenus déchiffrés ne sont ni enregistrés ni renvoyés à la page.
+
+Après réussite, `.cache/migration-handoff/new-api-login-test.json` conserve seulement le résultat, la cible, la date, les nombres de fiches/dossiers, la version du coffre et l’état de fermeture de la session. « Terminer le test local » arrête le serveur ; il expire aussi après une heure. La réussite de ce test doit précéder la copie finale, avec arrêt des écritures sur l’ancienne API et validation des données finales. Le changement d’adresse du site et des agents sera présenté au propriétaire pour validation avant publication.
