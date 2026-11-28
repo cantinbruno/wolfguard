@@ -23,6 +23,7 @@ import {
 import { matchesOTP, consumeOTP, requiresMFA, prepareOTPEnrollment, confirmOTPEnrollment } from './otp.mjs';
 import { seal as sealRecord, open as openRecord } from './access.mjs';
 import { userPolicy } from './permission-store.mjs';
+import { toBase64, fromBase64 } from './object-store.mjs';
 import { handleChatAPI } from './chat-api.mjs';
 import { handleChatHistory } from './chat-history.mjs';
 import {
@@ -32,7 +33,8 @@ import {
   sealEnvelope,
   projectWorkspace,
   mergeScopedWorkspace,
-  applyWorkspacePatch
+  applyWorkspacePatch,
+  diffWorkspace
 } from './workspace-access.mjs';
 import { workspaceUsage } from './storage-usage.mjs';
 import { addVaultIdentity, allVaultHomes, withVaultHomes } from './personal-vault.mjs';
@@ -443,18 +445,77 @@ async function boundedJSON(stream, limit = SCOPED_MAX_BYTES) {
     fail(400, 'Copie partagée invalide.');
   }
 }
-// Stored snapshots are immutable (a new object key per save), so the opened workspace of the latest one
-// is kept in memory: a warm isolate then skips reading, decrypting and parsing the whole copy again.
-// Every use works on a private clone, and a save primes the cache with what it just wrote.
+// Stored snapshots are immutable (a new object key per full copy). A save normally appends a small encrypted
+// entry to a journal instead of rewriting the whole copy; the journal is folded into a new full copy every
+// JOURNAL_MAX_ENTRIES saves, and by any complete save. The opened workspace of the latest state is kept in
+// memory: a warm isolate then reads nothing but the entries it has not seen. Every use works on a private clone.
+const JOURNAL_MAX_ENTRIES = 30,
+  JOURNAL_MAX_BYTES = 1.5 * 1024 * 1024;
 let snapshotCache = null;
+const journalAAD = (baseKey, version) => encoder.encode('WolfGuard journal v1:' + baseKey + ':' + version);
+async function sealJournal(patch, baseKey, version, env) {
+  const key = await storageKey(env),
+    iv = crypto.getRandomValues(new Uint8Array(12)),
+    cipher = new Uint8Array(
+      await crypto.subtle.encrypt(
+        { name: 'AES-GCM', iv, additionalData: journalAAD(baseKey, version) },
+        key,
+        encoder.encode(JSON.stringify(patch))
+      )
+    ),
+    joined = new Uint8Array(12 + cipher.length);
+  joined.set(iv);
+  joined.set(cipher, 12);
+  return toBase64(joined);
+}
+async function openJournal(data, baseKey, version, env) {
+  const joined = fromBase64(data),
+    plain = await crypto.subtle.decrypt(
+      { name: 'AES-GCM', iv: joined.subarray(0, 12), additionalData: journalAAD(baseKey, version) },
+      await storageKey(env),
+      joined.subarray(12)
+    );
+  return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(plain));
+}
+async function withJournal(entry, row, env) {
+  const rows = (
+    await env.DB.prepare(
+      'SELECT version,data,bytes FROM vault_journal WHERE base_key=? AND version>? AND version<=? ORDER BY version'
+    )
+      .bind(row.object_key, entry.version, row.version)
+      .all()
+  ).results;
+  let { source, revision, entries, bytes } = entry,
+    previous = entry.version || (rows[0]?.version ?? 1) - 1;
+  for (const item of rows) {
+    if (item.version !== previous + 1) fail(503, 'Journal de l’espace incomplet. Réessaie.');
+    previous = item.version;
+    try {
+      source = applyWorkspacePatch(source, await openJournal(item.data, row.object_key, item.version, env));
+    } catch {
+      fail(503, 'Journal de l’espace illisible. Réessaie.');
+    }
+    revision++;
+    entries++;
+    bytes += item.bytes;
+  }
+  if (rows.length && previous !== row.version) fail(503, 'Journal de l’espace incomplet. Réessaie.');
+  return { key: entry.key, version: row.version, source, revision, entries, bytes };
+}
+const settle = async action => {
+  try {
+    await action();
+  } catch {}
+};
+const dropStaleJournal = env =>
+  env.DB.prepare(
+    "DELETE FROM vault_journal WHERE base_key NOT IN (SELECT key FROM objects WHERE key LIKE 'snapshots/%')"
+  ).run();
 async function canonicalSnapshot(row, env) {
   const master = await canonicalMaterial(row, env),
     cacheKey = row.object_key + ':' + master.salt;
-  let source, revision;
-  if (snapshotCache?.key === cacheKey) {
-    revision = snapshotCache.revision;
-    source = structuredClone(snapshotCache.source);
-  } else {
+  let entry = snapshotCache?.key === cacheKey && snapshotCache.version <= row.version ? snapshotCache : null;
+  if (!entry) {
     const object = await env.BUCKET.get(row.object_key);
     if (!object?.body) fail(503, 'Copie distante indisponible.');
     const stream = await decryptedStream(object, env);
@@ -463,20 +524,25 @@ async function canonicalSnapshot(row, env) {
       fail(413, 'La copie partagée dépasse la limite autorisée de 46 Mo. Réduis les pièces jointes.');
     }
     const envelope = await boundedJSON(stream.body);
+    let opened;
     try {
-      source = await openEnvelope(envelope, master);
+      opened = await openEnvelope(envelope, master);
     } catch {
       fail(409, 'Le propriétaire doit ouvrir et mettre à jour la copie partagée.');
     }
-    revision = envelope.revision;
-    snapshotCache = { key: cacheKey, source, revision };
-    source = structuredClone(source);
+    entry = { key: cacheKey, version: 0, source: opened, revision: envelope.revision, entries: 0, bytes: 0 };
   }
-  source = withVaultHomes(source, await allVaultHomes(env));
-  return { source, master, revision };
+  if (entry.version !== row.version) entry = await withJournal(entry, row, env);
+  snapshotCache = entry;
+  return {
+    source: withVaultHomes(structuredClone(entry.source), await allVaultHomes(env)),
+    master,
+    revision: entry.revision,
+    entry
+  };
 }
 async function scopedSnapshot(row, env, user, now) {
-  const { source, master, revision } = await canonicalSnapshot(row, env),
+  const { source, master, revision, entry } = await canonicalSnapshot(row, env),
     delivery = await deliveryMaterial(row, user, env);
   let visible;
   try {
@@ -484,7 +550,7 @@ async function scopedSnapshot(row, env, user, now) {
   } catch {
     fail(409, 'Le propriétaire doit ouvrir et mettre à jour la copie partagée.');
   }
-  return { source, visible, master, delivery, revision };
+  return { source, visible, master, delivery, revision, entry };
 }
 async function putSnapshot(request, env, session, now) {
   const expected = Number(request.headers.get('X-WG-Version'));
@@ -504,15 +570,16 @@ async function putSnapshot(request, env, session, now) {
     fail(409, 'Une autre copie a changé. Verrouille puis rouvre WolfGuard pour la récupérer.');
   let rotation = null,
     primed = null;
-  const rotationToken = request.headers.get('X-WG-Rotation'),
-    patchMode = new URL(request.url).searchParams.get('patch') === '1';
-  if (patchMode && (!row.users_enabled || rotationToken)) fail(400, 'Enregistrement partiel indisponible.');
+  const rotationToken = request.headers.get('X-WG-Rotation');
+  let patchMode = false;
   if (row.users_enabled) {
     if (rotationToken) fail(403, 'Modifie ton code personnel dans les paramètres.');
     const scoped = await scopedSnapshot(row, env, session.user, now);
     let wanted;
     try {
       const opened = await openEnvelope(await boundedJSON(request.body), scoped.delivery);
+      // A partial save is recognised by what it contains, never by the address it was sent to.
+      patchMode = opened?.patch === 1;
       wanted = patchMode ? applyWorkspacePatch(scoped.visible, opened) : opened;
     } catch (error) {
       if (error instanceof Failure) throw error;
@@ -528,7 +595,37 @@ async function putSnapshot(request, env, session, now) {
       now,
       fail
     );
-    primed = { merged, salt: scoped.master.salt, revision: scoped.revision + 1 };
+    if (patchMode && scoped.entry.entries < JOURNAL_MAX_ENTRIES && scoped.entry.bytes < JOURNAL_MAX_BYTES) {
+      // Append what this save changed to the journal; the full copy is not rewritten.
+      const patch = diffWorkspace(scoped.source, merged),
+        version = row.version + 1,
+        data = await sealJournal(patch, row.object_key, version, env);
+      const [inserted, bumped] = await env.DB.batch([
+        env.DB.prepare(
+          'INSERT OR REPLACE INTO vault_journal(version,base_key,data,bytes,created_at) SELECT ?,?,?,?,? WHERE EXISTS(SELECT 1 FROM vault WHERE id=1 AND version=? AND generation=? AND object_key=?)'
+        ).bind(version, row.object_key, data, data.length, now, row.version, session.generation, row.object_key),
+        env.DB.prepare(
+          'UPDATE vault SET version=version+1 WHERE id=1 AND version=? AND generation=? AND object_key=? AND EXISTS(SELECT 1 FROM sessions s WHERE token_hash=? AND (vault.users_enabled=0 OR EXISTS(SELECT 1 FROM users u WHERE u.id=s.user_id AND u.disabled_at IS NULL AND u.credential_pending=0 AND u.code_version=s.user_version))) AND NOT EXISTS(SELECT 1 FROM access_blocks WHERE ip_hash=?)'
+        ).bind(row.version, session.generation, row.object_key, session.hash, session.access.hash || '')
+      ]);
+      if (!bumped.meta?.changes) {
+        // Remove the entry only when this very request inserted it (the vault was still at the expected version).
+        if (inserted.meta?.changes)
+          await settle(() => env.DB.prepare('DELETE FROM vault_journal WHERE version=? AND base_key=?').bind(version, row.object_key).run());
+        await authorize(request, env, now);
+        fail(409, 'Une autre copie a changé. Verrouille puis rouvre WolfGuard pour la récupérer.');
+      }
+      snapshotCache = {
+        key: scoped.entry.key,
+        version,
+        source: applyWorkspacePatch(scoped.entry.source, patch),
+        revision: scoped.entry.revision + 1,
+        entries: scoped.entry.entries + 1,
+        bytes: scoped.entry.bytes + data.length
+      };
+      return json({ version });
+    }
+    primed = { merged, salt: scoped.master.salt, revision: scoped.revision + 1, hadJournal: scoped.entry.entries > 0 };
     const text = JSON.stringify(await sealEnvelope(merged, scoped.master, scoped.revision + 1));
     length = encoder.encode(text).length;
     incoming = new Response(text).body;
@@ -585,9 +682,14 @@ async function putSnapshot(request, env, session, now) {
     if (primed && !rotation)
       snapshotCache = {
         key: objectKey + ':' + primed.salt,
+        version: changed.version,
         source: JSON.parse(JSON.stringify(primed.merged)),
-        revision: primed.revision
+        revision: primed.revision,
+        entries: 0,
+        bytes: 0
       };
+    // Entries of copies that no longer exist are dropped once a full copy replaces them.
+    if (primed?.hadJournal) await settle(() => dropStaleJournal(env));
     // Previous immutable objects remain available as encrypted recovery history.
     if (rotation)
       await env.DB.batch([
@@ -609,12 +711,8 @@ async function purgePersonalVault(id, env) {
   for (let attempt = 0; attempt < 5; attempt++) {
     const row = await state(env);
     if (!row.users_enabled || !row.object_key) return;
-    const object = await env.BUCKET.get(row.object_key);
-    if (!object?.body) fail(503, 'Suppression du coffre indisponible. Réessaie.');
-    const stream = await decryptedStream(object, env),
-      master = await canonicalMaterial(row, env),
-      envelope = await boundedJSON(stream.body);
-    const source = await openEnvelope(envelope, master),
+    const { entry, master } = await canonicalSnapshot(row, env),
+      source = structuredClone(entry.source),
       removed = new Set(['vault-user-' + id]);
     let changed = true;
     while (changed) {
@@ -639,7 +737,7 @@ async function purgePersonalVault(id, env) {
       activity: source.activity.filter(event => !itemIds.has(event.itemId))
     };
     if (payload.items.length === source.items.length && payload.folders.length === source.folders.length) return;
-    const text = JSON.stringify(await sealEnvelope(payload, master, envelope.revision + 1)),
+    const text = JSON.stringify(await sealEnvelope(payload, master, entry.revision + 1)),
       length = encoder.encode(text).length,
       nonce = random(8),
       key = 'snapshots/' + random(32);
@@ -662,7 +760,11 @@ async function purgePersonalVault(id, env) {
     )
       .bind(key, row.version, row.generation)
       .first();
-    if (updated) return;
+    if (updated) {
+      snapshotCache = null;
+      await settle(() => dropStaleJournal(env));
+      return;
+    }
     await env.BUCKET.delete(key);
   }
   fail(409, 'L’espace est en cours de modification. Réessaie la suppression.');

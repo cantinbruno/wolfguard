@@ -172,6 +172,23 @@ const PATCH_COLLECTIONS = [
   ['activity', 'id'],
   ['settings', 'key']
 ];
+// The same patch format, computed between two full workspaces (what a save changed, record by record).
+export function diffWorkspace(before, after) {
+  const patch = { version: 2, patch: 1 };
+  for (const [name, field] of PATCH_COLLECTIONS) {
+    const old = new Map(before[name].map(row => [row[field], row])),
+      seen = new Set(),
+      puts = [];
+    for (const row of after[name]) {
+      seen.add(row[field]);
+      const previous = old.get(row[field]);
+      if (previous !== row && !same(previous, row)) puts.push(row);
+    }
+    patch[name] = puts;
+    patch[name + 'Delete'] = [...old.keys()].filter(id => !seen.has(id));
+  }
+  return patch;
+}
 export function applyWorkspacePatch(visible, patch) {
   if (!patch || patch.patch !== 1 || patch.version !== 2) throw new Error('Correctif invalide.');
   const result = { ...visible };

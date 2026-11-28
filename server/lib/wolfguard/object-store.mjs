@@ -10,14 +10,14 @@ const KEEP_SNAPSHOTS = 1; // one previous immutable snapshot kept as encrypted r
 
 const encoder = new TextEncoder();
 
-function toBase64(bytes) {
+export function toBase64(bytes) {
   if (typeof bytes.toBase64 === 'function') return bytes.toBase64();
   let binary = '';
   for (let offset = 0; offset < bytes.length; offset += 8192)
     binary += String.fromCharCode.apply(null, bytes.subarray(offset, offset + 8192));
   return btoa(binary);
 }
-function fromBase64(text) {
+export function fromBase64(text) {
   if (typeof Uint8Array.fromBase64 === 'function') return Uint8Array.fromBase64(text);
   const binary = atob(text),
     bytes = new Uint8Array(binary.length);
