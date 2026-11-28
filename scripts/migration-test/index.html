@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tester la nouvelle connexion · WolfGuard</title>
+  <link rel="stylesheet" href="/style.css"><script src="/client.js" defer></script>
+</head>
+<body>
+  <main>
+    <p class="eyebrow">WolfGuard · Test local</p>
+    <h1>Tester la nouvelle connexion</h1>
+    <p>Vérifiez votre code, votre Authenticator et la lecture de vos données sur la copie Cloudflare.</p>
+    <div class="destination"><span>API testée</span><strong>wolfguard-api.wgapi-k4x7q2.workers.dev</strong></div>
+    <form id="login" autocomplete="off">
+      <label for="code">Code personnel</label>
+      <input id="code" name="code" type="password" inputmode="numeric" pattern="[0-9]{8}" minlength="8" maxlength="8" required autocomplete="off" placeholder="8 chiffres">
+      <label for="otp">Code Authenticator</label>
+      <input id="otp" name="otp" type="password" inputmode="numeric" pattern="[0-9]{6}" minlength="6" maxlength="6" required autocomplete="off" placeholder="6 chiffres actuels">
+      <details><summary>Adresse e-mail si plusieurs comptes partagent le même code</summary>
+        <label for="username">Adresse e-mail</label><input id="username" name="username" type="email" maxlength="254" autocomplete="off">
+      </details>
+      <button id="submit" type="submit" disabled>Tester la connexion et la lecture</button>
+    </form>
+    <p id="status" role="status" aria-live="polite">Ouverture du test…</p>
+    <section id="result" hidden>
+      <h2>Connexion vérifiée</h2>
+      <ul><li>Code personnel et MFA acceptés</li><li>Données lues et déchiffrées</li></ul>
+      <p id="counts"></p><p id="session"></p>
+    </section>
+    <p class="note">Les codes restent en mémoire pendant le test. Aucun contenu n’est enregistré ou modifié dans l’espace de travail. La connexion crée uniquement son activité habituelle sur la copie de test.</p>
+    <button id="close" class="secondary" type="button">Terminer le test local</button>
+  </main>
+</body>
+</html>
