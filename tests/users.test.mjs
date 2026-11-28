@@ -164,6 +164,41 @@ test('a partial save applies only the changed records, with the same permission 
   }finally{s.env.DB.db.close();}
 });
 
+test('partial saves append to a journal instead of rewriting the copy, survive a cold start and fold back into a full copy',async()=>{
+  const s=await setup();try{
+    await s.initialize();const login=await s.login('proprietaire@example.invalid','09876543');const imported=await importWorkspaceMaterial(login.workspace);
+    const puts=[];const put=s.env.BUCKET.put.bind(s.env.BUCKET);s.env.BUCKET.put=(key,...rest)=>{puts.push(key);return put(key,...rest);};
+    const fetchVault=async(api=s.api)=>{const r=await api('vault',undefined,login.token);assert.equal(r.status,200,await r.clone().text());return{version:Number(r.headers.get('X-WG-Version')),opened:await openWithKey(await r.json(),imported.key,imported.salt)};};
+    const patchSave=async(version,revision,items,extra={},sender=handleAPI)=>{const sealed=await sealWorkspace({settings:[],settingsDelete:[],folders:[],foldersDelete:[],activity:[],activityDelete:[],itemsDelete:[],version:2,patch:1,items,...extra},imported.key,imported.salt,revision);const body=JSON.stringify(sealed);
+      return sender(new Request('https://test.invalid/api/vault',{method:'PUT',headers:{Authorization:'Bearer '+login.token,'X-WG-Version':String(version),'X-WG-Size':String(Buffer.byteLength(body))},body}),s.env,()=>s.clock());};
+    const journalRows=()=>s.env.DB.db.prepare('SELECT COUNT(*) n FROM vault_journal').get().n;
+    let current=await fetchVault();const original=current.opened.payload.items[0];
+    const baseline=puts.length;
+    for(let i=1;i<=3;i++){assert.equal((await patchSave(current.version,current.opened.envelope.revision+1,[{...original,title:'Version '+i}])).status,200);current=await fetchVault();assert.equal(current.opened.payload.items.find(row=>row.id===original.id).title,'Version '+i);}
+    assert.equal(puts.length,baseline,'three partial saves wrote no new copy');
+    assert.equal(journalRows(),3,'each partial save is one journal entry');
+    // A cold start has an empty memory: it rebuilds the same state from the stored copy and its journal.
+    const cold=await import('../server/lib/wolfguard/core.mjs?cold='+Date.now());
+    const rebuilt=await fetchVault((path,body,token)=>cold.handleAPI(new Request('https://test.invalid/api/'+path,{headers:{Origin:'https://wolfguard.wavetools.fr','CF-Connecting-IP':'192.0.2.1',Authorization:'Bearer '+token}}),s.env,()=>s.clock()));
+    assert.deepEqual(rebuilt.opened.payload.items,current.opened.payload.items);assert.equal(rebuilt.version,current.version);
+    // Two saves against the same version: one wins, the other is refused, and no stray entry remains.
+    const race=await Promise.all([patchSave(current.version,current.opened.envelope.revision+1,[{...original,title:'Course A'}]),patchSave(current.version,current.opened.envelope.revision+1,[{...original,title:'Course B'}])]);
+    assert.deepEqual(race.map(r=>r.status).sort(),[200,409]);assert.equal(journalRows(),4);current=await fetchVault();
+    // After enough entries the next save writes a full copy again, and the state stays correct.
+    for(let i=0;i<40;i++){assert.equal((await patchSave(current.version,current.opened.envelope.revision+1,[{...original,title:'Boucle '+i}])).status,200);current=await fetchVault();}
+    assert.ok(puts.length>baseline,'the journal was folded into a new full copy');
+    assert.equal(current.opened.payload.items.find(row=>row.id===original.id).title,'Boucle 39');
+    const rebuiltLater=await fetchVault((path,body,token)=>(cold.handleAPI)(new Request('https://test.invalid/api/'+path,{headers:{Origin:'https://wolfguard.wavetools.fr','CF-Connecting-IP':'192.0.2.1',Authorization:'Bearer '+token}}),s.env,()=>s.clock()));
+    assert.deepEqual(rebuiltLater.opened.payload.items,current.opened.payload.items);
+    // A complete (non-partial) save is still accepted and is also a full copy.
+    const putsBefore=puts.length;const payload=structuredClone(current.opened.payload);payload.items[0].title='Complète';
+    const sealed=await sealWorkspace(payload,imported.key,imported.salt,current.opened.envelope.revision+1),body=JSON.stringify(sealed);
+    const full=await handleAPI(new Request('https://test.invalid/api/vault',{method:'PUT',headers:{Authorization:'Bearer '+login.token,'X-WG-Version':String(current.version),'X-WG-Size':String(Buffer.byteLength(body))},body}),s.env,()=>s.clock());
+    assert.equal(full.status,200);assert.equal(puts.length,putsBefore+1);
+    assert.equal((await fetchVault()).opened.payload.items[0].title,'Complète');
+  }finally{s.env.DB.db.close();}
+});
+
 test('a repeated account login reuses an unexpired session and renews its four-hour idle deadline',async()=>{
   const s=await setup();try{
     await s.initialize();const first=await s.login('proprietaire@example.invalid','09876543');

@@ -126,6 +126,9 @@ export const appLogs=sqliteTable('app_logs',{
 export const objects=sqliteTable('objects',{
   key:text('key').primaryKey(),rev:text('rev').notNull(),size:integer('size').notNull(),metaJson:text('meta_json').notNull(),createdAt:integer('created_at').notNull()
 },table=>[index('objects_created').on(table.createdAt)]);
+export const vaultJournal=sqliteTable('vault_journal',{
+  version:integer('version').primaryKey(),baseKey:text('base_key').notNull(),data:text('data').notNull(),bytes:integer('bytes').notNull(),createdAt:integer('created_at').notNull()
+},table=>[index('vault_journal_base').on(table.baseKey,table.version)]);
 export const objectChunks=sqliteTable('object_chunks',{
   key:text('key').notNull(),rev:text('rev').notNull(),idx:integer('idx').notNull(),data:text('data').notNull()
 },table=>[primaryKey({columns:[table.key,table.rev,table.idx]})]);
