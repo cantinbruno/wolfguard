@@ -13,7 +13,7 @@ from node_runtime import node_executable
 
 ROOT = Path(__file__).resolve().parents[1]
 CODE = '07942685'
-API = 'https://wolfguard-web-cantin.cantin-bruno.chatgpt.site'
+API = 'https://wolfguard-api.wgapi-k4x7q2.workers.dev'
 
 
 class Quiet(WolfGuardTestHandler):

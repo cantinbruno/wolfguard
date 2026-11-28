@@ -1,6 +1,6 @@
 const WolfGuardCloud = (() => {
 // Public API location, never a credential. Reload tickets are scoped to one tab.
-const API_ORIGIN = 'https://wolfguard-web-cantin.cantin-bruno.chatgpt.site';
+const API_ORIGIN = 'https://wolfguard-api.wgapi-k4x7q2.workers.dev';
 const local = ['127.0.0.1','localhost'].includes(location.hostname);
 const enabled = location.hostname==='wolfguard.wavetools.fr' || (local && new URLSearchParams(location.search).has('sync-test'));
 let token='',version=0,initialized=null,activation='',user=null,usersEnabled=false,accountTicket='';

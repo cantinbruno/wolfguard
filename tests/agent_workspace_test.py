@@ -9,7 +9,7 @@ import base64,json,os,subprocess,time,zipfile
 from playwright.sync_api import sync_playwright,expect
 
 ROOT=Path(__file__).resolve().parents[1]
-API='https://wolfguard-web-cantin.cantin-bruno.chatgpt.site'
+API='https://wolfguard-api.wgapi-k4x7q2.workers.dev'
 CODE='07942685'
 from site_fixture import WolfGuardTestHandler, open_security, open_agent_manager
 from scan_workspace_test import pdf_text
