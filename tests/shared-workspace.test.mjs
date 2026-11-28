@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {mergeWorkspace,sameValue} from '../browser/shared-workspace.js';
+import {mergeWorkspace,sameValue,diffWorkspace} from '../browser/shared-workspace.js';
 
 const snapshot=()=>({version:2,items:[{id:'one',type:'memo',title:'First',content:'<p>Original</p>',folderId:'folder',viewCount:1},{id:'two',type:'memo',title:'Second',content:'Other'}],folders:[{id:'folder',name:'Shared',section:'library',parentId:null}],settings:[],activity:[]});
 const conflicts=callback=>assert.throws(callback,{code:'SHARED_CONFLICT'});
@@ -63,4 +63,21 @@ test('property order does not create conflicts and identical edits converge',()=
   assert.equal(sameValue({id:1,title:'One'},{title:'One',id:1}),true);
   const base=snapshot(),local=structuredClone(base);local.items[0].title='Same';
   assert.deepEqual(mergeWorkspace(base,local,structuredClone(local)),local);
+});
+
+test('diffWorkspace lists only what changed, so a save can send a small correction instead of the whole copy',()=>{
+  const base=snapshot(),next=structuredClone(base);
+  assert.equal(diffWorkspace(base,next),null,'nothing changed, nothing to send');
+  next.items[0].title='Changed';next.items.push({id:'added',type:'memo',title:'New'});next.items.splice(1,1);
+  next.settings.push({key:'theme',value:'dark'});next.activity.push({id:'log-1',itemId:'one'});
+  const patch=diffWorkspace(base,next);
+  assert.equal(patch.patch,1);assert.equal(patch.version,2);
+  assert.deepEqual(patch.items.map(row=>row.id),['one','added']);
+  assert.deepEqual(patch.itemsDelete,['two']);
+  assert.deepEqual(patch.settings,[{key:'theme',value:'dark'}]);
+  assert.deepEqual(patch.activity.map(row=>row.id),['log-1']);
+  assert.deepEqual(patch.folders,[]);assert.deepEqual(patch.foldersDelete,[]);
+  const large=snapshot();for(let i=0;i<50;i++)large.items.push({id:'bulk'+i,type:'memo',title:'x',content:'y'.repeat(500)});
+  const edited=structuredClone(large);edited.items[0].title='One edit';
+  assert.ok(JSON.stringify(diffWorkspace(large,edited)).length<JSON.stringify(edited).length/10,'one edit in a large copy is a small patch');
 });

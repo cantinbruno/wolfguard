@@ -283,7 +283,16 @@ const webWorkspace = (() => {
             payload=validate(shared.mergeWorkspace(base,wanted,latest.payload));
             encrypted=await cryptography.seal(payload,current.key,current.salt,latest.envelope.revision+1);
             assertFreshSession();if(session!==current||generation!==epoch)throw new Error('Espace verrouillé.');
-            try{await cloud.save(encrypted,undefined,expectedVersion);break;}catch(error){if(error.code!=='CLOUD_CONFLICT'||attempt===2)throw error;}
+            // Send only what changed when the shared workspace supports it; any refusal falls back to the full copy.
+            let upload=encrypted,partial=false;
+            if(cloud.canPatch?.()){
+              const patch=shared.diffWorkspace(latest.payload,payload);
+              if(patch){const small=await cryptography.seal(patch,current.key,current.salt,latest.envelope.revision+1);if(small.data.length<encrypted.data.length*0.6){upload=small;partial=true;}}
+            }
+            try{
+              try{await cloud.save(upload,undefined,expectedVersion,{patch:partial});break;}
+              catch(error){if(!partial||error.code!=='CLOUD_ERROR'||error.status!==400)throw error;await cloud.save(encrypted,undefined,expectedVersion);break;}
+            }catch(error){if(error.code!=='CLOUD_CONFLICT'||attempt===2)throw error;}
           }
         }catch(error){
           const recovery=await cryptography.seal(wanted,current.key,current.salt,current.envelope.revision+1);

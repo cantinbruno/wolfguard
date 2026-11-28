@@ -8,6 +8,23 @@ function sameValue(a,b) {
   const keys=Object.keys(a);
   return keys.length===Object.keys(b).length && keys.every(key=>Object.hasOwn(b,key)&&sameValue(a[key],b[key]));
 }
+// What changed between two decrypted snapshots, in the form the server applies to the copy the user sees:
+// records to put and ids to delete per collection. Null when nothing differs.
+function diffWorkspace(base,next) {
+  const patch={version:2,patch:1};let changes=0;
+  for (const store of stores) {
+    const field=store==='settings'?'key':'id';
+    const before=new Map((base[store]||[]).map(row=>[row[field],row])),puts=[],seen=new Set();
+    for (const row of next[store]||[]) {
+      seen.add(row[field]);
+      const old=before.get(row[field]);
+      if (!old||!sameValue(old,row)) puts.push(row);
+    }
+    const deletions=[...before.keys()].filter(id=>!seen.has(id));
+    patch[store]=puts;patch[store+'Delete']=deletions;changes+=puts.length+deletions.length;
+  }
+  return changes?patch:null;
+}
 function sharedConflict() {
   const error=new Error('Une autre personne a modifié les mêmes données. Ton brouillon est conservé ; enregistre-le en copie ou rouvre la fiche pour voir sa version actuelle.');
   error.code='SHARED_CONFLICT';return error;
@@ -53,5 +70,5 @@ function mergeWorkspace(base,local,remote) {
   return result;
 }
 
-return Object.freeze({sameValue,sharedConflict,mergeWorkspace});
+return Object.freeze({sameValue,diffWorkspace,sharedConflict,mergeWorkspace});
 })();

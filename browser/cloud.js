@@ -36,6 +36,7 @@ async function request(path,{method='GET',body,headers={},anonymous=false,signal
     if(!response.ok){
       const data=await response.json().catch(()=>({}));
       const error=new Error(data.error || 'Le stockage partagé est indisponible. Réessaie.');
+      error.status=response.status;
       const hiddenAddress=response.status===404&&data.error==='Adresse inconnue.';
       // The fake "not found" redirect protects the entry address only. A signed-in request already passed it,
       // so an unknown route there means the deployed API is older than this site (explained to the user).
@@ -111,11 +112,13 @@ export async function refresh(since){
   if(!snapshot)return null;
   acceptSnapshotVersion(snapshot.version);return snapshot.envelope;
 }
-export async function save(envelope,rotation,expectedVersion=version){
+// Partial saves (only what changed) exist for shared workspaces, where the server holds the keys to apply them.
+export function canPatch(){return !!usersEnabled;}
+export async function save(envelope,rotation,expectedVersion=version,{patch=false}={}){
   if(!token)throw new Error('Saisis à nouveau ton code pour enregistrer.');
   if(!Number.isSafeInteger(expectedVersion)||expectedVersion<0)throw new Error('Version distante invalide.');
   const body=JSON.stringify(envelope),size=new TextEncoder().encode(body).length;
-  const {data}=await request('vault',{method:'PUT',body,headers:{'Content-Type':'application/json','X-WG-Version':String(expectedVersion),'X-WG-Size':String(size),...(rotation?{'X-WG-Rotation':rotation}:{})}});
+  const {data}=await request('vault'+(patch?'?patch=1':''),{method:'PUT',body,headers:{'Content-Type':'application/json','X-WG-Version':String(expectedVersion),'X-WG-Size':String(size),...(rotation?{'X-WG-Rotation':rotation}:{})}});
   if(!Number.isSafeInteger(data.version)||data.version!==expectedVersion+1)throw new Error('Confirmation distante invalide.');
   version=data.version;if(data.token)token=data.token;
 }
