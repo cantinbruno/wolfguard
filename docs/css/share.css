@@ -7,3 +7,6 @@ dd code{font-family:Consolas,monospace;font-size:.9375rem;color:#edf3fa;overflow
 dd button{width:auto;flex-shrink:0;padding:6px 12px;font-size:.8125rem;margin:0}
 .share-actions{display:flex;gap:8px;flex-shrink:0}
 .note{border-top:1px solid #2c4056;padding-top:16px;margin-top:22px;color:#e5d2a0}
+
+.share-document { display: block; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 60vh; overflow: auto; padding: 14px; border-radius: 10px; background: #0d1622; border: 1px solid #2c4056; font-family: Consolas, 'Cascadia Mono', monospace; font-size: .8125rem; line-height: 1.55; }
+.share-document-row { display: flex; flex-direction: column; gap: 10px; align-items: stretch; }

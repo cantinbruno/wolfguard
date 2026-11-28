@@ -18587,6 +18587,21 @@ html:has(.agents-tool-panel[open]) {overflow: hidden}
   .agents-group-toolbar label select { flex: 1; min-width: 0; width: 100%; }
 }
 
+/* Tuiles : les lignes du tableau deviennent des cartes, bordées selon l'état de connexion. */
+.agents-workspace[data-layout="tiles"] .agents-table { min-width: 0; display: block; }
+.agents-workspace[data-layout="tiles"] .agents-table thead { display: none; }
+.agents-workspace[data-layout="tiles"] .agents-table tbody { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; padding: 12px; }
+.agents-workspace[data-layout="tiles"] .agents-group-heading, .agents-workspace[data-layout="tiles"] .agents-group-empty { grid-column: 1 / -1; display: block; }
+.agents-workspace[data-layout="tiles"] .agents-group-heading td, .agents-workspace[data-layout="tiles"] .agents-group-empty td { display: block; height: auto; }
+.agents-workspace[data-layout="tiles"] .agents-fleet-row { display: grid; grid-template-columns: 1fr; gap: 8px; padding: 14px; border: 1px solid var(--agents-line); border-left: 5px solid #8793a8; border-radius: 12px; background: var(--ui-sidebar); }
+.agents-workspace[data-layout="tiles"] .agents-fleet-row:has([data-state="online"]) { border-left-color: #3ecf8e; }
+.agents-workspace[data-layout="tiles"] .agents-fleet-row:has([data-state="offline"]) { border-left-color: #ff6b7a; }
+.agents-workspace[data-layout="tiles"] .agents-fleet-row td { display: block; height: auto; padding: 0; border: 0; background: transparent; position: static; border-right: 0; box-shadow: none; }
+.agents-workspace[data-layout="tiles"] .agents-fleet-row td[data-label]:not(:first-child)::before { content: attr(data-label); display: block; font-size: .75rem; color: var(--ui-subtle, #8793a8); margin-bottom: 2px; }
+.agents-workspace[data-layout="tiles"] .agents-fleet-row td[data-label="Alertes"]:empty { display: none; }
+#agentsLayout { min-height: 32px; border: 1px solid var(--agents-line); border-radius: 5px; background: var(--ui-page); color: var(--ui-text); padding: 6px 12px; font: inherit; cursor: pointer; }
+#agentsLayout[aria-pressed="true"] { border-color: var(--agents-accent); }
+
 /* css/agent-journal.css */
 /* A bounded journal: the latest observations stay in the machine's context. */
 #agentRecord-journal{display:flex;flex-direction:column;height:100%;min-height:0}
@@ -23927,3 +23942,9 @@ button.agents-alerts:focus-visible{outline:2px solid var(--agents-accent);outlin
 .catalog-vault .workspace-catalog-empty:not([hidden]) { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 48px 16px; text-align: center; }
 .catalog-vault .workspace-catalog-empty strong { font-size: 1.0625rem; }
 .catalog-vault .workspace-catalog-empty span { color: #9fb0c9; max-width: 46ch; font-size: .875rem; }
+
+.vault-usage summary { cursor: pointer; font-weight: 650; }
+.vault-usage summary small { color: #9fb0c9; font-weight: 500; }
+.vault-usage ul { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: .8125rem; }
+.vault-usage li { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; border-bottom: 1px solid rgba(127, 127, 127, .2); }
+.vault-usage time { color: #9fb0c9; font-variant-numeric: tabular-nums; }

@@ -10,6 +10,7 @@ const ITEM_ACTION_ICONS = {
 };
 
 ITEM_ACTION_ICONS.saveTemplate = ITEM_ACTION_ICONS.template;
+ITEM_ACTION_ICONS.shareMemo = '<svg class="lucide lucide-link" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>';
 ITEM_ACTION_ICONS.export = '<svg class="lucide lucide-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg>';
 
 function itemCopyLabel(item) {
@@ -19,7 +20,7 @@ function itemCopyLabel(item) {
   return 'Copier le contenu';
 }
 
-const ACTION_SHORT_LABELS = {copy: 'Copier', edit: 'Modifier', delete: 'Supprimer', history: 'Historique', template: 'Utiliser', saveTemplate: 'Modèle', export: 'Exporter'};
+const ACTION_SHORT_LABELS = {copy: 'Copier', edit: 'Modifier', delete: 'Supprimer', history: 'Historique', template: 'Utiliser', saveTemplate: 'Modèle', export: 'Exporter', shareMemo: 'Lien'};
 
 function itemActionsHTML(item, buttonClass = 'workspace-icon', copyButton = null, extras = {}) {
   const allowed=verb=>!window.WolfGuardAccess||WolfGuardAccess.can((item.type==='vault'?'vault':'library')+'.'+verb)&&item.accessLevel!=='read'&&(!item.secretsRestricted||verb!=='edit');
@@ -30,7 +31,9 @@ function itemActionsHTML(item, buttonClass = 'workspace-icon', copyButton = null
   // Any ordinary memo can become a template of its own, listed in the « Modèles » folder.
   const saveTemplate=extras.saveTemplate&&item.type!=='vault'&&!item.memoTemplateId&&sectionForItem(item)==='library'&&(!window.WolfGuardAccess||WolfGuardAccess.can('library.create'))?button('saveTemplate','Enregistrer comme modèle','secondary'):'';
   const exportMemo=extras.exportMemo&&item.type!=='vault'&&!item.secretsRestricted&&sectionForItem(item)==='library'?button('export','Exporter la fiche (Markdown ou PDF)','secondary'):'';
-  return template + history + saveTemplate + exportMemo + (item.secretsRestricted?'':copyButton ?? button('copy', itemCopyLabel(item), template?'secondary':'primary')) + (allowed('edit')?button('edit', 'Modifier', 'secondary'):'') + (allowed('delete')?button('delete', 'Supprimer', 'secondary item-delete-btn'):'');
+  const canShare = typeof WolfGuardCloud !== 'undefined' && WolfGuardCloud.enabled && WolfGuardCloud.hasSession() && WolfGuardCloud.can?.('vault.secrets');
+  const shareMemo=extras.shareMemo&&canShare&&item.type!=='vault'&&!item.secretsRestricted&&sectionForItem(item)==='library'?button('shareMemo','Partager avec un lien à usage unique','secondary'):'';
+  return template + history + saveTemplate + exportMemo + shareMemo + (item.secretsRestricted?'':copyButton ?? button('copy', itemCopyLabel(item), template?'secondary':'primary')) + (allowed('edit')?button('edit', 'Modifier', 'secondary'):'') + (allowed('delete')?button('delete', 'Supprimer', 'secondary item-delete-btn'):'');
 }
 
 function itemContentText(content) {
@@ -110,6 +113,10 @@ document.addEventListener('click', async event => {
     }
     if (action === 'export') {
       await exportMemoDialog(id);
+      return;
+    }
+    if (action === 'shareMemo') {
+      openMemoShare(id);
       return;
     }
     if (action !== 'copy') return;

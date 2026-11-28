@@ -4,7 +4,7 @@
 // from the decrypted payload and is inserted as text only.
 (() => {
   const API = 'https://wolfguard-api.wgapi-k4x7q2.workers.dev';
-  const LABELS = {username: 'Identifiant', password: 'Mot de passe', url: 'URL', notes: 'Notes'};
+  const LABELS = {username: 'Identifiant', password: 'Mot de passe', url: 'URL', notes: 'Notes', document: 'Fiche'};
   const button = document.querySelector('#shareOpen'), status = document.querySelector('#shareStatus');
   const list = document.querySelector('#shareFields'), note = document.querySelector('#shareNote'), intro = document.querySelector('#shareIntro');
   const params = WolfGuardShare.parseHash(location.hash);
@@ -21,6 +21,7 @@
     box.className = 'share-field'; actions.className = 'share-actions';
     term.textContent = LABELS[name] || name;
     const secret = name === 'password';
+    if (name === 'document') { code.className = 'share-document'; row.className = 'share-document-row'; }
     code.textContent = secret ? '••••••••••••' : value;
     if (secret) {
       const reveal = document.createElement('button');
@@ -50,7 +51,7 @@
       const payload = await WolfGuardShare.open((await response.json()).cipher, params.key);
       // The link is already destroyed server side; remove the key from the address bar too.
       history.replaceState(null, '', location.pathname);
-      const entries = Object.entries(payload.fields || {}).filter(([name, value]) => LABELS[name] && typeof value === 'string' && value);
+      const entries = typeof payload.document === 'string' && payload.document ? [['document', payload.document.slice(0, 24000)]] : Object.entries(payload.fields || {}).filter(([name, value]) => LABELS[name] && name !== 'document' && typeof value === 'string' && value);
       if (!entries.length) throw new Error('Le contenu du partage est vide.');
       button.hidden = true; intro.hidden = true; show('');
       if (payload.title) document.querySelector('h1').textContent = String(payload.title).slice(0, 120);

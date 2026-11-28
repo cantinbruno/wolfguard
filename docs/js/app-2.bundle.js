@@ -4292,6 +4292,7 @@ const ITEM_ACTION_ICONS = {
 };
 
 ITEM_ACTION_ICONS.saveTemplate = ITEM_ACTION_ICONS.template;
+ITEM_ACTION_ICONS.shareMemo = '<svg class="lucide lucide-link" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>';
 ITEM_ACTION_ICONS.export = '<svg class="lucide lucide-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg>';
 
 function itemCopyLabel(item) {
@@ -4301,7 +4302,7 @@ function itemCopyLabel(item) {
   return 'Copier le contenu';
 }
 
-const ACTION_SHORT_LABELS = {copy: 'Copier', edit: 'Modifier', delete: 'Supprimer', history: 'Historique', template: 'Utiliser', saveTemplate: 'Modèle', export: 'Exporter'};
+const ACTION_SHORT_LABELS = {copy: 'Copier', edit: 'Modifier', delete: 'Supprimer', history: 'Historique', template: 'Utiliser', saveTemplate: 'Modèle', export: 'Exporter', shareMemo: 'Lien'};
 
 function itemActionsHTML(item, buttonClass = 'workspace-icon', copyButton = null, extras = {}) {
   const allowed=verb=>!window.WolfGuardAccess||WolfGuardAccess.can((item.type==='vault'?'vault':'library')+'.'+verb)&&item.accessLevel!=='read'&&(!item.secretsRestricted||verb!=='edit');
@@ -4312,7 +4313,9 @@ function itemActionsHTML(item, buttonClass = 'workspace-icon', copyButton = null
   // Any ordinary memo can become a template of its own, listed in the « Modèles » folder.
   const saveTemplate=extras.saveTemplate&&item.type!=='vault'&&!item.memoTemplateId&&sectionForItem(item)==='library'&&(!window.WolfGuardAccess||WolfGuardAccess.can('library.create'))?button('saveTemplate','Enregistrer comme modèle','secondary'):'';
   const exportMemo=extras.exportMemo&&item.type!=='vault'&&!item.secretsRestricted&&sectionForItem(item)==='library'?button('export','Exporter la fiche (Markdown ou PDF)','secondary'):'';
-  return template + history + saveTemplate + exportMemo + (item.secretsRestricted?'':copyButton ?? button('copy', itemCopyLabel(item), template?'secondary':'primary')) + (allowed('edit')?button('edit', 'Modifier', 'secondary'):'') + (allowed('delete')?button('delete', 'Supprimer', 'secondary item-delete-btn'):'');
+  const canShare = typeof WolfGuardCloud !== 'undefined' && WolfGuardCloud.enabled && WolfGuardCloud.hasSession() && WolfGuardCloud.can?.('vault.secrets');
+  const shareMemo=extras.shareMemo&&canShare&&item.type!=='vault'&&!item.secretsRestricted&&sectionForItem(item)==='library'?button('shareMemo','Partager avec un lien à usage unique','secondary'):'';
+  return template + history + saveTemplate + exportMemo + shareMemo + (item.secretsRestricted?'':copyButton ?? button('copy', itemCopyLabel(item), template?'secondary':'primary')) + (allowed('edit')?button('edit', 'Modifier', 'secondary'):'') + (allowed('delete')?button('delete', 'Supprimer', 'secondary item-delete-btn'):'');
 }
 
 function itemContentText(content) {
@@ -4392,6 +4395,10 @@ document.addEventListener('click', async event => {
     }
     if (action === 'export') {
       await exportMemoDialog(id);
+      return;
+    }
+    if (action === 'shareMemo') {
+      openMemoShare(id);
       return;
     }
     if (action !== 'copy') return;
@@ -7199,7 +7206,8 @@ async function openItem(id) {
     try {
       await updateItemRecord(id, record => {
         record.viewCount = (record.viewCount || 0) + 1;
-        record.lastViewedAt = now()
+        record.lastViewedAt = now();
+        if (record.type === 'vault') record.usageLog = [{at: now(), action: 'Ouvert'}, ...(record.usageLog || [])].slice(0, 20);
       });
       await logActivity(x);
     } catch (err) {
@@ -7700,6 +7708,49 @@ const WolfGuardShare = (() => {
 
 // "Créer un lien à usage unique" on a vault entry: the chosen fields are
 // encrypted in the browser, the link works once and expires on its own.
+// Same one-time link for a memo: its text, converted to Markdown in the browser, is encrypted and shared read-only.
+const MEMO_SHARE_LIMIT = 16000;
+function openMemoShare(itemId) {
+  const key = state.vaultKey;
+  (async () => {
+    const item = await get('items', itemId);
+    if (!item || !itemActionSessionValid(key)) return;
+    const html = (item.content || '') + (Array.isArray(item.commandBlocks) ? item.commandBlocks : []).filter(block => block && block.code && !block.fromMemo).map(block => '<h2>' + esc(block.title || 'Commande') + '</h2><pre>' + esc(block.code) + '</pre>').join('');
+    const markdown = memoBlocksToMarkdown(htmlToMemoBlocks(html), item.title || 'Fiche');
+    if (markdown.length > MEMO_SHARE_LIMIT) { appNotify('Cette fiche est trop longue pour un lien (' + markdown.length.toLocaleString('fr-FR') + ' caractères, maximum ' + MEMO_SHARE_LIMIT.toLocaleString('fr-FR') + '). Exporte-la en PDF.', {kind: 'warning'}); return; }
+    modal('Partager la fiche avec un lien à usage unique', `
+      <p class="muted">« ${esc(item.title || 'Fiche')} » est envoyée en lecture seule, chiffrée dans ton navigateur : le serveur ne peut pas la lire. Le lien ne fonctionne qu’une fois, puis il est détruit.</p>
+      <div class="field"><label for="shareDuration">Validité</label><select id="shareDuration"><option value="3600000">1 heure</option><option value="86400000" selected>24 heures</option><option value="604800000">7 jours</option></select></div>
+      <div id="shareResult" role="status" aria-live="polite"></div>
+      <div class="actions"><button class="primary" id="shareCreate">Créer le lien</button><button class="secondary" data-wg-click="closeModal()">Fermer</button></div>`);
+    $('#shareCreate').onclick = async () => {
+      const out = $('#shareResult'), button = $('#shareCreate');
+      if (!itemActionSessionValid(key)) return;
+      button.disabled = true;
+      out.textContent = 'Création du lien…';
+      try {
+        const sealed = await WolfGuardShare.seal({title: item.title || '', document: markdown});
+        const created = await WolfGuardCloud.agentRequest('share/create', {cipher: sealed.cipher, duration: Number($('#shareDuration').value)});
+        const url = WolfGuardShare.link(location.origin, created.id, sealed.key);
+        out.replaceChildren();
+        const input = document.createElement('input');
+        input.id = 'shareLink'; input.readOnly = true; input.value = url; input.setAttribute('aria-label', 'Lien de partage');
+        const copy = document.createElement('button');
+        copy.type = 'button'; copy.className = 'secondary'; copy.id = 'shareCopy'; copy.textContent = 'Copier le lien';
+        copy.onclick = async () => { copy.textContent = (await copyText(url)) ? 'Copié' : 'Réessayer'; };
+        const note = document.createElement('p');
+        note.className = 'muted';
+        note.textContent = 'Valable jusqu’au ' + new Date(created.expiresAt).toLocaleString('fr-FR') + ', ou jusqu’à la première ouverture.';
+        out.append(input, document.createElement('br'), copy, note);
+        input.select();
+      } catch (error) {
+        out.textContent = error.message || 'Création impossible.';
+        button.disabled = false;
+      }
+    };
+  })().catch(() => appNotify('Partage impossible pour le moment.', {kind: 'error'}));
+}
+
 function openVaultShare(itemId) {
   const key = state.vaultKey;
   (async () => {
@@ -7988,6 +8039,7 @@ async function renderVaultDetail(item, isCurrent=()=>true) {
         ${(d.custom||[]).length?`<div class="custom-grid">${d.custom.map(c=>`<div class="info-box"><div class="label">${esc(c.k||'Champ')}</div><div class="value">${esc(c.v||'—')}</div></div>`).join('')}</div>`:''}
         ${typeof WolfGuardCloud!=='undefined'&&WolfGuardCloud.enabled&&WolfGuardCloud.hasSession()?'<div class="info-box"><div class="label">Partage</div><div class="value secret-line"><span>Lien chiffré à usage unique, sans compte pour le destinataire.</span><button type="button" id="shareVault" class="ghost">Créer un lien…</button></div></div>':''}
         <div class="info-box vault-notes"><div class="label">Notes</div><div class="value">${esc(d.notes||'Aucune note.')}</div></div>
+        ${(item.usageLog||[]).length?'<details class="info-box vault-usage"><summary>Dernières consultations <small>('+item.usageLog.length+')</small></summary><ul>'+item.usageLog.map(entry=>'<li><span>'+esc(entry.action)+'</span><time datetime="'+esc(entry.at)+'">'+esc(new Date(entry.at).toLocaleString('fr-FR'))+'</time></li>').join('')+'</ul></details>':''}
         
       </div>
     </div>`;
@@ -8010,7 +8062,7 @@ async function renderVaultDetail(item, isCurrent=()=>true) {
     show.setAttribute('aria-pressed', String(revealed));
     if(revealed)revealTimer=setTimeout(conceal,15000);
   });
-  const bindCopy = (button, value) => {
+  const bindCopy = (button, value, usage = '') => {
     if (!button) return;
     let feedbackTimer;
     button.addEventListener('click', async () => {
@@ -8021,6 +8073,7 @@ async function renderVaultDetail(item, isCurrent=()=>true) {
         appNotify('Impossible de copier dans le presse-papiers.', {kind: 'error'});
         return
       }
+      if (usage) updateItemRecord(item.id, record => { record.usageLog = [{at: now(), action: usage}, ...(record.usageLog || [])].slice(0, 20); }).catch(() => {});
       clearTimeout(feedbackTimer);
       button.textContent = 'Copié';
       feedbackTimer = setTimeout(() => {
@@ -8030,8 +8083,8 @@ async function renderVaultDetail(item, isCurrent=()=>true) {
   };
   bindCopy($('#copyVaultTitle'), item.title);
   bindCopy($('#copyHost'), d.host);
-  bindCopy($('#copyUsername'), d.username);
-  bindCopy($('#copyPassword'), password);
+  bindCopy($('#copyUsername'), d.username, 'Identifiant copié');
+  bindCopy($('#copyPassword'), password, 'Mot de passe copié');
   bindCopy($('#copyUrl'), d.url);
   wireVaultHealth(item, password, d.totp, key);
   $('#shareVault')?.addEventListener('click', () => { if (itemActionSessionValid(key)) openVaultShare(item.id); });
@@ -9403,7 +9456,7 @@ async function renderDocumentReader(item, crumb, options = {}) {
   host.innerHTML = `<div class="document-reader ${personal?'personal-note-view note-reader':'memo-reader'}" data-reader-kind="${personal?'note':procedure?'procedure':'memo'}">
     <div class="reader-toolbar">
       <div class="reader-location"><div class="reader-navigation-slot"></div><div class="reader-breadcrumb">${crumb}</div></div>
-      <div class="reader-tools"><div class="reader-font-tools" role="group" aria-label="Taille du texte"><button type="button" class="secondary" data-reader-font="-1" title="Réduire le texte" aria-label="Réduire le texte">A−</button><span data-reader-font-label>100 %</span><button type="button" class="secondary" data-reader-font="1" title="Agrandir le texte" aria-label="Agrandir le texte">A+</button></div><button type="button" class="secondary reader-wide-button" data-reader-wide aria-pressed="false" title="Élargir la lecture" aria-label="Élargir la lecture">${READER_EXPAND_ICON}</button><div class="detail-actions reader-item-actions">${itemActionsHTML(item, 'workspace-icon', null, {saveTemplate: true, exportMemo: true})}</div></div>
+      <div class="reader-tools"><div class="reader-font-tools" role="group" aria-label="Taille du texte"><button type="button" class="secondary" data-reader-font="-1" title="Réduire le texte" aria-label="Réduire le texte">A−</button><span data-reader-font-label>100 %</span><button type="button" class="secondary" data-reader-font="1" title="Agrandir le texte" aria-label="Agrandir le texte">A+</button></div><button type="button" class="secondary reader-wide-button" data-reader-wide aria-pressed="false" title="Élargir la lecture" aria-label="Élargir la lecture">${READER_EXPAND_ICON}</button><div class="detail-actions reader-item-actions">${itemActionsHTML(item, 'workspace-icon', null, {saveTemplate: true, exportMemo: true, shareMemo: true})}</div></div>
     </div>
     <div class="reader-scroll ${personal?'memo-document personal-note-document':'procedure-body-wrap'}" role="region" aria-label="${personal?'Contenu de la note':'Contenu du mémo'}" tabindex="0">
       <div class="reader-layout">
@@ -12747,7 +12800,7 @@ const agentsWorkspace = (() => {
           <div class="agents-filter-actions"><button type="button" id="agentsRefresh" aria-label="Actualiser les agents" title="Actualiser les agents">${settingsIcon('refresh-cw')}</button><button type="button" id="agentsClearFilters" title="Effacer les filtres" aria-label="Effacer les filtres">${settingsIcon('x')}</button></div>
         </div>
         <div id="agentsActiveFilters" class="agents-active-filters" aria-label="Filtres appliqués" hidden></div>
-        <div class="agents-group-toolbar"><label>Organisation<select id="agentsView"><option value="groups">Sections de postes</option><option value="flat">Tableau simple</option></select></label><span id="agentsGroupCount"></span><button type="button" id="agentsGroupCreate">${settingsIcon('folder-plus')}Nouvelle section</button><button type="button" id="agentsGroupsExpand">Tout déplier</button><button type="button" id="agentsGroupsCollapse">Tout replier</button></div>
+        <div class="agents-group-toolbar"><label>Organisation<select id="agentsView"><option value="groups">Sections de postes</option><option value="flat">Tableau simple</option></select></label><button type="button" id="agentsLayout" aria-pressed="false" title="Afficher les postes en tuiles colorées ou en tableau">Tuiles</button><span id="agentsGroupCount"></span><button type="button" id="agentsGroupCreate">${settingsIcon('folder-plus')}Nouvelle section</button><button type="button" id="agentsGroupsExpand">Tout déplier</button><button type="button" id="agentsGroupsCollapse">Tout replier</button></div>
         <div class="agents-mobile-sort"><label for="agentsMobileSort">Trier par</label><select id="agentsMobileSort">${columns.map(([field,label])=>'<option value="'+field+'">'+label+'</option>').join('')}</select><button type="button" id="agentsMobileDirection" aria-label="Inverser le sens du tri">↑</button></div>
         <div class="agents-selection-bar"><label class="agents-select-all"><input type="checkbox" id="agentsSelectAll"><span id="agentsSelectionCount" role="status" aria-live="polite">Sélectionner les postes affichés</span></label><div class="agents-selection-actions" id="agentsSelectionActions" hidden><select id="agentsBulkCommand" aria-label="Commande pour les postes sélectionnés"><option value="">Action groupée…</option><option value="update">Mettre à jour les agents</option><option value="uninstall">Désinstaller les agents</option><option value="export">Exporter la sélection en CSV</option></select><button type="button" id="agentsBulkRun" disabled>Appliquer</button><button type="button" id="agentsClearSelection">Effacer</button></div></div>
         <div class="agents-bulk-feedback" id="agentsBulkFeedback" hidden><div><p id="agentsBulkStatus" role="status" aria-live="polite"></p><button type="button" id="agentsBulkCancel" hidden>Arrêter la file</button></div><details id="agentsBulkResults" hidden><summary>Résultats par poste</summary><ul></ul></details></div>
@@ -13420,6 +13473,11 @@ const agentsWorkspace = (() => {
     },{signal});
     find('#agentsGroupCreate').onclick=()=>newGroup();
     find('#agentsView').onchange=event=>{const view=event.target.value;groupChange(()=>groups.setView(view));};
+    // Tiles: the same rows drawn as cards, coloured by connection state; the choice is remembered on this device.
+    const applyLayout=tiles=>{root.dataset.layout=tiles?'tiles':'table';find('#agentsLayout').setAttribute('aria-pressed',String(tiles));find('#agentsLayout').textContent=tiles?'Tableau':'Tuiles';};
+    let storedLayout='table';try{storedLayout=localStorage.getItem('wolfguard-agents-layout')||'table';}catch{}
+    applyLayout(storedLayout==='tiles');
+    find('#agentsLayout').onclick=()=>{const tiles=root.dataset.layout!=='tiles';applyLayout(tiles);try{localStorage.setItem('wolfguard-agents-layout',tiles?'tiles':'table');}catch{}};
     find('#agentsList').onclick = event => {
       const groupToggle=event.target.closest('[data-group-toggle]');if(groupToggle){groupChange(()=>groups.toggle(groupToggle.dataset.groupToggle));return;}
       const color=event.target.closest('[data-group-color]');if(color){colorGroup(color.dataset.groupColor);return;}
