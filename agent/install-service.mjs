@@ -4,7 +4,7 @@ import {fileURLToPath} from 'node:url';
 import {createInterface} from 'node:readline/promises';
 import {spawn} from 'node:child_process';
 import {homedir,hostname} from 'node:os';
-import {AgentClient,agentDirectory,diskCredentialStore} from './agent.mjs';
+import {AgentClient,agentDirectory,diskCredentialStore,API,LEGACY_APIS} from './agent.mjs';
 import {fixedProcess} from './network.mjs';
 import {AGENT_VERSION} from './version.mjs';
 
@@ -49,7 +49,7 @@ async function installProtection(sourceDirectory,uid){
   if(process.getuid?.()!==0||!Number.isSafeInteger(uid)||uid<1)throw new Error('Exécute cette installation avec sudo et indique l’identifiant du compte à protéger.');
   const source=path.resolve(sourceDirectory),info=await lstat(source);if(info.isSymbolicLink()||!info.isDirectory()||info.uid!==uid)throw new Error('Le dossier d’association doit appartenir au compte indiqué.');
   const sourceCredential=path.join(source,'credential.json'),credentialInfo=await lstat(sourceCredential);if(credentialInfo.isSymbolicLink()||!credentialInfo.isFile()||credentialInfo.uid!==uid)throw new Error('Association utilisateur invalide.');
-  const credential=JSON.parse(await readFile(sourceCredential,'utf8'));if(credential.api!=='https://wolfguard-web-cantin.cantin-bruno.chatgpt.site'||!/^[a-f0-9]{64}$/.test(credential.token)||!/^[a-f0-9]{32}$/.test(credential.id))throw new Error('Association du poste invalide.');
+  const credential=JSON.parse(await readFile(sourceCredential,'utf8'));if(![API,...LEGACY_APIS].includes(credential.api)||!/^[a-f0-9]{64}$/.test(credential.token)||!/^[a-f0-9]{32}$/.test(credential.id))throw new Error('Association du poste invalide.');credential.api=API;
   const base=process.platform==='darwin'?'/Library/Application Support/WolfGuardAgent':'/var/lib/wolfguard-agent';
   const directory=await safeDirectory(path.join(base,String(uid)),true),runtime=await copyPayload(path.join(directory,'runtime'),true);
   await writeFile(path.join(directory,'credential.json'),JSON.stringify(credential),{mode:0o600});await chmod(path.join(directory,'credential.json'),0o600);

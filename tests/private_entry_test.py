@@ -10,7 +10,7 @@ from site_fixture import PRIVATE_ACCESS_FILE
 from node_runtime import node_executable
 
 ROOT=Path(__file__).resolve().parents[1]
-API='https://wolfguard-web-cantin.cantin-bruno.chatgpt.site'
+API='https://wolfguard-api.wgapi-k4x7q2.workers.dev'
 UNAVAILABLE='https://site-introuvable.invalid/'
 class Quiet(SimpleHTTPRequestHandler):
     def log_message(self,*args):pass
