@@ -70,7 +70,7 @@ const fleetOverview = (() => {
   }
 
   async function open() {
-    modal('État du parc', '<div class="fleet-overview" id="fleetOverview" aria-busy="true"><p class="muted" role="status">Chargement de l’état du parc…</p></div><div class="actions"><button class="secondary" id="fleetOverviewPdf" disabled>Exporter en PDF</button><button class="secondary" id="fleetOverviewRefresh">Actualiser</button><button class="secondary" data-wg-click="closeModal()">Fermer</button></div>');
+    modal('État du parc', '<div class="fleet-overview" id="fleetOverview" aria-busy="true"><p class="muted" role="status">Chargement de l’état du parc…</p></div><div class="actions"><button class="secondary" id="fleetOverviewPdf" disabled>Exporter en PDF</button><button class="secondary" id="fleetOverviewCsv" disabled>Exporter en CSV</button><button class="secondary" id="fleetOverviewRefresh">Actualiser</button><button class="secondary" data-wg-click="closeModal()">Fermer</button></div>');
     let last = null;
     $('#fleetOverviewPdf').onclick = async () => {
       const button = $('#fleetOverviewPdf');
@@ -87,6 +87,19 @@ const fleetOverview = (() => {
       } finally {
         if (button.isConnected) { button.disabled = false; button.textContent = 'Exporter en PDF'; }
       }
+    };
+    $('#fleetOverviewCsv').onclick = () => {
+      if (!last) return;
+      // A cell starting with = + - @ is neutralised so a spreadsheet never runs it as a formula.
+      const cell = value => '"' + String(value ?? '').replace(/^(\s*[=+@-]|[\t\r\n])/, "'$1").replaceAll('"', '""') + '"';
+      const protection = last.withProtection;
+      const rows = [...last.summary.rows].sort((a, b) => (ORDER[a.health] - ORDER[b.health]) || a.name.localeCompare(b.name, 'fr'));
+      const header = ['Poste', 'Connexion', ...(protection ? ['Protection', 'Raisons'] : []), 'Dernier contact'];
+      const lines = [header, ...rows.map(row => [row.name, row.online ? 'En ligne' : 'Hors ligne', ...(protection ? [HEALTH[row.health], row.reasons.join(' · ')] : []), row.lastSeen && Number.isFinite(new Date(row.lastSeen).getTime()) ? new Date(row.lastSeen).toISOString() : ''])];
+      const url = URL.createObjectURL(new Blob(['\ufeff' + lines.map(line => line.map(cell).join(';')).join('\r\n')], {type: 'text/csv;charset=utf-8'}));
+      const link = document.createElement('a');
+      link.href = url; link.download = 'WolfGuard-parc-' + new Date().toISOString().slice(0, 10) + '.csv'; link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
     };
     const key = state.vaultKey;
     const render = async () => {
@@ -105,6 +118,8 @@ const fleetOverview = (() => {
         last = {summary, withProtection: !!edr};
         const pdfButton = $('#fleetOverviewPdf');
         if (pdfButton) pdfButton.disabled = false;
+        const csvButton = $('#fleetOverviewCsv');
+        if (csvButton) csvButton.disabled = false;
         const updated = new Date().toLocaleTimeString('fr-FR', {hour: '2-digit', minute: '2-digit'});
         const attention = summary.attentionRows.slice(0, 50).map(row => '<tr><th scope="row">' + esc(row.name) + '</th><td>' + esc(row.online ? 'En ligne' : 'Hors ligne') + '</td><td><span class="fleet-health" data-health="' + row.health + '">' + esc(HEALTH[row.health]) + '</span></td><td>' + esc(row.reasons.join(' · ')) + '</td><td>' + (row.lastSeen ? esc(new Date(row.lastSeen).toLocaleString('fr-FR')) : '—') + '</td></tr>').join('');
         host.innerHTML = (summary.total ? '' : '<p class="muted">Aucun poste associé ou visible avec tes droits. Ajoute un poste depuis Sécurité → Ajouter un poste.</p>')

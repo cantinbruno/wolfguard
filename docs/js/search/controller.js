@@ -10,8 +10,21 @@ window.workspaceSearch = new WorkspaceSearch({
   escape: esc,
   protocolMetadata: item => item.documentType === 'procedure' ? null : protocolData(item),
   isUnlocked: () => !$('#app').classList.contains('hidden'),
-  openItem: id => String(id).startsWith('settings:') ? openSettings(String(id).slice(9)) : openById(id),
+  openItem: id => String(id).startsWith('command:') ? runAppCommand(String(id).slice(8)) : String(id).startsWith('settings:') ? openSettings(String(id).slice(9)) : openById(id),
   icon: name => name === 'open' ? PROTOCOL_ICONS.open : name === 'settings' ? settingsIcon('sliders-horizontal') : workspaceSectionIcon(name),
+  // Commands of the application, searched like any other result (Ctrl+K, then type a few letters).
+  commandEntries: () => {
+    const allow = key => !window.WolfGuardAccess || WolfGuardAccess.can(key);
+    return [
+      allow('library.create') && {name: 'new-memo', title: 'Nouvelle fiche', keywords: 'créer ajouter nouvelle fiche mémo procédure'},
+      allow('vault.create') && {name: 'new-vault', title: 'Nouvel accès au coffre-fort', keywords: 'créer ajouter nouvel accès mot de passe identifiant coffre'},
+      {name: 'open-library', title: 'Aller à Mémo', keywords: 'ouvrir aller mémo fiches bibliothèque'},
+      {name: 'open-vault', title: 'Aller au Coffre-fort', keywords: 'ouvrir aller coffre mots de passe'},
+      {name: 'open-tools', title: 'Aller à Outils', keywords: 'ouvrir aller outils réseau texte'},
+      {name: 'open-security', title: 'Aller à Sécurité (parc de postes)', keywords: 'ouvrir aller sécurité parc postes agents'},
+      {name: 'lock', title: 'Verrouiller WolfGuard', keywords: 'verrouiller fermer session quitter'}
+    ].filter(Boolean);
+  },
   // Only the tabs this account can open are offered.
   settingsEntries: () => {
     const cloud = typeof WolfGuardCloud === 'undefined' ? null : WolfGuardCloud, admin = !cloud || cloud.isAdmin();
@@ -35,3 +48,15 @@ function searchGlobal(query) {
   return window.workspaceSearch.search(query)
 }
 window.hideSearch = () => window.workspaceSearch.hide();
+
+async function runAppCommand(name) {
+  try {
+    if (name === 'new-memo') { await openSection('library'); return await newLibraryItem(); }
+    if (name === 'new-vault') { await openSection('vault'); return await newVault(); }
+    if (name === 'lock') return await (window.lockApplication || (() => {}))();
+    const section = {'open-library': 'library', 'open-vault': 'vault', 'open-tools': 'tools', 'open-security': 'security'}[name];
+    if (section) return await openSection(section);
+  } catch (error) {
+    appNotify(error.message || 'Commande indisponible.', {kind: 'warning'});
+  }
+}

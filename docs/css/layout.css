@@ -105,7 +105,7 @@
   padding: 0 10px !important;
   background: #111823 !important;
   border: 1px solid #2a3546 !important;
-  font-size: .6875rem !important;
+  font-size: .75rem !important;
 }
 
 .data-status:hover {
@@ -400,7 +400,7 @@
   background: #101721 !important;
   border: 1px solid #263142 !important;
   color: #9dacbf !important;
-  font-size: .6563rem !important;
+  font-size: .75rem !important;
 }
 
 .data-status:hover {
@@ -431,7 +431,7 @@
   background: #0b1017;
   border: 1px solid #35445a;
   color: #c8d3e3;
-  font-size: .625rem;
+  font-size: .75rem;
   box-shadow: 0 8px 20px rgba(0, 0, 0, .28);
 }
 

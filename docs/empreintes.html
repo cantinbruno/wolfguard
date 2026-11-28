@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex,nofollow,noarchive">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; script-src-attr 'none'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>Empreintes des agents WolfGuard</title>
+  <link rel="stylesheet" href="css/agent-download.css?wg=c7eb96d8c8e8a5e4" integrity="sha384-jIRsrXELoR2mMK3tqEfmlJKS2XuswfI/g/4i6PFmqMtjkSt81kadqXOFWBL4q+cO" crossorigin="anonymous">
+  <script src="js/agent-hashes.js?wg=c7eb96d8c8e8a5e4" defer integrity="sha384-97R0FAgq37qxr6lffuCMeGqh4ovB3a9IcG9HSrIK4+9lTuq//URZFFcc0qilS9dW" crossorigin="anonymous"></script>
+</head>
+<body>
+  <main class="hashes">
+    <span class="brand">WOLFGUARD</span>
+    <span class="eyebrow">VÉRIFICATION D’UN TÉLÉCHARGEMENT</span>
+    <h1>Empreintes SHA-256 des agents</h1>
+    <p>L’exécutable Windows n’est pas signé par un éditeur reconnu. Compare l’empreinte du fichier téléchargé avec celle ci-dessous : si elles diffèrent, ne l’exécute pas.</p>
+    <p id="hashStatus" role="status" aria-live="polite">Chargement…</p>
+    <table id="hashTable" hidden>
+      <thead><tr><th>Fichier</th><th>Empreinte SHA-256</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <h2>Calculer l’empreinte d’un fichier</h2>
+    <p><strong>Windows (PowerShell)</strong></p>
+    <pre>Get-FileHash .\WolfGuard-Agent-Windows.exe -Algorithm SHA256</pre>
+    <p><strong>Linux ou macOS</strong></p>
+    <pre>shasum -a 256 WolfGuard-Agent-Linux.zip</pre>
+    <p class="note">Ces valeurs sont publiées avec le site ; l’agent installé vérifie lui-même l’empreinte de chaque mise à jour avant de l’appliquer.</p>
+  </main>
+</body>
+</html>

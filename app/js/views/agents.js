@@ -110,7 +110,8 @@ const agentsWorkspace = (() => {
     }
     function contactHTML(value){
       const date=new Date(value);if(!value||!Number.isFinite(date.getTime()))return '<span>Aucun contact</span>';
-      const day=date.toDateString()===new Date().toDateString()?'Aujourd’hui':date.toLocaleDateString('fr-FR',{day:'2-digit',month:'short'});
+      const minutes=Math.max(0,Math.floor((Date.now()-date.getTime())/60000));
+      const day=minutes<1?'À l’instant':minutes<60?'il y a '+minutes+' min':date.toDateString()===new Date().toDateString()?(minutes<720?'il y a '+Math.floor(minutes/60)+' h':'Aujourd’hui'):date.toLocaleDateString('fr-FR',{day:'2-digit',month:'short'});
       return '<time datetime="'+date.toISOString()+'" title="'+esc(timestamp(value))+'">'+esc(day)+'<small>'+esc(date.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}))+'</small></time>';
     }
     async function updateAgent(id) {

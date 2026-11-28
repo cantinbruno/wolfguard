@@ -70,8 +70,8 @@
 
 .reader-breadcrumb .breadcrumb {
   margin: 0;
-  font-size: .625rem;
-  line-height: 1.7;
+  font-size: .8125rem;
+  line-height: 1.6;
   overflow-wrap: anywhere
 }
 
@@ -112,7 +112,7 @@
 .reader-font-tools>span {
   min-width: 39px;
   text-align: center;
-  font-size: .625rem;
+  font-size: .75rem;
   color: #8ea1b9
 }
 
@@ -204,7 +204,7 @@
   flex-wrap: wrap;
   gap: 8px;
   color: var(--reader-accent);
-  font-size: .6875rem;
+  font-size: .75rem;
   font-weight: 600
 }
 
@@ -233,7 +233,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 4px 16px;
-  font-size: .6875rem;
+  font-size: .75rem;
   color: var(--reader-muted);
   line-height: 1.7
 }
@@ -425,7 +425,7 @@
   background: #16253a;
   border-bottom: 1px solid #2b3a50;
   font-family: inherit;
-  font-size: .625rem;
+  font-size: .75rem;
   line-height: 1.5;
   color: #a7bbd4
 }
@@ -439,7 +439,7 @@
   border-radius: 3px;
   background: transparent;
   color: #c6d9ef;
-  font-size: .6875rem
+  font-size: .75rem
 }
 
 .reader-code figcaption button:hover {
@@ -551,7 +551,7 @@
 .reader-note-outline summary>span {
   float: right;
   color: #8299b5;
-  font-size: .625rem;
+  font-size: .75rem;
   font-weight: 400
 }
 
@@ -561,7 +561,7 @@
   gap: 9px;
   padding: 8px 9px;
   margin: 1px 0;
-  font-size: .6875rem;
+  font-size: .75rem;
   line-height: 1.6;
   color: #a6b9d2;
   text-decoration: none;
@@ -573,7 +573,7 @@
 .reader-outline a.h3,
 .reader-outline a.h4 {
   padding-left: 18px;
-  font-size: .625rem
+  font-size: .75rem
 }
 
 .document-reader .reader-outline a:hover {
@@ -589,7 +589,7 @@
 
 .reader-outline-number {
   font-family: Consolas, monospace;
-  font-size: .625rem;
+  font-size: .75rem;
   color: #7896c1;
   flex: none
 }
@@ -666,7 +666,7 @@
 
 .reader-file small {
   display: block;
-  font-size: .625rem;
+  font-size: .75rem;
   color: var(--reader-muted);
   overflow-wrap: anywhere
 }
@@ -675,7 +675,7 @@
   background: white;
   border-color: var(--ui-muted);
   color: #37557c;
-  font-size: .6875rem;
+  font-size: .75rem;
   padding: 6px 8px;
   flex: none
 }
@@ -693,7 +693,7 @@
   margin-top: 28px;
   padding-top: 16px;
   color: var(--reader-muted);
-  font-size: .625rem
+  font-size: .75rem
 }
 
 .reader-extras .item-relations {
@@ -822,7 +822,7 @@
   align-items: baseline;
   gap: 6px;
   color: #885973;
-  font-size: .6875rem;
+  font-size: .75rem;
   line-height: 1.6;
   text-decoration: none
 }
@@ -915,7 +915,7 @@
   }
 
   .reader-metadata {
-    font-size: .625rem;
+    font-size: .75rem;
     gap: 3px 10px
   }
 

@@ -187,7 +187,7 @@
 .network-advanced>summary>span {
   flex: 1;
   color: var(--muted);
-  font-size: .6875rem
+  font-size: .75rem
 }
 
 .network-advanced>summary>svg {
@@ -222,7 +222,7 @@
 }
 
 .network-field label span {
-  font-size: .625rem;
+  font-size: .75rem;
   font-weight: 400;
   color: var(--muted)
 }
@@ -264,7 +264,7 @@
 .network-unified-results>header p {
   margin: 4px 0 0;
   color: var(--muted);
-  font-size: .6875rem
+  font-size: .75rem
 }
 
 .hash-primary-fields {
@@ -383,7 +383,7 @@
 
 .hash-file-picker small {
   display: block;
-  font-size: .6875rem;
+  font-size: .75rem;
   font-weight: 400;
   color: var(--muted);
   margin-top: 6px
@@ -464,7 +464,7 @@
   margin: 7px 0 0;
   min-height: 16px;
   color: var(--muted);
-  font-size: .6875rem;
+  font-size: .75rem;
   line-height: 1.5;
   overflow-wrap: anywhere
 }
@@ -491,7 +491,7 @@
 
 .hash-digest-panel span {
   color: var(--muted);
-  font-size: .625rem;
+  font-size: .75rem;
   text-transform: uppercase
 }
 
@@ -583,7 +583,7 @@
 
 .hash-progress>span {
   color: var(--muted);
-  font-size: .6875rem
+  font-size: .75rem
 }
 
 .hash-progress progress {
@@ -632,7 +632,7 @@
 
 .network-summary-card span {
   color: var(--muted);
-  font-size: .625rem;
+  font-size: .75rem;
   text-transform: uppercase
 }
 
@@ -726,7 +726,7 @@
   gap: 12px;
   flex-wrap: wrap;
   margin-bottom: 8px;
-  font-size: .6875rem;
+  font-size: .75rem;
   color: var(--muted)
 }
 
@@ -841,7 +841,7 @@
 .network-overlap-table small {
   display: block;
   color: var(--muted);
-  font-size: .625rem
+  font-size: .75rem
 }
 
 .network-no-overlap {
@@ -970,7 +970,7 @@
   .network-result-detail>summary>span {
     grid-column: 2;
     text-align: left;
-    font-size: .625rem;
+    font-size: .75rem;
     margin-top: -7px;
     padding-bottom: 7px
   }
@@ -1009,6 +1009,6 @@
     content: attr(data-label);
     display: block;
     color: var(--muted);
-    font-size: .6875rem
+    font-size: .75rem
   }
 }

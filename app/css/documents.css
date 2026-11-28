@@ -128,8 +128,8 @@
   align-items: center;
   gap: 6px;
   flex-wrap: wrap;
-  color: #7f8ba0;
-  font-size: .6875rem;
+  color: #8fa0bb;
+  font-size: .8125rem;
   margin-bottom: 5px
 }
 
@@ -290,7 +290,7 @@
 
 .procedure-toc a.h3 {
   padding-left: 30px;
-  font-size: .6875rem
+  font-size: .75rem
 }
 
 .procedure-body-wrap {
@@ -384,7 +384,7 @@
 }
 
 .attachment-meta {
-  font-size: .625rem;
+  font-size: .75rem;
   color: #748299;
   margin-top: 3px
 }
@@ -396,7 +396,7 @@
 
 .attachment-actions button {
   padding: 5px 7px;
-  font-size: .6875rem
+  font-size: .75rem
 }
 
 .dashboard-recent {
@@ -421,7 +421,7 @@
 }
 
 .dashboard-recent-row .meta {
-  font-size: .625rem;
+  font-size: .75rem;
   color: #718097;
   white-space: nowrap
 }
@@ -446,7 +446,7 @@
   place-items: center;
   background: #202a39;
   color: #8eabff;
-  font-size: .6875rem;
+  font-size: .75rem;
   font-weight: 800
 }
 
@@ -458,7 +458,7 @@
 
 .rank-value {
   color: #8b99ad;
-  font-size: .6875rem
+  font-size: .75rem
 }
 
 .activity-30 {
@@ -651,7 +651,7 @@
 
 .folder-menu-note {
   color: #8896aa;
-  font-size: .6875rem;
+  font-size: .75rem;
   line-height: 1.5;
 }
 
@@ -891,7 +891,7 @@
 
 .command-meta-card .label {
   color: #7f8ca2;
-  font-size: .625rem;
+  font-size: .75rem;
   text-transform: uppercase;
   letter-spacing: .07em;
   margin-bottom: 5px
@@ -954,7 +954,7 @@
   background: #1a2330;
   color: #9fb7dd;
   font-family: Consolas, monospace;
-  font-size: .6875rem
+  font-size: .75rem
 }
 
 @media(max-width:760px) {
@@ -1044,7 +1044,7 @@
 
 .memo-editor-help {
   color: #7f8ca2;
-  font-size: .6875rem;
+  font-size: .75rem;
   margin-top: 6px;
 }
 
@@ -1112,7 +1112,7 @@
 .command-sheet-desc .ctx {
   margin-top: 5px;
   color: #738198;
-  font-size: .625rem;
+  font-size: .75rem;
 }
 
 .command-sheet-action {
@@ -1150,7 +1150,7 @@
 
 .search-result .search-snippet {
   color: #7f8da2;
-  font-size: .6875rem;
+  font-size: .75rem;
   margin-top: 4px;
   white-space: nowrap;
   overflow: hidden;
@@ -1336,7 +1336,7 @@
   background: #111720;
   border-top: 1px solid #303b4d;
   color: #7f8da2;
-  font-size: .625rem
+  font-size: .75rem
 }
 
 .word-editor-shell.fullscreen-editor {
@@ -1422,7 +1422,7 @@
   display: grid;
   place-items: center;
   color: #7d8ca3;
-  font-size: .625rem;
+  font-size: .75rem;
   cursor: pointer;
   transition: transform .12s, color .12s;
   pointer-events: auto !important;
@@ -1536,7 +1536,7 @@
 .command-sheet-action button {
   min-width: 62px;
   padding: 7px 9px;
-  font-size: .6875rem;
+  font-size: .75rem;
 }
 
 .command-search-local {
@@ -1638,7 +1638,7 @@
 .tree-caret {
   width: 15px !important;
   flex: 0 0 15px !important;
-  font-size: .5625rem !important;
+  font-size: .75rem !important;
 }
 
 .tree-actions {

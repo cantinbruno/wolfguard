@@ -73,3 +73,10 @@
 .vault-view .vault-view-body .password-health .strength-meter,
 .vault-view .vault-view-body .password-health .health-line { margin: 0; min-height: 0 }
 .vault-view .vault-view-body .password-health .value { gap: 8px }
+
+.vault-private-chip { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; align-self: center; padding: 5px 11px; border-radius: 999px; font-size: .75rem; font-weight: 600; color: #7ee0a6; background: rgba(46, 160, 100, .14); border: 1px solid rgba(46, 160, 100, .35); cursor: help; }
+.vault-private-chip svg { width: 14px; height: 14px; }
+.catalog-vault .workspace-catalog-heading { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.catalog-vault .workspace-catalog-empty:not([hidden]) { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 48px 16px; text-align: center; }
+.catalog-vault .workspace-catalog-empty strong { font-size: 1.0625rem; }
+.catalog-vault .workspace-catalog-empty span { color: #9fb0c9; max-width: 46ch; font-size: .875rem; }

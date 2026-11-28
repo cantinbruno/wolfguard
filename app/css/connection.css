@@ -60,13 +60,13 @@
   height: 22px;
   border-radius: 50%;
   background: #1c2a3e;
-  font-size: .6875rem;
+  font-size: .75rem;
 }
 
 .connection-status {
   margin-top: 12px;
   min-height: 18px;
-  font-size: .6875rem;
+  font-size: .75rem;
   color: var(--muted);
 }
 
@@ -220,14 +220,14 @@ body::after {
 .connection-note {
   margin-top: 12px;
   color: #7fd0a8;
-  font-size: .6875rem;
+  font-size: .75rem;
   letter-spacing: .01em;
 }
 
 .connection-status {
   margin-top: 14px;
   min-height: 18px;
-  font-size: .6875rem;
+  font-size: .75rem;
   color: #93a3b9;
 }
 

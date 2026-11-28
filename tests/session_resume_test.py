@@ -1,3 +1,4 @@
+import re
 """A refresh resumes one authenticated tab without extending its idle deadline."""
 from functools import partial
 from http.server import ThreadingHTTPServer
@@ -81,7 +82,7 @@ def check_network_sessions(browser, url, backend):
         mode['failure'] = failure
         page.evaluate("document.querySelector('#webSaveLabel').textContent=''")
         page.clock.fast_forward(26000)
-        expect(page.locator('#webSaveLabel')).to_contain_text('Nouvelle tentative automatique')
+        expect(page.locator('#webSaveLabel')).to_contain_text(re.compile('nouvel essai'))
         expect(page.locator('#app')).to_be_visible()
         assert page.evaluate('WolfGuardCloud.sessionState().token') == credential
         assert page.evaluate("JSON.parse(sessionStorage.getItem('wolfguard-tab-session-v1')).id") == ticket

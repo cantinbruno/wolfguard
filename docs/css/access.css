@@ -119,7 +119,7 @@
 
 .access-code-label span {
   color: var(--ui-muted);
-  font-size: .6875rem;
+  font-size: .75rem;
   font-weight: 400;
   flex: none
 }

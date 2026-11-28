@@ -110,7 +110,7 @@ function workspaceToolbarHTML(section, layout) {
     <div class="workspace-view-switch" role="group" aria-label="Affichage ${esc(sectionName())}">
       ${['cards','list'].map(mode=>`<button type="button" class="workspace-icon" data-workspace-layout="${mode}" title="${mode==='cards'?'Vue en grille':'Vue en liste'}" aria-label="${mode==='cards'?'Vue en grille':'Vue en liste'}" aria-pressed="${mode===layout}">${WORKSPACE_LAYOUT_ICONS[mode]}</button>`).join('')}
     </div>
-    <button type="button" class="primary workspace-icon" title="${create[1]}" aria-label="${create[1]}" data-wg-click="${create[0]}()">${PROTOCOL_ICONS.plus}</button>
+    ${section==='library'?'':`<button type="button" class="primary workspace-icon" title="${create[1]}" aria-label="${create[1]}" data-wg-click="${create[0]}()">${PROTOCOL_ICONS.plus}</button>`}
     <button type="button" class="secondary workspace-icon" title="Nouveau dossier" aria-label="Nouveau dossier" data-wg-click="newFolder()">${PROTOCOL_ICONS.folder}</button>
     ${section==='vault'?`<button type="button" class="secondary workspace-icon" title="Importer des accès (CSV)" aria-label="Importer des accès (CSV)" data-wg-click="openVaultImport()">${settingsIcon('upload')}</button>`:''}
   </div>`;
@@ -250,14 +250,20 @@ function workspaceCatalogText(value) {
   return String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 }
 
+// « Aujourd'hui », « Hier », « il y a 3 j », puis la date complète au-delà d'un mois.
+function relativeDateLabel(date, now = Date.now()) {
+  const days = Math.floor((new Date(now).setHours(0, 0, 0, 0) - new Date(date).setHours(0, 0, 0, 0)) / 86400000);
+  if (days <= 0) return 'Aujourd’hui';
+  if (days === 1) return 'Hier';
+  if (days < 7) return 'il y a ' + days + ' j';
+  if (days < 31) return 'il y a ' + Math.floor(days / 7) + ' sem.';
+  return date.toLocaleDateString('fr-FR', {day: 'numeric', month: 'short', year: 'numeric'});
+}
+
 function workspaceCatalogDateHTML(item) {
   const date = new Date(item.updatedAt || item.createdAt || '');
   if (!Number.isFinite(date.getTime())) return '<span class="catalog-date">Sans date</span>';
-  return '<time class="catalog-date" datetime="' + date.toISOString() + '" title="' + esc(date.toLocaleString('fr-FR')) + '">' + esc(date.toLocaleDateString('fr-FR', {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric'
-  })) + '</time>';
+  return '<time class="catalog-date" datetime="' + date.toISOString() + '" title="' + esc(date.toLocaleString('fr-FR')) + '">' + esc(relativeDateLabel(date)) + '</time>';
 }
 
 function workspaceCatalogMetaHTML({

@@ -73,3 +73,16 @@ const topNavigation = (() => {
     setActive
   };
 })();
+
+// Phone width: a short placeholder keeps the search field readable.
+(() => {
+  const media = matchMedia('(max-width:640px)');
+  const apply = () => {
+    const field = document.getElementById('globalSearch');
+    if (!field) return;
+    if (!field.dataset.longPlaceholder) field.dataset.longPlaceholder = field.getAttribute('placeholder') || '';
+    field.setAttribute('placeholder', media.matches ? (field.dataset.shortPlaceholder || 'Rechercher…') : field.dataset.longPlaceholder);
+  };
+  apply();
+  media.addEventListener?.('change', apply);
+})();

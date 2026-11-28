@@ -34,7 +34,7 @@ const workspaceJournal=(()=>{
       +'<label class="reputation-search" for="wgJournalKind">Type d’événement<select id="wgJournalKind"><option value="">Tous</option>'
       +Object.entries(LABELS).map(([value,label])=>'<option value="'+value+'">'+esc(label)+'</option>').join('')+'</select></label>'
       +'<p class="access-error" id="wgJournalError" role="alert"></p><div class="access-list" id="wgJournalList" aria-live="polite"></div>'
-      +'<div class="reputation-pagination"><span id="wgJournalCount"></span><button type="button" class="settings-btn" id="wgJournalMore" hidden>Plus ancien</button></div>';
+      +'<div class="reputation-pagination"><span id="wgJournalCount"></span><button type="button" class="settings-btn" id="wgJournalExport" disabled>Exporter en CSV</button><button type="button" class="settings-btn" id="wgJournalMore" hidden>Plus ancien</button></div>';
     const find=selector=>root.querySelector(selector);
     function render(){
       const list=find('#wgJournalList');list.replaceChildren();
@@ -52,6 +52,16 @@ const workspaceJournal=(()=>{
       }
       find('#wgJournalCount').textContent=events.length?events.length+' événement'+(events.length>1?'s':'')+' affiché'+(events.length>1?'s':''):'';
       find('#wgJournalMore').hidden=done||!events.length;
+      find('#wgJournalExport').disabled=!events.length;
+    }
+    // CSV of the events currently listed (use « Plus ancien » first to include older ones).
+    function exportCsv(){
+      if(!events.length)return;
+      const cell=value=>'"'+String(value??'').replace(/^(\s*[=+@-]|[\t\r\n])/,"'$1").replaceAll('"','""')+'"';
+      const lines=[['Date','Type','Niveau','Détails'],...events.map(event=>[new Date(event.createdAt).toISOString(),LABELS[event.kind]||event.kind,LEVELS[event.level]||event.level,describe(event)||''])];
+      const url=URL.createObjectURL(new Blob(['\ufeff'+lines.map(row=>row.map(cell).join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'}));
+      const link=document.createElement('a');link.href=url;link.download='WolfGuard-journal-'+new Date().toISOString().slice(0,10)+'.csv';link.click();
+      setTimeout(()=>URL.revokeObjectURL(url),60000);
     }
     async function load(more=false){
       if(busy||!cloud?.enabled||!cloud.hasSession())return;
@@ -66,6 +76,7 @@ const workspaceJournal=(()=>{
     }
     find('#wgJournalRefresh').addEventListener('click',()=>load());
     find('#wgJournalMore').addEventListener('click',()=>load(true));
+    find('#wgJournalExport').addEventListener('click',exportCsv);
     find('#wgJournalKind').addEventListener('change',event=>{kind=event.target.value;load();});
     load();
   }

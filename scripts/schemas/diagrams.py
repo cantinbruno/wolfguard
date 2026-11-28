@@ -510,10 +510,84 @@ def regles():
     return c
 
 
+def base_de_donnees():
+    c = Canvas(2000, 1320, "Base de données D1", "Les 33 tables de wolfguard-db, regroupées par rôle. Les liens principaux entre tables sont listés dans l'encadré bleu.")
+
+    def group(x, y, w, h, title, tone, tables):
+        c.zone(x, y, w, h, title, tone)
+        cols = 2 if w > 520 else 1
+        per = (len(tables) + cols - 1) // cols
+        for i, (name, note) in enumerate(tables):
+            col, row = divmod(i, per)
+            bx = x + 20 + col * ((w - 40) / cols)
+            by = y + 56 + row * 56
+            bw = (w - 40) / cols - 12
+            col_c, bg = TONES[tone]
+            c.add(f'<rect x="{bx}" y="{by}" width="{bw}" height="46" rx="10" fill="#fff" stroke="{col_c}" stroke-width="2"/>')
+            c.label(bx + 14, by + 20, name, 17, INK, True)
+            c.label(bx + 14, by + 38, note, 14, MUTED)
+
+    group(40, 150, 900, 360, "Espace chiffré", 'amber', [
+        ('vault', 'version, copie courante, clés chiffrées'), ('vault_journal', 'changements entre deux copies complètes'),
+        ('objects', 'copies et objets chiffrés'), ('object_chunks', 'blocs de 384 Ko de chaque objet'),
+        ('rotations', 'changement de code en cours'), ('shared_secrets', 'secrets partagés par lien')])
+    group(980, 150, 980, 540, "Comptes et accès", 'blue', [
+        ('users', 'comptes, rôles, MFA'), ('user_invitations', 'invitations en attente'),
+        ('sessions', 'jeton 256 bits, expiration'), ('access_connections', 'adresses et appareils'),
+        ('access_blocks', 'adresses bloquées'), ('login_throttle', 'échecs par IP'),
+        ('permission_audit', 'changements de droits'), ('access_groups', 'groupes d\'accès'),
+        ('fleet_groups', 'sections de postes')])
+    group(40, 540, 900, 460, "Parc, agents et scans", 'green', [
+        ('scan_agents', 'un enregistrement par poste'), ('scan_pairings', 'liens d\'association'),
+        ('scan_jobs', 'scans demandés'), ('scan_intelligence', 'veille et références'),
+        ('endpoint_states', 'protection, état du poste'), ('endpoint_policies', 'politique Protéger / Observer'),
+        ('endpoint_events', 'événements remontés'), ('endpoint_commands', 'consignes en attente')])
+    group(980, 720, 980, 280, "Prise en main à distance", 'violet', [
+        ('remote_sessions', 'bureau, terminal, fichiers'), ('remote_inputs', 'clavier et souris'),
+        ('remote_file_commands', 'transferts'), ('terminal_commands', 'commandes envoyées')])
+    group(40, 1030, 1920, 250, "Assistant et journal", 'slate', [
+        ('ai_jobs', 'tâches de l\'assistant'), ('chat_history_state', 'état des conversations'),
+        ('chat_conversations', 'historiques chiffrés'), ('chat_api_config', 'clé du fournisseur'),
+        ('chat_api_usage', 'quotas'), ('app_logs', 'journal 30 jours')])
+    c.note(1000, 510, 940, ['**Liens principaux**',
+                            'vault.object_key et vault_journal.base_key → objects.key (copie courante et son journal)',
+                            'object_chunks.key → objects.key (les blocs d\'un objet)',
+                            'sessions et user_invitations → users',
+                            'scan_jobs et endpoint_* → scan_agents (un poste)',
+                            'remote_inputs, remote_file_commands, terminal_commands → remote_sessions'], 'slate', 16)
+    return c
+
+
+def plan_de_reprise():
+    c = Canvas(2000, 1240, "Plan de reprise", "Que faire quand quelque chose disparaît. Ne jamais régénérer les clés : sans elles, les données chiffrées sont perdues.")
+    c.pill(780, 140, 440, 56, 'Qu\'est-ce qui ne marche plus ?', 'slate', 22)
+    cases = [
+        (40, 'Le site', 'blue', ['Le dépôt GitHub contient tout.', 'npm run build, commit,', 'git push origin main.', 'GitHub Pages republie le site.']),
+        (420, 'L\'API', 'amber', ['Les sources sont dans server/.', 'npx wrangler deploy', 'depuis server/standalone.', 'Les secrets restent en place.']),
+        (800, 'Les données', 'green', ['Restaurer depuis la sauvegarde', 'chiffrée (scripts/migration-restore).', 'Importer dans une D1 neuve,', 'puis redéployer l\'API.']),
+        (1180, 'Un secret', 'red', ['Les secrets du Worker sont', 'dans la sauvegarde chiffrée.', 'wrangler secret bulk les remet.', 'Jamais d\'affichage ni de Git.']),
+        (1560, 'Tout', 'violet', ['Dans l\'ordre : secrets, base,', 'API, puis site. Garder Sites', 'en lecture seule comme', 'retour arrière provisoire.'])]
+    for x, title, tone, lines in cases:
+        c.arrow([(1000, 196), (1000, 230), (x + 190, 230), (x + 190, 270)], '', 'slate', width=2)
+        c.box(x, 270, 380, 230, title, lines, tone, 18, 22)
+    c.label(48, 590, 'Après chaque reprise : vérifier', 26, INK, True)
+    checks = [('1 · API', ['/api/status répond 200', 'wrangler tail sans erreur'], 'amber'), ('2 · Connexion', ['code + Authenticator', 'jeton de session reçu'], 'blue'),
+              ('3 · Données', ['le nombre de fiches est correct', 'un enregistrement passe'], 'green'), ('4 · Agents', ['un poste apparaît en ligne', 'sous 20 minutes'], 'violet')]
+    for i, (t, lines, tone) in enumerate(checks):
+        x = 48 + i * 480
+        c.box(x, 630, 440, 150, t, lines, tone, 18, 21)
+        if i < 3:
+            c.arrow([(x + 440, 705), (x + 480, 705)], '', 'slate')
+    c.note(48, 830, 1900, ['**Ce qu\'il faut toujours avoir :** la sauvegarde chiffrée (liée au profil Windows par DPAPI), le dépôt GitHub à jour, et l\'accès Cloudflare de ton compte.'], 'amber', 19)
+    c.note(48, 930, 1900, ['**Retour arrière provisoire :** l\'ancien hébergement Sites reste en lecture seule. Le rouvrir réactiverait ses écritures et rendrait la copie finale périmée : à ne faire que sur ta décision explicite.'], 'red', 19)
+    c.note(48, 1030, 1900, ['**Ce qui ne se récupère pas :** une clé du serveur perdue sans sauvegarde. Les données déchiffrables uniquement avec elle sont alors définitivement illisibles.'], 'red', 19)
+    return c
+
+
 DIAGRAMS = [
     ('01-infrastructure', infra), ('02-connexion-et-session', connexion), ('03-agent-et-api', agent_api),
     ('04-prise-en-main-a-distance', distance), ('05-rythme-des-agents', rythme), ('06-droits-et-roles', droits),
     ('07-antivirus', antivirus), ('08-publication', publication), ('09-donnees', donnees),
     ('10-hebergement-et-limites', limites), ('11-depannage', depannage), ('12-application', application),
-    ('13-regles-de-travail', regles),
+    ('13-regles-de-travail', regles), ('14-base-de-donnees', base_de_donnees), ('15-plan-de-reprise', plan_de_reprise),
 ]

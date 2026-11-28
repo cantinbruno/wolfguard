@@ -72,7 +72,7 @@
 .workspace-navigation-heading p {
   margin: 4px 0 0;
   color: var(--muted);
-  font-size: .6875rem;
+  font-size: .75rem;
   line-height: 16px
 }
 
@@ -144,7 +144,7 @@
   border-bottom: 1px solid var(--line);
   border-radius: 0;
   color: var(--muted);
-  font-size: .6875rem
+  font-size: .75rem
 }
 
 .tree-root-drop>svg {
@@ -270,7 +270,7 @@
 .tree-folder-count {
   min-width: 18px;
   text-align: right;
-  font-size: .625rem;
+  font-size: .75rem;
   line-height: 1.4;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
@@ -386,3 +386,7 @@
     transition: none
   }
 }
+
+.library-navigation #unifiedTree .tree-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.library-navigation #unifiedTree .tree-caret { width: 26px; height: 26px; min-width: 26px; }
+.library-navigation #unifiedTree .tree-caret svg { width: 16px; height: 16px; }

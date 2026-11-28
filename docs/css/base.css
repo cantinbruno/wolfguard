@@ -371,7 +371,7 @@ button {
 }
 
 .side-section {
-  font-size: .6875rem;
+  font-size: .75rem;
   color: #718096;
   text-transform: uppercase;
   letter-spacing: .08em;
@@ -544,7 +544,7 @@ button {
   border-radius: 999px;
   background: #253149;
   color: #c5d6ff;
-  font-size: .6875rem
+  font-size: .75rem
 }
 
 .empty {
@@ -592,7 +592,7 @@ button {
 }
 
 .info-box .label {
-  font-size: .6875rem;
+  font-size: .75rem;
   text-transform: uppercase;
   letter-spacing: .06em;
   color: #7f8ba0;
@@ -828,7 +828,7 @@ button {
 }
 
 .template-card .type {
-  font-size: .6875rem;
+  font-size: .75rem;
   text-transform: uppercase;
   color: #86a6ff;
   margin-bottom: 8px
@@ -950,7 +950,7 @@ button {
 }
 
 .drag-hint {
-  font-size: .6875rem;
+  font-size: .75rem;
   color: #6f7d92;
   margin: 6px 7px 12px
 }
@@ -1056,7 +1056,7 @@ button {
   background: #0c1016;
   color: #7d8aa0;
   padding: 0 8px;
-  font-size: .625rem
+  font-size: .75rem
 }
 
 .paper img {
@@ -1083,7 +1083,7 @@ button {
 }
 
 .template-help {
-  font-size: .6875rem;
+  font-size: .75rem;
   color: #77869c;
   line-height: 1.45;
   margin-top: 10px

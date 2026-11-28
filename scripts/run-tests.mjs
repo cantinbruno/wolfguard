@@ -32,6 +32,7 @@ const suites={
     ['python','global_search_test.py'],
     ['python','memo_history_test.py'],
     ['python','workspace_weight_test.py'],
+    ['python','memo_features_test.py'],
     ['python','theme_test.py'],
     ['python','timeout_test.py'],
     ['python','security_test.py'],

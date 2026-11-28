@@ -12,7 +12,7 @@
 .removal-target select{width:100%;min-width:0;padding:10px;border:1px solid var(--ui-border);border-radius:6px;background:var(--ui-sidebar);color:var(--ui-text);font:inherit;font-size:.8125rem}
 .agent-removal .settings-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;font-size:.75rem;min-height:36px;padding:9px 12px;white-space:normal;text-decoration:none}
 .agent-removal .settings-btn svg{width:15px;height:15px;flex:none}
-.agent-removal .removal-help{font-size:.6875rem;margin:9px 0 14px}
+.agent-removal .removal-help{font-size:.75rem;margin:9px 0 14px}
 .agent-removal .removal-danger{color:#f2b5b5;border-color:color-mix(in srgb,#f2b5b5 45%,var(--ui-border));background:color-mix(in srgb,#e27878 8%,var(--ui-page))}
 .agent-removal .removal-danger:hover:enabled{background:color-mix(in srgb,#e27878 16%,var(--ui-page))}
 .agent-removal #removalStatus{margin:14px 0 0;color:var(--agent-accent);overflow-wrap:anywhere}
@@ -21,5 +21,5 @@
 .removal-local{border-top:1px solid var(--ui-border);margin-top:22px;padding-top:20px}
 .removal-local p{margin:6px 0 12px}
 .removal-downloads{display:flex;flex-wrap:wrap;gap:8px}
-.agent-removal .removal-footnote{font-size:.6875rem;margin:16px 0 0}
+.agent-removal .removal-footnote{font-size:.75rem;margin:16px 0 0}
 @media(max-width:580px){.settings-modal.agent-removal-modal{width:calc(100vw - 20px);max-height:calc(100dvh - 20px);padding:18px}.agent-removal-modal>h2{font-size:1.1875rem}.removal-remote{padding:14px}.removal-target select{font-size:1rem}.removal-danger{width:100%}.removal-downloads .settings-btn{flex:1}}

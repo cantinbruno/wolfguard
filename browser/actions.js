@@ -8,7 +8,7 @@
     saveVault: id => saveVault(id), duplicateItem: id => duplicateItem(id), deleteItem: id => deleteItem(id),
     changeAccessCode: () => changeAccessCode(), connectWorkspaceFolder: () => connectWorkspaceFolder(),
     reconnectSavedWorkspace: () => reconnectSavedWorkspace(), writePortableFile: () => writePortableFile(),
-    newLibraryItem: () => newLibraryItem(), cancelLibraryEdit: () => cancelLibraryEdit(),
+    newLibraryItem: () => newLibraryItem(), openMemoImport: () => openMemoImport(), cancelLibraryEdit: () => cancelLibraryEdit(),
     saveLibraryItem: id => saveLibraryItem(id), addLibraryCommand: () => addLibraryCommand(),
     editorObjectClick: event => editorObjectClick(event), insertImageFromFile: input => insertImageFromFile(input),
     importWorkspaceModule: (button, id) => importWorkspaceModule(button, id),

@@ -384,6 +384,12 @@ window.WorkspaceSearch = class WorkspaceSearch {
         path: 'Paramètres', port: '', keywords: entry.keywords, pathIndexed: 'Paramètres', favorite: false, updatedAt: '',
         fingerprint: 'settings:' + entry.tab, titleFold: WorkspaceSearch.canonical(entry.title), technologyTerms: []
       }));
+      const commandDocuments = (this.options.commandEntries?.() || []).map(entry => ({
+        id: 'command:' + entry.name, type: 'setting', facets: [], section: 'settings', title: entry.title, technology: '', body: entry.keywords,
+        path: 'Commande', port: '', keywords: entry.keywords, pathIndexed: 'Commande', favorite: false, updatedAt: '',
+        fingerprint: 'command:' + entry.name, titleFold: WorkspaceSearch.canonical(entry.title), technologyTerms: []
+      }));
+      settingsDocuments.push(...commandDocuments);
       for (const document of settingsDocuments) documents.set(document.id, document);
       engine.addAll(settingsDocuments);
       if (revision !== this.revision) throw new DOMException('Search cancelled', 'AbortError');
@@ -471,6 +477,8 @@ window.WorkspaceSearch = class WorkspaceSearch {
 
   matches(document, parsed) {
     const filters = parsed.filters;
+    // Application commands are offered only when every section is searched together.
+    if (document.path === 'Commande' && this.scope !== 'all') return false;
     if (this.scope !== 'all' && (document.section === 'settings' ? 'settings' : primarySectionFor(document.section)) !== this.scope) return false;
     if (filters.types.some(type => ['command', 'memo', 'template', 'personal'].includes(type) ? !(document.facets || []).includes(type === 'personal' ? 'reference' : type) : document.section !== type)) return false;
     if (filters.ports.some(port => !document.port.split(/[^\d]+/).includes(port))) return false;
@@ -542,6 +550,15 @@ window.WorkspaceSearch = class WorkspaceSearch {
           label = 'Biblioth\u00e8que';
         }
       }
+      if (!recent && this.scope === 'all') {
+        const order = [], buckets = new Map();
+        for (const row of rows) {
+          const group = WorkspaceSearch.groupFor(row.document);
+          if (!buckets.has(group)) { buckets.set(group, []); order.push(group); }
+          buckets.get(group).push(row);
+        }
+        rows = order.flatMap(group => buckets.get(group));
+      }
       if (request !== this.request || revision !== this.revision || !this.options.isUnlocked()) return;
       this.rows = rows;
       this.parsed = parsed;
@@ -564,6 +581,13 @@ window.WorkspaceSearch = class WorkspaceSearch {
     } finally {
       if (request === this.request) this.input.removeAttribute('aria-busy');
     }
+  }
+
+  // Heading under which a result is listed when all sections are searched together.
+  static groupFor(document) {
+    if (document.section === 'settings') return document.path === 'Commande' ? 'Commandes' : 'Paramètres';
+    const primary = primarySectionFor(document.section);
+    return {library: 'Mes fiches', vault: 'Coffre-fort', tools: 'Outils', security: 'Sécurité'}[primary] || 'Autres';
   }
 
   highlight(text, terms) {
@@ -601,6 +625,8 @@ window.WorkspaceSearch = class WorkspaceSearch {
       settings: 'Paramètres'
     };
     const count = this.rows.length;
+    const grouped = this.scope === 'all' && !this.label && count > 0;
+    let lastGroup = '';
     const status = this.label || `${count} r\u00e9sultat${count === 1 ? '' : 's'}`;
     const previousScroll = this.box.querySelector('.search-list')?.scrollTop || 0;
     const focusedScope = document.activeElement?.id === 'globalSearchScope';
@@ -608,7 +634,10 @@ window.WorkspaceSearch = class WorkspaceSearch {
       <div id="globalSearchList" class="search-list" role="listbox" aria-label="R\u00e9sultats de recherche">${this.rows.slice(0,this.limit).map((row,index) => {
         const document = row.document, terms = [...new Set([...(row.terms || []), ...this.parsed.terms])];
         const snippet = this.snippet(document, terms);
-        return `<div id="global-search-option-${index}" class="search-result ${index === this.selected ? 'is-active' : ''}" role="option" aria-selected="${index === this.selected}" data-search-index="${index}"><span class="search-type-icon search-type-${document.section}">${this.options.icon(document.section)}</span><div class="search-result-copy"><div class="search-result-title">${this.highlight(document.title, terms)}</div><div class="search-result-meta"><span>${escape(this.options.typeLabel(document.type))}</span>${document.path ? `<span class="search-result-path">${this.highlight(document.path, terms)}</span>` : ''}</div>${snippet ? `<div class="search-snippet ${document.section === 'command' ? 'search-command-snippet' : ''}">${snippet}</div>` : ''}</div><span class="search-open-icon">${this.options.icon('open')}</span></div>`;
+        const group = grouped ? WorkspaceSearch.groupFor(document) : '';
+        const heading = group && group !== lastGroup ? `<div class="search-group" role="presentation">${escape(group)}</div>` : '';
+        lastGroup = group || lastGroup;
+        return heading + `<div id="global-search-option-${index}" class="search-result ${index === this.selected ? 'is-active' : ''}" role="option" aria-selected="${index === this.selected}" data-search-index="${index}"><span class="search-type-icon search-type-${document.section}">${this.options.icon(document.section)}</span><div class="search-result-copy"><div class="search-result-title">${this.highlight(document.title, terms)}</div><div class="search-result-meta"><span>${escape(this.options.typeLabel(document.type))}</span>${document.path ? `<span class="search-result-path">${this.highlight(document.path, terms)}</span>` : ''}</div>${snippet ? `<div class="search-snippet ${document.section === 'command' ? 'search-command-snippet' : ''}">${snippet}</div>` : ''}</div><span class="search-open-icon">${this.options.icon('open')}</span></div>`;
       }).join('')}${!count ? '<div class="search-empty">Aucun r\u00e9sultat</div>' : ''}</div>
       ${this.suggestions?.length ? `<div class="search-suggestions"><span>Suggestions</span>${this.suggestions.map(suggestion => `<button type="button" data-search-suggestion="${escape(suggestion)}">${escape(suggestion)}</button>`).join('')}</div>` : ''}
       ${count > this.limit ? `<button type="button" class="search-more" data-search-more>Afficher plus <span>${Math.min(this.limit,count)} / ${count}</span></button>` : ''}`;
@@ -700,8 +729,21 @@ window.workspaceSearch = new WorkspaceSearch({
   escape: esc,
   protocolMetadata: item => item.documentType === 'procedure' ? null : protocolData(item),
   isUnlocked: () => !$('#app').classList.contains('hidden'),
-  openItem: id => String(id).startsWith('settings:') ? openSettings(String(id).slice(9)) : openById(id),
+  openItem: id => String(id).startsWith('command:') ? runAppCommand(String(id).slice(8)) : String(id).startsWith('settings:') ? openSettings(String(id).slice(9)) : openById(id),
   icon: name => name === 'open' ? PROTOCOL_ICONS.open : name === 'settings' ? settingsIcon('sliders-horizontal') : workspaceSectionIcon(name),
+  // Commands of the application, searched like any other result (Ctrl+K, then type a few letters).
+  commandEntries: () => {
+    const allow = key => !window.WolfGuardAccess || WolfGuardAccess.can(key);
+    return [
+      allow('library.create') && {name: 'new-memo', title: 'Nouvelle fiche', keywords: 'créer ajouter nouvelle fiche mémo procédure'},
+      allow('vault.create') && {name: 'new-vault', title: 'Nouvel accès au coffre-fort', keywords: 'créer ajouter nouvel accès mot de passe identifiant coffre'},
+      {name: 'open-library', title: 'Aller à Mémo', keywords: 'ouvrir aller mémo fiches bibliothèque'},
+      {name: 'open-vault', title: 'Aller au Coffre-fort', keywords: 'ouvrir aller coffre mots de passe'},
+      {name: 'open-tools', title: 'Aller à Outils', keywords: 'ouvrir aller outils réseau texte'},
+      {name: 'open-security', title: 'Aller à Sécurité (parc de postes)', keywords: 'ouvrir aller sécurité parc postes agents'},
+      {name: 'lock', title: 'Verrouiller WolfGuard', keywords: 'verrouiller fermer session quitter'}
+    ].filter(Boolean);
+  },
   // Only the tabs this account can open are offered.
   settingsEntries: () => {
     const cloud = typeof WolfGuardCloud === 'undefined' ? null : WolfGuardCloud, admin = !cloud || cloud.isAdmin();
@@ -725,3 +767,15 @@ function searchGlobal(query) {
   return window.workspaceSearch.search(query)
 }
 window.hideSearch = () => window.workspaceSearch.hide();
+
+async function runAppCommand(name) {
+  try {
+    if (name === 'new-memo') { await openSection('library'); return await newLibraryItem(); }
+    if (name === 'new-vault') { await openSection('vault'); return await newVault(); }
+    if (name === 'lock') return await (window.lockApplication || (() => {}))();
+    const section = {'open-library': 'library', 'open-vault': 'vault', 'open-tools': 'tools', 'open-security': 'security'}[name];
+    if (section) return await openSection(section);
+  } catch (error) {
+    appNotify(error.message || 'Commande indisponible.', {kind: 'warning'});
+  }
+}

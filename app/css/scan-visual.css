@@ -40,7 +40,7 @@
   gap: 10px;
   margin-bottom: 6px;
   color: #9eafc2;
-  font-size: .625rem;
+  font-size: .75rem;
   font-weight: 600;
   letter-spacing: 1.3px;
   text-transform: uppercase;
@@ -51,7 +51,7 @@
   border-radius: 5px;
   background: var(--scan-tint);
   color: var(--scan);
-  font-size: .5625rem;
+  font-size: .75rem;
   letter-spacing: .5px;
 }
 
@@ -77,7 +77,7 @@
 .scan-export-label {
   flex-basis: 100%;
   color: #7f94ad;
-  font-size: .625rem;
+  font-size: .75rem;
   text-align: right;
   margin-bottom: 1px;
 }
@@ -88,7 +88,7 @@
 
 .scan-actions .protocol-button {
   height: 34px;
-  font-size: .6875rem;
+  font-size: .75rem;
   background: var(--ui-sidebar);
   border-color: var(--ui-border);
   color: #b9cadd;
@@ -160,7 +160,7 @@
 
 .scan-configuration .scan-passive-fields p {
   color: #a4b8ca;
-  font-size: .6875rem;
+  font-size: .75rem;
   line-height: 1.8;
 }
 
@@ -171,13 +171,13 @@
   border-radius: 0 6px 6px 0;
   background: var(--ui-page);
   color: #8faabd;
-  font-size: .625rem;
+  font-size: .75rem;
 }
 
 .scan-configuration .scan-field {
   gap: 8px;
   color: #afc0d3;
-  font-size: .6875rem;
+  font-size: .75rem;
 }
 
 .scan-configuration .scan-field input,
@@ -241,7 +241,7 @@
   border-radius: 8px;
   background: #25231f;
   padding: 12px;
-  font-size: .6875rem;
+  font-size: .75rem;
   color: #e5cbb2;
 }
 
@@ -263,7 +263,7 @@
 
 .scan-configuration .passive-follow-controls p {
   color: #8da6bc;
-  font-size: .625rem;
+  font-size: .75rem;
   line-height: 1.8;
 }
 
@@ -338,7 +338,7 @@
 }
 
 #scanProgressCount {
-  font-size: .6875rem;
+  font-size: .75rem;
 }
 
 .scan-stage .scan-progress-panel progress {
@@ -380,7 +380,7 @@
   grid-row: 2;
   margin-top: 8px;
   color: #9eb4c9;
-  font-size: .6875rem;
+  font-size: .75rem;
   line-height: 1.5;
 }
 
@@ -510,7 +510,7 @@
 .passive-focus-controls button {
   border-radius: 20px;
   padding: 5px 11px;
-  font-size: .625rem;
+  font-size: .75rem;
   background: var(--ui-sidebar);
   border-color: var(--ui-border);
 }
@@ -545,7 +545,7 @@
 
 .active-result-toolbar p {
   color: #94abc1;
-  font-size: .6875rem;
+  font-size: .75rem;
 }
 
 .scan-stage .scan-table-wrap {
@@ -562,7 +562,7 @@
   color: #aebfd1;
   height: 43px;
   border-color: var(--ui-border);
-  font-size: .625rem;
+  font-size: .75rem;
   font-weight: 600;
   letter-spacing: .2px;
 }
@@ -605,7 +605,7 @@
   border: 1px solid #42566a55;
   border-radius: 5px;
   padding: 4px 8px;
-  font-size: .625rem;
+  font-size: .75rem;
 }
 
 .scan-state::before {
@@ -868,17 +868,17 @@
   }
 
   .scan-title p {
-    font-size: .6875rem;
+    font-size: .75rem;
   }
 
   .scan-eyebrow {
-    font-size: .5rem;
+    font-size: .75rem;
     gap: 6px;
     letter-spacing: .8px;
   }
 
   .scan-eyebrow>span {
-    font-size: .5rem;
+    font-size: .75rem;
   }
 
   .scan-actions {
@@ -889,7 +889,7 @@
   .scan-actions .protocol-button {
     flex: 1 1 auto;
     padding: 0 8px;
-    font-size: .625rem;
+    font-size: .75rem;
   }
 
   .scan-configuration #scanForm {
@@ -934,7 +934,7 @@
 
   .scan-stats>span>span:last-child {
     grid-row: 3;
-    font-size: .625rem;
+    font-size: .75rem;
     margin-top: 6px;
   }
 
@@ -945,7 +945,7 @@
   .scan-panel-navigation button {
     flex: 1;
     padding: 9px 6px;
-    font-size: .625rem;
+    font-size: .75rem;
     white-space: nowrap;
   }
 
@@ -965,7 +965,7 @@
 
   #scanResultCount {
     padding: 0 6px;
-    font-size: .5625rem;
+    font-size: .75rem;
   }
 
   .passive-view-buttons {
@@ -974,7 +974,7 @@
 
   .passive-view-buttons button {
     padding: 7px;
-    font-size: .625rem;
+    font-size: .75rem;
   }
 
   .scan-stage .scan-table-wrap {
@@ -984,7 +984,7 @@
 
   .scan-empty {
     padding: 35px 15px;
-    font-size: .6875rem;
+    font-size: .75rem;
   }
 
   .scan-stage .passive-metrics>div {

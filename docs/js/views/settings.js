@@ -143,6 +143,7 @@ async function setSettingsTab(name, focus = false) {
   workspaceGroups.unmount();
   workspaceJournal.unmount();
   if(name==='data'){loadSettingsStorageUsage(dialog);loadSettingsWeight(dialog);}
+  if(name==='about')loadSettingsHealth(dialog);
   if (name === 'journal') workspaceJournal.mount(dialog.querySelector('#settings-journal'));
   if (name === 'access' || name === 'blocking') workspaceAccess.mount(dialog.querySelector('#settings-'+name),name);
   if (name === 'groups') workspaceGroups.mount(dialog.querySelector('#settings-groups'));
@@ -226,6 +227,8 @@ async function openSettings(initialTab = 'account') {
             <div><dt>Agents compatibles</dt><dd>Windows, Linux et macOS</dd></div>
             <div><dt>Mises à jour des agents</dt><dd>Automatiques · toutes les 5 minutes lorsque le poste est disponible</dd></div>
           </dl>
+          <h4 class="settings-group-title">État du service</h4>
+          <div id="settingsHealth" class="settings-health" aria-live="polite"><p class="settings-row-desc">Vérification en cours…</p></div>
           <h4 class="settings-group-title">Les fonctions de WolfGuard</h4>
           <div class="settings-row">${settingsIcon('folder-open')}<div class="settings-row-copy"><div class="settings-row-title">Documentation et outils IT</div><div class="settings-row-desc">Procédures, mémos, commandes et outils pour les interventions du quotidien.</div></div></div>
           <div class="settings-row">${settingsIcon('lock')}<div class="settings-row-copy"><div class="settings-row-title">Coffre et espace de travail</div><div class="settings-row-desc">Informations sensibles dans le coffre chiffré, accès par code personnel et gestion des droits.</div></div></div>
@@ -413,6 +416,33 @@ function showChangeCodeForm() {
   $('#oldAccessCode').focus();
 }
 
+// Service health, checked live from this browser: nothing here is stored.
+async function loadSettingsHealth(dialog){
+  const host=dialog.querySelector('#settingsHealth');if(!host)return;
+  const rows=[];const add=(label,state,detail)=>rows.push('<div class="settings-health-row" data-state="'+state+'"><i aria-hidden="true"></i><span>'+esc(label)+'</span><b>'+esc(detail)+'</b></div>');
+  const cloud=typeof WolfGuardCloud!=='undefined'?WolfGuardCloud:null;
+  if(cloud?.enabled){
+    const started=performance.now();
+    try{await cloud.status();const ms=Math.round(performance.now()-started);add('Serveur (API)',ms<1500?'ok':'warn','Joignable · '+ms+' ms');}
+    catch(error){add('Serveur (API)','bad','Injoignable : '+error.message);}
+  }else add('Serveur (API)','warn','Service partagé non utilisé sur cet appareil');
+  try{
+    const response=await fetch('build-info.json',{cache:'no-cache'}),info=response.ok?await response.json():null;
+    add('Site',info?'ok':'warn',info?info.files.toLocaleString('fr-FR')+' fichiers publiés · '+(info.repositoryBytes/1048576).toLocaleString('fr-FR',{maximumFractionDigits:1})+' Mo':'Informations indisponibles');
+  }catch{add('Site','warn','Informations indisponibles');}
+  try{
+    const release=typeof WolfGuardAgentUpdates!=='undefined'?await WolfGuardAgentUpdates.release():null;
+    add('Agents publiés',release?'ok':'warn',release?'Version '+(release.version||release.revision||'publiée'):'Aucune version publiée');
+  }catch{add('Agents publiés','warn','Informations indisponibles');}
+  try{
+    if(cloud?.enabled&&cloud.can?.('agents.read')){
+      const snapshot=await workspaceAgents.snapshot(),online=snapshot.agents.filter(agent=>agent.online).length,total=snapshot.agents.length;
+      add('Parc de postes',total&&online<total?'warn':'ok',online+' en ligne sur '+total);
+    }
+  }catch{}
+  if(host.isConnected)host.innerHTML=rows.join('');
+}
+
 // What weighs the workspace down: computed here, in the browser, from the decrypted data. Each enregistrement
 // handles the whole copy on the server, so a lighter space saves faster. Only the history can be emptied here.
 async function loadSettingsWeight(dialog){
@@ -421,11 +451,13 @@ async function loadSettingsWeight(dialog){
   const [items,folders,activity,settings]=await Promise.all([all('items'),all('folders'),all('activity'),all('settings')]);
   if(!host.isConnected||!itemActionSessionValid(key))return;
   const weight=workspaceWeight({items,folders,activity,settings}),top=weight.categories[0]?.bytes||1;
+  const historyLimit=memoHistoryLimit();
   const bar=row=>'<div class="settings-weight-row"><span>'+esc(row.label)+(row.hint?' <small>('+esc(row.hint)+')</small>':'')+'</span><span class="settings-weight-bar"><i style="width:'+Math.max(2,Math.round(row.bytes/top*100))+'%"></i></span><b>'+esc(formatWeight(row.bytes))+'</b></div>';
   const withHistory=weight.top.filter(row=>row.history>0);
   host.innerHTML='<h4 class="settings-group-title">Ce qui pèse dans l’espace : '+esc(formatWeight(weight.total))+'</h4>'
     +'<p class="settings-row-desc">Chaque enregistrement traite l’espace entier : plus il est léger, plus c’est rapide. Ce calcul est fait ici, dans ton navigateur ; rien n’est envoyé.</p>'
     +'<div class="settings-weight-list">'+weight.categories.map(bar).join('')+'</div>'
+    +'<label class="settings-weight-setting" for="memoHistoryLimit">Versions gardées dans l’historique de chaque fiche <select id="memoHistoryLimit">'+[3,5,10,20].map(n=>'<option value="'+n+'"'+(n===historyLimit?' selected':'')+'>'+n+'</option>').join('')+'</select></label>'
     +'<h4 class="settings-group-title">Les fiches les plus lourdes</h4>'
     +'<div class="settings-weight-table" role="table"><div class="settings-weight-head" role="row"><span>Fiche</span><span>Taille</span><span>Historique</span><span>Images</span><span></span></div>'
     +weight.top.map(row=>'<div role="row"><span title="'+esc(row.title)+'">'+esc(row.title)+'</span><b>'+esc(formatWeight(row.bytes))+'</b><span>'+(row.history?esc(formatWeight(row.history))+' · '+row.versions+' v.':'—')+'</span><span>'+(row.images?esc(formatWeight(row.images)):'—')+'</span><span>'+(row.history?'<button type="button" class="settings-btn" data-weight-clear="'+esc(row.id)+'">Vider l’historique</button>':'')+'</span></div>').join('')+'</div>'
@@ -443,13 +475,17 @@ async function loadSettingsWeight(dialog){
     }catch(error){appNotify('Historique non vidé : '+error.message,{kind:'warning'});}
     host.innerHTML='<p>Calcul de ce qui pèse dans l’espace…</p>';loadSettingsWeight(dialog);
   };
+  host.querySelector('#memoHistoryLimit')?.addEventListener('change',async event=>{
+    try{await setSetting('memoHistoryLimit',Number(event.target.value));appNotify('Historique : '+event.target.value+' versions par fiche. Les fiches déjà plus longues sont raccourcies à leur prochain enregistrement.');}
+    catch(error){appNotify('Réglage non enregistré : '+error.message,{kind:'warning'});}
+  });
   host.querySelectorAll('[data-weight-clear]').forEach(button=>button.onclick=()=>clear([button.dataset.weightClear]));
   host.querySelector('#weightClearAll')?.addEventListener('click',()=>clear(items.filter(item=>Array.isArray(item.history)&&item.history.length).map(item=>item.id)));
 }
 
 async function loadSettingsStorageUsage(dialog){
   const host=dialog.querySelector('#settingsStorageUsage');if(!host||host.dataset.loading||host.dataset.loaded)return;host.dataset.loading='true';
-  if(typeof WolfGuardCloud==='undefined'||!WolfGuardCloud.enabled){host.textContent='La répartition par compte est disponible avec le service partagé.';return;}
+  if(typeof WolfGuardCloud==='undefined'||!WolfGuardCloud.enabled){host.innerHTML='<p class="settings-row-desc">La répartition par compte est disponible avec le service partagé.</p>';return;}
   const format=value=>new Intl.NumberFormat('fr-FR',{style:'unit',unit:value>=1048576?'megabyte':'kilobyte',maximumFractionDigits:1}).format(value/(value>=1048576?1048576:1024));
   try{const data=await WolfGuardCloud.agentRequest('storage/usage');if(!host.isConnected)return;
     const rows=[...data.accounts.map(row=>[row.name,row.bytes,row.items+' fiche(s) · '+row.folders+' dossier(s)']),[data.shared.name,data.shared.bytes,data.shared.items+' fiche(s) · '+data.shared.folders+' dossier(s)'],...(data.administrator?[['Réglages partagés',data.metadataBytes,'Métadonnées']]:[])];
