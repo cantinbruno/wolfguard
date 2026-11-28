@@ -83,3 +83,11 @@ Contrôles sans fenêtre : `python tests/antivirus_workspace_test.py`, `python t
 Dans la fiche du poste, onglet Protection, **Récupérer le journal** demande à l’agent ses messages récents (les 400 derniers depuis son démarrage) et, sous Windows, la fin du fichier `agent.log` du lanceur (32 Ko au plus). Les jetons, empreintes longues et valeurs de type mot de passe sont masqués sur le poste avant l’envoi ; le journal est limité à 64 000 caractères et chiffré sur le serveur. Il se consulte depuis « Dernières actions » (**Voir le journal**) et se télécharge en `.txt`. La liste des actions n’affiche jamais son contenu ; `GET /api/edr/command-logs` le lit à la demande avec le droit `edr.manage` sur ce poste.
 
 Le bouton n’apparaît que pour un agent qui annonce la capacité `agent-logs-v1`, c’est-à-dire après sa mise à jour automatique. Sources : `agent/recent-log.mjs`, `agent/endpoint.mjs`, `server/lib/wolfguard/endpoints.mjs`, `app/js/ui/agent-protection.js` ; test `tests/agent-logs.test.mjs`.
+
+## Rythme de contact
+
+Un agent contacte WolfGuard **une fois toutes les 15 minutes** quand il n'a rien à faire (`IDLE_POLL_MS` dans `agent/agent.mjs`, pour le contact principal comme pour la boucle de protection). Dès qu'un travail arrive (scan, prise en main, terminal, fichiers, réponse IA), il repasse en rythme rapide (4 s, 30 s pour la protection) et y reste deux minutes après la fin.
+
+Le serveur n'a aucun moyen d'appeler un poste : une action demandée depuis le site, y compris **Forcer la synchronisation** (commande `refresh`), est donc prise en compte **au prochain contact du poste, 15 minutes au plus tard**. Les délais du serveur sont définis une seule fois dans `server/lib/wolfguard/presence.mjs` : un poste est « en ligne » 16 minutes après son dernier contact, un relevé reste frais 17 minutes, et le travail en attente (scan, session distante, commande de protection, réponse IA) reste valable 20 minutes. Une session distante demandée dispose de ses 20 minutes complètes à partir de l'acceptation par le poste, pas de la demande.
+
+Ce rythme est ce qui permet d'héberger l'API sur l'offre gratuite de Cloudflare (100 000 requêtes par jour) : à 4 s, quelques postes suffiraient à l'épuiser. Les anciennes versions de l'agent, qui contactent le serveur toutes les 4 à 10 s, restent compatibles.

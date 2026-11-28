@@ -8,10 +8,10 @@ import { cachedAnalysis, analyzeScan } from './certfr.mjs';
 import { can, requirePermission } from './permissions.mjs';
 import { userPolicy } from './permission-store.mjs';
 import { objectJSON } from './request.mjs';
+import { REACHABLE_MS, WAKE_MS } from './presence.mjs';
 const encode = new TextEncoder();
 const MAX_RESULT = 1024 * 1024,
   LEASE_MS = 30000,
-  ONLINE_MS = 20000,
   PAIRING_TTL_MS = 60 * 60 * 1000;
 export async function handleAgentAPI(request, env, now, h) {
   const { fail, json, random, digest, authorize, storageKey } = h,
@@ -340,7 +340,7 @@ export async function handleAgentAPI(request, env, now, h) {
         id: row.id,
         ...metadata,
         ...(administrator(session.user, now) ? { restricted: !!row.restricted } : {}),
-        online: row.last_seen > now - ONLINE_MS,
+        online: row.last_seen > now - REACHABLE_MS,
         lastSeen: row.last_seen
       });
     }
@@ -411,7 +411,7 @@ export async function handleAgentAPI(request, env, now, h) {
           .first()
       : null;
     if (!agent) fail(404, 'Choisis un agent associé.');
-    if (agent.last_seen <= now - ONLINE_MS) fail(409, 'L’agent est hors ligne. Démarre-le sur le poste à scanner.');
+    if (agent.last_seen <= now - REACHABLE_MS) fail(409, 'L’agent est hors ligne. Démarre-le sur le poste à scanner.');
     let spec;
     try {
       spec = h.scanSpec(data);
@@ -468,7 +468,7 @@ export async function handleAgentAPI(request, env, now, h) {
     const row = await env.DB.prepare(
       "INSERT INTO scan_jobs (id,agent_id,generation,strategy,status,spec_cipher,created_at,updated_at,expires_at,revision,completed,total,lease_until,created_by) SELECT ?,?,?,?,'queued',?,?,?,?,0,0,0,0,? WHERE NOT EXISTS(SELECT 1 FROM remote_sessions WHERE agent_id=? AND status IN ('requested','preparing','active')) ON CONFLICT DO NOTHING RETURNING id"
     )
-      .bind(id, agent.id, session.generation, spec.strategy, cipher, now, now, now + 120000, session.user.id, agent.id)
+      .bind(id, agent.id, session.generation, spec.strategy, cipher, now, now, now + WAKE_MS, session.user.id, agent.id)
       .first();
     if (!row) fail(409, 'Un scan est déjà en cours sur cet agent. Attends ou arrête-le.');
     return json({ id }, 201);

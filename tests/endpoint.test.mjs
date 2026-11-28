@@ -30,7 +30,7 @@ test('endpoint reports are encrypted, deduplicated, timestamped, scoped and inde
     detail=await(await s.api('edr/events?agentId='+agent.id,undefined,s.owner.token)).json();assert.equal(detail.events[0].acknowledgedAt,null);
     posts=await(await s.api('edr',undefined,s.owner.token)).json();assert.equal(posts.endpoints[0].blocks,1);assert.equal(posts.endpoints[0].health,'protected');
     await s.agentAPI('edr/report',snapshot(s.clock()-100,{firewall:'disabled'}),agent);posts=await(await s.api('edr',undefined,s.owner.token)).json();assert.equal(posts.endpoints[0].snapshot.firewall,'enabled');
-    s.advance(130000);await s.agentAPI('poll',{},agent);posts=await(await s.api('edr',undefined,s.owner.token)).json();assert.equal(posts.endpoints[0].health,'unknown');
+    s.advance(130000);posts=await(await s.api('edr',undefined,s.owner.token)).json();assert.equal(posts.endpoints[0].health,'protected','a report stays fresh for one polling period');s.advance(17*60000);await s.agentAPI('poll',{},agent);posts=await(await s.api('edr',undefined,s.owner.token)).json();assert.equal(posts.endpoints[0].health,'unknown');
     const member=await s.createMember('endpoint-reader@example.test','12345678',s.owner.token);let login=await s.login('endpoint-reader@example.test','12345678');assert.equal((await s.api('edr',undefined,login.token)).status,403);
     const policy=profilePolicy('reader');policy.agents=[];
     assert.equal((await s.api('users/permissions',{id:member.user.id,revision:1,policy},s.owner.token)).status,200);login=await s.login('endpoint-reader@example.test','12345678');
@@ -70,7 +70,7 @@ test('endpoint policies use revisions; commands require current rights and a sin
     const manager=await s.login('fleet@example.test','12345678');assert.equal((await s.api('edr/command',{agentId:agent.id,action:'refresh'},manager.token)).status,201);
     await s.api('users/permissions',{id:added.user.id,revision:2,policy:profilePolicy('reader')},s.owner.token);
     report=await(await s.agentAPI('edr/report',snapshot(s.clock()),agent)).json();assert.equal(report.command,null);assert.equal(s.env.DB.db.prepare("SELECT status FROM endpoint_commands WHERE requested_by=?").get(added.user.id).status,'cancelled');
-    await s.api('edr/command',{agentId:agent.id,action:'refresh'},s.owner.token);s.advance(16*60000);report=await(await s.agentAPI('edr/report',snapshot(s.clock()),agent)).json();assert.equal(report.command,null);
+    await s.api('edr/command',{agentId:agent.id,action:'refresh'},s.owner.token);s.advance(21*60000);report=await(await s.agentAPI('edr/report',snapshot(s.clock()),agent)).json();assert.equal(report.command,null);
     await s.api('agents/revoke',{id:agent.id},s.owner.token);assert.equal((await s.agentAPI('edr/report',snapshot(s.clock()),agent)).status,401);
   }finally{s.env.DB.db.close();}
 });
