@@ -35,21 +35,42 @@ def run():
             assert text.startswith('# Sauvegardes nocturnes\n\n### Sauvegardes\n\nLancer **chaque** nuit.\n\n- un\n- deux\n\n```\nrsync -a src dst\n```'),text
             # import d'un fichier Markdown
             with tempfile.TemporaryDirectory() as folder:
-                file=Path(folder)/'Plan-reprise.md';file.write_text('# Plan de reprise\n\nÉtape **une** : restaurer.\n\n- base\n- API\n',encoding='utf-8')
+                file=Path(folder)/'Plan-PRA.md';file.write_text('# Plan PRA nocturne\n\nÉtape **une** : restaurer.\n\n- base\n- API\n',encoding='utf-8')
                 page.evaluate("state.item=null;state.folder=null;renderWorkspace()")
                 with page.expect_file_chooser() as chooser:page.get_by_role('button',name='Importer un fichier Markdown ou texte').click()
                 chooser.value.set_files(str(file))
-            page.wait_for_function("async()=>(await all('items')).some(item=>item.title==='Plan de reprise')",timeout=10000)
-            imported=page.evaluate("async()=>(await all('items')).find(item=>item.title==='Plan de reprise')")
-            assert '<h1>Plan de reprise</h1>' in imported['content'] and '<strong>une</strong>' in imported['content'] and '<li>API</li>' in imported['content'],imported['content']
+            page.wait_for_function("async()=>(await all('items')).some(item=>item.title==='Plan PRA nocturne')",timeout=10000)
+            imported=page.evaluate("async()=>(await all('items')).find(item=>item.title==='Plan PRA nocturne')")
+            assert '<h1>Plan PRA nocturne</h1>' in imported['content'] and '<strong>une</strong>' in imported['content'] and '<li>API</li>' in imported['content'],imported['content']
             # enregistrer comme modèle
             page.evaluate("openItem('m-export')");page.get_by_role('button',name='Enregistrer comme modèle').click()
             page.locator('.app-dialog-input').fill('Modèle sauvegardes');page.locator('.app-dialog-submit').click()
             page.wait_for_function("async()=>(await all('items')).some(item=>item.userTemplate&&item.title==='Modèle sauvegardes'&&item.memoTemplateId&&item.folderId==='memo-templates')",timeout=10000)
+            # étiquettes : saisie dans l'éditeur, pastilles, filtres, gestion
+            page.evaluate("openItem('m-export')");page.get_by_role('button',name='Modifier',exact=True).click()
+            page.locator('#fTags').fill('réseau, Urgent');page.get_by_role('button',name='Enregistrer',exact=True).click()
+            page.wait_for_function("async()=>JSON.stringify((await get('items','m-export')).tags)===JSON.stringify(['réseau','Urgent'])",timeout=10000)
+            page.evaluate("state.item=null;state.folder=null;renderWorkspace()")
+            page.locator('#workspaceLocalSearch').fill('Sauvegardes nocturnes')
+            expect(page.locator('.library-card[data-workspace-item="m-export"] .memo-tag').first).to_be_visible(timeout=10000)
+            page.locator('#workspaceLocalSearch').fill('')
+            page.locator('#workspaceTagFilter').select_option('Urgent')
+            expect(page.locator('.library-card')).to_have_count(1,timeout=10000)
+            page.locator('#workspaceTagFilter').select_option('')
+            page.locator('#workspaceTypeFilter').select_option('memo')
+            assert page.locator('.library-card').count()>1
+            page.locator('#workspaceTypeFilter').select_option('')
+            page.get_by_role('button',name='Étiquettes…').click()
+            expect(page.locator('.memo-tag-manager')).to_contain_text('Urgent')
+            page.locator('[data-tag-color="0"]').select_option('violet')
+            page.wait_for_function("()=>Object.values(settingsCache.get('memoTagColors')||{}).includes('violet')",timeout=10000)
+            page.locator('[data-tag-remove]').first.click();page.locator('.app-dialog-submit').click()
+            page.wait_for_function("async()=>(await all('items')).filter(item=>(item.tags||[]).includes('réseau')||(item.tags||[]).includes('Urgent')).length<2",timeout=10000)
+            page.locator('.modal [data-wg-click="closeModal()"]').first.click()
             # précédent / suivant du navigateur suivent les écrans ouverts
             page.evaluate("state.item=null;state.folder=null;renderWorkspace()");page.wait_for_timeout(300)
             page.evaluate("openItem('m-export')");page.wait_for_function("()=>state.item==='m-export'",timeout=10000)
-            first=page.evaluate("async()=>(await all('items')).find(item=>item.title==='Plan de reprise').id")
+            first=page.evaluate("async()=>(await all('items')).find(item=>item.title==='Plan PRA nocturne').id")
             page.evaluate(f"openItem('{first}')");page.wait_for_function(f"()=>state.item==='{first}'",timeout=10000)
             page.go_back();page.wait_for_function("()=>state.item==='m-export'",timeout=10000)
             page.go_forward();page.wait_for_function(f"()=>state.item==='{first}'",timeout=10000)

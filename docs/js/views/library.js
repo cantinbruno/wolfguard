@@ -130,9 +130,14 @@ async function renderLibraryCatalog(isCurrent=()=>true) {
   } = await explorerData(), view = workspaceView(), key = state.vaultKey, folder = folders.find(folder => folder.id === state.folder), scoped = workspaceScopedItems(folders, items), names = new Map(folders.map(folder => [folder.id, folder.name]));
   if (!isCurrent()) return false;
   view.kind = 'all';
+  const tagOptions = collectMemoTags(scoped);
+  if (view.tag && !tagOptions.some(entry => entry.tag === view.tag)) view.tag = '';
+  const typeLabels = {memo: 'Mémo', command: 'Commande', procedure: 'Procédure', personal: 'Note', template: 'Modèle'};
+  const typeOptions = [...new Set(scoped.map(item => item.originalType || item.type))].filter(Boolean).map(value => [value, typeLabels[value] || value]);
+  if (view.typeFilter && !typeOptions.some(([value]) => value === view.typeFilter)) view.typeFilter = '';
   $('#detailHost').innerHTML = `<div class="workspace-catalog library-catalog">
     <header class="library-heading">${workspaceNavigationButton()}<div><h1>${esc(folder?.name||'Toutes les fiches')}</h1></div><button type="button" class="secondary library-import" aria-label="Importer un fichier Markdown ou texte" title="Importer un fichier Markdown ou texte" data-wg-click="openMemoImport()"><span>Importer</span></button><button type="button" class="primary library-create" aria-label="Nouvelle fiche" data-wg-click="newLibraryItem()">${PROTOCOL_ICONS.plus}<span>Nouvelle fiche</span></button></header>
-    <div class="catalog-controls"><label class="workspace-catalog-search">${PROTOCOL_ICONS.search}<input id="workspaceLocalSearch" type="search" maxlength="200" aria-label="Rechercher dans les fiches" placeholder="Titre, contenu, commande, dossier…" value="${esc(view.query)}">${collectionSearchClearHTML('clearWorkspaceSearch')}</label><label class="catalog-select"><span>Tri</span><select id="workspaceCatalogSort"><option value="title" ${view.sort==='title'?'selected':''}>Titre A–Z</option><option value="recent" ${view.sort==='recent'?'selected':''}>Modification récente</option></select></label><span id="workspaceResultsCount" role="status" aria-live="polite"></span></div>
+    <div class="catalog-controls"><label class="workspace-catalog-search">${PROTOCOL_ICONS.search}<input id="workspaceLocalSearch" type="search" maxlength="200" aria-label="Rechercher dans les fiches" placeholder="Titre, contenu, commande, dossier…" value="${esc(view.query)}">${collectionSearchClearHTML('clearWorkspaceSearch')}</label><label class="catalog-select"><span>Tri</span><select id="workspaceCatalogSort"><option value="title" ${view.sort==='title'?'selected':''}>Titre A–Z</option><option value="recent" ${view.sort==='recent'?'selected':''}>Modification récente</option></select></label>${tagOptions.length?'<label class="catalog-select"><span>Étiquette</span><select id="workspaceTagFilter"><option value="">Toutes</option>'+tagOptions.map(entry=>'<option value="'+esc(entry.tag)+'" '+(view.tag===entry.tag?'selected':'')+'>'+esc(entry.tag)+' ('+entry.count+')</option>').join('')+'</select></label>':''}<label class="catalog-select"><span>Type</span><select id="workspaceTypeFilter"><option value="">Tous</option>${typeOptions.map(([value,label])=>'<option value="'+esc(value)+'" '+(view.typeFilter===value?'selected':'')+'>'+esc(label)+'</option>').join('')}</select></label><button type="button" class="secondary catalog-tags-button" data-wg-click="manageMemoTags()">Étiquettes…</button><span id="workspaceResultsCount" role="status" aria-live="polite"></span></div>
     <div class="library-legend" aria-label="Légende des couleurs">${[['violet','Automatisation'],['coral','Sécurité'],['cyan','Réseau'],['amber','Données'],['mint','Cloud et messagerie'],['blue','Systèmes']].map(([tone,label])=>'<span><i data-tone="'+tone+'"></i>'+label+'</span>').join('')}</div>
     <div class="workspace-catalog-scroll ${view.layout==='cards'?'library-grid-view':'library-list-view'}"><div class="library-list-columns" aria-hidden="true"><span>Fiche</span><span>Dossier</span><span>Commandes</span><span>Mise à jour</span><span></span></div><div id="workspaceCatalogItems" class="workspace-catalog-items ${view.layout==='cards'?'is-grid':'is-list'}"></div><div id="workspaceCatalogEmpty" class="workspace-catalog-empty" hidden></div></div></div>`;
   const entries = scoped.map(item => ({
@@ -140,13 +145,16 @@ async function renderLibraryCatalog(isCurrent=()=>true) {
     appearance: libraryCardAppearance(item, names.get(item.folderId)),
     commands: libraryCommands(item),
     folder: names.get(item.folderId) || '',
+    kindOfItem: item.originalType || item.type,
     search: workspaceCatalogText([item.title, libraryText(item), item.context, item.example, item.vendor, item.platform, ...(item.tags || []), names.get(item.folderId)].join(' '))
   }));
-  let previous = JSON.stringify([view.query, view.kind, view.sort]), sortedBy, orderedEntries;
+  let previous = JSON.stringify([view.query, view.kind, view.sort, view.tag, view.typeFilter]), sortedBy, orderedEntries;
   const update = () => {
     view.query = $('#workspaceLocalSearch').value;
     view.sort = $('#workspaceCatalogSort').value;
-    const filter = JSON.stringify([view.query, view.kind, view.sort]);
+    view.tag = $('#workspaceTagFilter')?.value || '';
+    view.typeFilter = $('#workspaceTypeFilter')?.value || '';
+    const filter = JSON.stringify([view.query, view.kind, view.sort, view.tag, view.typeFilter]);
     if (filter !== previous) {
       view.page = 0;
       previous = filter
@@ -156,7 +164,7 @@ async function renderLibraryCatalog(isCurrent=()=>true) {
       orderedEntries = entries.slice().sort((a, b) => (view.sort === 'recent' ? timestamp(b.item.updatedAt) - timestamp(a.item.updatedAt) : 0) || (a.item.title || '').localeCompare(b.item.title || '', 'fr'));
     }
     const terms = collectionSearchTerms(view.query),
-      filtered = orderedEntries.filter(entry => collectionSearchMatches(entry.search, terms));
+      filtered = orderedEntries.filter(entry => collectionSearchMatches(entry.search, terms) && (!view.tag || (entry.item.tags || []).includes(view.tag)) && (!view.typeFilter || entry.kindOfItem === view.typeFilter));
     const nodes = collectionPageSlice(filtered, view).map(entry => {
       const {
         item
@@ -179,6 +187,7 @@ async function renderLibraryCatalog(isCurrent=()=>true) {
         footer.append(node.querySelector('.catalog-folder'), node.querySelector('.library-card-updated'));
       } else footer.append(node.querySelector('.library-card-command-count'), node.querySelector('.library-card-updated'));
       node.append(footer);
+      if ((item.tags || []).length) footer.before(Object.assign(document.createElement('div'), {className: 'library-card-tags', innerHTML: memoTagChipsHTML(item.tags)}));
       const open = () => {
         if (itemActionSessionValid(key)) {
           view.focusId = item.id;
@@ -212,6 +221,8 @@ async function renderLibraryCatalog(isCurrent=()=>true) {
     renderCollectionPagination($('.workspace-catalog-scroll'), view, filtered.length, update);
   };
   $('#workspaceCatalogSort').onchange = update;
+  if ($('#workspaceTagFilter')) $('#workspaceTagFilter').onchange = update;
+  $('#workspaceTypeFilter').onchange = update;
   bindCollectionSearch($('#workspaceLocalSearch'), $('#clearWorkspaceSearch'), update);
 }
 
@@ -257,9 +268,10 @@ async function renderLibraryEdit(item, isCurrent=()=>true) {
   const hasReference=referenceFields.some(([field])=>item[field]);
   const referenceEditor=hasReference?'<section class="library-editor-reference" aria-labelledby="libraryReferenceTitle"><h3 id="libraryReferenceTitle">Description et contexte</h3><div>'+referenceFields.map(([field,label])=>'<label>'+label+(['description','context','prerequisites'].includes(field)?'<textarea data-reference-field="'+field+'" rows="'+(field==='prerequisites'?2:3)+'">'+esc(item[field]??'')+'</textarea>':'<input data-reference-field="'+field+'" value="'+esc(item[field]??'')+'">')+'</label>').join('')+'</div></section>':'';
   selectedEditorImage = null;
+  const knownTags = collectMemoTags(await all('items'));
   $('#detailHost').innerHTML = `<div class="library-editor"><header class="library-editor-heading"><h2>Modifier la fiche</h2><div class="actions"><button type="button" class="secondary" data-wg-click="cancelLibraryEdit()">Annuler</button><button type="button" class="primary" data-wg-click="saveLibraryItem('${item.id}')">Enregistrer</button></div></header>
     <div class="library-editor-scroll">
-    <div class="library-editor-fields"><label for="fTitle">Titre de la fiche<input id="fTitle" value="${esc(item.title)}"></label><label for="fFolder">Dossier<select id="fFolder"><option value="">Racine des fiches</option>${folderSelectOptions(folders,item.folderId)}</select></label></div>
+    <div class="library-editor-fields"><label for="fTitle">Titre de la fiche<input id="fTitle" value="${esc(item.title)}"></label><label for="fFolder">Dossier<select id="fFolder"><option value="">Racine des fiches</option>${folderSelectOptions(folders,item.folderId)}</select></label><label for="fTags">Étiquettes<input id="fTags" list="knownMemoTags" value="${esc((item.tags||[]).join(', '))}" placeholder="réseau, urgent, client…" autocomplete="off" maxlength="400"><datalist id="knownMemoTags">${knownTags.map(entry=>'<option value="'+esc(entry.tag)+'"></option>').join('')}</datalist></label></div>
     ${referenceEditor}
     <div class="library-compose-surface" role="group" aria-label="Éditeur de la fiche">
       <div class="library-text-editor">
@@ -319,6 +331,7 @@ function libraryItemFromEditor(source) {
     originalType: source.originalType || source.type,
     title: $('#fTitle').value.trim() || 'Sans titre',
     folderId: $('#fFolder').value || null,
+    tags: normalizeMemoTags($('#fTags') ? $('#fTags').value : source.tags),
     content,
     commandBlocks,
     facets: libraryFacets(),
