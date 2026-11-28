@@ -1,0 +1,7 @@
+flowchart TD
+  P["Politique Protéger reçue du relais authentifié"] --> I["Installation du moteur<br>ClamAV épinglé, SHA-256 imposé"]
+  I --> S["Téléchargement et vérification des signatures"]
+  S --> A["Surveillance activée"]
+  A --> H["Signatures vérifiées chaque heure"]
+  O["Mode Observer ou pause explicite"] -. "annule l'installation en cours" .-> I
+  E["Échec ou interruption"] -. "nouvel essai après 1 h" .-> I

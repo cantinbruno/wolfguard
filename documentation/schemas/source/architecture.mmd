@@ -1,0 +1,18 @@
+flowchart LR
+  subgraph nav["Navigateur de l'utilisateur"]
+    UI["Interface app/ + browser/<br>espace chiffré en AES-256-GCM"]
+  end
+  subgraph pages["GitHub Pages"]
+    Site["docs/ généré<br>wolfguard.wavetools.fr"]
+  end
+  subgraph cf["Cloudflare, offre gratuite"]
+    W["Worker wolfguard-api<br>server/standalone + handleAPI"]
+    D1[("D1 wolfguard-db<br>comptes, sessions, postes,<br>objets chiffrés")]
+  end
+  subgraph parc["Postes du parc"]
+    A["Agent<br>Windows, Linux, macOS"]
+  end
+  Site -- "page d'entrée chiffrée" --> UI
+  UI -- "HTTPS + jeton de session" --> W
+  A -- "jeton d'agent, 1 contact / 15 min" --> W
+  W --- D1

@@ -4,14 +4,7 @@ L'API est un **Worker Cloudflare** (offre gratuite) devant une base **D1**. Le c
 
 ## Hébergement actuel
 
-```mermaid
-flowchart LR
-  F["Site GitHub Pages<br>wolfguard.wavetools.fr"] -- HTTPS --> W["Worker wolfguard-api<br>wolfguard-api.wgapi-k4x7q2.workers.dev"]
-  A["Agents"] --> W
-  W --> D1[("D1 wolfguard-db<br>région WEUR, liaison DB")]
-  W -. "secrets du Worker" .-> S["AUTH_PEPPER, STORAGE_KEY,<br>WORKSPACE_KEY_ENCRYPTION_KEY,<br>ENTRY_LINK_HASH, BOOTSTRAP_HASH, MFA_*"]
-  OLD["Ancien hébergement Sites<br>en maintenance, lecture seule<br>(retour arrière provisoire)"]
-```
+![Schéma : Serveur](schemas/serveur.png)
 
 - Le Worker (`server/standalone/worker.mjs`) ne répond qu'à `/api/*` (méthodes GET, POST, PUT, OPTIONS) et renvoie 404 ailleurs. Sa configuration locale, `server/standalone/wrangler.toml`, contient l'identifiant D1 et n'est **pas** dans Git ; le modèle est `wrangler.example.toml`.
 - Pas de R2 (il exige une carte bancaire) : les objets chiffrés vivent dans D1.

@@ -6,15 +6,7 @@ L'utilisateur a choisi un **moteur libre intégré**. L'agent Windows x64 intèg
 
 ## Activation sur un poste
 
-```mermaid
-flowchart TD
-  P["Politique Protéger reçue du relais authentifié"] --> I["Installation du moteur<br>ClamAV épinglé, SHA-256 imposé"]
-  I --> S["Téléchargement et vérification des signatures"]
-  S --> A["Surveillance activée"]
-  A --> H["Signatures vérifiées chaque heure"]
-  O["Mode Observer ou pause explicite"] -. "annule l'installation en cours" .-> I
-  E["Échec ou interruption"] -. "nouvel essai après 1 h" .-> I
-```
+![Schéma : WolfGuard Antivirus avec ClamAV](schemas/antivirus.png)
 
 1. Installer ou mettre à jour l'agent Windows x64 depuis les fichiers publiés.
 2. Dès que l'agent associé reçoit sa politique « Protéger », il installe le moteur officiel et télécharge ses signatures, **sans commande d'installation ni navigateur ouvert**.

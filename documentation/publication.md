@@ -2,17 +2,7 @@
 
 ## Ce qui se publie, et comment
 
-```mermaid
-flowchart LR
-  C["Commit sur main"] --> P["git push origin main"]
-  P --> CI["GitHub Actions<br>ci.yml et codeql.yml"]
-  P --> PG["GitHub Pages<br>publie docs/"]
-  PG --> SITE["wolfguard.wavetools.fr"]
-  S["Dossier server/"] -. "pas de déploiement automatique" .-> W["Worker Cloudflare<br>npx wrangler deploy"]
-  A["agent/"] -- "npm run build" --> DL["docs/downloads/"]
-  DL --> PG
-  DL -. "mise à jour autonome" .-> AG["Agents installés"]
-```
+![Schéma : Publication](schemas/publication.png)
 
 | Cible | Source | Publication |
 | --- | --- | --- |

@@ -2,15 +2,7 @@
 
 Les sources sont dans `agent/`. Les notices `LIRE-MOI.txt` et `LIRE-MOI-POSIX.txt` restent dans ce dossier car elles sont intégrées aux archives d'installation. Le [journal des alertes](journal.md) décrit le tableau à hauteur fixe, les événements horodatés de la fiche et la remontée des changements de protection.
 
-```mermaid
-flowchart LR
-  subgraph poste["Poste"]
-    AG["agent.mjs<br>association, échanges"]
-    M["Modules<br>réseau, topologie, collecte,<br>protection, bureau, terminal, fichiers"]
-    AG --- M
-  end
-  AG -- "HTTPS, jeton d'agent" --> API["API"]
-```
+![Schéma : Agents associés aux postes](../schemas/agents.png)
 
 Le moteur commun `agent.mjs` gère l'association et les échanges avec l'API ; des modules dédiés prennent en charge réseau, topologie, collecte, EDR, bureau, terminal et fichiers. Les opérations restent contrôlées côté serveur **et** par les règles de l'agent. Windows utilise des lanceurs PowerShell/C# et des composants de capture ; Linux et macOS des lanceurs shell et services utilisateur. Le composant de protection privilégié a son installation et ses droits propres : une mise à jour de l'agent utilisateur ne doit pas l'écraser. Pour le bureau Windows, les dépendances natives sont décrites dans `agent/remote-dependencies.json` et les modules `remote-*` ; le composant d'image doit être démarré depuis les ressources de la version courante.
 

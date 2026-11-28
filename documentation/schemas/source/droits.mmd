@@ -1,0 +1,5 @@
+flowchart LR
+  U["Utilisateur"] --> GM["Groupes métier<br>ex. GG_Equipe_Support"]
+  GM --> GI["Groupes d'accès<br>un par section, par niveau et par action"]
+  GI --> P["Autorisations<br>lecture, écriture, actions précises"]
+  GM -. "un groupe peut en inclure d'autres" .-> GM

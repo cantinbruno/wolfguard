@@ -4,18 +4,7 @@ Référence de maintenance, à vérifier dans les sources et les tests lors d'un
 
 ## Entrée et connexion
 
-```mermaid
-sequenceDiagram
-  participant N as Navigateur
-  participant A as API
-  N->>A: POST /api/entry (clé du lien privé)
-  A-->>N: accepté, sans session de données
-  N->>A: POST /api/login (entry + code 8 chiffres + OTP)
-  Note over A: essais comptés par adresse IP<br>5 s par échec, 15 min au plus
-  A-->>N: jeton de session 256 bits + matériau de l'espace
-  N->>A: GET /api/vault (espace chiffré)
-  Note over N: déchiffrement dans le navigateur
-```
+![Schéma : Sécurité](schemas/securite.png)
 
 L'ouverture du frontend exige le **lien privé**. La clé de ce lien n'est pas publiée et le serveur n'en conserve qu'une empreinte pour `POST /api/entry`. Cette étape ne délivre pas de session de données : le code personnel (huit chiffres) puis la MFA protègent ensuite les comptes qui l'exigent.
 

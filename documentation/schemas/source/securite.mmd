@@ -1,0 +1,10 @@
+sequenceDiagram
+  participant N as Navigateur
+  participant A as API
+  N->>A: POST /api/entry (clé du lien privé)
+  A-->>N: accepté, sans session de données
+  N->>A: POST /api/login (entry + code 8 chiffres + OTP)
+  Note over A: essais comptés par adresse IP<br>5 s par échec, 15 min au plus
+  A-->>N: jeton de session 256 bits + matériau de l'espace
+  N->>A: GET /api/vault (espace chiffré)
+  Note over N: déchiffrement dans le navigateur
