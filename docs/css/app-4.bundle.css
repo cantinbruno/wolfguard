@@ -23948,3 +23948,16 @@ button.agents-alerts:focus-visible{outline:2px solid var(--agents-accent);outlin
 .vault-usage ul { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: .8125rem; }
 .vault-usage li { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; border-bottom: 1px solid rgba(127, 127, 127, .2); }
 .vault-usage time { color: #9fb0c9; font-variant-numeric: tabular-nums; }
+
+/* Liste du coffre : valeurs en gris discret, bouton de copie en icône qui apparaît au survol. */
+.vault-catalog-values { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; }
+.vault-catalog-value { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: .8125rem; color: #9fb0c9; }
+.vault-catalog-value > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vault-catalog-value[data-kind="user"] > span::before { content: "Identifiant · "; color: #6c7d97; }
+.vault-copy-icon { flex: none; display: inline-grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: #9fb0c9; cursor: pointer; opacity: .45; transition: opacity .15s, background .15s; }
+.vault-copy-icon svg { width: 14px; height: 14px; }
+.vault-catalog-value:hover .vault-copy-icon, .vault-copy-icon:focus-visible, .vault-copy-icon[data-state] { opacity: 1; }
+.vault-copy-icon:hover { background: rgba(127, 127, 127, .22); }
+.vault-copy-icon[data-state="done"] { color: #6fe0a6; }
+.vault-copy-icon[data-state="failed"] { color: #ff9aa4; }
+@media (hover: none) { .vault-copy-icon { opacity: .85; } }

@@ -7845,18 +7845,22 @@ async function renderVaultCatalog(isCurrent=()=>true) {
     node.innerHTML = vaultCatalogItemHTML(entry) + '<div class="workspace-item-actions">' + itemActionsHTML(item) + '</div>';
     const copyButton=(label,value)=>{
       const button=document.createElement('button');
-      button.type='button';button.className='secondary vault-catalog-copy';button.textContent='Copier';button.setAttribute('aria-label','Copier '+label);button.disabled=!value;
-      button.onclick=async event=>{event.stopPropagation();if(!itemActionSessionValid(key)||!node.isConnected)return;const copied=await copySecret(value);if(button.isConnected){button.textContent=copied?'Copié':'Réessayer';setTimeout(()=>{if(button.isConnected)button.textContent='Copier';},1800);}};
+      // A small icon beside the value instead of a text link; it turns into a check mark once copied.
+      button.type='button';button.className='vault-copy-icon';button.innerHTML=ITEM_ACTION_ICONS.copy;button.title='Copier '+label;button.setAttribute('aria-label','Copier '+label);button.disabled=!value;
+      button.onclick=async event=>{event.stopPropagation();if(!itemActionSessionValid(key)||!node.isConnected)return;const copied=await copySecret(value);if(button.isConnected){button.innerHTML=copied?ITEM_ACTION_ICONS.check:ITEM_ACTION_ICONS.copy;button.dataset.state=copied?'done':'failed';setTimeout(()=>{if(button.isConnected){button.innerHTML=ITEM_ACTION_ICONS.copy;delete button.dataset.state;}},1800);}};
       return button;
     };
     node.querySelector('.catalog-vault-name').append(copyButton('le nom',item.title));
     const values=document.createElement('div');values.className='vault-catalog-values';
     node.querySelector('.catalog-vault-name').after(values);
     if(!item.secretsRestricted)vaultData(item,false).then(data=>{
-      if(!node.isConnected||!isCurrent()||!itemActionSessionValid(key)||!data.url)return;
-      const line=document.createElement('div'),text=document.createElement('span');
-      line.className='vault-catalog-value';text.textContent=data.url;text.title=data.url;
-      line.append(text,copyButton('l’URL',data.url));values.append(line);
+      if(!node.isConnected||!isCurrent()||!itemActionSessionValid(key)||(!data.url&&!data.username))return;
+      for(const [kind,label,value] of [['user','l’identifiant',data.username],['url','l’adresse',data.url]]){
+        if(!value)continue;
+        const line=document.createElement('div'),text=document.createElement('span');
+        line.className='vault-catalog-value';line.dataset.kind=kind;text.textContent=value;text.title=value;
+        line.append(text,copyButton(label,value));values.append(line);
+      }
     }).catch(()=>{});
     node.querySelector('.workspace-item-title').onclick = () => {
       if (!itemActionSessionValid(key)) return;
