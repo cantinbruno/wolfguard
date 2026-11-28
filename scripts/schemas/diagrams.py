@@ -73,7 +73,7 @@ def connexion():
         ('msg', 'n', 'a', 'GET /api/vault?have=N toutes les 10 s', {'tone': 'green'}),
         ('msg', 'a', 'n', '204 « inchangé » : aucun calcul côté serveur', {'dashed': True, 'tone': 'green'}),
         ('msg', 'n', 'a', 'POST /api/touch toutes les 25 s (présence)', {'tone': 'green'}),
-        ('msg', 'n', 'a', 'PUT /api/vault + X-WG-Version : enregistrement', {'tone': 'green'}),
+        ('msg', 'n', 'a', 'PUT /api/vault?patch=1 : seulement ce qui a changé', {'tone': 'green'}),
         ('msg', 'a', 'd', 'instantané courant + 1 précédent, écriture atomique', {'tone': 'amber'}),
         ('msg', 'a', 'n', '200, ou 409 si une autre copie a changé', {'dashed': True, 'tone': 'green'}),
         ('end', '', ''),
