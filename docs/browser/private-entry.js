@@ -19,7 +19,7 @@
   try {
     if (!isSecureContext || !crypto.subtle) throw new Error('HTTPS required');
     const options = {credentials: 'omit', cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer', signal: controller.signal};
-    const verification = await fetch('https://wolfguard-web-cantin.cantin-bruno.chatgpt.site/api/entry', {
+    const verification = await fetch('https://wolfguard-api.wgapi-k4x7q2.workers.dev/api/entry', {
       ...options, method: 'POST', headers: {Authorization: 'Bearer '+keyHex}
     });
     if ([401,403,404].includes(verification.status)) return missing();

@@ -3,7 +3,7 @@
 // Public reading page for a one-time secret link. Everything shown here comes
 // from the decrypted payload and is inserted as text only.
 (() => {
-  const API = 'https://wolfguard-web-cantin.cantin-bruno.chatgpt.site';
+  const API = 'https://wolfguard-api.wgapi-k4x7q2.workers.dev';
   const LABELS = {username: 'Identifiant', password: 'Mot de passe', url: 'URL', notes: 'Notes'};
   const button = document.querySelector('#shareOpen'), status = document.querySelector('#shareStatus');
   const list = document.querySelector('#shareFields'), note = document.querySelector('#shareNote'), intro = document.querySelector('#shareIntro');

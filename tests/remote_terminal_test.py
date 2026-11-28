@@ -12,7 +12,7 @@ from scan_workspace_test import Quiet
 from node_runtime import node_executable
 
 ROOT=Path(__file__).resolve().parents[1]
-API='https://wolfguard-web-cantin.cantin-bruno.chatgpt.site'
+API='https://wolfguard-api.wgapi-k4x7q2.workers.dev'
 
 def run():
     server=ThreadingHTTPServer(('127.0.0.1',0),partial(Quiet,directory=str(ROOT/'docs')))

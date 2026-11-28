@@ -170,3 +170,23 @@ Contrôles effectués le 28 novembre : intégrité SQLite et clés étrangères 
 ### Rythme des agents et mise en ligne
 
 Le passage des agents à un contact toutes les 15 minutes (voir [Agents](agents/README.md)) est livré **sur la branche `migration-cadence-15min`**, pas sur `main` : l'ancien serveur considère un poste hors ligne après 20 secondes, et la mise à jour automatique des agents publierait ce rythme avant la bascule. À fusionner avec le changement d'adresse, au moment de la bascule, en déployant le serveur de la même branche sur Cloudflare.
+
+## Procédure de bascule (branche `migration-cutover`)
+
+État au 28 novembre : la copie Cloudflare est en ligne et le **test de connexion du propriétaire a réussi** (code personnel, Authenticator, 818 fiches et 431 dossiers lus et déchiffrés, version du coffre 1024). La branche `migration-cutover` (au-dessus de `migration-cadence-15min`) contient le changement d’adresse ; `main` pointe toujours vers Sites. Elle change :
+
+- `browser/cloud.js`, `browser/private-entry.js` et `.html`, `app/js/share.js` et `.html`, `scripts/build-web.mjs` (CSP) : nouvelle origine d’API ;
+- `agent/agent.mjs` : `API` devient la nouvelle origine et `currentCredential()` réécrit **une fois** l’identifiant d’un poste déjà associé (`api` = ancien hôte, jeton valide dans la copie) sans nouvelle association ; `agent/install-service.mjs` accepte les deux origines et enregistre la nouvelle ;
+- les tests qui citaient l’ancienne adresse.
+
+Ordre à suivre, sans le sauter :
+
+1. **Fenêtre sans écriture.** Prévenir les utilisateurs ; l’ancien serveur reste en ligne et intact pendant toute l’opération.
+2. **Copie finale.** Refaire la sauvegarde chiffrée avec l’outil `scripts/migration-export/` (route temporaire dans le source Sites, retirée ensuite), puis `restore.mjs prepare` sur la nouvelle archive. Vider la copie D1 (supprimer et recréer `wolfguard-db`, reporter son identifiant dans `server/standalone/wrangler.toml`), rejouer `data.sql`, les migrations 0021 à 0024 et `objects.sql`. Les secrets du Worker sont inchangés.
+3. **Déployer le serveur de la branche** (`npx wrangler deploy` dans `server/standalone`), pour le rythme de 15 minutes des agents.
+4. **Refaire le test de connexion** (`node scripts/migration-test/server.mjs`) : il doit relire la version finale du coffre.
+5. **Fusionner les deux branches dans `main` et pousser.** GitHub Pages publie le site vers la nouvelle API, et le paquet d’agent mis à jour est proposé aux postes par leur mise à jour automatique.
+6. **Surveiller.** Chaque poste migre son identifiant au démarrage de la nouvelle version et apparaît « en ligne » dès son premier contact (jusqu’à 15 minutes). Un poste éteint migre à son prochain démarrage. Suivre les écritures D1 du jour (limite gratuite : 100 000).
+7. Conserver Sites inchangé plusieurs jours.
+
+Retour arrière : revenir au commit précédent de `main` renvoie le site vers Sites. Tout ce qui a été écrit sur Cloudflare depuis la bascule n’y est pas, et un poste déjà migré ne retrouve pas l’ancien serveur tant qu’un agent de l’ancienne adresse n’est pas republié : à n’envisager que dans les premières heures.

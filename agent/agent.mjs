@@ -13,7 +13,15 @@ import {AGENT_VERSION} from './version.mjs';
 import {createAutoUpdater} from './auto-update.mjs';
 import {rememberStatus} from './recent-log.mjs';
 
-export const API='https://wolfguard-web-cantin.cantin-bruno.chatgpt.site';
+export const API='https://wolfguard-api.wgapi-k4x7q2.workers.dev';
+// Agents paired before the move to Cloudflare keep a credential whose `api` is the former host; the same token is
+// valid on the new API (the data was copied), so the credential is rewritten once instead of asking for a new pairing.
+export const LEGACY_APIS=['https://wolfguard-web-cantin.cantin-bruno.chatgpt.site'];
+export async function currentCredential(store,origin=API){
+  const found=await store.load();
+  if(found&&origin===API&&LEGACY_APIS.includes(found.api)&&/^[a-f0-9]{64}$/.test(found.token||'')){const moved={...found,api:API};await store.save(moved);return moved;}
+  return found;
+}
 export class AgentClient {
   constructor(origin=API,{allowLoopback=false}={}){const url=new URL(origin);if(origin!==API&&!(allowLoopback&&url.protocol==='http:'&&url.hostname==='127.0.0.1'))throw new Error('Relais non autorisé.');this.origin=origin;this.token='';}
   async post(route,body,{signal}={}){const response=await fetch(this.origin+'/api/agent/'+route,{method:'POST',headers:{'Content-Type':'application/json','User-Agent':'WolfGuard-Agent/2.0',...(this.token?{Authorization:'Agent '+this.token}:{})},body:JSON.stringify(body),redirect:'error',credentials:'omit',signal:signal?AbortSignal.any([signal,AbortSignal.timeout(10000)]):AbortSignal.timeout(10000)});const result=await response.json().catch(()=>({}));if(!response.ok){const error=new Error(result.error||'Relais indisponible.');error.status=result.error?response.status:503;throw error;}return result;}
@@ -98,7 +106,7 @@ export async function desktopAgent({client=new AgentClient(),store=diskCredentia
   let credential=null;
   const lines=createInterface({input,crlfDelay:Infinity,terminal:false});
   let queue=(async()=>{
-    try{credential=await store.load();if(credential&&(credential.api!==client.origin||!/^[a-f0-9]{64}$/.test(credential.token)))throw new Error('Association enregistrée invalide.');if(credential)connect(credential);else state('Colle le code temporaire généré dans WolfGuard.',{state:'pairing'});}
+    try{credential=await currentCredential(store,client.origin);if(credential&&(credential.api!==client.origin||!/^[a-f0-9]{64}$/.test(credential.token)))throw new Error('Association enregistrée invalide.');if(credential)connect(credential);else state('Colle le code temporaire généré dans WolfGuard.',{state:'pairing'});}
     catch(error){state(error.message,{state:'pairing'});}
   })();
   lines.on('line',line=>{
@@ -126,7 +134,7 @@ async function main(){
   if(process.argv.includes('--gui'))return desktopAgent();
   const store=diskCredentialStore();
   let credential=null;
-  try{credential=await store.load();if(credential&&(credential.api!==API||!/^[a-f0-9]{64}$/.test(credential.token)))throw new Error('Association invalide.');}catch(error){if(!process.argv.includes('--pair'))throw error;}
+  try{credential=await currentCredential(store);if(credential&&(credential.api!==API||!/^[a-f0-9]{64}$/.test(credential.token)))throw new Error('Association invalide.');}catch(error){if(!process.argv.includes('--pair'))throw error;}
   const client=new AgentClient();
   if(!credential||process.argv.includes('--pair')){
     console.log('Ouvre WolfGuard > Agents, puis génère un code temporaire.');
