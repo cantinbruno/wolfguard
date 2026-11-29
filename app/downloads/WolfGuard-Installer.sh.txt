@@ -28,6 +28,53 @@ fi
 unzip -q "$stage/agent.zip" -d "$stage/app"
 # The launcher sends the join request, waits for your approval, then installs the background service.
 sh "$stage/app/Start-Agent.sh" "$@"
+# Antivirus for Debian and Ubuntu servers: ClamAV with its update service, and on-access protection of /home.
+# Everything is idempotent; the previous clamd.conf is saved next to the original.
+install_antivirus() {
+  if ! command -v apt-get >/dev/null 2>&1; then
+    echo "Antivirus : installe ClamAV avec le gestionnaire de paquets de ce système (l'installation automatique couvre Debian et Ubuntu)."
+    return 0
+  fi
+  echo "Antivirus : installation de ClamAV et de sa protection à l'accès (quelques minutes)…"
+  sudo sh -s <<'ANTIVIRUS'
+set -eu
+export DEBIAN_FRONTEND=noninteractive
+apt-get update -qq
+apt-get install -y -qq clamav clamav-daemon clamav-freshclam
+systemctl stop clamav-freshclam.service 2>/dev/null || true
+freshclam --quiet || echo "Première mise à jour des signatures impossible pour le moment : elle sera refaite automatiquement."
+systemctl enable --now clamav-freshclam.service
+systemctl enable --now clamav-daemon.service
+conf=/etc/clamav/clamd.conf
+if [ -x /usr/sbin/clamonacc ] && [ -f "$conf" ] && ! grep -q 'WolfGuard on-access' "$conf"; then
+  cp -p "$conf" "$conf.wolfguard.bak"
+  {
+    echo ''
+    echo '# WolfGuard on-access protection'
+    echo 'OnAccessPrevention yes'
+    echo 'OnAccessIncludePath /home'
+    echo 'OnAccessExcludeUname clamav'
+  } >> "$conf"
+  cat > /etc/systemd/system/clamav-clamonacc.service <<'UNIT'
+[Unit]
+Description=ClamAV On-Access Scanner (WolfGuard)
+Requires=clamav-daemon.service
+After=clamav-daemon.service network.target
+
+[Service]
+Type=simple
+ExecStart=/usr/sbin/clamonacc -F --fdpass --log=/var/log/clamav/clamonacc.log
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+  systemctl daemon-reload
+  systemctl restart clamav-daemon.service
+  systemctl enable --now clamav-clamonacc.service || echo "La protection à l'accès n'a pas pu démarrer (noyau sans fanotify ?). L'antivirus reste actif pour les analyses."
+fi
+ANTIVIRUS
+}
 # Administrator rights: the protection component runs with them (protections, fixes), limited to fixed, allow-listed actions.
 # Remote sessions (desktop, terminal, files) stay in the user session and ask for consent on the poste.
 case "$(uname -s)" in
@@ -36,10 +83,15 @@ case "$(uname -s)" in
 esac
 if [ "$(id -u)" -ne 0 ] && command -v sudo >/dev/null 2>&1; then
   echo "Droits administrateur : installation du composant de protection (sudo peut demander ton mot de passe)…"
-  if sudo sh "$stage/app/Start-Agent.sh" --install-protection "$agent_dir" "$(id -u)"; then
-    echo "Composant de protection installé : l'agent peut vérifier et corriger les protections du système."
+  if sudo -v; then
+    if sudo sh "$stage/app/Start-Agent.sh" --install-protection "$agent_dir" "$(id -u)"; then
+      echo "Composant de protection installé : l'agent peut vérifier et corriger les protections du système."
+    else
+      echo "Composant de protection non installé. Pour le faire plus tard : sudo sh Start-Agent.sh --install-protection '$agent_dir' $(id -u)"
+    fi
+    [ "$(uname -s)" = "Linux" ] && install_antivirus || true
   else
-    echo "Composant de protection non installé. Pour le faire plus tard : sudo sh Start-Agent.sh --install-protection '$agent_dir' $(id -u)"
+    echo "sudo indisponible : composant de protection et antivirus non installés."
   fi
 fi
 # Keep the agent running after a reboot even without an open session (Linux, user service).
