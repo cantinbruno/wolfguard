@@ -85,6 +85,22 @@ try{
     $posture.asrMode=if(@($modes|Where-Object{$_ -ne 1}).Count -eq 0){'block'}elseif(@($modes|Where-Object{$_ -eq 0}).Count -eq 0){'audit'}else{'off'}
   }
 }catch{}
+if($Deep){
+  # Static hardware details: collected about once an hour and kept by the agent between runs.
+  try{
+    $gpus=@(Get-CimInstance Win32_VideoController -ErrorAction Stop|Where-Object{$_.Name -and $_.Name -notmatch 'Basic Display|Remote Display|Mirror'}|Select-Object -First 4|ForEach-Object{@{name=[string]$_.Name;memoryBytes=[long]$(if($_.AdapterRAM -gt 0){$_.AdapterRAM}else{0});driver=[string]$_.DriverVersion}})
+    $bios=Get-CimInstance Win32_BIOS -ErrorAction Stop|Select-Object -First 1
+    $board=Get-CimInstance Win32_BaseBoard -ErrorAction Stop|Select-Object -First 1
+    $modules=@(Get-CimInstance Win32_PhysicalMemory -ErrorAction Stop|Select-Object -First 16|ForEach-Object{@{capacity=[long]$_.Capacity;speed=[int]$(if($_.ConfiguredClockSpeed){$_.ConfiguredClockSpeed}else{$_.Speed});manufacturer=[string]$_.Manufacturer}})
+    $slots=[int](Get-CimInstance Win32_PhysicalMemoryArray -ErrorAction Stop|Measure-Object -Property MemoryDevices -Sum).Sum
+    $enclosure=Get-CimInstance Win32_SystemEnclosure -ErrorAction Stop|Select-Object -First 1
+    $kind=if($enclosure.ChassisTypes|Where-Object{$_ -in 8,9,10,11,12,14,18,21,31,32}){'Portable'}elseif($enclosure.ChassisTypes|Where-Object{$_ -in 3,4,5,6,7,15,16,24,35}){'Poste fixe'}else{''}
+    $disks=@(Get-PhysicalDisk -ErrorAction SilentlyContinue|Select-Object -First 8|ForEach-Object{@{name=[string]$_.FriendlyName;kind=[string]$_.MediaType;size=[long]$_.Size;health=[string]$_.HealthStatus}})
+    $battery=Get-CimInstance Win32_Battery -ErrorAction SilentlyContinue|Select-Object -First 1
+    $os2=Get-CimInstance Win32_OperatingSystem -ErrorAction Stop
+    $report.inventoryExtra=@{gpus=$gpus;biosVersion=[string]$bios.SMBIOSBIOSVersion;biosDate=if($bios.ReleaseDate){$bios.ReleaseDate.ToString('yyyy-MM-dd')}else{''};serialNumber=[string]$bios.SerialNumber;boardModel=([string]$board.Manufacturer+' '+[string]$board.Product).Trim();chassis=$kind;firmware=if($env:firmware_type){[string]$env:firmware_type}else{''};memoryModules=$modules;memorySlots=$slots;physicalDisks=$disks;battery=if($battery){@{percent=[int]$battery.EstimatedChargeRemaining;status=switch([int]$battery.BatteryStatus){1{'Sur batterie'}2{'Sur secteur'}3{'Chargée'}4{'Faible'}5{'Critique'}6{'En charge'}default{'Inconnu'}}}}else{$null};installDate=if($os2.InstallDate){$os2.InstallDate.ToString('yyyy-MM-dd')}else{''};timeZone=[string](Get-TimeZone).Id}
+  }catch{}
+}
 $report.posture=$posture
 # System observations are independent of the antivirus file traversal. No
 # command line or user document content is uploaded with these observations.

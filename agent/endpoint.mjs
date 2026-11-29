@@ -14,8 +14,8 @@ import {AGENT_VERSION} from './version.mjs';
 
 // Slow Windows checks (BitLocker, TPM, updates, SMB) run about once an hour; their last values are reused between runs.
 const DEEP_FIELDS=['diskEncryption','secureBoot','tpm','smb1Enabled','guestEnabled','lastUpdateAt','localAdmins'];
-const deepState={at:0,values:{}};
-export function resetDeepPosture(){deepState.at=0;deepState.values={};}
+const deepState={at:0,values:{},hardware:null};
+export function resetDeepPosture(){deepState.at=0;deepState.values={};deepState.hardware=null;}
 async function windowsReport(run,signal){
   const deep=Date.now()-deepState.at>3600000;
   const output=await run('powershell.exe',['-NoLogo','-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',fileURLToPath(new URL('./endpoint.ps1',import.meta.url)),'-Operation','collect',...(deep?['-Deep']:[])],{signal,timeout:deep?50000:25000,maxBytes:250000});
@@ -25,6 +25,10 @@ async function windowsReport(run,signal){
     if(deep){deepState.at=Date.now();deepState.values=Object.fromEntries(DEEP_FIELDS.filter(field=>field in value.posture).map(field=>[field,value.posture[field]]));}
     else value.posture={...value.posture,...deepState.values};
   }
+  // Static hardware details come with the deep run and are merged into the inventory on every run.
+  if(deep&&value.inventoryExtra&&typeof value.inventoryExtra==='object')deepState.hardware=value.inventoryExtra;
+  if(deepState.hardware&&value.inventory&&typeof value.inventory==='object')value.inventory={...value.inventory,...deepState.hardware};
+  delete value.inventoryExtra;
   return value;
 }
 // Installed software, collected rarely and sent apart from the protection report.
