@@ -3,15 +3,11 @@
 // Previous versions of a memo, kept inside the memo itself: they are encrypted
 // with it, follow its rights and travel with it. Bounded so that one memo
 // cannot fill the shared workspace.
-const MEMO_HISTORY_LIMIT_MAX = 20, MEMO_HISTORY_LIMIT = 10, MEMO_HISTORY_ENTRY_CHARS = 200000, MEMO_HISTORY_TOTAL_CHARS = 600000;
+const MEMO_HISTORY_LIMIT = 10, MEMO_HISTORY_ENTRY_CHARS = 200000, MEMO_HISTORY_TOTAL_CHARS = 600000;
 const MEMO_HISTORY_FIELDS = ['title', 'description', 'content', 'commandBlocks'];
 
-// The number of versions kept per memo is a setting (Paramètres > Données); 10 when none is chosen.
+// Every memo keeps its last MEMO_HISTORY_LIMIT versions; the length is not configurable.
 function memoHistoryLimit() {
-  try {
-    const chosen = Number(typeof settingsCache !== 'undefined' ? settingsCache.get('memoHistoryLimit') : NaN);
-    if (Number.isInteger(chosen) && chosen >= 1 && chosen <= MEMO_HISTORY_LIMIT_MAX) return chosen;
-  } catch {}
   return MEMO_HISTORY_LIMIT;
 }
 

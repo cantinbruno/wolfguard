@@ -24,6 +24,7 @@ def run():
                 await put('items',{id:'m-light',type:'memo',title:'Fiche légère',description:'',content:'<p>court</p>',commandBlocks:[],createdAt:stamp,updatedAt:stamp});
             }""")
             page.locator('#settingsBtn').click();page.locator('[data-settings-tab=data]').click()
+            page.screenshot(path=str(ROOT/'.cache/settings-data.png'),animations='disabled')
             weight=page.locator('#settingsWeight')
             expect(weight).to_contain_text('Ce qui pèse dans l’espace',timeout=10000)
             expect(weight.locator('.settings-weight-row').first).to_be_visible()
