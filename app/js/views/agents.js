@@ -585,7 +585,7 @@ const agentsWorkspace = (() => {
       if(!onTab){if(Date.now()-vulnView.cachedAt<300000)return;}
       else if(!force&&vulnView.data?.available&&Date.now()-vulnView.at<600000){paintVulns();return;}
       vulnView.loading=true;if(onTab)paintVulns();const id=agent.id,before=JSON.stringify(vulnView.data?.findings?.length??null);
-      try{const data=await WolfGuardCloud.agentRequest('edr/vulnerabilities?id='+encodeURIComponent(id)+(onTab?'':'&cached=1'),undefined,{signal});if(vulnView.id===id){if(onTab||data.available)vulnView.data=data;vulnView.error='';}}
+      try{const data=await WolfGuardCloud.agentRequest('edr/vulnerabilities?id='+encodeURIComponent(id)+(onTab?(force?'&refresh=1':''):'&cached=1'),undefined,{signal});if(vulnView.id===id){if(onTab||data.available)vulnView.data=data;vulnView.error='';}}
       catch(error){if(vulnView.id===id&&!signal.aborted&&onTab)vulnView.error='Analyse indisponible : '+error.message;}
       finally{if(vulnView.id===id){vulnView.loading=false;if(onTab)vulnView.at=Date.now();else vulnView.cachedAt=Date.now();}if(live()){if(onTab)paintVulns();if(before!==JSON.stringify(vulnView.data?.findings?.length??null))renderDetails();}}
     }
@@ -803,7 +803,7 @@ const agentsWorkspace = (() => {
                 </section>
               </section></div>`)}</section>
           ${edrAllowed&&!agent.local?'<section '+panel('timeline')+'><div class="agent-record-page-heading"><h3>Chronologie du poste</h3></div><div data-agent-timeline></div></section>':''}
-          ${edrAllowed&&!agent.local?'<section '+panel('software')+'><div class="agent-record-page-heading"><h3>Logiciels installés</h3></div><h4 class="agent-vuln-title">Vulnérabilités des logiciels</h4><div data-agent-vulns></div><h4 class="agent-vuln-title">Inventaire</h4><div data-agent-software></div></section>':''}
+          ${edrAllowed&&!agent.local?'<section '+panel('software')+'><div class="agent-record-page-heading"><h3>Logiciels installés</h3></div><h4 class="agent-software-subtitle">Vulnérabilités des logiciels</h4><div data-agent-vulns></div><h4 class="agent-software-subtitle">Inventaire</h4><div data-agent-software></div></section>':''}
           ${edrAllowed&&!agent.local?'<section '+panel('protection')+'><div class="agent-record-page-heading"><h3>Protection du poste</h3></div><div data-agent-protection></div></section><section '+panel('quarantine')+'><div class="agent-record-page-heading"><h3>Quarantaine</h3></div><div data-agent-quarantine></div></section><section '+panel('journal')+'><div class="agent-record-page-heading"><h3>Journal de l’agent</h3></div><div data-agent-journal></div></section>':''}
           <section ${panel('history')}><div data-agent-history></div></section>
           <section ${panel('tools')} class="agent-record-tools">

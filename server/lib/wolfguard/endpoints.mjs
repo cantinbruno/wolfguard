@@ -329,8 +329,13 @@ export async function handleEndpointAPI(request, env, now, h) {
       .first();
     if (!software) return json({ available: false, reason: 'no-software' });
     const saved = await env.DB.prepare('SELECT * FROM endpoint_vulnerabilities WHERE agent_id=?').bind(agent.id).first();
-    const reusable = saved && saved.fingerprint === software.fingerprint && now - saved.checked_at < 6 * 3600000;
-    if (reusable) return json({ available: true, cached: true, ...(await open(saved.result_cipher, agent.id + ':endpoint-vulnerabilities')) });
+    const reusable =
+      saved && url.searchParams.get('refresh') !== '1' && saved.fingerprint === software.fingerprint && now - saved.checked_at < 6 * 3600000;
+    if (reusable) {
+      const kept = await open(saved.result_cipher, agent.id + ':endpoint-vulnerabilities');
+      // A failed consultation is never reused: the next request asks the CERT-FR again.
+      if (kept.status !== 'unavailable') return json({ available: true, cached: true, ...kept });
+    }
     if (url.searchParams.get('cached') === '1') return json({ available: false, reason: 'not-computed' });
     const inventory = await open(software.software_cipher, agent.id + ':endpoint-software');
     const result = await consultCERTFR(
@@ -338,6 +343,7 @@ export async function handleEndpointAPI(request, env, now, h) {
       env,
       now
     );
+    if (result.status === 'unavailable') return json({ available: true, cached: false, ...result });
     await env.DB.prepare(
       `INSERT INTO endpoint_vulnerabilities(agent_id,fingerprint,checked_at,result_cipher) VALUES(?,?,?,?)
       ON CONFLICT(agent_id) DO UPDATE SET fingerprint=excluded.fingerprint,checked_at=excluded.checked_at,result_cipher=excluded.result_cipher`

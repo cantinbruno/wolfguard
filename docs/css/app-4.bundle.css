@@ -18631,7 +18631,7 @@ html:has(.agents-tool-panel[open]) {overflow: hidden}
 .agents-fleet-filters :is(input,select){border-color:color-mix(in srgb,#7fb4e6 35%,transparent)}
 #agentsRefresh{background:color-mix(in srgb,#3ecf8e 16%,var(--ui-page));border-color:color-mix(in srgb,#3ecf8e 50%,transparent);color:#a6f0cb}
 #agentsClearFilters{background:color-mix(in srgb,#f2c14e 14%,var(--ui-page));border-color:color-mix(in srgb,#f2c14e 45%,transparent);color:#f6d98f}
-.agent-vuln-title{margin:14px 0 8px;font-size:.875rem;font-weight:600;color:var(--ui-muted)}
+.agent-software-subtitle{margin:14px 0 8px;font-size:.875rem;font-weight:600;color:var(--ui-muted)}
 
 /* css/agent-journal.css */
 /* A bounded journal: the latest observations stay in the machine's context. */
