@@ -74,7 +74,8 @@ def run():
         # The alerts counter leads to the timeline on its alerts; they can be acknowledged in bulk.
         owner.locator('[data-record-tab=overview]').click()
         expect(owner.locator('[data-metric=alerts] strong')).to_have_text('1')
-        owner.locator('[data-metric=alerts]').click();expect(owner.locator('[data-timeline-filter=alert]')).to_have_attribute('aria-pressed','true')
+        assert owner.locator('#agentRecord-overview [data-open-record-pane],#agentRecord-overview [data-hero-action],#agentRecord-overview [data-record-journal]').count()==0,'the overview holds no link to another section'
+        owner.locator('[data-record-tab=timeline]').click();owner.locator('[data-timeline-filter=alert]').click()
         owner.locator('[data-timeline-ack]').click();owner.locator('.app-dialog-submit').click()
         expect(owner.locator('[data-timeline-ack]')).to_have_count(0,timeout=15000)
         expect(owner.locator('.agent-timeline-list')).to_contain_text('Acquittée')

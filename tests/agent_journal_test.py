@@ -67,7 +67,7 @@ def run():
         page.locator('[data-record-tab=journal]').click()
         expect(page.locator('.agent-log-row')).to_have_count(50)
         page.locator('[data-record-tab=overview]').click()
-        page.locator('[data-record-journal]').click()
+        page.locator('[data-record-tab=journal]').click()
         expect(page.locator('[data-record-tab=journal]')).to_have_attribute('aria-selected', 'true')
         page.locator('.agent-journal-help > summary').click()
         expect(page.locator('.agent-journal-help')).to_contain_text('quarantaines')
