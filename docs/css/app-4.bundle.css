@@ -18678,6 +18678,11 @@ html:has(.agents-tool-panel[open]) {overflow: hidden}
 .agents-pending-actions .agents-pending-approve{background:#6cb2f0;border-color:#6cb2f0;color:#06223a;font-weight:700}.agents-pending-actions button:disabled{opacity:.5}
 .agents-pending[hidden]{display:none}
 
+#agentsPendingBtn{position:relative}
+.agents-pending-count{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 6px;margin-left:6px;border-radius:999px;background:#f2c14e;color:#2a2008;font-size:.75rem;font-weight:700}
+#agentsPendingBtn[data-waiting=true]{border-color:#f2c14e;color:#f6d98f}
+#agentsPendingBtn[aria-expanded=true]{background:color-mix(in srgb,#f2c14e 16%,var(--ui-surface))}
+
 /* css/website.css */
 /* Site web: a console for the website hosted in a GitHub repository. */
 .section-accent-website{--accent:var(--workspace-website);--section-accent:var(--workspace-website)}

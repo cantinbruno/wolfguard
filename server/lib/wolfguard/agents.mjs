@@ -14,7 +14,9 @@ const encode = new TextEncoder();
 const MAX_RESULT = 1024 * 1024,
   LEASE_MS = 30000,
   PAIRING_TTL_MS = 60 * 60 * 1000,
-  ENROLL_REQUEST_TTL_MS = 15 * 60 * 1000;
+  ENROLL_WINDOW_MS = 15 * 60 * 1000,
+  // A request waits for the owner's answer; this is only a safety net so forgotten requests do not pile up for ever.
+  ENROLL_REQUEST_TTL_MS = 30 * 24 * 3600 * 1000;
 export async function handleAgentAPI(request, env, now, h) {
   const { fail, json, random, digest, authorize, storageKey } = h,
     path = new URL(request.url).pathname;
@@ -511,7 +513,7 @@ export async function handleAgentAPI(request, env, now, h) {
   }
   if (path === '/api/agents/enroll-window' && request.method === 'POST') {
     requirePermission(session.user, 'agents.pair', fail, now);
-    const expiresAt = now + ENROLL_REQUEST_TTL_MS;
+    const expiresAt = now + ENROLL_WINDOW_MS;
     await env.DB.prepare(
       "INSERT INTO scan_pairings (token_hash,generation,expires_at) VALUES ('enroll-window',?,?) ON CONFLICT(token_hash) DO UPDATE SET generation=excluded.generation,expires_at=excluded.expires_at"
     )

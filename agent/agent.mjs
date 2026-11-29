@@ -31,7 +31,8 @@ export class AgentClient {
 export async function requestEnrollment(client,{name,platform=process.platform,onCode=()=>{},signal,sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms))}={}){
   const request=await client.post('enroll/request',{name:String(name).slice(0,100),platform},{signal});
   onCode(request);
-  const deadline=Math.min(Number(request.expiresAt)||0,Date.now()+15*60000);
+  // No delay: the poste keeps asking until the owner approves or refuses (the server drops forgotten requests after 30 days).
+  const deadline=Number(request.expiresAt)||Date.now()+60000;
   while(Date.now()<deadline){
     await sleep(Math.max(2,Number(request.pollSeconds)||3)*1000);
     signal?.throwIfAborted();

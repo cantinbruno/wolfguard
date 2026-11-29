@@ -223,14 +223,16 @@ test('a refused or expired enrollment request never produces a credential and re
     assert.equal((await (await s.api('agent/enroll/poll',{requestId:first.requestId,pollToken:first.pollToken})).json()).status,'denied');
     assert.equal(s.env.DB.db.prepare('SELECT COUNT(*) AS n FROM scan_agents').get().n,0);
     const slow=await (await s.api('agent/enroll/request',{name:'Trop lent',platform:'darwin'})).json();
-    s.advance(15*60*1000);
-    assert.equal((await s.api('agent/enroll/request',{name:'Après la fenêtre',platform:'linux'})).status,403,'the window closes after fifteen minutes');
-    await s.api('agents/enroll-window',{},s.user);
-    assert.equal((await (await s.api('agent/enroll/poll',{requestId:slow.requestId,pollToken:slow.pollToken})).json()).status,'expired');
-    assert.equal((await s.api('agents/pending/approve',{id:slow.requestId},s.user)).status,404,'an expired request cannot be approved');
     let refused=0;
     for(let index=0;index<8;index++)if((await s.api('agent/enroll/request',{name:'Poste '+index,platform:'linux'})).status===429)refused++;
     assert.ok(refused>0,'too many waiting requests are refused');
+    s.advance(15*60*1000);
+    assert.equal((await s.api('agent/enroll/request',{name:'Après la fenêtre',platform:'linux'})).status,403,'the window closes after fifteen minutes');
+    assert.equal((await (await s.api('agent/enroll/poll',{requestId:slow.requestId,pollToken:slow.pollToken})).json()).status,'pending','a request has no delay: it waits for the owner');
+    assert.equal((await (await s.api('agents/pending',undefined,s.user)).json()).requests.some(row=>row.id===slow.requestId),true);
+    s.advance(31*24*3600*1000);
+    assert.equal((await (await s.api('agent/enroll/poll',{requestId:slow.requestId,pollToken:slow.pollToken})).json()).status,'expired','forgotten requests are dropped after thirty days');
+    assert.equal(s.env.DB.db.prepare("SELECT COUNT(*) AS n FROM scan_agents WHERE id IS NOT NULL").get().n,0,'an expired request never produced a credential');
   }finally{s.env.DB.db.close();}
 });
 

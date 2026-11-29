@@ -28,6 +28,20 @@ fi
 unzip -q "$stage/agent.zip" -d "$stage/app"
 # The launcher sends the join request, waits for your approval, then installs the background service.
 sh "$stage/app/Start-Agent.sh" "$@"
+# Administrator rights: the protection component runs with them (protections, fixes), limited to fixed, allow-listed actions.
+# Remote sessions (desktop, terminal, files) stay in the user session and ask for consent on the poste.
+case "$(uname -s)" in
+  Linux) agent_dir="${XDG_CONFIG_HOME:-$HOME/.config}/WolfGuardAgent" ;;
+  Darwin) agent_dir="$HOME/Library/Application Support/WolfGuardAgent" ;;
+esac
+if [ "$(id -u)" -ne 0 ] && command -v sudo >/dev/null 2>&1; then
+  echo "Droits administrateur : installation du composant de protection (sudo peut demander ton mot de passe)…"
+  if sudo sh "$stage/app/Start-Agent.sh" --install-protection "$agent_dir" "$(id -u)"; then
+    echo "Composant de protection installé : l'agent peut vérifier et corriger les protections du système."
+  else
+    echo "Composant de protection non installé. Pour le faire plus tard : sudo sh Start-Agent.sh --install-protection '$agent_dir' $(id -u)"
+  fi
+fi
 # Keep the agent running after a reboot even without an open session (Linux, user service).
 if [ "$(uname -s)" = "Linux" ] && command -v loginctl >/dev/null 2>&1; then
   if loginctl enable-linger "$(id -un)" 2>/dev/null || sudo -n loginctl enable-linger "$(id -un)" 2>/dev/null; then
