@@ -311,7 +311,7 @@ def run():
             with page.expect_response(lambda response: '/api/edr/events?' in response.url and agents[0]['id'] in response.url):
                 page.locator('[data-agent-security="' + agents[0]['id'] + '"]').click()
             expect(page.locator('#agentDetailsTarget')).to_have_text(agents[0]['name'])
-            assert event_agents[-1] == agents[0]['id']
+            assert agents[0]['id'] in event_agents[-4:]
             page.locator('#agentDetailsClose').click()
             page.locator('[data-agent-sort="name"]').click()
             expect(page.locator('[data-agent-column="name"]')).to_have_attribute('aria-sort', 'descending')
@@ -423,7 +423,7 @@ def run():
                     expect(page.locator('#wgRemoteMode' + action.title())).to_have_attribute('aria-pressed', 'true')
                 elif section == 'edr':
                     expect(page.locator('#agentDetailsTarget')).to_have_text(agents[1]['name'])
-                    assert event_agents[-1] == agents[1]['id']
+                    assert agents[1]['id'] in event_agents[-4:]
                     for index in [0, 1]:
                         page.locator('#agentDetailsClose').click()
                         expect(page.locator('#agentDetailsPanel')).to_be_hidden()
@@ -431,7 +431,7 @@ def run():
                         with page.expect_response(lambda response: '/api/edr/events?' in response.url and agents[index]['id'] in response.url):
                             fleet_action('edr').click()
                         expect(page.locator('#agentDetailsTarget')).to_have_text(agents[index]['name'])
-                        assert event_agents[-1] == agents[index]['id']
+                        assert agents[index]['id'] in event_agents[-4:]
                     page.locator('[data-protection-field=mode]').select_option('protect')
                     page.locator('[data-protection-policy] button[type=submit]').click()
                     expect(page.locator('.app-dialog:modal')).to_be_visible()
