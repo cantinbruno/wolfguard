@@ -7,6 +7,13 @@ globalThis.WolfGuardAgentRemoval=(()=>{
     if(!agent||agent.local)return 'Choisis un poste associé.';
     const cloud=typeof WolfGuardCloud==='undefined'?null:WolfGuardCloud;
     if(!cloud?.hasSession()||!state.vaultKey)return 'Connecte-toi pour désinstaller un agent.';
+    // Agents that remove themselves (Linux, macOS): retiring the poste is enough, even if it is offline right now.
+    if(agent.capabilities?.includes('self-uninstall-v1')){
+      if(!cloud.can('agents.revoke')||globalThis.WolfGuardAccess&&!(WolfGuardAccess.can('agents.revoke')&&WolfGuardAccess.canAgent(agent.id,'agents.revoke')))return 'Le droit de retirer des agents est nécessaire pour ce poste.';
+      if(states.get(agent.id)?.status==='launched')return 'Le retrait est déjà demandé : l’agent se désinstallera à son prochain contact.';
+      if(states.get(agent.id)?.running)return 'Un retrait est déjà en cours.';
+      return '';
+    }
     if(!['agents.write','agents.revoke','remote.terminal'].every(right=>cloud.can(right)&&(!globalThis.WolfGuardAccess||WolfGuardAccess.can(right)&&WolfGuardAccess.canAgent(agent.id,right))))return 'Droits d’écriture requis sur Agents et Prise en main pour ce poste.';
     if(!['win32','linux','darwin'].includes(agent.platform))return 'Système non pris en charge.';
     if(!agent.online)return 'Le poste doit être connecté pour recevoir la commande.';
@@ -20,6 +27,16 @@ globalThis.WolfGuardAgentRemoval=(()=>{
   async function start(agent,{onChange=()=>{}}={}){
     const unavailable=reason(agent);if(unavailable)throw new Error(unavailable);
     if(!/^[a-f0-9]{32}$/.test(agent.id||''))throw new Error('Poste non associé.');
+    if(agent.capabilities?.includes('self-uninstall-v1')){
+      const own={running:true,status:'preparing',message:'Retrait du poste…'};states.set(agent.id,own);onChange(own);
+      const set=(status,message)=>{Object.assign(own,{status,message});onChange(own);};
+      try{
+        await WolfGuardCloud.agentRequest('agents/revoke',{id:agent.id});
+        set('launched','« '+agent.name+' » est retiré de WolfGuard. L’agent se désinstalle tout seul sur le poste à son prochain contact, dans les 15 minutes au plus.');
+      }catch(error){set('failed',error.message);}
+      finally{own.running=false;onChange(own);}
+      return own;
+    }
     const cloud=WolfGuardCloud,key=state.vaultKey,userId=cloud.currentUser()?.id;
     const sameSession=()=>state.vaultKey===key&&cloud.hasSession()&&cloud.currentUser()?.id===userId;
     const value={running:true,status:'preparing',message:'Connexion au poste…'};states.set(agent.id,value);

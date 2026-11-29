@@ -10,6 +10,9 @@ import {runNetworkScan,fixedProcess,cachedTargetAddresses,activeTargetAddress,pa
 import {fileURLToPath} from 'node:url';
 import {PassThrough} from 'node:stream';
 import {desktopAgent,runAgent} from '../agent/agent.mjs';
+import {selfUninstall} from '../agent/self-uninstall.mjs';
+import {mkdtempSync,readdirSync as listDirectory,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
 import {evaluateSecurity} from '../agent/security-rules.mjs';
 
 test('four workspaces keep network scans separate from host security audits and evaluate only available Windows evidence',async()=>{
@@ -243,6 +246,52 @@ test('installing the same poste again replaces its record instead of listing it 
     const names=(await (await s.api('agents',undefined,s.user)).json()).agents.map(agent=>agent.name).sort();
     assert.deepEqual(names,['autre','api'].sort(),'one record per poste');
   }finally{s.env.DB.db.close();}
+});
+
+test('a retired agent is told to remove itself only when it proves it holds the retired credential',async()=>{
+  const s=await setup();try{
+    const agent=await s.pair('Poste retiré','linux');
+    const fetch0=token=>s.api('agent/poll',{capabilities:['network-scan-v3','self-uninstall-v1']},'Agent '+token,'POST');
+    assert.equal((await fetch0(agent.token)).status,200);
+    assert.equal((await s.api('agents/revoke',{id:agent.id},s.user)).status,200);
+    // Older agents keep the plain 401; without the credential nobody learns anything.
+    assert.equal((await fetch0(agent.token)).status,401);
+    const call=(token,header)=>handleAPI(new Request('https://test.invalid/api/agent/poll',{method:'POST',headers:{Authorization:'Agent '+token,'Content-Type':'application/json','X-WolfGuard-Self-Uninstall':header},body:'{}'}),s.env,()=>1800000000000);
+    const told=await call(agent.token,'1');
+    assert.equal(told.status,410);assert.equal((await told.json()).uninstall,true);
+    assert.equal((await call('f'.repeat(64),'1')).status,401,'an unknown credential is never told to uninstall');
+    assert.equal((await call(agent.token,'0')).status,401);
+  }finally{s.env.DB.db.close();}
+});
+
+test('self-uninstall only touches this installation, checks first and never removes a newer pairing',async()=>{
+  const base=mkdtempSync(tmpdir()+'/wg-selfuninstall-');
+  try{
+    const token='a'.repeat(64),store={async load(){return {token};}},calls=[];
+    const run=async(file,args)=>{calls.push([file,...args]);return '';};
+    assert.deepEqual(await selfUninstall({token,store,platform:'win32',run,env:{TMPDIR:base}}),{done:false,reason:'unsupported'});
+    assert.equal(calls.length,0,'Windows is never touched');
+    assert.deepEqual(await selfUninstall({token:'b'.repeat(64),store,platform:'linux',run,env:{TMPDIR:base}}),{done:false,reason:'newer-credential'});
+    assert.equal(calls.length,0,'a different credential on disk means a newer pairing: nothing runs');
+    assert.deepEqual(await selfUninstall({token,store,platform:'linux',run,env:{TMPDIR:base}}),{done:true});
+    assert.equal(calls.length,2);
+    assert.match(calls[0].join(' '),/\/bin\/sh .*Uninstaller\.sh --check/,'the safety check runs first');
+    assert.equal(calls[1][0],'/usr/bin/systemd-run','the removal runs outside the agent service');
+    for(const name of listDirectory(base))rmSync(base+'/'+name,{recursive:true,force:true});
+    const refused=await selfUninstall({token,store,platform:'linux',run:async(file,args)=>{if(args.includes('--check')){const error=new Error('refus');error.stderr='Retire d’abord le composant de protection système';throw error;}return '';},env:{TMPDIR:base}});
+    assert.equal(refused.done,false);assert.match(refused.reason,/composant de protection/);
+    assert.deepEqual(listDirectory(base),[],'a refused check leaves no temporary files behind');
+  }finally{rmSync(base,{recursive:true,force:true});}
+});
+
+test('the agent removes itself once when the server says it was retired, from either loop',async()=>{
+  const error=Object.assign(new Error('retiré'),{status:410,uninstall:true});
+  const client={origin:'https://fixture.invalid',token:'c'.repeat(64),async post(){throw error;}};
+  let handled=0;const statuses=[];
+  await runAgent(client,{signal:new AbortController().signal,onStatus:(message,details)=>statuses.push(details?.state),pollMs:2,idlePollMs:2,updateChecker:null,
+    protectionRunner:async()=>{},retiredHandler:async({client:received})=>{handled++;assert.equal(received,client);return {done:true};}});
+  assert.equal(handled,1,'one removal even though several loops may learn it');
+  assert.ok(statuses.includes('stopped'));
 });
 
 test('agent pairing is one-use, scoped, encrypted, revocable and separate from vault sessions',async()=>{

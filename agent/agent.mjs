@@ -11,6 +11,7 @@ import {createInterface} from 'node:readline/promises';
 import {runNetworkScan,fixedProcess} from './network.mjs';
 import {AGENT_VERSION} from './version.mjs';
 import {createAutoUpdater} from './auto-update.mjs';
+import {selfUninstall} from './self-uninstall.mjs';
 import {rememberStatus} from './recent-log.mjs';
 
 export const API='https://wolfguard-api.wgapi-k4x7q2.workers.dev';
@@ -24,7 +25,7 @@ export async function currentCredential(store,origin=API){
 }
 export class AgentClient {
   constructor(origin=API,{allowLoopback=false}={}){const url=new URL(origin);if(origin!==API&&!(allowLoopback&&url.protocol==='http:'&&url.hostname==='127.0.0.1'))throw new Error('Relais non autorisé.');this.origin=origin;this.token='';}
-  async post(route,body,{signal}={}){const response=await fetch(this.origin+'/api/agent/'+route,{method:'POST',headers:{'Content-Type':'application/json','User-Agent':'WolfGuard-Agent/2.0',...(this.token?{Authorization:'Agent '+this.token}:{})},body:JSON.stringify(body),redirect:'error',credentials:'omit',signal:signal?AbortSignal.any([signal,AbortSignal.timeout(10000)]):AbortSignal.timeout(10000)});const result=await response.json().catch(()=>({}));if(!response.ok){const error=new Error(result.error||'Relais indisponible.');error.status=result.error?response.status:503;throw error;}return result;}
+  async post(route,body,{signal}={}){const response=await fetch(this.origin+'/api/agent/'+route,{method:'POST',headers:{'Content-Type':'application/json','User-Agent':'WolfGuard-Agent/2.0','X-WolfGuard-Self-Uninstall':'1',...(this.token?{Authorization:'Agent '+this.token}:{})},body:JSON.stringify(body),redirect:'error',credentials:'omit',signal:signal?AbortSignal.any([signal,AbortSignal.timeout(10000)]):AbortSignal.timeout(10000)});const result=await response.json().catch(()=>({}));if(!response.ok){const error=new Error(result.error||'Relais indisponible.');error.status=result.error?response.status:503;error.uninstall=result.uninstall===true;throw error;}return result;}
 }
 // Enrollment by approval: no code to type. The poste asks to join, the owner approves it in WolfGuard > Agents.
 export async function requestEnrollment(client,{name,platform=process.platform,onCode=()=>{},signal,sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms))}={}){
@@ -64,21 +65,30 @@ const monitor=(async()=>{while(!finished&&!cancel.signal.aborted){await delay(20
   onStatus(outcome==='failed'?'Le scan a échoué. Consulte le rapport sur le site.':outcome==='cancelled'?'Scan arrêté.':'Scan terminé. Les résultats sont disponibles sur le site.',{state:outcome,completed:latest.completed,total:latest.total});return latest;
 }
 export const IDLE_POLL_MS=15*60*1000,ACTIVE_PROTECTION_MS=30000;
-export async function runAgent(client,{signal,onStatus=()=>{},passiveCollector,securityCollector,pollMs=4000,idleAfterMs=120000,idlePollMs=IDLE_POLL_MS,remoteRunner=executeRemoteSession,protectionRunner=runEndpointProtection,updateChecker=client.origin===API&&process.env.WOLFGUARD_AGENT_HOME?createAutoUpdater():null}={}){
+export async function runAgent(client,{signal,onStatus=()=>{},passiveCollector,securityCollector,pollMs=4000,idleAfterMs=120000,idlePollMs=IDLE_POLL_MS,remoteRunner=executeRemoteSession,protectionRunner=runEndpointProtection,updateChecker=client.origin===API&&process.env.WOLFGUARD_AGENT_HOME?createAutoUpdater():null,retiredHandler=client.origin===API&&process.env.WOLFGUARD_AGENT_HOME&&['linux','darwin'].includes(process.platform)?({client})=>selfUninstall({token:client.token,store:diskCredentialStore()}):null}={}){
   // Every status message is also kept for the on-request journal (Récupérer le journal).
   const report=onStatus;onStatus=(message,...rest)=>{rememberStatus(message);return report(message,...rest);};
   const protectionController=new AbortController(),combined=signal?AbortSignal.any([signal,protectionController.signal]):protectionController.signal;
   // The protection loop follows the same rhythm: every 30 s around work, otherwise every 15 minutes.
   let lastWork=Date.now();
-  const protection=protectionRunner(client,{signal:combined,onStatus,intervalMs:()=>Date.now()-lastWork>idleAfterMs?idlePollMs:ACTIVE_PROTECTION_MS}).catch(error=>{if(error.status===401||error.status===403)protectionController.abort();});
+  // "Désinstaller" in WolfGuard retires this poste: the server tells the agent holding the retired credential, once,
+  // and the agent removes itself (see self-uninstall.mjs). Either loop may be the first to learn it.
+  let retired=false;
+  const retire=async()=>{
+    if(retired)return;retired=true;
+    onStatus('Ce poste a été retiré de WolfGuard : désinstallation de l’agent.',{state:'stopped'});
+    try{const outcome=await retiredHandler?.({client});if(outcome&&!outcome.done)onStatus('Désinstallation automatique impossible ('+outcome.reason+'). Retire l’agent sur le poste avec le désinstalleur.',{state:'stopped'});}catch{}
+    protectionController.abort();
+  };
+  const protection=protectionRunner(client,{signal:combined,onStatus,intervalMs:()=>Date.now()-lastWork>idleAfterMs?idlePollMs:ACTIVE_PROTECTION_MS}).catch(async error=>{if(error.uninstall)await retire();else if(error.status===401||error.status===403)protectionController.abort();});
   try{
   onStatus('Connexion à WolfGuard…',{state:'connecting'});
   // Polling every few seconds is only needed around work. After two idle minutes the agent contacts the
   // server once every 15 minutes (the server treats an agent as online for 16 minutes); work requested
   // from the site, including a forced synchronisation, is picked up at the next contact.
   while(!combined.aborted){
-    try{const {job,remote,ai}=await client.post('poll',{version:AGENT_VERSION,capabilities:['security-audit-v1','network-scan-v2','network-target-v1','network-scan-v3','network-auto-map-v1','network-topology-v1','remote-desktop-v1','remote-terminal-v1','remote-files-v1','remote-consent-v1','agent-logs-v1','ai-chat-v1','endpoint-protection-v1','endpoint-remediation-v1',...(updateChecker?['auto-update-v1']:[])]}, {signal:combined});if(combined.aborted)break;if(remote||ai||job)lastWork=Date.now();if(remote)await remoteRunner(client,remote,{signal:combined,onStatus,directory:agentDirectory()});else if(ai)await executeAI(client,ai,{signal:combined,onStatus});else if(job)await executeJob(client,job,{signal:combined,onStatus,passiveCollector,securityCollector});else{onStatus('Agent connecté. Prêt à recevoir un scan ou une prise en main depuis le site.',{state:'connected'});if(updateChecker)await updateChecker({signal:combined,onStatus});}}
-    catch(error){if(combined.aborted)break;if(error.status===401||error.status===403)throw error;onStatus('Connexion interrompue. Nouvelle tentative automatique.',{state:'offline'});}
+    try{const {job,remote,ai}=await client.post('poll',{version:AGENT_VERSION,capabilities:['security-audit-v1','network-scan-v2','network-target-v1','network-scan-v3','network-auto-map-v1','network-topology-v1','remote-desktop-v1','remote-terminal-v1','remote-files-v1','remote-consent-v1','agent-logs-v1','ai-chat-v1','endpoint-protection-v1','endpoint-remediation-v1',...(updateChecker?['auto-update-v1']:[]),...(retiredHandler?['self-uninstall-v1']:[])]}, {signal:combined});if(combined.aborted)break;if(remote||ai||job)lastWork=Date.now();if(remote)await remoteRunner(client,remote,{signal:combined,onStatus,directory:agentDirectory()});else if(ai)await executeAI(client,ai,{signal:combined,onStatus});else if(job)await executeJob(client,job,{signal:combined,onStatus,passiveCollector,securityCollector});else{onStatus('Agent connecté. Prêt à recevoir un scan ou une prise en main depuis le site.',{state:'connected'});if(updateChecker)await updateChecker({signal:combined,onStatus});}}
+    catch(error){if(error.uninstall){await retire();break;}if(combined.aborted)break;if(error.status===401||error.status===403)throw error;onStatus('Connexion interrompue. Nouvelle tentative automatique.',{state:'offline'});}
     try{await delay(Date.now()-lastWork>idleAfterMs?idlePollMs:pollMs,undefined,{signal:combined});}catch{break;}
   }
   }finally{protectionController.abort();await protection;}
