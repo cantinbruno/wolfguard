@@ -62,7 +62,17 @@ export async function handleAgentAPI(request, env, now, h) {
     )
       .bind(now, await digest(token))
       .first();
-    if (!row) fail(401, 'Association expirée ou agent révoqué.');
+    if (!row) {
+      // A retired agent that knows how to remove itself is told so, once it proves it holds the retired credential.
+      // Older agents keep the plain 401 they have always received.
+      if (request.headers.get('X-WolfGuard-Self-Uninstall') === '1') {
+        const retired = await env.DB.prepare('SELECT 1 AS found FROM scan_agents WHERE token_hash=? AND revoked_at IS NOT NULL AND revoked_at>?')
+          .bind(await digest(token), now - 90 * 24 * 3600000)
+          .first();
+        if (retired) fail(410, 'Ce poste a été retiré de WolfGuard.', { uninstall: true });
+      }
+      fail(401, 'Association expirée ou agent révoqué.');
+    }
     return row;
   }
   const validId = value => typeof value === 'string' && /^[a-f0-9]{32}$/.test(value);
@@ -236,7 +246,8 @@ export async function handleAgentAPI(request, env, now, h) {
           'ai-chat-v1',
           'endpoint-protection-v1',
           'endpoint-remediation-v1',
-          'auto-update-v1'
+          'auto-update-v1',
+          'self-uninstall-v1'
         ].filter(value => info.capabilities.includes(value));
         const metadata = await open(agent.name_cipher, agent.id + ':name');
         const version = /^[a-f0-9]{64}$/.test(info.version || '') ? info.version : null;
