@@ -52,10 +52,15 @@ const workspaceRights = (() => {
     };
     const normalized = policy => JSON.stringify(model().normalizePolicy(policy));
     const businessGroups = () => groupsState.groups.filter(group => !group.preset);
-    const builtIn = () => ['admin', 'default'].map(kind => groupsState.groups.find(group => group.presetKind === kind)).filter(Boolean);
-    const label = group => group.presetKind === 'admin' ? 'Administrateur' : group.presetKind === 'default' ? 'Par défaut' : group.name;
+    const builtIn = () => [ownerGroup(), ...['admin', 'default'].map(kind => groupsState.groups.find(group => group.presetKind === kind)).filter(Boolean)];
+    const label = group => group.presetKind === 'owner' ? 'Propriétaire' : group.presetKind === 'admin' ? 'Administrateur' : group.presetKind === 'default' ? 'Par défaut' : group.name;
     const frozen = group => !!group?.preset && group.presetKind !== 'admin';
-    const current = () => groupsState.groups.find(group => group.id === selected);
+    // The owner account always has every right and belongs to no stored group: shown as a read-only built-in group.
+    const ownerGroup = () => {
+      const owner = users.find(user => user.role === 'admin');
+      return {id: 'owner', name: 'Propriétaire', preset: true, presetKind: 'owner', policy: model().profilePolicy('admin'), memberIds: owner ? [owner.id] : []};
+    };
+    const current = () => selected === 'owner' ? ownerGroup() : groupsState.groups.find(group => group.id === selected);
     const isDirty = () => !!draft && normalized(draft) !== original;
 
     canLeave = async () => {
@@ -68,7 +73,7 @@ const workspaceRights = (() => {
       ...catalog.sections.map(([id, name]) => ({ id, name, fleet: false, security: SECURITY.includes(id) })),
       ...fleet.groups.map(section => ({ id: section.id, name: section.name || 'Sans section', fleet: true, count: Object.values(fleet.assignments).filter(id => id === section.id).length }))
     ];
-    const levelOf = row => (row.fleet ? draft.groupLevels?.[row.id] : draft.sections?.[row.id]) ?? 'deny';
+    const levelOf = row => selected === 'owner' ? 'write' : (row.fleet ? draft.groupLevels?.[row.id] : draft.sections?.[row.id]) ?? 'deny';
 
     function setLevel(row, level) {
       if (row.fleet) {
@@ -118,7 +123,7 @@ const workspaceRights = (() => {
       const locked = frozen(group);
       find('#wgRightsDetail').dataset.locked = String(locked);
       find('#wgRightsDetail').dataset.kind = group.presetKind || 'custom';
-      for (const button of find('#wgRightsDetail').querySelectorAll('[data-rights-op]')) button.hidden = !!group.preset && button.dataset.rightsOp !== 'duplicate';
+      for (const button of find('#wgRightsDetail').querySelectorAll('[data-rights-op]')) button.hidden = !!group.preset && (group.presetKind === 'owner' || button.dataset.rightsOp !== 'duplicate');
       find('#wgRightsName').textContent = label(group);
       const names = users.filter(user => group.memberIds.includes(user.id)).map(user => user.username);
       find('#wgRightsMembers').textContent = names.length ? 'Membres : ' + names.join(', ') : 'Aucun membre. Attribue ce groupe à une personne dans l’onglet Comptes.';
@@ -226,7 +231,7 @@ const workspaceRights = (() => {
         adopt(result);
         message('Droits enregistrés. Les membres du groupe devront se reconnecter.');
       } catch (error) {
-        message(error.message, true);
+        message(/groupe automatique/.test(error.message) && current()?.presetKind === 'admin' ? 'Le serveur n’est pas encore à jour : modifier le groupe Administrateur demande sa mise à jour.' : error.message, true);
       } finally {
         busy = false;
         if (live()) find('#wgRightsSave').disabled = false;
