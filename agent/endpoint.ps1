@@ -55,6 +55,12 @@ try{
   $network=@(Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue|Where-Object{$_.IPAddress -notlike '127.*'}|Select-Object -First 20 -ExpandProperty IPAddress)
   $report.inventory=@{hostname=[Environment]::MachineName;username=[string]$computer.UserName;agentUser=$identity.Name;domain=[string]$computer.Domain;domainJoined=[bool]$computer.PartOfDomain;os=[string]$os.Caption;osVersion=[string]$os.Version;architecture=[string]$os.OSArchitecture;manufacturer=[string]$computer.Manufacturer;model=[string]$computer.Model;cpu=[string]$cpu.Name;logicalProcessors=[int]$computer.NumberOfLogicalProcessors;memoryBytes=[long]$computer.TotalPhysicalMemory;bootTime=$os.LastBootUpTime.ToUniversalTime().ToString('o');addresses=$network;drives=@(Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3'|ForEach-Object{@{name=[string]$_.DeviceID;size=[long]$_.Size;free=[long]$_.FreeSpace}})}
 }catch{$report.warnings+='Inventaire système partiellement indisponible.'}
+try{
+  # Network details: default gateway, IPv4 DNS servers and the active physical adapters (name, MAC address, link speed).
+  $config=Get-NetIPConfiguration -ErrorAction Stop|Where-Object{$_.IPv4DefaultGateway}|Select-Object -First 1
+  if($config){$report.inventory.gateway=[string]$config.IPv4DefaultGateway.NextHop;$report.inventory.dnsServers=@($config.DNSServer|Where-Object{$_.AddressFamily -eq 2}|ForEach-Object{$_.ServerAddresses}|Select-Object -First 4)}
+  $report.inventory.adapters=@(Get-NetAdapter -Physical -ErrorAction Stop|Where-Object{$_.Status -eq 'Up'}|Select-Object -First 10|ForEach-Object{@{name=[string]$_.Name;mac=[string]$_.MacAddress;speed=[string]$_.LinkSpeed}})
+}catch{}
 try{$profiles=@(Get-NetFirewallProfile);if($profiles.Count){$report.firewall=if(@($profiles|Where-Object{-not $_.Enabled}).Count){'disabled'}else{'enabled'}}}catch{$report.warnings+='État du pare-feu indisponible.'}
 # Security posture: read-only observations. The slow checks (BitLocker, TPM, updates, SMB) run only with -Deep, about once an hour; the agent keeps their last values. Anything that needs administrator rights stays "unknown" without them.
 $posture=@{diskEncryption='unknown';secureBoot='unknown';tpm='unknown';pendingReboot='unknown';rdpEnabled='unknown';uacEnabled='unknown';autoLogon='unknown';guestEnabled='unknown';smb1Enabled='unknown';sshRootLogin='unknown';autoUpdates='unknown';lastUpdateAt=0;pendingUpdates=-1;listeningPorts=-1;localAdmins=-1;screenLockSeconds=-1}

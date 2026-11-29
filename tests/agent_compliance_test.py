@@ -15,9 +15,9 @@ def run():
         owner.request.post(context.backend+'/api/agent/poll',data={'capabilities':['endpoint-protection-v1','endpoint-remediation-v1']},headers=headers)
         now=int(time.time()*1000)
         report={'collectedAt':now,'platform':'win32','provider':'WolfGuard Antivirus / ClamAV','supported':True,'canEnforce':True,'antivirus':'enabled','realtime':'enabled','firewall':'disabled','signatures':'enabled','events':[],'warnings':[],
-          'inventory':{'hostname':'PC-Conformite','os':'Windows 11','cpu':'Test CPU','logicalProcessors':8,'memoryBytes':17179869184,'bootTime':'2026-11-01T08:00:00.000Z','drives':[{'name':'C:','size':1000000000000,'free':40000000000}]},
+          'inventory':{'gateway':'192.168.1.1','dnsServers':['1.1.1.1'],'addresses':['192.168.1.20'],'adapters':[{'name':'Ethernet','mac':'AA-BB-CC-DD-EE-FF','speed':'1 Gbps'}],'hostname':'PC-Conformite','os':'Windows 11','cpu':'Test CPU','logicalProcessors':8,'memoryBytes':17179869184,'bootTime':'2026-11-01T08:00:00.000Z','drives':[{'name':'C:','size':1000000000000,'free':40000000000}]},
           'posture':{'diskEncryption':'no','secureBoot':'yes','tpm':'unknown','pendingReboot':'no','rdpEnabled':'yes','uacEnabled':'yes','autoLogon':'no','guestEnabled':'no','smb1Enabled':'no','autoUpdates':'yes','lastUpdateAt':now-5*86400000,'localAdmins':2,'listeningPorts':30,'screenLockSeconds':600,'asrMode':'audit'}}
-        assert owner.request.post(context.backend+'/api/agent/edr/report',data=report,headers=headers).status==200
+        assert owner.request.post(context.backend+'/api/agent/edr/report',data=report,headers={**headers,'CF-Connecting-IP':'203.0.113.9'}).status==200
         software={'collectedAt':now,'total':5,'items':[{'name':'OpenSSH','version':'9.2p1','publisher':'OpenBSD'},{'name':'Mozilla Firefox','version':'130.0','publisher':'Mozilla'},{'name':'7-Zip','version':'23.01','publisher':'Igor Pavlov'},{'name':'Visual Studio Code','version':'1.95','publisher':'Microsoft'},{'name':'Zoom','version':'6.0','publisher':'Zoom'}]}
         assert owner.request.post(context.backend+'/api/agent/edr/software',data=software,headers=headers).status==200
         owner.set_viewport_size({'width':1440,'height':1000})
@@ -26,18 +26,19 @@ def run():
         owner.wait_for_timeout(1500);owner.screenshot(path=str(ROOT/'.cache/agent-record-overview.png'),animations='disabled')
         owner.locator('[data-record-tab=details]').click();owner.wait_for_timeout(500);owner.screenshot(path=str(ROOT/'.cache/agent-details.png'),animations='disabled');owner.locator('[data-record-tab=overview]').click()
         # Priorities offer one-click fixes: the request is confirmed, queued for the agent, and its outcome appears in the activity.
+        owner.locator('[data-record-tab=compliance]').click()
         expect(owner.locator('.agent-priorities')).to_contain_text('Pare-feu')
         expect(owner.locator('.agent-priorities [data-agent-fix=enable-protection]')).to_be_enabled()
         fix=owner.locator('.agent-priorities [data-agent-fix=fix-rdp]');expect(fix).to_be_enabled()
         fix.click();expect(owner.locator('.app-dialog')).to_contain_text('RDP');owner.locator('.app-dialog-submit').click()
         expect(owner.locator('.agent-priorities [data-agent-fix=fix-rdp]')).to_have_text('Demandée…',timeout=15000)
-        reply=owner.request.post(context.backend+'/api/agent/edr/report',data={**report,'collectedAt':now+1000},headers=headers).json()
+        reply=owner.request.post(context.backend+'/api/agent/edr/report',data={**report,'collectedAt':now+1000},headers={**headers,'CF-Connecting-IP':'203.0.113.9'}).json()
         assert reply['command']['action']=='fix-rdp',reply
         assert owner.request.post(context.backend+'/api/agent/edr/result',data={'id':reply['command']['id'],'lease':reply['command']['lease'],'ok':True,'message':'Bureau à distance désactivé.'},headers=headers).status==200
         owner.locator('#agentDetailsRefresh').click()
         owner.locator('[data-record-tab=timeline]').click();expect(owner.locator('.agent-timeline-list')).to_contain_text('Désactivation du bureau à distance',timeout=20000);owner.locator('[data-record-tab=overview]').click();expect(owner.locator('.agent-activity')).to_have_count(0)
         # The hero shows the compliance score; the tab lists every check with its advice.
-        expect(owner.locator('.agent-record-posture')).to_have_attribute('data-grade',__import__('re').compile('good|fair|poor'),timeout=15000)
+        expect(owner.locator('.agent-compliance-summary')).to_have_attribute('data-grade',__import__('re').compile('good|fair|poor'),timeout=15000)
         owner.locator('[data-record-tab=compliance]').click()
         expect(owner.locator('.agent-compliance-summary')).to_be_visible()
         expect(owner.locator('[data-check-id=firewall]')).to_have_attribute('data-status','fail')
@@ -46,6 +47,12 @@ def run():
         expect(owner.locator('[data-check-id=tpm]')).to_have_attribute('data-status','unknown')
         expect(owner.locator('[data-check-id=secureBoot]')).to_have_attribute('data-status','pass')
         expect(owner.locator('#agentRecord-overview .agent-resource-bar[data-level=bad]')).to_have_count(1)
+        owner.locator('[data-record-tab=overview]').click()
+        for label in ['Adresse IP publique','Adresses IP privées','Passerelle','Serveurs DNS']:expect(owner.locator('#agentRecord-overview')).to_contain_text(label)
+        expect(owner.locator('#agentRecord-overview')).to_contain_text('203.0.113.9')
+        expect(owner.locator('#agentRecord-overview')).to_contain_text('AA-BB-CC-DD-EE-FF')
+        expect(owner.locator('#agentRecord-overview .agent-priorities, #agentRecord-overview .agent-record-counters, #agentRecord-overview .agent-record-checks')).to_have_count(0)
+        owner.locator('[data-record-tab=compliance]').click()
         owner.screenshot(path=str(ROOT/'.cache/agent-compliance.png'),animations='disabled')
         # Software inventory: loaded on demand, searchable.
         owner.locator('[data-record-tab=software]').click()
@@ -70,10 +77,10 @@ def run():
         owner.locator('[data-timeline-filter=fix]').click();expect(owner.locator('.agent-timeline-list li')).to_have_count(1)
         owner.locator('[data-timeline-filter=all]').click()
         alert={'id':'evt-login','occurredAt':now+500,'provider':'WolfGuard · journal Security','title':'Journal de sécurité effacé','detail':'Tentative refusée','resource':'','status':'alert','severity':'medium'}
-        assert owner.request.post(context.backend+'/api/agent/edr/report',data={**report,'collectedAt':now+2000,'events':[alert]},headers=headers).status==200
+        assert owner.request.post(context.backend+'/api/agent/edr/report',data={**report,'collectedAt':now+2000,'events':[alert]},headers={**headers,'CF-Connecting-IP':'203.0.113.9'}).status==200
         owner.locator('#agentDetailsRefresh').click()
         # The alerts counter leads to the timeline on its alerts; they can be acknowledged in bulk.
-        owner.locator('[data-record-tab=overview]').click()
+        owner.locator('[data-record-tab=compliance]').click()
         expect(owner.locator('[data-metric=alerts] strong')).to_have_text('1')
         assert owner.locator('#agentRecord-overview [data-open-record-pane],#agentRecord-overview [data-hero-action],#agentRecord-overview [data-record-journal]').count()==0,'the overview holds no link to another section'
         owner.locator('[data-record-tab=timeline]').click();owner.locator('[data-timeline-filter=alert]').click()

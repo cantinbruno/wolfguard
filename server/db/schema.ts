@@ -99,6 +99,9 @@ export const endpointVulnerabilities=sqliteTable('endpoint_vulnerabilities',{
 export const endpointIgnoreRules=sqliteTable('endpoint_ignore_rules',{
  id:text('id').primaryKey(),agentId:text('agent_id').notNull(),fingerprint:text('fingerprint').notNull(),labelCipher:text('label_cipher').notNull(),createdBy:text('created_by').notNull(),createdAt:integer('created_at').notNull()
 },table=>[uniqueIndex('endpoint_ignore_rules_unique').on(table.agentId,table.fingerprint)]);
+export const endpointGlobalPolicy=sqliteTable('endpoint_global_policy',{
+ id:integer('id').primaryKey(),revision:integer('revision').notNull(),policyCipher:text('policy_cipher').notNull(),updatedBy:text('updated_by').notNull(),updatedAt:integer('updated_at').notNull()
+});
 export const endpointPolicies=sqliteTable('endpoint_policies',{
  agentId:text('agent_id').primaryKey().references(()=>scanAgents.id,{onDelete:'cascade'}),revision:integer('revision').notNull(),policyCipher:text('policy_cipher').notNull(),updatedBy:text('updated_by').notNull(),updatedAt:integer('updated_at').notNull()
 });

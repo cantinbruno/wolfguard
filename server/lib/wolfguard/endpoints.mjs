@@ -23,6 +23,7 @@ const withoutLogs = result => {
 import { antivirusCommand } from './antivirus-spec.mjs';
 import { retainRecentLogs, LOG_RETENTION_MS } from './retention.mjs';
 import { consultCERTFR } from './certfr.mjs';
+import { requestIP } from './access.mjs';
 
 const idOK = value => typeof value === 'string' && /^[a-f0-9]{32}$/.test(value);
 export const canReadEndpoints = (user, now) =>
@@ -39,10 +40,11 @@ export async function handleEndpointAPI(request, env, now, h) {
         await env.DB.prepare("SELECT fingerprint FROM endpoint_ignore_rules WHERE agent_id IN (?, '*')").bind(agentId).all()
       ).results.map(row => row.fingerprint)
     );
-  const policyFor = async agentId => {
-    const row = await env.DB.prepare('SELECT * FROM endpoint_policies WHERE agent_id=?').bind(agentId).first();
+  // One security policy for every poste: the row id is always 1. Older per-poste rows are ignored.
+  const policyFor = async () => {
+    const row = await env.DB.prepare('SELECT * FROM endpoint_global_policy WHERE id=1').first();
     return row
-      ? { policy: await open(row.policy_cipher, agentId + ':endpoint-policy'), revision: row.revision }
+      ? { policy: await open(row.policy_cipher, 'global:endpoint-policy'), revision: row.revision }
       : { policy: { ...DEFAULT_ENDPOINT_POLICY }, revision: 0 };
   };
   async function issuerAllowed(command) {
@@ -173,6 +175,7 @@ export async function handleEndpointAPI(request, env, now, h) {
     } catch (error) {
       fail(400, error.message);
     }
+    const publicIp = requestIP(request) || '';
     const ignored = await ignoredFingerprints(agent.id);
     if (ignored.size && snapshot.events.length) {
       const kept = [];
@@ -184,7 +187,7 @@ export async function handleEndpointAPI(request, env, now, h) {
       }
       snapshot = { ...snapshot, events: kept, activeThreats: Math.max(0, snapshot.activeThreats - droppedAlerts) };
     }
-    const cipher = await seal({ ...snapshot, events: [] }, agent.id + ':endpoint-state');
+    const cipher = await seal({ ...snapshot, events: [], publicIp }, agent.id + ':endpoint-state');
     const statements = [
       env.DB.prepare(
         `INSERT INTO endpoint_states(agent_id,generation,collected_at,received_at,snapshot_cipher)
@@ -219,7 +222,7 @@ export async function handleEndpointAPI(request, env, now, h) {
       );
     }
     const result = await env.DB.batch(statements),
-      policy = await policyFor(agent.id);
+      policy = await policyFor();
     const claimed = await claim(
       agent,
       snapshot.canEnforce,
@@ -250,14 +253,15 @@ export async function handleEndpointAPI(request, env, now, h) {
   };
   if (path === '/api/edr' && request.method === 'GET') {
     const rows = await env.DB.prepare(
-      `SELECT a.*,s.snapshot_cipher,s.received_at,s.collected_at,p.policy_cipher,p.revision,
+      `SELECT a.*,s.snapshot_cipher,s.received_at,s.collected_at,
       (SELECT COUNT(*) FROM endpoint_events e WHERE e.agent_id=a.id AND e.status IN ('alert','failed') AND e.acknowledged_at IS NULL) AS alerts,
       (SELECT COUNT(*) FROM endpoint_events e WHERE e.agent_id=a.id AND e.status IN ('blocked','quarantined','removed','cleaned') AND e.occurred_at>=?) AS blocks
-      FROM scan_agents a LEFT JOIN endpoint_states s ON s.agent_id=a.id AND s.generation=a.generation LEFT JOIN endpoint_policies p ON p.agent_id=a.id WHERE a.generation=? AND a.revoked_at IS NULL ORDER BY a.created_at DESC LIMIT 200`
+      FROM scan_agents a LEFT JOIN endpoint_states s ON s.agent_id=a.id AND s.generation=a.generation WHERE a.generation=? AND a.revoked_at IS NULL ORDER BY a.created_at DESC LIMIT 200`
     )
       .bind(now - 86400000, session.generation)
       .all();
-    const endpoints = [];
+    const endpoints = [],
+      shared = await policyFor();
     // Decode only authorized endpoints. No scan-history or report fan-out.
     for (const row of rows.results) {
       if (!(await accessibleAgent(env, user, row.id, now))) continue;
@@ -282,10 +286,8 @@ export async function handleEndpointAPI(request, env, now, h) {
         snapshot: snapshot ? { ...snapshot, events: undefined } : null,
         alerts: row.alerts,
         blocks: row.blocks,
-        policy: row.policy_cipher
-          ? await open(row.policy_cipher, row.id + ':endpoint-policy')
-          : { ...DEFAULT_ENDPOINT_POLICY },
-        revision: row.revision || 0
+        policy: shared.policy,
+        revision: shared.revision
       });
     }
     return json({ endpoints, serverTime: now });
@@ -479,31 +481,28 @@ export async function handleEndpointAPI(request, env, now, h) {
       fail(400, error.message);
     }
     if (!Number.isSafeInteger(data.revision) || data.revision < 0) fail(400, 'Révision de politique invalide.');
-    const cipher = await seal(policy, agent.id + ':endpoint-policy'),
+    const cipher = await seal(policy, 'global:endpoint-policy'),
       current = await authorize(request, env, now);
     requirePermission(current.user, 'edr.manage', fail, now);
     if (!(await accessibleAgent(env, current.user, agent.id, now, 'edr.manage')))
       fail(403, 'Le périmètre de postes a changé.');
     const result = await env.DB.prepare(
-      `INSERT INTO endpoint_policies(agent_id,revision,policy_cipher,updated_by,updated_at)
-      SELECT ?,1,?,?,? WHERE ?=0 AND NOT EXISTS(SELECT 1 FROM endpoint_policies WHERE agent_id=?)
-      ON CONFLICT(agent_id) DO UPDATE SET revision=endpoint_policies.revision+1,policy_cipher=excluded.policy_cipher,updated_by=excluded.updated_by,updated_at=excluded.updated_at WHERE endpoint_policies.revision=?`
+      `INSERT INTO endpoint_global_policy(id,revision,policy_cipher,updated_by,updated_at)
+      SELECT 1,1,?,?,? WHERE ?=0 AND NOT EXISTS(SELECT 1 FROM endpoint_global_policy WHERE id=1)`
     )
-      .bind(agent.id, cipher, user.id, now, data.revision, agent.id, data.revision)
+      .bind(cipher, user.id, now, data.revision)
       .run();
     if (!result.meta.changes) {
       const update = await env.DB.prepare(
-        'UPDATE endpoint_policies SET revision=revision+1,policy_cipher=?,updated_by=?,updated_at=? WHERE agent_id=? AND revision=?'
+        'UPDATE endpoint_global_policy SET revision=revision+1,policy_cipher=?,updated_by=?,updated_at=? WHERE id=1 AND revision=?'
       )
-        .bind(cipher, user.id, now, agent.id, data.revision)
+        .bind(cipher, user.id, now, data.revision)
         .run();
       if (!update.meta.changes) fail(409, 'Cette politique a changé. Actualise avant de réessayer.');
     }
     await env.DB.prepare(
-      "UPDATE endpoint_commands SET status='cancelled' WHERE agent_id=? AND action='enable-protection' AND status IN ('queued','running')"
-    )
-      .bind(agent.id)
-      .run();
+      "UPDATE endpoint_commands SET status='cancelled' WHERE action='enable-protection' AND status IN ('queued','running')"
+    ).run();
     return json({ ok: true, revision: data.revision + 1, policy });
   }
   if (path === '/api/edr/command') {

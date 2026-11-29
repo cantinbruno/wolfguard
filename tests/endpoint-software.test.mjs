@@ -241,3 +241,38 @@ test('a legitimate kind of event can be ignored for one poste or for all, and th
     assert.equal((await s.api('edr/ignore', {agentId: a.id, key: 'f'.repeat(64)}, owner.token)).status, 404);
   } finally { await s.close?.(); }
 });
+
+test('the security policy is one for every poste, and the server records the public address of each agent', async () => {
+  const s = await setup();
+  try {
+    await s.initialize();
+    const owner = await s.login('cantin.bruno@gmx.fr', '09876543');
+    const agentAPI = (route, data, agent, headers = {}) => s.api('agent/' + route, data, null, {Authorization: 'Agent ' + agent.token, ...headers});
+    const enroll = async name => {
+      const ticket = await (await s.api('agents/pair', {}, owner.token)).json();
+      const agent = await (await s.api('agent/enroll', {code: ticket.code, name, platform: 'win32'})).json();
+      await agentAPI('poll', {capabilities: ['endpoint-protection-v1']}, agent);
+      return agent;
+    };
+    const a = await enroll('Poste A'), b = await enroll('Poste B');
+    const report = at => ({collectedAt: at, platform: 'win32', provider: 'x', supported: true, canEnforce: false, antivirus: 'enabled', realtime: 'enabled', firewall: 'enabled', signatures: 'enabled', events: [], warnings: [], inventory: {hostname: 'x', addresses: ['192.168.1.10'], gateway: '192.168.1.1', dnsServers: ['1.1.1.1'], adapters: [{name: 'Ethernet', mac: 'AA-BB-CC-DD-EE-FF', speed: '1 Gbps'}]}});
+    const at = s.clock();
+    const first = await (await agentAPI('edr/report', report(at), a, {'CF-Connecting-IP': '203.0.113.7'})).json();
+    assert.equal(first.policy.mode, 'protect');
+    assert.equal(first.revision, 0);
+    const policy = {mode: 'observe', realtime: false, firewall: true};
+    assert.equal((await s.api('edr/policy', {agentId: a.id, revision: 0, policy}, owner.token)).status, 200);
+    const reply = await (await agentAPI('edr/report', report(at + 1000), b, {'CF-Connecting-IP': '198.51.100.9'})).json();
+    assert.equal(reply.policy.mode, 'observe', 'a policy set from one poste is the policy of the other');
+    assert.equal(reply.revision, 1);
+    assert.equal((await s.api('edr/policy', {agentId: b.id, revision: 0, policy}, owner.token)).status, 409, 'the revision is shared');
+    const list = await (await s.api('edr', undefined, owner.token)).json();
+    assert.ok(list.endpoints.every(row => row.policy.mode === 'observe' && row.revision === 1));
+    const rowA = list.endpoints.find(row => row.id === a.id), rowB = list.endpoints.find(row => row.id === b.id);
+    assert.equal(rowA.snapshot.publicIp, '203.0.113.7');
+    assert.equal(rowB.snapshot.publicIp, '198.51.100.9');
+    assert.equal(rowA.snapshot.inventory.gateway, '192.168.1.1');
+    assert.deepEqual(rowA.snapshot.inventory.dnsServers, ['1.1.1.1']);
+    assert.equal(rowA.snapshot.inventory.adapters[0].mac, 'AA-BB-CC-DD-EE-FF');
+  } finally { await s.close?.(); }
+});
