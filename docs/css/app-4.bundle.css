@@ -18621,6 +18621,16 @@ html:has(.agents-tool-panel[open]) {overflow: hidden}
 .agents-table-actions{margin-left:auto}
 .agents-group-toolbar .agents-table-actions{flex-wrap:nowrap}.agents-group-toolbar .agents-table-actions button{margin-left:0}
 .agents-workspace:has(.agents-console){padding:0;max-width:none}.agents-workspace .agents-console{border:0;border-radius:0;background:var(--ui-page,var(--ui-sidebar))}#agentsStatus{min-height:0;margin:0}.agents-table-footer #agentsStatus{color:var(--ui-subtle)}
+.agents-workspace .agents-console{border-top:2px solid var(--workspace-edr,#f3dc78)}
+.agents-group-toolbar :is(button,select){background:color-mix(in srgb,#7fb4e6 14%,var(--ui-page));border-color:color-mix(in srgb,#7fb4e6 45%,transparent);color:#d6e8fa}
+.agents-group-toolbar :is(button,select):hover:enabled{background:color-mix(in srgb,#7fb4e6 26%,var(--ui-page))}
+.agents-group-toolbar #agentsGroupCreate{background:color-mix(in srgb,#3ecf8e 16%,var(--ui-page));border-color:color-mix(in srgb,#3ecf8e 50%,transparent);color:#a6f0cb}
+.agents-group-toolbar #agentsOverview{background:color-mix(in srgb,#b79cff 16%,var(--ui-page));border-color:color-mix(in srgb,#b79cff 50%,transparent);color:#dccfff}
+.agents-group-toolbar #agentsUninstall{background:color-mix(in srgb,#ff6b7a 16%,var(--ui-page));border-color:color-mix(in srgb,#ff6b7a 50%,transparent);color:#ffb3bb}
+.agents-group-toolbar .agents-primary{background:#6cb2f0;border-color:#6cb2f0;color:#06223a}
+.agents-fleet-filters :is(input,select){border-color:color-mix(in srgb,#7fb4e6 35%,transparent)}
+#agentsRefresh{background:color-mix(in srgb,#3ecf8e 16%,var(--ui-page));border-color:color-mix(in srgb,#3ecf8e 50%,transparent);color:#a6f0cb}
+#agentsClearFilters{background:color-mix(in srgb,#f2c14e 14%,var(--ui-page));border-color:color-mix(in srgb,#f2c14e 45%,transparent);color:#f6d98f}
 
 /* css/agent-journal.css */
 /* A bounded journal: the latest observations stay in the machine's context. */
