@@ -182,6 +182,9 @@ test('download pairing links last one hour and expire exactly at the boundary',a
 
 test('a poste can ask to join without a code and only an authorised approval gives it a credential',async()=>{
   const s=await setup();try{
+    assert.equal((await s.api('agent/enroll/request',{name:'Serveur api',platform:'linux'})).status,403,'nobody can queue a request while no window is open');
+    assert.notEqual((await s.api('agents/enroll-window',{})).status,200,'only an authorised account opens the window');
+    assert.equal((await s.api('agents/enroll-window',{},s.user)).status,200);
     const asked=await s.api('agent/enroll/request',{name:'Serveur api',platform:'linux'});
     assert.equal(asked.status,201);
     const request=await asked.json();
@@ -214,12 +217,15 @@ test('a poste can ask to join without a code and only an authorised approval giv
 
 test('a refused or expired enrollment request never produces a credential and requests are rate limited',async()=>{
   const s=await setup();try{
+    await s.api('agents/enroll-window',{},s.user);
     const first=await (await s.api('agent/enroll/request',{name:'Refusé',platform:'linux'})).json();
     assert.equal((await s.api('agents/pending/deny',{id:first.requestId},s.user)).status,200);
     assert.equal((await (await s.api('agent/enroll/poll',{requestId:first.requestId,pollToken:first.pollToken})).json()).status,'denied');
     assert.equal(s.env.DB.db.prepare('SELECT COUNT(*) AS n FROM scan_agents').get().n,0);
     const slow=await (await s.api('agent/enroll/request',{name:'Trop lent',platform:'darwin'})).json();
     s.advance(15*60*1000);
+    assert.equal((await s.api('agent/enroll/request',{name:'Après la fenêtre',platform:'linux'})).status,403,'the window closes after fifteen minutes');
+    await s.api('agents/enroll-window',{},s.user);
     assert.equal((await (await s.api('agent/enroll/poll',{requestId:slow.requestId,pollToken:slow.pollToken})).json()).status,'expired');
     assert.equal((await s.api('agents/pending/approve',{id:slow.requestId},s.user)).status,404,'an expired request cannot be approved');
     let refused=0;
@@ -231,6 +237,7 @@ test('a refused or expired enrollment request never produces a credential and re
 test('installing the same poste again replaces its record instead of listing it twice',async()=>{
   const s=await setup();try{
     const first=await s.pair('api','linux'),other=await s.pair('autre','linux');
+    await s.api('agents/enroll-window',{},s.user);
     const asked=await (await s.api('agent/enroll/request',{name:'API',platform:'linux'})).json();
     const listed=await (await s.api('agents/pending',undefined,s.user)).json();
     assert.equal(listed.requests[0].replaces,1,'the owner is told this is a reinstallation');

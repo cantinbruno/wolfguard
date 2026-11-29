@@ -143,6 +143,15 @@ export async function handleAgentAPI(request, env, now, h) {
       fail(400, 'Demande invalide.');
     const vault = await env.DB.prepare('SELECT generation FROM vault WHERE id=1').first();
     if (!vault) fail(409, 'Service non initialisé.');
+    // Requests are only accepted while the owner has a "new poste" window open (Agents > Ajouter un poste, 15 minutes):
+    // outside it, nobody on the internet can even queue a request.
+    const windowOpen = await env.DB.prepare(
+      "SELECT 1 AS ok FROM scan_pairings WHERE token_hash='enroll-window' AND generation=? AND expires_at>?"
+    )
+      .bind(vault.generation, now)
+      .first();
+    if (!windowOpen)
+      fail(403, 'Aucun ajout de poste n’est autorisé pour le moment. Dans WolfGuard, ouvre Sécurité > Agents > Ajouter un poste, puis relance cette commande.');
     const address = await addressContext(request, env);
     await env.DB.prepare('DELETE FROM scan_enroll_requests WHERE expires_at<=?').bind(now).run();
     const waiting = await env.DB.prepare(
@@ -500,6 +509,16 @@ export async function handleAgentAPI(request, env, now, h) {
       .run();
     return json({ ok: true, agentId });
   }
+  if (path === '/api/agents/enroll-window' && request.method === 'POST') {
+    requirePermission(session.user, 'agents.pair', fail, now);
+    const expiresAt = now + ENROLL_REQUEST_TTL_MS;
+    await env.DB.prepare(
+      "INSERT INTO scan_pairings (token_hash,generation,expires_at) VALUES ('enroll-window',?,?) ON CONFLICT(token_hash) DO UPDATE SET generation=excluded.generation,expires_at=excluded.expires_at"
+    )
+      .bind(session.generation, expiresAt)
+      .run();
+    return json({ expiresAt });
+  }
   if (path === '/api/agents/pair' && request.method === 'POST') {
     requirePermission(session.user, 'agents.pair', fail, now);
     const code = random(16),
@@ -507,7 +526,7 @@ export async function handleAgentAPI(request, env, now, h) {
     await env.DB.prepare('DELETE FROM scan_pairings WHERE expires_at<=? OR generation<>?')
       .bind(now, session.generation)
       .run();
-    const pending = await env.DB.prepare('SELECT COUNT(*) AS count FROM scan_pairings WHERE generation=?')
+    const pending = await env.DB.prepare("SELECT COUNT(*) AS count FROM scan_pairings WHERE generation=? AND token_hash<>'enroll-window'")
       .bind(session.generation)
       .first();
     if (pending.count >= 3) fail(429, 'Trois codes sont déjà valides. Attends leur expiration.');
