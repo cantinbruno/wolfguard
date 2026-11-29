@@ -24,15 +24,15 @@ function evaluateCompliance(snapshot, now = Date.now(), context = {}) {
     else if (value === 'passive') add(id, 'protection', label, weight, 'warn', 'Géré par un antivirus tiers.', 'Vérifie que cet antivirus est à jour.');
     else add(id, 'protection', label, weight, 'unknown', 'Non confirmé par le poste.', 'Mets à jour l’agent ou attends le prochain relevé.');
   };
-  layer('antivirus', 'Antivirus', snapshot?.antivirus, 'Un antivirus est actif.', 'Aucun antivirus actif.', 'Installe ou active l’antivirus depuis l’onglet Protection.');
-  layer('realtime', 'Protection en temps réel', snapshot?.realtime, 'La surveillance permanente est active.', 'La surveillance permanente est suspendue.', 'Réactive la surveillance depuis l’onglet Protection.', 3, {action: 'av-resume', label: 'Réactiver', needs: 'av'});
+  layer('antivirus', 'Antivirus', snapshot?.antivirus, 'Un antivirus est actif.', 'Aucun antivirus actif.', 'Installe ou active l’antivirus.');
+  layer('realtime', 'Protection en temps réel', snapshot?.realtime, 'La surveillance permanente est active.', 'La surveillance permanente est suspendue.', 'Réactive la surveillance.', 3, {action: 'av-resume', label: 'Réactiver', needs: 'av'});
   layer('signatures', 'Signatures à jour', snapshot?.signatures, 'Les signatures de menaces sont récentes.', 'Les signatures sont trop anciennes.', 'Lance une actualisation des signatures.', 2, {action: 'av-update', label: 'Actualiser', needs: 'av'});
   layer('firewall', 'Pare-feu', snapshot?.firewall, 'Le pare-feu est actif sur tous les profils.', 'Le pare-feu est désactivé.', 'Active le pare-feu ou applique la politique de protection.', 3, {action: 'enable-protection', label: 'Activer le pare-feu', needs: 'enforce'});
   if (snapshot?.platform === 'win32') {
     if (!own) add('engine', 'protection', 'Moteur WolfGuard', 2, 'unknown', known ? 'Agent trop ancien pour remonter le moteur.' : 'Aucun relevé récent.', 'Mets à jour l’agent.');
-    else if (!own.installed) add('engine', 'protection', 'Moteur WolfGuard', 2, 'warn', 'Le moteur n’est pas installé.', 'Installe le moteur depuis l’onglet Protection.', {action: 'av-install', label: 'Installer le moteur', needs: 'av'});
+    else if (!own.installed) add('engine', 'protection', 'Moteur WolfGuard', 2, 'warn', 'Le moteur n’est pas installé.', 'Installe le moteur.', {action: 'av-install', label: 'Installer le moteur', needs: 'av'});
     else if (own.state === 'error') add('engine', 'protection', 'Moteur WolfGuard', 2, 'fail', 'Le moteur signale une erreur.', 'Consulte le journal de l’agent.');
-    else if (!own.enabled) add('engine', 'protection', 'Moteur WolfGuard', 2, 'warn', 'La surveillance est suspendue.', 'Reprends la surveillance depuis l’onglet Protection.', {action: 'av-resume', label: 'Reprendre', needs: 'av'});
+    else if (!own.enabled) add('engine', 'protection', 'Moteur WolfGuard', 2, 'warn', 'La surveillance est suspendue.', 'Reprends la surveillance.', {action: 'av-resume', label: 'Reprendre', needs: 'av'});
     else add('engine', 'protection', 'Moteur WolfGuard', 2, 'pass', 'Le moteur est installé et surveille le poste.');
   }
   if (Number.isFinite(context.lastSeen) && context.lastSeen > 0) {
@@ -75,8 +75,8 @@ function evaluateCompliance(snapshot, now = Date.now(), context = {}) {
   const vulnerabilities = context.vulnerabilities;
   if (vulnerabilities && vulnerabilities.available && Array.isArray(vulnerabilities.findings)) {
     const matching = vulnerabilities.findings.filter(item => item.applicability === 'version-in-range').length;
-    add('vulns', 'system', 'Logiciels vulnérables (CERT-FR)', 3, matching === 0 ? 'pass' : matching <= 2 ? 'warn' : 'fail', matching === 0 ? 'Aucun avis ne correspond aux versions installées.' : matching + ' avis correspondent aux versions installées.', matching === 0 ? '' : 'Mets à jour les logiciels listés dans l’onglet Vulnérabilités.');
-  } else add('vulns', 'system', 'Logiciels vulnérables (CERT-FR)', 3, 'unknown', 'Analyse non disponible : inventaire absent ou pas encore consulté.', 'Ouvre l’onglet Vulnérabilités pour lancer l’analyse.');
+    add('vulns', 'system', 'Logiciels vulnérables (CERT-FR)', 3, matching === 0 ? 'pass' : matching <= 2 ? 'warn' : 'fail', matching === 0 ? 'Aucun avis ne correspond aux versions installées.' : matching + ' avis correspondent aux versions installées.', matching === 0 ? '' : 'Mets à jour les logiciels concernés.');
+  } else add('vulns', 'system', 'Logiciels vulnérables (CERT-FR)', 3, 'unknown', 'Analyse non disponible : inventaire absent ou pas encore consulté.', 'L’analyse démarre dès que l’inventaire est reçu.');
   const drives = (inventory?.drives || []).filter(row => row.size > 0);
   if (drives.length) {
     const worst = drives.reduce((a, b) => (b.free / b.size < a.free / a.size ? b : a));
