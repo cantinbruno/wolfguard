@@ -13567,20 +13567,20 @@ const agentsWorkspace = (() => {
           <div class="agent-record-sidebar-info"><span class="agents-eyebrow">ACCÈS AU POSTE</span><p>${esc(groups.name(groups.groupOf(agent.id)))} · accès défini par les groupes d’utilisateurs</p></div>
         </aside>
         <div class="agent-record-content">
-          <section class="agent-record-hero" data-connection="${stale?'unknown':agent.online?'online':'offline'}" data-health="${status.health}">
-            <span class="agent-record-hero-avatar" aria-hidden="true">${settingsIcon(agent.platform==='darwin'?'laptop':agent.platform==='linux'?'server':'monitor')}</span>
-            <div class="agent-record-hero-main">
-              <div class="agent-record-hero-chips"><span class="agent-chip" data-tone="${stale?'neutral':agent.online?'good':'bad'}">${connected}</span><span class="agent-chip" data-tone="${status.health==='protected'?'good':status.health==='attention'?'bad':'neutral'}">${esc(status.label)}</span><span class="agent-chip">${esc(workspaceAgents.platformName(agent.platform))}</span><span class="agent-chip">${esc(groups.name(groups.groupOf(agent.id)))}</span>${agent.version?'<span class="agent-chip">Agent '+esc(agent.version.slice(0,8))+'</span>':''}</div>
-              <p class="agent-record-hero-meta">${settingsIcon('clock')}Dernier contact ${esc(timestamp(agent.lastSeen))} · Relevé : ${esc(status.collectedAt?timestamp(status.collectedAt):'aucun')}${snapshot?.inventory?.username?' · Session '+esc(snapshot.inventory.username):''}${(snapshot?.inventory?.addresses||[]).length?' · '+esc(snapshot.inventory.addresses[0]):''}</p>
-              <div class="agent-record-hero-actions">${actions.filter(a=>['desktop','terminal','files','vulnerability'].includes(a.id)).map(a=>{const unavailable=reason(a,agent);return '<button type="button" data-hero-action="'+a.id+'" '+(unavailable||selecting?'disabled':'')+' title="'+esc(unavailable||a.description)+'">'+a.label+'</button>';}).join('')}</div>
+          <section class="agent-record-hero agent-summary" data-connection="${stale?'unknown':agent.online?'online':'offline'}" data-health="${status.health}">
+            <div class="agent-summary-line">
+              <span class="agent-chip" data-tone="${stale?'neutral':agent.online?'good':'bad'}">${connected}</span><span class="agent-chip" data-tone="${status.health==='protected'?'good':status.health==='attention'?'bad':'neutral'}">${esc(status.label)}</span><span class="agent-chip">${esc(workspaceAgents.platformName(agent.platform))}</span><span class="agent-chip">${esc(groups.name(groups.groupOf(agent.id)))}</span>${agent.version?'<span class="agent-chip">Agent '+esc(agent.version.slice(0,8))+'</span>':''}
+              <span class="agent-summary-meta">Dernier contact ${esc(timestamp(agent.lastSeen))}</span>
             </div>
-<div class="agent-record-counters">
-              <button type="button" data-metric="alerts" data-open-record-pane="timeline" data-timeline-preset="alert" data-alert="${status.alerts>0}" data-known="${Number.isSafeInteger(status.alerts)&&status.alerts>=0}" title="Voir les alertes dans la chronologie"><strong>${metric(status.alerts)}</strong><span>${settingsIcon('circle-alert')}Alertes ouvertes</span></button>
-              <div data-metric="blocks" data-known="${Number.isSafeInteger(endpoint?.blocks)&&endpoint.blocks>=0}"><strong>${metric(endpoint?.blocks)}</strong><span>${settingsIcon('lock')}Blocages · 24 h</span></div>
-              <div data-metric="threats" data-alert="${snapshot?.activeThreats>0}" data-known="${Number.isSafeInteger(snapshot?.activeThreats)&&snapshot.activeThreats>=0}"><strong>${metric(snapshot?.activeThreats)}</strong><span>${settingsIcon('shield-alert')}Menaces actives</span></div>
+            <div class="agent-summary-kpis">
+              <div class="agent-record-posture" style="--score:${compliance.score??0}%" data-score="${compliance.score??0}" data-grade="${compliance.grade}" role="img" aria-label="Conformité ${compliance.score===null?'indisponible':compliance.score+' sur 100'}"><strong>${compliance.score===null?'—':compliance.score}</strong><small>conformité</small></div>
+              <div class="agent-record-counters">
+                <button type="button" data-metric="alerts" data-open-record-pane="timeline" data-timeline-preset="alert" data-alert="${status.alerts>0}" data-known="${Number.isSafeInteger(status.alerts)&&status.alerts>=0}" title="Voir les alertes dans la chronologie"><strong>${metric(status.alerts)}</strong><span>${settingsIcon('circle-alert')}Alertes ouvertes</span></button>
+                <div data-metric="blocks" data-known="${Number.isSafeInteger(endpoint?.blocks)&&endpoint.blocks>=0}"><strong>${metric(endpoint?.blocks)}</strong><span>${settingsIcon('lock')}Blocages · 24 h</span></div>
+                <div data-metric="threats" data-alert="${snapshot?.activeThreats>0}" data-known="${Number.isSafeInteger(snapshot?.activeThreats)&&snapshot.activeThreats>=0}"><strong>${metric(snapshot?.activeThreats)}</strong><span>${settingsIcon('shield-alert')}Menaces actives</span></div>
+              </div>
             </div>
-            <div class="agent-record-posture" style="--score:${compliance.score??0}%" data-score="${compliance.score??0}" data-grade="${compliance.grade}" role="img" aria-label="Conformité ${compliance.score===null?'indisponible':compliance.score+' sur 100'}"><strong>${compliance.score===null?'—':compliance.score}</strong><small>conformité</small></div>
-
+            <div class="agent-record-hero-actions">${actions.filter(a=>['desktop','terminal','files','vulnerability'].includes(a.id)).map(a=>{const unavailable=reason(a,agent);return '<button type="button" data-hero-action="'+a.id+'" '+(unavailable||selecting?'disabled':'')+' title="'+esc(unavailable||a.description)+'">'+a.label+'</button>';}).join('')}</div>
           </section>
           ${stale||!agent.online?'<p class="agent-record-notice">'+(stale?'Le service est indisponible. Les états restent à confirmer.':'Poste hors ligne. Les protections actuelles ne sont pas confirmées.')+'</p>':''}
           <section ${panel('overview')}>
@@ -13601,7 +13601,7 @@ const agentsWorkspace = (() => {
               </section>
               <section class="agent-record-card agent-record-general agent-record-maintenance">
                 ${sectionHeading('monitor','Poste et agent')}
-                ${fields([['Nom du poste',snapshot?.inventory?.hostname||agent.name],['Utilisateur connecté',snapshot?.inventory?.username||'Aucune session interactive remontée'],['Compte de l’agent',snapshot?.inventory?.agentUser],['Domaine',snapshot?.inventory?.domain],['Système',snapshot?.inventory?.os||workspaceAgents.platformName(agent.platform),'info'],['Version',agent.version?.slice(0,12)||'Non remontée','version'],['Mises à jour',agent.capabilities?.includes('auto-update-v1')?'Automatiques (5 min)':'Manuelles'],['Politique configurée',policy?policy.mode==='protect'?'Protection':'Observation':edrAllowed?'Non renseignée':'Accès non accordé',policy?'info':null],['Dernier contact',timestamp(agent.lastSeen)]])}
+                ${fields([['Nom du poste',snapshot?.inventory?.hostname||agent.name],['Utilisateur connecté',snapshot?.inventory?.username||'Aucune session interactive remontée'],['Domaine',snapshot?.inventory?.domain],['Adresse IP',(snapshot?.inventory?.addresses||[])[0]],['Système',snapshot?.inventory?.os||workspaceAgents.platformName(agent.platform),'info'],['Version',agent.version?.slice(0,12)||'Non remontée','version'],['Mises à jour',agent.capabilities?.includes('auto-update-v1')?'Automatiques (5 min)':'Manuelles'],['Politique configurée',policy?policy.mode==='protect'?'Protection':'Observation':edrAllowed?'Non renseignée':'Accès non accordé',policy?'info':null],['Dernier contact',timestamp(agent.lastSeen)]])}
                 ${updateHTML(agent,{record:true})}
               </section>
             </div>
