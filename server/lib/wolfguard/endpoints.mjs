@@ -10,6 +10,7 @@ import {
   independentWindowsProtection,
   DEFAULT_ENDPOINT_POLICY,
   ENDPOINT_COMMANDS,
+  ENDPOINT_FIXES,
   AGENT_LOG_MAX_CHARS
 } from './endpoint-spec.mjs';
 
@@ -409,6 +410,8 @@ export async function handleEndpointAPI(request, env, now, h) {
       if (!snapshot?.wolfguardAntivirus?.capable)
         fail(409, 'Mets à jour cet agent pour installer WolfGuard Antivirus.');
     }
+    if (ENDPOINT_FIXES.includes(data.action) && !metadata.capabilities?.includes('endpoint-remediation-v1'))
+      fail(409, 'Mets à jour cet agent pour appliquer des corrections.');
     if (!user.id) fail(403, 'Active les comptes personnels avant de gérer les protections.');
     const current = await authorize(request, env, now);
     requirePermission(current.user, 'edr.manage', fail, now);

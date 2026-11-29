@@ -1,8 +1,23 @@
-param([ValidateSet('collect','software','enable-protection','quick-scan')][string]$Operation='collect',[switch]$Deep)
+param([ValidateSet('collect','software','fix','enable-protection','quick-scan')][string]$Operation='collect',[ValidateSet('','smb1','rdp','guest','autologon')][string]$Fix='',[switch]$Deep)
 $ErrorActionPreference='Stop'
 [Console]::OutputEncoding=New-Object Text.UTF8Encoding($false)
 $identity=[Security.Principal.WindowsIdentity]::GetCurrent()
 $admin=(New-Object Security.Principal.WindowsPrincipal($identity)).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+if($Operation -eq 'fix'){
+  # Fixed remediations, one branch per allowed name. Needs administrator rights; changes nothing otherwise.
+  try{
+    if(-not $admin){throw 'ADMIN_REQUIRED'}
+    switch($Fix){
+      'smb1'{Set-SmbServerConfiguration -EnableSMB1Protocol $false -Force -Confirm:$false;$message='SMBv1 désactivé.'}
+      'rdp'{Set-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server' -Name fDenyTSConnections -Value 1;Disable-NetFirewallRule -DisplayGroup 'Remote Desktop','Bureau à distance' -ErrorAction SilentlyContinue;$message='Bureau à distance désactivé.'}
+      'guest'{Disable-LocalUser -Name Guest -ErrorAction Stop;$message='Compte invité désactivé.'}
+      'autologon'{Set-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon' -Name AutoAdminLogon -Value '0';Remove-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon' -Name DefaultPassword -ErrorAction SilentlyContinue;$message='Ouverture de session automatique désactivée.'}
+      default{throw 'UNKNOWN_FIX'}
+    }
+    @{ok=$true;message=$message+' Le prochain relevé confirmera le changement.'}|ConvertTo-Json -Compress
+  }catch{@{ok=$false;code=if($_.Exception.Message -eq 'ADMIN_REQUIRED'){'ADMIN_REQUIRED'}else{'FIX_FAILED'};message=if($_.Exception.Message -eq 'ADMIN_REQUIRED'){'Cette correction nécessite les privilèges administrateur du service WolfGuard.'}else{'Correction non confirmée par le système.'}}|ConvertTo-Json -Compress}
+  exit
+}
 if($Operation -eq 'software'){
   # Installed programs from the uninstall registry keys: names and versions only, no paths, no user data.
   try{

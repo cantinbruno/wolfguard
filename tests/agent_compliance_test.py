@@ -10,7 +10,7 @@ def run():
         ticket=owner.evaluate("WolfGuardCloud.agentRequest('agents/pair',{})")
         enrolled=owner.request.post(context.backend+'/api/agent/enroll',data={'code':ticket['code'],'name':'PC-Conformite','platform':'win32'});assert enrolled.status==200
         agent=enrolled.json();headers={'Authorization':'Agent '+agent['token']}
-        owner.request.post(context.backend+'/api/agent/poll',data={'capabilities':['endpoint-protection-v1']},headers=headers)
+        owner.request.post(context.backend+'/api/agent/poll',data={'capabilities':['endpoint-protection-v1','endpoint-remediation-v1']},headers=headers)
         now=int(time.time()*1000)
         report={'collectedAt':now,'platform':'win32','provider':'WolfGuard Antivirus / ClamAV','supported':True,'canEnforce':True,'antivirus':'enabled','realtime':'enabled','firewall':'disabled','signatures':'enabled','events':[],'warnings':[],
           'inventory':{'hostname':'PC-Conformite','os':'Windows 11','cpu':'Test CPU','logicalProcessors':8,'memoryBytes':17179869184,'bootTime':'2026-11-01T08:00:00.000Z','drives':[{'name':'C:','size':1000000000000,'free':40000000000}]},
@@ -21,6 +21,18 @@ def run():
         owner.set_viewport_size({'width':1440,'height':1000})
         open_security(owner)
         owner.locator('[data-fleet-agent]').first.click();expect(owner.locator('#agentDetailsPanel')).to_be_visible()
+        owner.wait_for_timeout(1500);owner.screenshot(path=str(ROOT/'.cache/agent-record-overview.png'),animations='disabled')
+        # Priorities offer one-click fixes: the request is confirmed, queued for the agent, and its outcome appears in the activity.
+        expect(owner.locator('.agent-priorities')).to_contain_text('Pare-feu')
+        expect(owner.locator('.agent-priorities [data-agent-fix=enable-protection]')).to_be_enabled()
+        fix=owner.locator('.agent-priorities [data-agent-fix=fix-rdp]');expect(fix).to_be_enabled()
+        fix.click();expect(owner.locator('.app-dialog')).to_contain_text('RDP');owner.locator('.app-dialog-submit').click()
+        expect(owner.locator('.agent-priorities [data-agent-fix=fix-rdp]')).to_have_text('Demandée…',timeout=15000)
+        reply=owner.request.post(context.backend+'/api/agent/edr/report',data={**report,'collectedAt':now+1000},headers=headers).json()
+        assert reply['command']['action']=='fix-rdp',reply
+        assert owner.request.post(context.backend+'/api/agent/edr/result',data={'id':reply['command']['id'],'lease':reply['command']['lease'],'ok':True,'message':'Bureau à distance désactivé.'},headers=headers).status==200
+        owner.locator('#agentDetailsRefresh').click()
+        expect(owner.locator('.agent-activity-list')).to_contain_text('Désactivation du bureau à distance',timeout=20000)
         # The hero shows the compliance score; the tab lists every check with its advice.
         expect(owner.locator('.agent-record-posture')).to_have_attribute('data-grade',__import__('re').compile('good|fair|poor'),timeout=15000)
         owner.locator('[data-record-tab=compliance]').click()

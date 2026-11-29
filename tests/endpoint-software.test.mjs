@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {setup} from './endpoint-fixture.mjs';
 import {endpointPosture,softwareInventory,endpointSnapshot} from '../server/lib/wolfguard/endpoint-spec.mjs';
 import {collectPosixPosture,collectPosixSoftware} from '../agent/endpoint-posix.mjs';
-import {collectSoftware} from '../agent/endpoint.mjs';
+import {collectSoftware, executeEndpointAction} from '../agent/endpoint.mjs';
 
 test('posture keeps tri-state checks and counts and never invents a value', () => {
   const posture = endpointPosture({diskEncryption: 'yes', secureBoot: 'maybe', rdpEnabled: 'no', localAdmins: 3, listeningPorts: -5, lastUpdateAt: 1700000000000});
@@ -87,4 +87,34 @@ test('an agent sends its software list; managers read it on demand, once changed
     assert.equal((await agentAPI('edr/software', {collectedAt: 'bad', items: []}, agent)).status, 400);
     assert.equal((await s.api('edr/software?id=' + agent.id, undefined, null)).status, 401);
   } finally { await s.close?.(); }
+});
+
+test('a fix is only queued for an agent that announced remediation, and only from the fixed list', async () => {
+  const s = await setup();
+  try {
+    await s.initialize();
+    const owner = await s.login('cantin.bruno@gmx.fr', '09876543');
+    const agentAPI = (route, data, agent) => s.api('agent/' + route, data, null, {Authorization: 'Agent ' + agent.token});
+    const ticket = await (await s.api('agents/pair', {}, owner.token)).json();
+    const agent = await (await s.api('agent/enroll', {code: ticket.code, name: 'Poste correction', platform: 'win32'})).json();
+    await agentAPI('poll', {capabilities: ['endpoint-protection-v1']}, agent);
+    assert.equal((await s.api('edr/command', {agentId: agent.id, action: 'fix-rdp'}, owner.token)).status, 409, 'an older agent cannot be asked');
+    await agentAPI('poll', {capabilities: ['endpoint-protection-v1', 'endpoint-remediation-v1']}, agent);
+    assert.equal((await s.api('edr/command', {agentId: agent.id, action: 'fix-rdp'}, owner.token)).status, 201);
+    assert.equal((await s.api('edr/command', {agentId: agent.id, action: 'fix-everything'}, owner.token)).status, 400, 'unknown names are refused');
+    assert.equal((await s.api('edr/command', {agentId: agent.id, action: 'rm -rf'}, owner.token)).status, 400);
+  } finally { await s.close?.(); }
+});
+
+test('the agent maps a fix name to a fixed script branch and refuses anything else', async () => {
+  const calls = [];
+  const run = async (file, args) => { calls.push([file, args]); return JSON.stringify({ok: true, message: 'fait'}); };
+  const result = await executeEndpointAction('fix-smb1', undefined, {platform: 'win32', run});
+  assert.equal(result.ok, true);
+  const args = calls[0][1];
+  assert.deepEqual(args.slice(-4), ['-Operation', 'fix', '-Fix', 'smb1']);
+  assert.equal(args.filter(value => value.includes(';') || value.includes('&')).length, 0);
+  assert.equal((await executeEndpointAction('fix-smb1', undefined, {platform: 'linux', run})).code, 'UNSUPPORTED');
+  await assert.rejects(() => executeEndpointAction('fix-smb1; calc', undefined, {platform: 'win32', run}), /inconnue/);
+  assert.equal(calls.length, 1, 'nothing was executed for the unknown name');
 });
