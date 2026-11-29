@@ -40,10 +40,7 @@ const agentsWorkspace = (() => {
     const mobileTable=matchMedia('(max-width:700px)');
     function tableKeyboard(){root.querySelectorAll('[data-agent-sort]').forEach(button=>{button.tabIndex=mobileTable.matches?-1:0;});find('.agent-record-tabs')?.setAttribute('aria-orientation',mobileTable.matches?'horizontal':'vertical');}
     mobileTable.addEventListener('change',tableKeyboard,{signal});
-    root.innerHTML = `<header class="agents-heading">
-      <div class="agents-heading-intro"><span class="agents-heading-icon" aria-hidden="true">${settingsIcon('shield-check')}</span><div><span class="agents-eyebrow">PARC INFORMATIQUE</span><h1>Sécurité des postes</h1></div></div>
-    </header>
-    <div class="agents-status-bar"><div class="agents-fleet-summary agents-visually-hidden" id="agentsFleetSummary"></div><p id="agentsStatus" role="status" aria-live="polite">Chargement des agents…</p></div>
+    root.innerHTML = `<h1 class="agents-visually-hidden">Sécurité des postes</h1>
     <div class="agents-console">
       <section class="agents-fleet" aria-label="Liste des agents">
         <div class="agents-fleet-filters">
@@ -61,7 +58,7 @@ const agentsWorkspace = (() => {
         <div class="agents-table-scroll" tabindex="0" role="region" aria-label="Liste des postes, défilement vertical et horizontal">
           <table class="agents-table"><caption class="agents-visually-hidden">Agents associés et derniers états de protection. Sélectionne un poste pour utiliser ses outils.</caption><thead><tr>${columns.map(([field,label])=>'<th scope="col" data-agent-column="'+field+'" aria-sort="'+(field==='name'?'ascending':'none')+'"><button type="button" data-agent-sort="'+field+'">'+label+'<span class="agents-sort-indicator" aria-hidden="true">'+(field==='name'?'↑':'↕')+'</span></button></th>').join('')}</tr></thead><tbody id="agentsList"></tbody></table>
         </div>
-        <footer class="agents-table-footer"><span id="agentsCount">0 poste</span><span class="agents-check-legend" aria-label="Légende des protections"><span data-check="enabled">✓ Activé</span><span data-check="disabled">! À traiter</span><span data-check="unknown">? À confirmer</span></span><span>Clic : fiche · Clic droit : options · Ctrl/⌘ + clic : sélectionner · Maj : plage.</span></footer>
+        <footer class="agents-table-footer"><span id="agentsCount">0 poste</span><span class="agents-visually-hidden" id="agentsFleetSummary"></span><span id="agentsStatus" role="status" aria-live="polite">Chargement des agents…</span><span class="agents-check-legend" aria-label="Légende des protections"><span data-check="enabled">✓ Activé</span><span data-check="disabled">! À traiter</span><span data-check="unknown">? À confirmer</span></span><span>Clic : fiche · Clic droit : options · Ctrl/⌘ + clic : sélectionner · Maj : plage.</span></footer>
       </section>
       <div class="agents-main">
         <dialog id="agentToolPanel" class="agents-tool-panel" aria-labelledby="agentToolTitle" aria-describedby="agentToolTarget" hidden><header class="agents-tool-heading"><div><span class="agents-eyebrow" id="agentToolTarget"></span><h2 id="agentToolTitle"></h2></div><button type="button" id="agentToolClose" autofocus>${settingsIcon('x')}Retour aux postes</button></header><div id="agentToolHost"></div></dialog>

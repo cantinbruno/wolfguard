@@ -583,3 +583,4 @@ html:has(.agents-tool-panel[open]) {overflow: hidden}
 #agentsLayout[aria-pressed="true"] { border-color: var(--agents-accent); }
 .agents-table-actions{margin-left:auto}
 .agents-group-toolbar .agents-table-actions{flex-wrap:nowrap}.agents-group-toolbar .agents-table-actions button{margin-left:0}
+.agents-workspace:has(.agents-console){padding:0;max-width:none}.agents-workspace .agents-console{border:0;border-radius:0;background:var(--ui-page,var(--ui-sidebar))}#agentsStatus{min-height:0;margin:0}.agents-table-footer #agentsStatus{color:var(--ui-subtle)}
