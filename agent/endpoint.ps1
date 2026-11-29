@@ -1,8 +1,17 @@
-param([ValidateSet('collect','enable-protection','quick-scan')][string]$Operation='collect')
+param([ValidateSet('collect','software','enable-protection','quick-scan')][string]$Operation='collect',[switch]$Deep)
 $ErrorActionPreference='Stop'
 [Console]::OutputEncoding=New-Object Text.UTF8Encoding($false)
 $identity=[Security.Principal.WindowsIdentity]::GetCurrent()
 $admin=(New-Object Security.Principal.WindowsPrincipal($identity)).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+if($Operation -eq 'software'){
+  # Installed programs from the uninstall registry keys: names and versions only, no paths, no user data.
+  try{
+    $paths='HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*','HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*','HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*'
+    $rows=@(Get-ItemProperty -Path $paths -ErrorAction SilentlyContinue|Where-Object{$_.DisplayName -and -not $_.SystemComponent -and -not $_.ParentKeyName}|ForEach-Object{@{name=[string]$_.DisplayName;version=[string]$_.DisplayVersion;publisher=[string]$_.Publisher}})
+    @{collectedAt=[DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds();total=$rows.Count;items=@($rows|Select-Object -First 1000)}|ConvertTo-Json -Depth 4 -Compress
+  }catch{@{collectedAt=[DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds();total=0;items=@()}|ConvertTo-Json -Compress}
+  exit
+}
 if($Operation -ne 'collect'){
   try{
     if($Operation -eq 'quick-scan'){throw 'USE_WOLFGUARD_ENGINE'}
@@ -24,6 +33,22 @@ try{
   $report.inventory=@{hostname=[Environment]::MachineName;username=[string]$computer.UserName;agentUser=$identity.Name;domain=[string]$computer.Domain;domainJoined=[bool]$computer.PartOfDomain;os=[string]$os.Caption;osVersion=[string]$os.Version;architecture=[string]$os.OSArchitecture;manufacturer=[string]$computer.Manufacturer;model=[string]$computer.Model;cpu=[string]$cpu.Name;logicalProcessors=[int]$computer.NumberOfLogicalProcessors;memoryBytes=[long]$computer.TotalPhysicalMemory;bootTime=$os.LastBootUpTime.ToUniversalTime().ToString('o');addresses=$network;drives=@(Get-CimInstance Win32_LogicalDisk -Filter 'DriveType=3'|ForEach-Object{@{name=[string]$_.DeviceID;size=[long]$_.Size;free=[long]$_.FreeSpace}})}
 }catch{$report.warnings+='Inventaire système partiellement indisponible.'}
 try{$profiles=@(Get-NetFirewallProfile);if($profiles.Count){$report.firewall=if(@($profiles|Where-Object{-not $_.Enabled}).Count){'disabled'}else{'enabled'}}}catch{$report.warnings+='État du pare-feu indisponible.'}
+# Security posture: read-only observations. The slow checks (BitLocker, TPM, updates, SMB) run only with -Deep, about once an hour; the agent keeps their last values. Anything that needs administrator rights stays "unknown" without them.
+$posture=@{diskEncryption='unknown';secureBoot='unknown';tpm='unknown';pendingReboot='unknown';rdpEnabled='unknown';uacEnabled='unknown';autoLogon='unknown';guestEnabled='unknown';smb1Enabled='unknown';sshRootLogin='unknown';autoUpdates='unknown';lastUpdateAt=0;pendingUpdates=-1;listeningPorts=-1;localAdmins=-1;screenLockSeconds=-1}
+try{$value=(Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server' -Name fDenyTSConnections -ErrorAction Stop).fDenyTSConnections;$posture.rdpEnabled=if($value -eq 0){'yes'}else{'no'}}catch{}
+try{$system=Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System' -ErrorAction Stop;if($null -ne $system.EnableLUA){$posture.uacEnabled=if($system.EnableLUA -eq 1){'yes'}else{'no'}};$posture.screenLockSeconds=if($null -ne $system.InactivityTimeoutSecs){[int]$system.InactivityTimeoutSecs}else{0}}catch{}
+try{$logon=(Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon' -ErrorAction Stop).AutoAdminLogon;$posture.autoLogon=if($logon -eq '1'){'yes'}else{'no'}}catch{}
+try{$posture.pendingReboot=if((Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired') -or (Test-Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending')){'yes'}else{'no'}}catch{}
+if($Deep){try{$fix=Get-HotFix -ErrorAction Stop|Where-Object{$_.InstalledOn}|Sort-Object InstalledOn -Descending|Select-Object -First 1;if($fix){$posture.lastUpdateAt=[DateTimeOffset]::new([DateTime]$fix.InstalledOn).ToUnixTimeMilliseconds()}}catch{}}
+try{$auto=(Get-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate\AU' -ErrorAction Stop).NoAutoUpdate;$posture.autoUpdates=if($auto -eq 1){'no'}else{'yes'}}catch{$posture.autoUpdates='yes'}
+if($Deep){try{$posture.secureBoot=if(Confirm-SecureBootUEFI -ErrorAction Stop){'yes'}else{'no'}}catch{}}
+if($Deep){try{$tpm=Get-CimInstance -Namespace 'root\cimv2\security\microsofttpm' -ClassName Win32_Tpm -ErrorAction Stop|Select-Object -First 1;if($tpm){$posture.tpm=if($tpm.IsEnabled_InitialValue -and $tpm.IsActivated_InitialValue){'yes'}else{'no'}}}catch{}}
+if($Deep){try{$volume=Get-BitLockerVolume -MountPoint $env:SystemDrive -ErrorAction Stop;$posture.diskEncryption=if([string]$volume.ProtectionStatus -in @('On','1')){'yes'}else{'no'}}catch{}}
+if($Deep){try{$guest=Get-LocalUser -Name Guest -ErrorAction Stop;$posture.guestEnabled=if($guest.Enabled){'yes'}else{'no'}}catch{}}
+if($Deep){try{$posture.smb1Enabled=if((Get-SmbServerConfiguration -ErrorAction Stop).EnableSMB1Protocol){'yes'}else{'no'}}catch{}}
+try{$posture.listeningPorts=@(Get-NetTCPConnection -State Listen -ErrorAction Stop).Count}catch{}
+if($Deep){try{$posture.localAdmins=@(Get-LocalGroupMember -SID 'S-1-5-32-544' -ErrorAction Stop).Count}catch{}}
+$report.posture=$posture
 # System observations are independent of the antivirus file traversal. No
 # command line or user document content is uploaded with these observations.
 try{

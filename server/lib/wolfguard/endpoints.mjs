@@ -4,6 +4,7 @@ import { userPolicy } from './permission-store.mjs';
 import { REACHABLE_MS, REPORT_FRESH_MS, WAKE_MS } from './presence.mjs';
 import {
   endpointSnapshot,
+  softwareInventory,
   endpointPolicy,
   endpointHealth,
   independentWindowsProtection,
@@ -127,6 +128,34 @@ export async function handleEndpointAPI(request, env, now, h) {
         .run();
       return json({ ok: true });
     }
+    if (path === '/api/agent/edr/software') {
+      // The installed-software list is large and changes rarely: it is stored apart from the report and rewritten
+      // only when its content changed (or once a day).
+      let inventory;
+      try {
+        inventory = softwareInventory(await body(256000), now);
+      } catch (error) {
+        fail(400, error.message);
+      }
+      const written = await env.DB.prepare(
+        `INSERT INTO endpoint_software(agent_id,generation,collected_at,received_at,fingerprint,software_cipher)
+      SELECT ?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM scan_agents WHERE id=? AND generation=? AND revoked_at IS NULL)
+      ON CONFLICT(agent_id) DO UPDATE SET generation=excluded.generation,collected_at=excluded.collected_at,received_at=excluded.received_at,fingerprint=excluded.fingerprint,software_cipher=excluded.software_cipher
+      WHERE excluded.generation=endpoint_software.generation AND excluded.collected_at>endpoint_software.collected_at AND (excluded.fingerprint<>endpoint_software.fingerprint OR excluded.collected_at>endpoint_software.collected_at+79200000)`
+      )
+        .bind(
+          agent.id,
+          agent.generation,
+          inventory.collectedAt,
+          now,
+          await digest(JSON.stringify(inventory.items)),
+          await seal(inventory, agent.id + ':endpoint-software'),
+          agent.id,
+          agent.generation
+        )
+        .run();
+      return json({ accepted: !!written.meta?.changes });
+    }
     if (path !== '/api/agent/edr/report') fail(404, 'Adresse de protection inconnue.');
     let snapshot;
     try {
@@ -239,6 +268,18 @@ export async function handleEndpointAPI(request, env, now, h) {
       });
     }
     return json({ endpoints, serverTime: now });
+  }
+  if (path === '/api/edr/software' && request.method === 'GET') {
+    const agent = await permit(url.searchParams.get('id'));
+    const row = await env.DB.prepare('SELECT * FROM endpoint_software WHERE agent_id=? AND generation=?')
+      .bind(agent.id, agent.generation)
+      .first();
+    if (!row) return json({ available: false });
+    return json({
+      available: true,
+      receivedAt: row.received_at,
+      ...(await open(row.software_cipher, agent.id + ':endpoint-software'))
+    });
   }
   if (path === '/api/edr/command-logs' && request.method === 'GET') {
     const commandId = url.searchParams.get('id');

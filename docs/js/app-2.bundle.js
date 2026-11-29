@@ -3268,6 +3268,104 @@ function restoreMemoVersion(item, index, stamp = new Date().toISOString()) {
 }
 
 ;
+/* js/data/compliance.js */
+'use strict';
+
+// Compliance of a machine, computed from what its agent reports. Nothing is guessed: a check the agent could not
+// read is "unknown" and is left out of the score; only confirmed results count.
+const COMPLIANCE_GROUPS = [
+  ['protection', 'Protection'],
+  ['system', 'Système et mises à jour'],
+  ['access', 'Accès et comptes'],
+  ['network', 'Réseau']
+];
+
+function evaluateCompliance(snapshot, now = Date.now()) {
+  const known = !!snapshot;
+  const posture = snapshot?.posture || null;
+  const inventory = snapshot?.inventory || null;
+  const own = snapshot?.wolfguardAntivirus || null;
+  const checks = [];
+  const add = (id, group, label, weight, status, detail, advice = '') => checks.push({id, group, label, weight, status, detail, advice});
+  const layer = (id, label, value, passText, failText, advice, weight = 3) => {
+    if (!known) return add(id, 'protection', label, weight, 'unknown', 'Aucun relevé récent.', 'Attends le prochain relevé du poste.');
+    if (value === 'enabled') add(id, 'protection', label, weight, 'pass', passText);
+    else if (value === 'disabled') add(id, 'protection', label, weight, 'fail', failText, advice);
+    else if (value === 'passive') add(id, 'protection', label, weight, 'warn', 'Géré par un antivirus tiers.', 'Vérifie que cet antivirus est à jour.');
+    else add(id, 'protection', label, weight, 'unknown', 'Non confirmé par le poste.', 'Mets à jour l’agent ou attends le prochain relevé.');
+  };
+  layer('antivirus', 'Antivirus', snapshot?.antivirus, 'Un antivirus est actif.', 'Aucun antivirus actif.', 'Installe ou active l’antivirus depuis l’onglet Protection.');
+  layer('realtime', 'Protection en temps réel', snapshot?.realtime, 'La surveillance permanente est active.', 'La surveillance permanente est suspendue.', 'Réactive la surveillance depuis l’onglet Protection.');
+  layer('signatures', 'Signatures à jour', snapshot?.signatures, 'Les signatures de menaces sont récentes.', 'Les signatures sont trop anciennes.', 'Lance une actualisation des signatures.', 2);
+  layer('firewall', 'Pare-feu', snapshot?.firewall, 'Le pare-feu est actif sur tous les profils.', 'Le pare-feu est désactivé.', 'Active le pare-feu ou applique la politique de protection.');
+  if (snapshot?.platform === 'win32') {
+    if (!own) add('engine', 'protection', 'Moteur WolfGuard', 2, 'unknown', known ? 'Agent trop ancien pour remonter le moteur.' : 'Aucun relevé récent.', 'Mets à jour l’agent.');
+    else if (!own.installed) add('engine', 'protection', 'Moteur WolfGuard', 2, 'warn', 'Le moteur n’est pas installé.', 'Installe le moteur depuis l’onglet Protection.');
+    else if (own.state === 'error') add('engine', 'protection', 'Moteur WolfGuard', 2, 'fail', 'Le moteur signale une erreur.', 'Consulte le journal de l’agent.');
+    else if (!own.enabled) add('engine', 'protection', 'Moteur WolfGuard', 2, 'warn', 'La surveillance est suspendue.', 'Reprends la surveillance depuis l’onglet Protection.');
+    else add('engine', 'protection', 'Moteur WolfGuard', 2, 'pass', 'Le moteur est installé et surveille le poste.');
+  }
+  if (known) {
+    const threats = Number.isSafeInteger(snapshot.activeThreats) ? snapshot.activeThreats : 0;
+    const detected = (own?.quarantine || []).filter(row => row.status === 'detected').length;
+    if (threats > 0 || detected > 0) add('threats', 'protection', 'Menaces actives', 4, 'fail', (threats || detected) + ' menace(s) non traitée(s).', 'Ouvre le journal puis la quarantaine.');
+    else add('threats', 'protection', 'Menaces actives', 4, 'pass', 'Aucune menace active signalée.');
+  }
+
+  const yes = (id, group, label, weight, field, {good, passText, failText, advice, bad = 'fail'}) => {
+    const value = posture?.[field];
+    if (value === 'unknown' || !posture) return add(id, group, label, weight, 'unknown', 'Non remonté par ce poste.', 'L’agent doit avoir des droits suffisants ou être mis à jour.');
+    add(id, group, label, weight, value === good ? 'pass' : bad, value === good ? passText : failText, value === good ? '' : advice);
+  };
+  yes('diskEncryption', 'system', 'Chiffrement du disque', 3, 'diskEncryption', {good: 'yes', passText: 'Le disque système est chiffré.', failText: 'Le disque système n’est pas chiffré.', advice: 'Active BitLocker, FileVault ou LUKS.'});
+  yes('secureBoot', 'system', 'Démarrage sécurisé', 2, 'secureBoot', {good: 'yes', passText: 'Secure Boot est actif.', failText: 'Secure Boot est désactivé.', advice: 'Active Secure Boot dans le firmware.', bad: 'warn'});
+  yes('tpm', 'system', 'Puce TPM', 1, 'tpm', {good: 'yes', passText: 'Une puce TPM est active.', failText: 'Aucune puce TPM active.', advice: 'Active le TPM dans le firmware.', bad: 'warn'});
+  yes('autoUpdates', 'system', 'Mises à jour automatiques', 2, 'autoUpdates', {good: 'yes', passText: 'Les mises à jour automatiques sont actives.', failText: 'Les mises à jour automatiques sont désactivées.', advice: 'Réactive les mises à jour automatiques.', bad: 'warn'});
+  yes('pendingReboot', 'system', 'Redémarrage en attente', 1, 'pendingReboot', {good: 'no', passText: 'Aucun redémarrage en attente.', failText: 'Un redémarrage est en attente.', advice: 'Redémarre le poste pour finir les mises à jour.', bad: 'warn'});
+  if (!posture || !posture.lastUpdateAt) add('updates', 'system', 'Dernière mise à jour installée', 3, 'unknown', 'Date non remontée.', 'L’agent n’a pas pu lire l’historique des mises à jour.');
+  else {
+    const days = Math.floor((now - posture.lastUpdateAt) / 86400000);
+    add('updates', 'system', 'Dernière mise à jour installée', 3, days <= 45 ? 'pass' : days <= 90 ? 'warn' : 'fail', 'Il y a ' + Math.max(0, days) + ' jour' + (days > 1 ? 's' : '') + '.', days <= 45 ? '' : 'Installe les mises à jour du système.');
+  }
+  if (inventory?.bootTime && Number.isFinite(Date.parse(inventory.bootTime))) {
+    const days = Math.floor((now - Date.parse(inventory.bootTime)) / 86400000);
+    add('uptime', 'system', 'Dernier redémarrage', 1, days <= 30 ? 'pass' : 'warn', days < 1 ? 'Redémarré aujourd’hui.' : 'Il y a ' + days + ' jour' + (days > 1 ? 's' : '') + '.', days <= 30 ? '' : 'Redémarre le poste régulièrement.');
+  }
+  const drives = (inventory?.drives || []).filter(row => row.size > 0);
+  if (drives.length) {
+    const worst = drives.reduce((a, b) => (b.free / b.size < a.free / a.size ? b : a));
+    const ratio = worst.free / worst.size;
+    add('diskSpace', 'system', 'Espace disque libre', 1, ratio >= 0.1 ? 'pass' : ratio >= 0.05 ? 'warn' : 'fail', Math.round(ratio * 100) + ' % libre sur ' + worst.name + '.', ratio >= 0.1 ? '' : 'Libère de l’espace sur ce disque.');
+  }
+
+  yes('uac', 'access', 'Contrôle de compte utilisateur (UAC)', 2, 'uacEnabled', {good: 'yes', passText: 'L’UAC est actif.', failText: 'L’UAC est désactivé.', advice: 'Réactive l’UAC.'});
+  yes('rdp', 'access', 'Bureau à distance Windows (RDP)', 2, 'rdpEnabled', {good: 'no', passText: 'Le RDP est désactivé.', failText: 'Le RDP est activé.', advice: 'Désactive le RDP s’il n’est pas indispensable.', bad: 'warn'});
+  yes('autoLogon', 'access', 'Ouverture de session automatique', 2, 'autoLogon', {good: 'no', passText: 'Aucune ouverture de session automatique.', failText: 'Une session s’ouvre sans mot de passe.', advice: 'Désactive l’ouverture automatique de session.'});
+  yes('guest', 'access', 'Compte invité', 1, 'guestEnabled', {good: 'no', passText: 'Le compte invité est désactivé.', failText: 'Le compte invité est activé.', advice: 'Désactive le compte invité.', bad: 'warn'});
+  yes('smb1', 'access', 'Protocole SMBv1', 2, 'smb1Enabled', {good: 'no', passText: 'SMBv1 est désactivé.', failText: 'SMBv1, protocole obsolète, est activé.', advice: 'Désactive SMBv1.'});
+  yes('sshRoot', 'access', 'Connexion SSH en root', 2, 'sshRootLogin', {good: 'no', passText: 'Le root ne peut pas se connecter en SSH.', failText: 'Le root peut se connecter en SSH.', advice: 'Mets PermitRootLogin à no.'});
+  if (!posture || posture.localAdmins < 0) add('admins', 'access', 'Administrateurs locaux', 1, 'unknown', 'Non remonté par ce poste.');
+  else add('admins', 'access', 'Administrateurs locaux', 1, posture.localAdmins <= 3 ? 'pass' : 'warn', posture.localAdmins + ' compte(s) administrateur.', posture.localAdmins <= 3 ? '' : 'Réduis le nombre d’administrateurs locaux.');
+  if (posture && posture.screenLockSeconds > 0) add('screenLock', 'access', 'Verrouillage automatique', 1, posture.screenLockSeconds <= 900 ? 'pass' : 'warn', 'Après ' + Math.round(posture.screenLockSeconds / 60) + ' min.', posture.screenLockSeconds <= 900 ? '' : 'Réduis le délai à 15 minutes.');
+
+  if (!posture || posture.listeningPorts < 0) add('ports', 'network', 'Ports en écoute', 1, 'unknown', 'Non remonté par ce poste.');
+  else add('ports', 'network', 'Ports en écoute', 1, posture.listeningPorts <= 60 ? 'pass' : 'warn', posture.listeningPorts + ' port(s) TCP en écoute.', posture.listeningPorts <= 60 ? '' : 'Vérifie les services exposés.');
+
+  const counted = checks.filter(check => check.status !== 'unknown');
+  const total = counted.reduce((sum, check) => sum + check.weight, 0);
+  const earned = counted.reduce((sum, check) => sum + check.weight * (check.status === 'pass' ? 1 : check.status === 'warn' ? 0.5 : 0), 0);
+  const score = total ? Math.round((earned / total) * 100) : null;
+  return {
+    score,
+    grade: score === null ? 'unknown' : score >= 85 ? 'good' : score >= 60 ? 'fair' : 'poor',
+    checked: counted.length,
+    total: checks.length,
+    counts: {pass: checks.filter(c => c.status === 'pass').length, warn: checks.filter(c => c.status === 'warn').length, fail: checks.filter(c => c.status === 'fail').length, unknown: checks.length - counted.length},
+    checks
+  };
+}
+
+;
 /* js/data/memo-export.js */
 'use strict';
 
@@ -13192,7 +13290,7 @@ const agentsWorkspace = (() => {
       detailTab=id;
       for(const button of find('#agentDetailsBody').querySelectorAll('[data-record-tab]')){const active=button.dataset.recordTab===id;button.setAttribute('aria-selected',String(active));button.tabIndex=active?0:-1;if(active&&focus)button.focus({preventScroll:true});}
       for(const panel of find('#agentDetailsBody').querySelectorAll('[role="tabpanel"]'))panel.hidden=panel.id!=='agentRecord-'+id;
-      syncJournal();syncProtection();syncHistory();
+      syncJournal();syncProtection();syncHistory();syncSoftware();
     }
     let historyAgent=null;
     function syncHistory(){
@@ -13208,6 +13306,44 @@ const agentsWorkspace = (() => {
     function syncJournal(){
       const agent=agents.find(item=>item.id===detailAgentId);
       if(detailTab==='journal'&&agent&&!agent.local&&can('edr.read',agent)&&workspaceModules.allows('edr'))journal.show(find('[data-agent-journal]'),agent);else journal.hide();
+    }
+    // Compliance tab: score, then each check with its explanation and the advice to fix it.
+    const CHECK_ICON={pass:'✓',warn:'!',fail:'✕',unknown:'?'},GRADE_LABEL={good:'Conforme',fair:'À améliorer',poor:'Non conforme',unknown:'Non évaluable'};
+    function complianceHTML(compliance,agent,snapshot,edrAllowed){
+      const inventory=snapshot?.inventory,gib=value=>(value/1073741824).toFixed(value>=10737418240?0:1)+' Go';
+      const groupsHTML=COMPLIANCE_GROUPS.map(([id,label])=>{
+        const rows=compliance.checks.filter(check=>check.group===id);if(!rows.length)return '';
+        return '<section class="agent-compliance-group"><h4>'+esc(label)+'<small>'+rows.filter(row=>row.status==='pass').length+' / '+rows.length+'</small></h4>'+rows.map(check=>'<div class="agent-compliance-check" data-status="'+check.status+'" data-check-id="'+check.id+'"><span class="agent-compliance-mark" aria-hidden="true">'+CHECK_ICON[check.status]+'</span><div><strong>'+esc(check.label)+'</strong><small>'+esc(check.detail)+'</small>'+(check.advice&&check.status!=='pass'?'<em>'+esc(check.advice)+'</em>':'')+'</div><span class="agent-compliance-state">'+({pass:'Conforme',warn:'À surveiller',fail:'Non conforme',unknown:'Non confirmé'})[check.status]+'</span></div>').join('')+'</section>';
+      }).join('');
+      const drives=(inventory?.drives||[]).filter(row=>row.size>0).map(row=>{const used=Math.round((row.size-row.free)/row.size*100);return '<div class="agent-resource-drive"><span>'+esc(row.name)+'</span><i class="agent-resource-bar" data-level="'+(used>=95?'bad':used>=90?'warn':'good')+'"><b style="width:'+used+'%"></b></i><small>'+gib(row.free)+' libres sur '+gib(row.size)+'</small></div>';}).join('');
+      const boot=inventory?.bootTime&&Number.isFinite(Date.parse(inventory.bootTime))?Date.parse(inventory.bootTime):0;
+      const collected=protections.get(agent.id)?.collectedAt;
+      return '<div class="agent-record-page-heading"><h3>Conformité du poste</h3><span class="agent-record-report-time">'+settingsIcon('clock')+'<span>'+esc(snapshot&&collected?'Relevé du '+timestamp(collected):'Aucun relevé récent')+'</span></span></div>'
+        +'<section class="agent-compliance-summary" data-grade="'+compliance.grade+'"><div class="agent-compliance-ring" style="--score:'+(compliance.score??0)+'%" role="img" aria-label="Score de conformité '+(compliance.score===null?'indisponible':compliance.score+' sur 100')+'"><strong>'+(compliance.score===null?'—':compliance.score)+'</strong><small>/ 100</small></div><div class="agent-compliance-verdict"><strong>'+GRADE_LABEL[compliance.grade]+'</strong><p>'+(compliance.score===null?'Le poste n’a remonté aucune information exploitable pour le moment.':compliance.checked+' contrôle'+(compliance.checked>1?'s':'')+' évalué'+(compliance.checked>1?'s':'')+' sur '+compliance.total+(compliance.counts.unknown?' · '+compliance.counts.unknown+' non confirmé'+(compliance.counts.unknown>1?'s':'')+' par l’agent':'')+'.')+'</p><div class="agent-compliance-counts"><span data-status="pass">'+compliance.counts.pass+' conforme'+(compliance.counts.pass>1?'s':'')+'</span><span data-status="warn">'+compliance.counts.warn+' à surveiller</span><span data-status="fail">'+compliance.counts.fail+' non conforme'+(compliance.counts.fail>1?'s':'')+'</span></div></div>'+(edrAllowed&&!agent.local?'<button type="button" class="settings-btn" data-open-record-pane="protection">Gérer la protection</button>':'')+'</section>'
+        +'<div class="agent-compliance-layout"><div class="agent-compliance-groups">'+groupsHTML+'</div><aside class="agent-record-card agent-resources"><header><h3><span aria-hidden="true">'+settingsIcon('server')+'</span>Ressources</h3></header><dl><div><dt>Processeur</dt><dd>'+esc(inventory?.cpu||'Non renseigné')+(inventory?.logicalProcessors?' · '+inventory.logicalProcessors+' cœurs':'')+'</dd></div><div><dt>Mémoire</dt><dd>'+(inventory?.memoryBytes?gib(inventory.memoryBytes):'Non renseignée')+'</dd></div><div><dt>Démarré le</dt><dd>'+(boot?esc(timestamp(boot)):'Non renseigné')+'</dd></div><div><dt>Fabricant</dt><dd>'+esc([inventory?.manufacturer,inventory?.model].filter(Boolean).join(' ')||'Non renseigné')+'</dd></div></dl>'+(drives?'<h4>Disques</h4>'+drives:'')+'</aside></div>';
+    }
+    // Software tab: loaded on demand (the list is stored apart from the protection report) and filtered locally.
+    let softwareView={id:null,loading:false,error:'',data:null,query:'',at:0};
+    function softwareHTML(){
+      const view=softwareView,data=view.data;
+      if(view.loading&&!data)return '<p class="agent-software-empty" role="status">Chargement de l’inventaire…</p>';
+      if(view.error)return '<p class="agent-software-empty" role="alert">'+esc(view.error)+'</p>';
+      if(!data?.available)return '<p class="agent-software-empty">Aucun inventaire reçu pour l’instant. Les agents récents envoient leur liste de logiciels dans l’heure qui suit leur démarrage.</p>';
+      const query=normalized(view.query),rows=data.items.filter(row=>!query||normalized(row.name+' '+row.publisher+' '+row.version).includes(query));
+      return '<div class="agent-software-bar"><label class="agent-software-search">'+settingsIcon('search')+'<input type="search" data-software-search placeholder="Rechercher un logiciel, un éditeur ou une version" value="'+esc(view.query)+'" aria-label="Rechercher dans les logiciels"></label><span>'+rows.length+' sur '+data.total+' logiciel'+(data.total>1?'s':'')+(data.truncated?' (liste limitée à '+data.items.length+')':'')+'</span><span>Relevé du '+esc(timestamp(data.collectedAt))+'</span></div>'
+        +(rows.length?'<div class="agent-software-table" role="table"><div class="agent-software-head" role="row"><span>Logiciel</span><span>Version</span><span>Éditeur</span></div>'+rows.map(row=>'<div role="row"><span title="'+esc(row.name)+'">'+esc(row.name)+'</span><span><code>'+esc(row.version||'—')+'</code></span><span title="'+esc(row.publisher)+'">'+esc(row.publisher||'—')+'</span></div>').join('')+'</div>':'<p class="agent-software-empty">Aucun logiciel ne correspond.</p>');
+    }
+    function paintSoftware(){const host=find('[data-agent-software]');if(!host)return;const typing=document.activeElement?.hasAttribute?.('data-software-search');host.innerHTML=softwareHTML();if(typing){const input=host.querySelector('[data-software-search]');input?.focus({preventScroll:true});input?.setSelectionRange(input.value.length,input.value.length);}}
+    async function syncSoftware(){
+      const host=find('[data-agent-software]'),agent=agents.find(row=>row.id===detailAgentId);
+      if(!host||detailTab!=='software'||!agent||agent.local||!can('edr.read',agent)||!workspaceModules.allows('edr'))return;
+      if(softwareView.id!==agent.id)softwareView={id:agent.id,loading:false,error:'',data:null,query:'',at:0};
+      if(!softwareView.loading&&Date.now()-softwareView.at>60000){
+        softwareView.loading=true;paintSoftware();const id=agent.id;
+        try{const data=await WolfGuardCloud.agentRequest('edr/software?id='+encodeURIComponent(id),undefined,{signal});if(softwareView.id===id){softwareView.data=data;softwareView.error='';}}
+        catch(error){if(softwareView.id===id&&!signal.aborted)softwareView.error='Inventaire indisponible : '+error.message;}
+        finally{if(softwareView.id===id){softwareView.loading=false;softwareView.at=Date.now();}if(live())paintSoftware();}
+      }else paintSoftware();
     }
     function renderDetails() {
       if (!detailAgentId || !live()) return;
@@ -13230,12 +13366,14 @@ const agentsWorkspace = (() => {
       const ownState=!snapshot||!own?'unknown':!own.installed?'missing':!own.enabled?'paused':own.state==='error'?'error':own.state==='ready'?'ready':['scanning','updating','installing'].includes(own.state)?'running':'unknown';
       const ownLabel = !snapshot ? 'État non confirmé' : !own ? 'Agent à mettre à jour' : !own.installed ? 'Moteur à installer' : !own.enabled ? 'Surveillance suspendue' : ({ready:'Surveillance réactive',scanning:'Analyse en cours',updating:'Signatures en cours',installing:'Installation en cours',error:'Intervention nécessaire'})[own.state]||'État à confirmer';
       const connected = stale ? 'À confirmer' : agent.online ? 'Connecté' : 'Hors ligne';
-      const posture = ['antivirus','realtime','firewall','signatures'].filter(field=>snapshot?.[field]==='enabled').length;
+      const compliance = evaluateCompliance(snapshot);
       const detailsOpen = find('#agentDetailsTechnical')?.open, policyOpen = find('#agentDetailsPolicy')?.open;
       find('#agentDetailsTarget').textContent = agent.name;
       find('#agentDetailsTitle').textContent = agent.name;
       const tabs=[['overview','Vue d’ensemble','layout-dashboard'],['history','Historique','history'],['tools','Outils','wrench'],['details','Détails','sliders-horizontal']];
       if(edrAllowed&&!agent.local)tabs.splice(1,0,['protection','Protection','shield-check'],['quarantine','Quarantaine','lock'],['journal','Journal','list']);else protectionControls.close();
+      tabs.splice(1,0,['compliance','Conformité','shield-check']);
+      if(edrAllowed&&!agent.local)tabs.splice(tabs.findIndex(([id])=>id==='history'),0,['software','Logiciels','package']);
       if(!tabs.some(([id])=>id===detailTab)){detailTab='overview';journal.close();}
       const panel=name=>'id="agentRecord-'+name+'" role="tabpanel" aria-labelledby="agentRecordTab-'+name+'" '+(detailTab===name?'':'hidden');
       const sectionHeading=(icon,title,extra='')=>'<header><h3><span aria-hidden="true">'+settingsIcon(icon)+'</span>'+title+'</h3>'+extra+'</header>';
@@ -13263,7 +13401,8 @@ const agentsWorkspace = (() => {
               <div data-metric="blocks" data-known="${Number.isSafeInteger(endpoint?.blocks)&&endpoint.blocks>=0}"><strong>${metric(endpoint?.blocks)}</strong><span>${settingsIcon('lock')}Blocages · 24 h</span></div>
               <div data-metric="threats" data-alert="${snapshot?.activeThreats>0}" data-known="${Number.isSafeInteger(snapshot?.activeThreats)&&snapshot.activeThreats>=0}"><strong>${metric(snapshot?.activeThreats)}</strong><span>${settingsIcon('shield-alert')}Menaces actives</span></div>
             </div>
-            <div class="agent-record-posture" style="--score:${Math.round(posture/4*100)}%" data-score="${posture}" role="img" aria-label="${posture} protection${posture>1?'s':''} sur 4 actives"><strong>${snapshot?posture+'/4':'—'}</strong><small>protections</small></div>
+            <div class="agent-record-posture" style="--score:${compliance.score??0}%" data-score="${compliance.score??0}" data-grade="${compliance.grade}" role="img" aria-label="Conformité ${compliance.score===null?'indisponible':compliance.score+' sur 100'}"><strong>${compliance.score===null?'—':compliance.score}</strong><small>conformité</small></div>
+
           </section>
           ${stale||!agent.online?'<p class="agent-record-notice">'+(stale?'Le service est indisponible. Les états restent à confirmer.':'Poste hors ligne. Les protections actuelles ne sont pas confirmées.')+'</p>':''}
           <section ${panel('overview')}>
@@ -13289,6 +13428,8 @@ const agentsWorkspace = (() => {
             </div>
             ${(snapshot?.warnings||[]).map(message=>'<p class="agent-record-notice">'+esc(message)+'</p>').join('')}
           </section>
+          <section ${panel('compliance')}>${complianceHTML(compliance,agent,snapshot,edrAllowed)}</section>
+          ${edrAllowed&&!agent.local?'<section '+panel('software')+'><div class="agent-record-page-heading"><h3>Logiciels installés</h3></div><div data-agent-software></div></section>':''}
           ${edrAllowed&&!agent.local?'<section '+panel('protection')+'><div class="agent-record-page-heading"><h3>Protection du poste</h3></div><div data-agent-protection></div></section><section '+panel('quarantine')+'><div class="agent-record-page-heading"><h3>Quarantaine</h3></div><div data-agent-quarantine></div></section><section '+panel('journal')+'><div class="agent-record-page-heading"><h3>Journal de l’agent</h3></div><div data-agent-journal></div></section>':''}
           <section ${panel('history')}><div data-agent-history></div></section>
           <section ${panel('tools')} class="agent-record-tools">
@@ -13313,12 +13454,12 @@ const agentsWorkspace = (() => {
         </div>
       </div>`;
       if (html !== detailHTML) {
-        const preserved=[find('[data-agent-protection]'),find('[data-agent-quarantine]'),find('[data-agent-history]')].filter(Boolean);
+        const preserved=[find('[data-agent-protection]'),find('[data-agent-quarantine]'),find('[data-agent-history]'),find('[data-agent-software]')].filter(Boolean);
         const activeProtection=document.activeElement?.dataset.protectionField||document.activeElement?.dataset.protectionAction;
         const scrollTop=find('.agent-record-content')?.scrollTop||0;
         const focused = document.activeElement, action = focused?.dataset.detailAction, update = focused?.dataset.agentInstallUpdate, tab = focused?.dataset.recordTab, log = focused?.hasAttribute('data-record-journal'), revoke = focused?.dataset.recordRevoke, disclosure = focused?.tagName==='SUMMARY'&&focused.parentElement?.id;
         find('#agentDetailsBody').innerHTML = html; detailHTML = html;
-        for(const node of preserved){const selector=node.hasAttribute('data-agent-protection')?'[data-agent-protection]':node.hasAttribute('data-agent-quarantine')?'[data-agent-quarantine]':'[data-agent-history]';find(selector)?.replaceWith(node);}
+        for(const node of preserved){const selector=node.hasAttribute('data-agent-protection')?'[data-agent-protection]':node.hasAttribute('data-agent-quarantine')?'[data-agent-quarantine]':node.hasAttribute('data-agent-software')?'[data-agent-software]':'[data-agent-history]';find(selector)?.replaceWith(node);}
         if(activeProtection)find('[data-protection-field="'+CSS.escape(activeProtection)+'"],[data-protection-action="'+CSS.escape(activeProtection)+'"]')?.focus({preventScroll:true});
         find('.agent-record-content').scrollTop=scrollTop;
         if (action) (find('[data-detail-action="' + CSS.escape(action) + '"]:not(:disabled)') || find('#agentDetailsClose')).focus({preventScroll:true});
@@ -13327,7 +13468,7 @@ const agentsWorkspace = (() => {
         else if(tab)find('[data-record-tab="'+CSS.escape(tab)+'"]')?.focus({preventScroll:true});
         else if(disclosure)find('#'+CSS.escape(disclosure)+' summary')?.focus({preventScroll:true});
       }
-      syncJournal();syncProtection();syncHistory();
+      syncJournal();syncProtection();syncHistory();syncSoftware();
     }
     async function refresh() {
       if (!live() || busy || selecting || revoking || bulkBusy || groupsBusy || dragged.length) return;
@@ -13555,6 +13696,7 @@ const agentsWorkspace = (() => {
     const closeRecord=async()=>{if(await protectionControls.beforeLeave()&&live())dismissDetails(true);};
     find('#agentDetailsClose').onclick = closeRecord;
     find('#agentDetailsRefresh').onclick = async()=>{await refresh();await protectionControls.refresh();};
+    find('#agentDetailsPanel').addEventListener('input', event => { if (event.target.matches?.('[data-software-search]')) { softwareView.query = event.target.value; paintSoftware(); } }, {signal});
     find('#agentDetailsPanel').addEventListener('cancel', event => { event.preventDefault(); closeRecord(); }, {signal});
     find('#agentDetailsPanel').addEventListener('keydown', event => event.stopPropagation(), {signal});
     find('#agentDetailsBody').onclick = async event => {

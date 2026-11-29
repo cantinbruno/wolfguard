@@ -1,9 +1,62 @@
-import {readFile,stat} from 'node:fs/promises';
+import {readFile,stat,readdir} from 'node:fs/promises';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
 import {createHash} from 'node:crypto';
 const signalState=value=>value===true?'enabled':value===false?'disabled':'unknown';
 async function command(run,file,args,signal){try{return {ok:true,output:await run(file,args,{signal,timeout:10000,maxBytes:200000})};}catch{return {ok:false,output:''};}}
+
+const yesNo=value=>value===true?'yes':value===false?'no':'unknown';
+// Read-only security posture for Linux and macOS. A check that cannot be read stays "unknown".
+export async function collectPosixPosture({platform=process.platform,run,read=readFile,metadata=stat,signal}={}){
+  const posture={diskEncryption:'unknown',secureBoot:'unknown',tpm:'unknown',pendingReboot:'unknown',rdpEnabled:'unknown',uacEnabled:'unknown',autoLogon:'unknown',guestEnabled:'unknown',smb1Enabled:'unknown',sshRootLogin:'unknown',autoUpdates:'unknown',lastUpdateAt:0,pendingUpdates:-1,listeningPorts:-1,localAdmins:-1,screenLockSeconds:-1};
+  const exists=async file=>{try{await metadata(file);return true;}catch{return false;}};
+  if(platform==='darwin'){
+    const vault=await command(run,'/usr/bin/fdesetup',['status'],signal);
+    if(vault.ok)posture.diskEncryption=/FileVault is On/i.test(vault.output)?'yes':/FileVault is Off/i.test(vault.output)?'no':'unknown';
+    const guest=await command(run,'/usr/bin/defaults',['read','/Library/Preferences/com.apple.loginwindow','GuestEnabled'],signal);
+    if(guest.ok)posture.guestEnabled=yesNo(guest.output.trim()==='1');
+    const auto=await command(run,'/usr/bin/defaults',['read','/Library/Preferences/com.apple.SoftwareUpdate','AutomaticCheckEnabled'],signal);
+    if(auto.ok)posture.autoUpdates=yesNo(auto.output.trim()==='1');
+    const logon=await command(run,'/usr/bin/defaults',['read','/Library/Preferences/com.apple.loginwindow','autoLoginUser'],signal);
+    posture.autoLogon=logon.ok&&logon.output.trim()?'yes':'no';
+    const admins=await command(run,'/usr/bin/dscl',['.','-read','/Groups/admin','GroupMembership'],signal);
+    if(admins.ok)posture.localAdmins=admins.output.replace(/^GroupMembership:/,'').trim().split(/\s+/).filter(Boolean).length;
+    const listen=await command(run,'/usr/sbin/netstat',['-an','-p','tcp'],signal);
+    if(listen.ok)posture.listeningPorts=listen.output.split('\n').filter(line=>/\bLISTEN\b/.test(line)).length;
+  }else{
+    const blocks=await command(run,'/usr/bin/lsblk',['-rno','TYPE'],signal);
+    if(blocks.ok)posture.diskEncryption=blocks.output.split('\n').some(line=>line.trim()==='crypt')?'yes':'no';
+    if(await exists('/sys/firmware/efi')){
+      try{
+        const names=await readdir('/sys/firmware/efi/efivars');
+        const name=names.find(value=>value.startsWith('SecureBoot-'));
+        if(name){const data=await read('/sys/firmware/efi/efivars/'+name);posture.secureBoot=yesNo(data.at(-1)===1);}
+      }catch{}
+    }
+    if(await exists('/sys/class/tpm/tpm0'))posture.tpm='yes';else posture.tpm='no';
+    posture.pendingReboot=yesNo(await exists('/var/run/reboot-required')||await exists('/run/reboot-required'));
+    try{const ssh=await read('/etc/ssh/sshd_config','utf8');posture.sshRootLogin=/^\s*PermitRootLogin\s+yes\b/mi.test(ssh)?'yes':'no';}catch{}
+    try{const apt=await read('/etc/apt/apt.conf.d/20auto-upgrades','utf8');posture.autoUpdates=/Unattended-Upgrade\s+"1"/.test(apt)?'yes':'no';}catch{}
+    for(const file of ['/var/lib/apt/periodic/update-success-stamp','/var/log/dpkg.log','/var/log/yum.log','/var/log/dnf.log'])try{const info=await metadata(file);posture.lastUpdateAt=Math.round(info.mtimeMs);break;}catch{}
+    try{const group=await read('/etc/group','utf8');const names=new Set();for(const line of group.split('\n')){const [name,,,members]=line.split(':');if(['sudo','wheel','admin'].includes(name)&&members)members.split(',').filter(Boolean).forEach(member=>names.add(member));}posture.localAdmins=names.size;}catch{}
+    const sockets=await command(run,'/usr/bin/ss',['-H','-ltn'],signal);
+    if(sockets.ok)posture.listeningPorts=sockets.output.split('\n').filter(line=>line.trim()).length;
+  }
+  return posture;
+}
+// Installed software. Bounded by the caller; only names, versions and publishers leave the machine.
+export async function collectPosixSoftware({platform=process.platform,run,signal}={}){
+  const items=[];
+  if(platform==='darwin'){
+    const apps=await command(run,'/usr/sbin/system_profiler',['SPApplicationsDataType','-json'],signal);
+    if(apps.ok)try{for(const row of JSON.parse(apps.output).SPApplicationsDataType||[])items.push({name:String(row._name||''),version:String(row.version||''),publisher:String(row.obtained_from||'')});}catch{}
+  }else{
+    let packages=await command(run,'/usr/bin/dpkg-query',['-W','-f=${binary:Package}\t${Version}\n'],signal);
+    if(!packages.ok)packages=await command(run,'/usr/bin/rpm',['-qa','--qf','%{NAME}\t%{VERSION}-%{RELEASE}\n'],signal);
+    if(packages.ok)for(const line of packages.output.split(/\r?\n/)){const [name,version]=line.split('\t');if(name)items.push({name,version:version||'',publisher:''});}
+  }
+  return {collectedAt:Date.now(),total:items.length,items};
+}
 
 export async function collectPosixEndpoint({platform=process.platform,run,read=readFile,metadata=stat,signal}={}){
   const result={collectedAt:Date.now(),platform,supported:true,provider:'Antivirus non confirmé',antivirus:'unknown',realtime:'unknown',firewall:'unknown',signatures:'unknown',canEnforce:false,events:[],warnings:[]};
@@ -60,6 +113,7 @@ export async function collectPosixEndpoint({platform=process.platform,run,read=r
     if(/Status:\s*active/i.test(ufw.output))result.firewall='enabled';else if(/Status:\s*inactive/i.test(ufw.output))result.firewall='disabled';
     else{const firewalld=await command(run,'/usr/bin/firewall-cmd',['--state'],signal);if(firewalld.ok&&firewalld.output.trim()==='running')result.firewall='enabled';}
   }
+  result.posture=await collectPosixPosture({platform,run,read,metadata,signal});
   try{const info=await metadata(new URL('./endpoint-posix.mjs',import.meta.url));result.canEnforce=process.getuid?.()===0&&info.uid===0&&(info.mode&0o022)===0;}catch{}
   result.events=result.events.slice(0,100);return result;
 }
