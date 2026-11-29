@@ -24045,6 +24045,37 @@ button.agents-alerts:focus-visible{outline:2px solid var(--agents-accent);outlin
 .agent-record-hero-meta svg{display:inline-block;vertical-align:-2px;margin-right:6px}
 @media(max-width:700px){.agent-record-hero{grid-template-columns:auto minmax(0,1fr);grid-template-areas:"avatar main" "score score" "stats stats"}.agent-record-hero>.agent-record-posture{justify-self:start}.agent-record-hero>.agent-record-counters{grid-template-columns:minmax(0,1fr)}.agent-record-hero .agent-record-counters>div{justify-content:flex-start}}
 
+/* css/record-extra.css */
+/* Onglets Vulnérabilités et Chronologie de la fiche de poste. */
+.agent-vuln-summary{display:flex;flex-wrap:wrap;gap:14px 20px;align-items:center;justify-content:space-between;margin:0 0 16px;padding:18px 20px;border:1px solid var(--agents-line,#2c4056);border-left:5px solid #5b6b82;border-radius:16px;background:var(--ui-sidebar,#101c2b)}
+.agent-vuln-summary[data-tone=good]{border-left-color:#3ecf8e}.agent-vuln-summary[data-tone=warn]{border-left-color:#f2c14e}.agent-vuln-summary[data-tone=bad]{border-left-color:#ff6b7a}
+.agent-vuln-summary>div{min-width:0;flex:1 1 320px}
+.agent-vuln-summary strong{font-size:1.0625rem}.agent-vuln-summary p{margin:4px 0;font-size:.875rem;color:var(--ui-muted,#8793a8)}.agent-vuln-summary small{font-size:.75rem;color:var(--ui-muted,#8793a8)}
+.agent-vuln-list{display:grid;gap:10px}
+.agent-vuln{border:1px solid var(--agents-line,#2c4056);border-radius:14px;background:var(--ui-sidebar,#101c2b);overflow:hidden}
+.agent-vuln[data-applicability=version-in-range]{border-color:color-mix(in srgb,#ff6b7a 50%,var(--agents-line,#2c4056))}
+.agent-vuln summary{display:grid;grid-template-columns:auto minmax(120px,.8fr) minmax(0,2fr) auto;gap:14px;align-items:center;padding:13px 16px;cursor:pointer;list-style:none}
+.agent-vuln summary::-webkit-details-marker{display:none}
+.agent-vuln summary:hover{background:rgba(127,127,127,.06)}
+.agent-vuln summary:focus-visible{outline:2px solid var(--workspace-edr,#f3dc78);outline-offset:-2px}
+.agent-vuln-kind{padding:2px 9px;border-radius:6px;font-size:.6875rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;background:color-mix(in srgb,var(--workspace-edr,#f3dc78) 15%,transparent);color:var(--workspace-edr,#f3dc78)}
+.agent-vuln-title{font-size:.8125rem;color:var(--ui-muted,#8793a8);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.agent-vuln-body{padding:4px 18px 16px;border-top:1px solid var(--agents-line,#2c4056)}
+.agent-vuln-body dl{margin:0;padding:0}.agent-vuln-body dl>div{display:grid;grid-template-columns:150px minmax(0,1fr);gap:12px;padding:8px 0;border-bottom:1px solid color-mix(in srgb,var(--agents-line,#2c4056) 55%,transparent);font-size:.875rem}
+.agent-vuln-body dl>div:last-child{border:0}.agent-vuln-body dt{color:var(--ui-muted,#8793a8)}.agent-vuln-body dd{margin:0;overflow-wrap:anywhere}
+.agent-vuln-body a{color:var(--workspace-edr,#f3dc78)}
+.agent-vuln-solution{margin:10px 0 0;padding:12px 14px;border-radius:10px;background:var(--ui-page,#0b1420);font-size:.8125rem;line-height:1.6;color:var(--ui-muted,#9fb0c9)}
+.agent-vuln-solution b{color:var(--ui-text,#e6edf6)}
+.agent-timeline-bar{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between;margin:0 0 14px}
+.agent-seg{display:inline-flex;flex-wrap:wrap;border:1px solid var(--agents-line,#2c4056);border-radius:10px;overflow:hidden;background:var(--ui-sidebar,#101c2b)}
+.agent-seg button{padding:8px 14px;border:0;border-right:1px solid var(--agents-line,#2c4056);background:none;color:var(--ui-muted,#8793a8);font:inherit;font-size:.8125rem;cursor:pointer}
+.agent-seg button:last-child{border-right:0}
+.agent-seg button[aria-pressed=true]{background:color-mix(in srgb,var(--workspace-edr,#f3dc78) 16%,var(--ui-sidebar,#101c2b));color:var(--workspace-edr,#f3dc78);font-weight:600}
+.agent-seg button:focus-visible{outline:2px solid var(--workspace-edr,#f3dc78);outline-offset:-2px}
+.agent-timeline-list{border:1px solid var(--agents-line,#2c4056);border-radius:14px;background:var(--ui-sidebar,#101c2b);padding:8px 10px}
+.agent-timeline-more{text-align:center;margin:16px 0 0}
+@media(max-width:800px){.agent-vuln summary{grid-template-columns:auto minmax(0,1fr) auto}.agent-vuln-title{grid-column:1/-1;white-space:normal}.agent-vuln-body dl>div{grid-template-columns:minmax(0,1fr)}}
+
 /* css/vault-detail.css */
 /* Coffre : fiche en une colonne lisible, une ligne par champ (libellé à gauche, valeur et actions à droite). */
 .vault-view .vault-view-body {

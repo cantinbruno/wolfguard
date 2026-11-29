@@ -1,8 +1,9 @@
-param([ValidateSet('collect','software','fix','enable-protection','quick-scan')][string]$Operation='collect',[ValidateSet('','smb1','rdp','guest','autologon')][string]$Fix='',[switch]$Deep)
+param([ValidateSet('collect','software','fix','enable-protection','quick-scan')][string]$Operation='collect',[ValidateSet('','smb1','rdp','guest','autologon','asr-audit','asr-block')][string]$Fix='',[switch]$Deep)
 $ErrorActionPreference='Stop'
 [Console]::OutputEncoding=New-Object Text.UTF8Encoding($false)
 $identity=[Security.Principal.WindowsIdentity]::GetCurrent()
 $admin=(New-Object Security.Principal.WindowsPrincipal($identity)).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+$asrRules=@('D4F940AB-401B-4EFC-AADC-AD5F3C50688A','5BEB7EFE-FD9A-4556-801D-275E5FFC04CC','9E6C4E1F-7D60-472F-BA1A-A39EF669E4B2','75668C1F-73B5-4CF0-BB93-3ECF5CB7CC84','92E97FA1-2EDF-4476-BDD6-9DD0B4DDDC7B','BE9BA2D9-53EA-4CDC-84E5-9B1EEEE46550','D3E037E1-3EB8-44C8-A917-57927947596D')
 if($Operation -eq 'fix'){
   # Fixed remediations, one branch per allowed name. Needs administrator rights; changes nothing otherwise.
   try{
@@ -12,10 +13,17 @@ if($Operation -eq 'fix'){
       'rdp'{Set-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server' -Name fDenyTSConnections -Value 1;Disable-NetFirewallRule -DisplayGroup 'Remote Desktop','Bureau à distance' -ErrorAction SilentlyContinue;$message='Bureau à distance désactivé.'}
       'guest'{Disable-LocalUser -Name Guest -ErrorAction Stop;$message='Compte invité désactivé.'}
       'autologon'{Set-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon' -Name AutoAdminLogon -Value '0';Remove-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon' -Name DefaultPassword -ErrorAction SilentlyContinue;$message='Ouverture de session automatique désactivée.'}
+      {$_ -in 'asr-audit','asr-block'}{
+        $status=Get-MpComputerStatus -ErrorAction Stop
+        if(-not $status.AMServiceEnabled -or [string]$status.AMRunningMode -in @('Passive','SxS Passive Mode','EDR Block Mode','Not running')){throw 'DEFENDER_INACTIVE'}
+        $action=if($Fix -eq 'asr-block'){'Enabled'}else{'AuditMode'}
+        Add-MpPreference -AttackSurfaceReductionRules_Ids $asrRules -AttackSurfaceReductionRules_Actions @($asrRules|ForEach-Object{$action}) -ErrorAction Stop
+        $message=if($Fix -eq 'asr-block'){'Règles anti-ransomware en blocage.'}else{'Règles anti-ransomware en mode audit.'}
+      }
       default{throw 'UNKNOWN_FIX'}
     }
     @{ok=$true;message=$message+' Le prochain relevé confirmera le changement.'}|ConvertTo-Json -Compress
-  }catch{@{ok=$false;code=if($_.Exception.Message -eq 'ADMIN_REQUIRED'){'ADMIN_REQUIRED'}else{'FIX_FAILED'};message=if($_.Exception.Message -eq 'ADMIN_REQUIRED'){'Cette correction nécessite les privilèges administrateur du service WolfGuard.'}else{'Correction non confirmée par le système.'}}|ConvertTo-Json -Compress}
+  }catch{@{ok=$false;code=if($_.Exception.Message -in 'ADMIN_REQUIRED','DEFENDER_INACTIVE'){$_.Exception.Message}else{'FIX_FAILED'};message=if($_.Exception.Message -eq 'ADMIN_REQUIRED'){'Cette correction nécessite les privilèges administrateur du service WolfGuard.'}elseif($_.Exception.Message -eq 'DEFENDER_INACTIVE'){'Windows Defender n est pas l antivirus actif : ces règles ne s appliqueraient pas.'}else{'Correction non confirmée par le système.'}}|ConvertTo-Json -Compress}
   exit
 }
 if($Operation -eq 'software'){
@@ -63,6 +71,14 @@ if($Deep){try{$guest=Get-LocalUser -Name Guest -ErrorAction Stop;$posture.guestE
 if($Deep){try{$posture.smb1Enabled=if((Get-SmbServerConfiguration -ErrorAction Stop).EnableSMB1Protocol){'yes'}else{'no'}}catch{}}
 try{$posture.listeningPorts=@(Get-NetTCPConnection -State Listen -ErrorAction Stop).Count}catch{}
 if($Deep){try{$posture.localAdmins=@(Get-LocalGroupMember -SID 'S-1-5-32-544' -ErrorAction Stop).Count}catch{}}
+try{
+  $status=Get-MpComputerStatus -ErrorAction Stop
+  if($status.AMServiceEnabled -and [string]$status.AMRunningMode -notin @('Passive','SxS Passive Mode','EDR Block Mode','Not running')){
+    $pref=Get-MpPreference -ErrorAction Stop;$ids=@($pref.AttackSurfaceReductionRules_Ids|ForEach-Object{([string]$_).ToUpper()});$actions=@($pref.AttackSurfaceReductionRules_Actions)
+    $modes=@(foreach($rule in $asrRules){$index=[array]::IndexOf($ids,$rule);if($index -ge 0){[int]$actions[$index]}else{0}})
+    $posture.asrMode=if(@($modes|Where-Object{$_ -ne 1}).Count -eq 0){'block'}elseif(@($modes|Where-Object{$_ -eq 0}).Count -eq 0){'audit'}else{'off'}
+  }
+}catch{}
 $report.posture=$posture
 # System observations are independent of the antivirus file traversal. No
 # command line or user document content is uploaded with these observations.

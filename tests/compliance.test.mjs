@@ -10,15 +10,16 @@ const now = Date.UTC(2026, 10, 29);
 const healthy = {antivirus: 'enabled', realtime: 'enabled', signatures: 'enabled', firewall: 'enabled', platform: 'win32', activeThreats: 0,
   wolfguardAntivirus: {installed: true, enabled: true, state: 'ready', quarantine: []},
   inventory: {bootTime: new Date(now - 3 * 86400000).toISOString(), drives: [{name: 'C:', size: 1000, free: 400}]},
-  posture: {diskEncryption: 'yes', secureBoot: 'yes', tpm: 'yes', pendingReboot: 'no', rdpEnabled: 'no', uacEnabled: 'yes', autoLogon: 'no', guestEnabled: 'no', smb1Enabled: 'no', sshRootLogin: 'unknown', autoUpdates: 'yes', lastUpdateAt: now - 5 * 86400000, localAdmins: 2, listeningPorts: 20, screenLockSeconds: 600}};
+  posture: {diskEncryption: 'yes', secureBoot: 'yes', tpm: 'yes', pendingReboot: 'no', rdpEnabled: 'no', uacEnabled: 'yes', autoLogon: 'no', guestEnabled: 'no', smb1Enabled: 'no', sshRootLogin: 'unknown', autoUpdates: 'yes', lastUpdateAt: now - 5 * 86400000, localAdmins: 2, listeningPorts: 20, screenLockSeconds: 600, asrMode: 'block'}};
 
 test('a healthy machine scores 100 and unknown checks stay out of the score', () => {
   const result = evaluate(healthy, now);
   assert.equal(result.score, 100);
   assert.equal(result.grade, 'good');
   assert.equal(result.checks.find(c => c.id === 'sshRoot').status, 'unknown');
-  assert.equal(result.counts.unknown, 1);
-  assert.equal(result.checked, result.total - 1);
+  assert.equal(result.checks.find(c => c.id === 'vulns').status, 'unknown', 'no analysis yet');
+  assert.equal(result.counts.unknown, 2);
+  assert.equal(result.checked, result.total - 2);
 });
 
 test('failures and warnings lower the score with their weight and give advice', () => {
@@ -49,4 +50,26 @@ test('old agents without posture only get protection checks', () => {
   assert.equal(old.score, 100);
   assert.ok(old.checks.find(c => c.id === 'diskEncryption').status === 'unknown');
   assert.equal(JSON.stringify(context.GROUPS.map(row => row[0])), JSON.stringify(['protection', 'system', 'access', 'network']));
+});
+
+test('contact, anti-ransomware rules and vulnerabilities are scored from their own sources', () => {
+  const ctx = {lastSeen: now - 5 * 60000, vulnerabilities: {available: true, findings: []}};
+  const ok = evaluate({...healthy, posture: {...healthy.posture, asrMode: 'block'}}, now, ctx);
+  const by = (result, id) => result.checks.find(c => c.id === id);
+  assert.equal(by(ok, 'contact').status, 'pass');
+  assert.equal(by(ok, 'asr').status, 'pass');
+  assert.equal(by(ok, 'vulns').status, 'pass');
+  const audit = evaluate({...healthy, posture: {...healthy.posture, asrMode: 'audit'}}, now, ctx);
+  assert.equal(by(audit, 'asr').status, 'warn');
+  assert.equal(by(audit, 'asr').fix.action, 'fix-asr-block');
+  const off = evaluate({...healthy, posture: {...healthy.posture, asrMode: 'off'}}, now, ctx);
+  assert.equal(by(off, 'asr').fix.action, 'fix-asr-audit');
+  const silent = evaluate(healthy, now, {lastSeen: now - 3 * 86400000});
+  assert.equal(by(silent, 'contact').status, 'fail');
+  assert.match(by(silent, 'contact').detail, /3 j/);
+  const vulnerable = evaluate(healthy, now, {vulnerabilities: {available: true, findings: [1, 2, 3].map(() => ({applicability: 'version-in-range'})).concat([{applicability: 'needs-verification'}])}});
+  assert.equal(by(vulnerable, 'vulns').status, 'fail');
+  assert.match(by(vulnerable, 'vulns').detail, /3 avis/);
+  assert.equal(by(evaluate(healthy, now), 'vulns').status, 'unknown', 'without analysis the check is left out of the score');
+  assert.equal(by(evaluate({...healthy, platform: 'linux'}, now), 'asr'), undefined, 'Windows-only rule');
 });

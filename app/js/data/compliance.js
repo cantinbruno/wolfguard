@@ -9,7 +9,8 @@ const COMPLIANCE_GROUPS = [
   ['network', 'Réseau']
 ];
 
-function evaluateCompliance(snapshot, now = Date.now()) {
+// context: {lastSeen} (ms) for the agent contact check, {vulnerabilities} (CERT-FR analysis of the installed software).
+function evaluateCompliance(snapshot, now = Date.now(), context = {}) {
   const known = !!snapshot;
   const posture = snapshot?.posture || null;
   const inventory = snapshot?.inventory || null;
@@ -33,6 +34,17 @@ function evaluateCompliance(snapshot, now = Date.now()) {
     else if (own.state === 'error') add('engine', 'protection', 'Moteur WolfGuard', 2, 'fail', 'Le moteur signale une erreur.', 'Consulte le journal de l’agent.');
     else if (!own.enabled) add('engine', 'protection', 'Moteur WolfGuard', 2, 'warn', 'La surveillance est suspendue.', 'Reprends la surveillance depuis l’onglet Protection.', {action: 'av-resume', label: 'Reprendre', needs: 'av'});
     else add('engine', 'protection', 'Moteur WolfGuard', 2, 'pass', 'Le moteur est installé et surveille le poste.');
+  }
+  if (Number.isFinite(context.lastSeen) && context.lastSeen > 0) {
+    const minutes = Math.max(0, Math.round((now - context.lastSeen) / 60000)), label = minutes < 60 ? minutes + ' min' : minutes < 2880 ? Math.round(minutes / 60) + ' h' : Math.round(minutes / 1440) + ' j';
+    add('contact', 'protection', 'Agent joignable', 2, minutes <= 20 ? 'pass' : minutes <= 1440 ? 'warn' : 'fail', minutes <= 20 ? 'Dernier contact il y a ' + label + '.' : 'Aucun contact depuis ' + label + '.', minutes <= 20 ? '' : 'Vérifie que le poste est allumé et que l’agent tourne : un agent arrêté ne protège plus.');
+  }
+  if (snapshot?.platform === 'win32') {
+    const mode = posture?.asrMode;
+    if (!posture || mode === 'unknown' || !mode) add('asr', 'protection', 'Règles anti-ransomware Windows', 2, 'unknown', 'Windows Defender n’est pas l’antivirus actif, ou l’état n’est pas lisible.', 'Ces règles ne concernent que Defender.');
+    else if (mode === 'block') add('asr', 'protection', 'Règles anti-ransomware Windows', 2, 'pass', 'Les règles de réduction de surface d’attaque bloquent.');
+    else if (mode === 'audit') add('asr', 'protection', 'Règles anti-ransomware Windows', 2, 'warn', 'Les règles enregistrent sans bloquer (mode audit).', 'Passe en blocage après quelques jours sans faux positif.', {action: 'fix-asr-block', label: 'Passer en blocage', needs: 'remediation', warning: 'Des macros ou scripts légitimes peuvent être bloqués.'});
+    else add('asr', 'protection', 'Règles anti-ransomware Windows', 2, 'warn', 'Les règles anti-ransomware ne sont pas activées.', 'Commence par le mode audit.', {action: 'fix-asr-audit', label: 'Activer en audit', needs: 'remediation'});
   }
   if (known) {
     const threats = Number.isSafeInteger(snapshot.activeThreats) ? snapshot.activeThreats : 0;
@@ -60,6 +72,11 @@ function evaluateCompliance(snapshot, now = Date.now()) {
     const days = Math.floor((now - Date.parse(inventory.bootTime)) / 86400000);
     add('uptime', 'system', 'Dernier redémarrage', 1, days <= 30 ? 'pass' : 'warn', days < 1 ? 'Redémarré aujourd’hui.' : 'Il y a ' + days + ' jour' + (days > 1 ? 's' : '') + '.', days <= 30 ? '' : 'Redémarre le poste régulièrement.');
   }
+  const vulnerabilities = context.vulnerabilities;
+  if (vulnerabilities && vulnerabilities.available && Array.isArray(vulnerabilities.findings)) {
+    const matching = vulnerabilities.findings.filter(item => item.applicability === 'version-in-range').length;
+    add('vulns', 'system', 'Logiciels vulnérables (CERT-FR)', 3, matching === 0 ? 'pass' : matching <= 2 ? 'warn' : 'fail', matching === 0 ? 'Aucun avis ne correspond aux versions installées.' : matching + ' avis correspondent aux versions installées.', matching === 0 ? '' : 'Mets à jour les logiciels listés dans l’onglet Vulnérabilités.');
+  } else add('vulns', 'system', 'Logiciels vulnérables (CERT-FR)', 3, 'unknown', 'Analyse non disponible : inventaire absent ou pas encore consulté.', 'Ouvre l’onglet Vulnérabilités pour lancer l’analyse.');
   const drives = (inventory?.drives || []).filter(row => row.size > 0);
   if (drives.length) {
     const worst = drives.reduce((a, b) => (b.free / b.size < a.free / a.size ? b : a));

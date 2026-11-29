@@ -505,7 +505,7 @@ const agentsWorkspace = (() => {
       detailTab=id;
       for(const button of find('#agentDetailsBody').querySelectorAll('[data-record-tab]')){const active=button.dataset.recordTab===id;button.setAttribute('aria-selected',String(active));button.tabIndex=active?0:-1;if(active&&focus)button.focus({preventScroll:true});}
       for(const panel of find('#agentDetailsBody').querySelectorAll('[role="tabpanel"]'))panel.hidden=panel.id!=='agentRecord-'+id;
-      syncJournal();syncProtection();syncHistory();syncSoftware();
+      syncJournal();syncProtection();syncHistory();syncSoftware();syncVulns();syncTimeline();
     }
     let historyAgent=null;
     function syncHistory(){
@@ -523,7 +523,7 @@ const agentsWorkspace = (() => {
       if(detailTab==='journal'&&agent&&!agent.local&&can('edr.read',agent)&&workspaceModules.allows('edr'))journal.show(find('[data-agent-journal]'),agent);else journal.hide();
     }
     // Remediation and activity: the poste record does not only show problems, it lets an administrator fix them.
-    const ACTION_NAMES={'fix-smb1':'Désactivation de SMBv1','fix-rdp':'Désactivation du bureau à distance','fix-guest':'Désactivation du compte invité','fix-autologon':'Fin de l’ouverture automatique de session','enable-protection':'Activation du pare-feu','av-update':'Actualisation des signatures','av-install':'Installation du moteur','av-resume':'Reprise de la surveillance','av-pause':'Suspension de la surveillance','av-scan':'Analyse des disques','quick-scan':'Analyse rapide','refresh':'Collecte de l’état','collect-logs':'Journal de l’agent'};
+    const ACTION_NAMES={'fix-smb1':'Désactivation de SMBv1','fix-rdp':'Désactivation du bureau à distance','fix-guest':'Désactivation du compte invité','fix-autologon':'Fin de l’ouverture automatique de session','fix-asr-audit':'Règles anti-ransomware en audit','fix-asr-block':'Règles anti-ransomware en blocage','enable-protection':'Activation du pare-feu','av-update':'Actualisation des signatures','av-install':'Installation du moteur','av-resume':'Reprise de la surveillance','av-pause':'Suspension de la surveillance','av-scan':'Analyse des disques','quick-scan':'Analyse rapide','refresh':'Collecte de l’état','collect-logs':'Journal de l’agent'};
     const COMMAND_STATE={queued:'En attente du poste',running:'En cours',completed:'Confirmée',failed:'Échec',expired:'Expirée',cancelled:'Annulée'};
     let activityView={id:null,loading:false,data:null,at:0,error:''};
     const pendingCommand=action=>!!activityView.data?.commands?.some(command=>command.action===action&&['queued','running'].includes(command.status));
@@ -547,7 +547,7 @@ const agentsWorkspace = (() => {
       const head='<header><h3><span aria-hidden="true">'+settingsIcon('shield-alert')+'</span>À traiter en priorité</h3><span>'+(issues.length?issues.length+' point'+(issues.length>1?'s':'')+(compliance.counts.fail+compliance.counts.warn>issues.length?' sur '+(compliance.counts.fail+compliance.counts.warn):''):'')+'</span></header>';
       if(compliance.score===null)return '<section class="agent-record-card agent-priorities" data-state="waiting">'+head+'<p class="agent-priorities-empty">En attente du premier relevé complet de ce poste.</p></section>';
       if(!issues.length)return '<section class="agent-record-card agent-priorities" data-state="clean">'+head+'<p class="agent-priorities-empty"><b aria-hidden="true">✓</b>Aucune action requise : tous les contrôles confirmés sont conformes.</p></section>';
-      return '<section class="agent-record-card agent-priorities" data-state="issues">'+head+'<ul>'+issues.map(check=>'<li data-status="'+check.status+'"><span class="agent-compliance-mark" aria-hidden="true">'+(check.status==='fail'?'✕':'!')+'</span><div><strong>'+esc(check.label)+'</strong><small>'+esc(check.detail)+(check.advice?' · '+esc(check.advice):'')+'</small></div>'+(check.fix?fixButtonHTML(check,agent,snapshot):'<button type="button" class="agent-fix agent-fix-link" data-open-record-pane="compliance">Voir</button>')+'</li>').join('')+'</ul></section>';
+      return '<section class="agent-record-card agent-priorities" data-state="issues">'+head+'<ul>'+issues.map(check=>'<li data-status="'+check.status+'"><span class="agent-compliance-mark" aria-hidden="true">'+(check.status==='fail'?'✕':'!')+'</span><div><strong>'+esc(check.label)+'</strong><small>'+esc(check.detail)+(check.advice?' · '+esc(check.advice):'')+'</small></div>'+(check.fix?fixButtonHTML(check,agent,snapshot):'<button type="button" class="agent-fix agent-fix-link" data-open-record-pane="'+(check.id==='vulns'?'vulns':'compliance')+'">Voir</button>')+'</li>').join('')+'</ul></section>';
     }
     function activityHTML(){
       const view=activityView;
@@ -577,6 +577,69 @@ const agentsWorkspace = (() => {
       try{await WolfGuardCloud.agentRequest('edr/command',{agentId,action},{signal});appNotify('Correction demandée : le poste l’appliquera à son prochain contact.');}
       catch(error){appNotify('Correction refusée : '+error.message,{kind:'warning'});}
       await syncActivity(true);if(live())renderDetails();
+    }
+    // Vulnerabilities: installed software matched against the CERT-FR bulletins (computed on the server, cached).
+    let vulnView={id:null,loading:false,error:'',data:null,at:0,cachedAt:0};
+    const APPLICABILITY={'version-in-range':['Version concernée','bad'],'needs-verification':['À vérifier','warn']};
+    function vulnHTML(){
+      const view=vulnView,data=view.data;
+      if(view.loading&&!data?.available)return '<p class="agent-software-empty" role="status">Analyse des logiciels installés avec les avis du CERT-FR… Cela peut durer une vingtaine de secondes.</p>';
+      if(view.error)return '<p class="agent-software-empty" role="alert">'+esc(view.error)+'</p>';
+      if(!data?.available)return '<p class="agent-software-empty">'+(data?.reason==='no-software'?'Aucun inventaire de logiciels reçu pour l’instant : l’analyse commence dès que l’agent l’a envoyé.':'Analyse non lancée.')+'</p><p class="agent-software-empty"><button type="button" class="agent-fix" data-vuln-refresh>Analyser maintenant</button></p>';
+      const findings=data.findings||[],matching=findings.filter(item=>item.applicability==='version-in-range').length;
+      const head='<div class="agent-vuln-summary" data-tone="'+(matching?'bad':findings.length?'warn':'good')+'"><div><strong>'+(matching?matching+' avis concernent les versions installées':findings.length?findings.length+' avis à vérifier':'Aucun avis ne correspond')+'</strong><p>'+esc(data.message||'')+'</p><small>Source : CERT-FR (ANSSI) · analyse du '+esc(timestamp(Date.parse(data.checkedAt)||Date.now()))+' · '+(data.productsTotal||0)+' produit'+((data.productsTotal||0)>1?'s':'')+' identifié'+((data.productsTotal||0)>1?'s':'')+(data.status==='partial'?' · analyse partielle':'')+'</small></div><button type="button" class="agent-fix" data-vuln-refresh '+(view.loading?'disabled':'')+'>'+(view.loading?'Analyse…':'Relancer l’analyse')+'</button></div>';
+      if(!findings.length)return head;
+      return head+'<div class="agent-vuln-list">'+findings.map(item=>{const [label,tone]=APPLICABILITY[item.applicability]||['À vérifier','warn'];return '<details class="agent-vuln" data-applicability="'+esc(item.applicability)+'"><summary><span class="agent-vuln-kind">'+(item.kind==='alerte'?'Alerte':'Avis')+'</span><strong>'+esc(item.product)+(item.version?' '+esc(item.version):'')+'</strong><span class="agent-vuln-title">'+esc(item.title)+'</span><span class="agent-activity-badge" data-tone="'+(tone==='bad'?'bad':'info')+'">'+label+'</span></summary><div class="agent-vuln-body"><dl><div><dt>Référence</dt><dd><a href="'+esc(item.url)+'" target="_blank" rel="noopener noreferrer">'+esc(item.reference)+'</a></dd></div>'+((item.cves||[]).length?'<div><dt>CVE</dt><dd>'+item.cves.slice(0,8).map(cve=>'<code>'+esc(cve)+'</code>').join(' ')+((item.cves||[]).length>8?' …':'')+'</dd></div>':'')+((item.affected||[]).length?'<div><dt>Versions concernées</dt><dd>'+item.affected.slice(0,4).map(esc).join(' · ')+'</dd></div>':'')+((item.risks||[]).length?'<div><dt>Risques</dt><dd>'+item.risks.slice(0,4).map(esc).join(' · ')+'</dd></div>':'')+'</dl>'+(item.solution?'<p class="agent-vuln-solution"><b>Correctif.</b> '+esc(item.solution.slice(0,600))+'</p>':'')+'</div></details>';}).join('')+'</div>';
+    }
+    function paintVulns(){const host=find('[data-agent-vulns]');if(host)host.innerHTML=vulnHTML();}
+    async function syncVulns(force=false){
+      const agent=agents.find(row=>row.id===detailAgentId);
+      if(!agent||agent.local||!can('edr.read',agent)||!workspaceModules.allows('edr'))return;
+      if(vulnView.id!==agent.id)vulnView={id:agent.id,loading:false,error:'',data:null,at:0,cachedAt:0};
+      const onTab=detailTab==='vulns';
+      if(vulnView.loading)return;
+      // Everywhere else only the cache is read (cheap), so the score can include vulnerabilities once an analysis exists.
+      if(!onTab){if(Date.now()-vulnView.cachedAt<300000)return;}
+      else if(!force&&vulnView.data?.available&&Date.now()-vulnView.at<600000){paintVulns();return;}
+      vulnView.loading=true;if(onTab)paintVulns();const id=agent.id,before=JSON.stringify(vulnView.data?.findings?.length??null);
+      try{const data=await WolfGuardCloud.agentRequest('edr/vulnerabilities?id='+encodeURIComponent(id)+(onTab?'':'&cached=1'),undefined,{signal});if(vulnView.id===id){if(onTab||data.available)vulnView.data=data;vulnView.error='';}}
+      catch(error){if(vulnView.id===id&&!signal.aborted&&onTab)vulnView.error='Analyse indisponible : '+error.message;}
+      finally{if(vulnView.id===id){vulnView.loading=false;if(onTab)vulnView.at=Date.now();else vulnView.cachedAt=Date.now();}if(live()){if(onTab)paintVulns();if(before!==JSON.stringify(vulnView.data?.findings?.length??null))renderDetails();}}
+    }
+    // Timeline: alerts, protection and conformity changes, actions asked of the agent, in one list.
+    let timelineView={id:null,loading:false,error:'',events:[],commands:[],next:null,filter:'all',loaded:false};
+    const TIMELINE_FILTERS={all:'Tout',alert:'Alertes',fix:'Corrections',scan:'Analyses',compliance:'Conformité',agent:'Agent'};
+    function timelineItems(){
+      const view=timelineView;
+      const fromEvents=view.events.map(event=>({at:event.occurredAt,title:event.title,detail:event.detail||event.resource||'',kind:/conformité/i.test(event.provider||'')||/état du poste/i.test(event.provider||'')?'compliance':/agent/i.test(event.provider||'')?'agent':['alert','failed'].includes(event.status)?'alert':['blocked','quarantined','removed','cleaned'].includes(event.status)?'alert':'scan',tone:['alert','failed'].includes(event.status)?'bad':['blocked','quarantined','removed','cleaned'].includes(event.status)?'good':event.severity==='low'||event.severity==='medium'?'warn':'info',badge:({alert:'Alerte',failed:'Échec',blocked:'Bloqué',quarantined:'Quarantaine',removed:'Supprimé',cleaned:'Nettoyé',info:'Info'})[event.status]||'Info'}));
+      const fromCommands=view.commands.map(command=>({at:command.createdAt,title:ACTION_NAMES[command.action]||command.action,detail:command.result?.message||'',kind:['av-scan','quick-scan'].includes(command.action)?'scan':'fix',tone:command.status==='failed'?'bad':command.status==='completed'?'good':'info',badge:COMMAND_STATE[command.status]||command.status}));
+      return [...fromEvents,...fromCommands].sort((a,b)=>b.at-a.at);
+    }
+    function timelineHTML(){
+      const view=timelineView;
+      if(view.error)return '<p class="agent-activity-empty" role="alert">'+esc(view.error)+'</p>';
+      if(!view.loaded)return '<p class="agent-activity-empty" role="status">Chargement de la chronologie…</p>';
+      const rows=timelineItems().filter(row=>view.filter==='all'||row.kind===view.filter);
+      return '<div class="agent-timeline-bar"><div class="agent-seg" role="group" aria-label="Filtrer la chronologie">'+Object.entries(TIMELINE_FILTERS).map(([id,label])=>'<button type="button" data-timeline-filter="'+id+'" aria-pressed="'+(view.filter===id)+'">'+label+'</button>').join('')+'</div><button type="button" class="agent-fix agent-fix-link" data-timeline-export '+(rows.length?'':'disabled')+'>Exporter (CSV)</button></div>'
+        +(rows.length?'<ol class="agent-activity-list agent-timeline-list">'+rows.map(row=>'<li data-tone="'+row.tone+'"><i aria-hidden="true"></i><div><strong>'+esc(row.title)+'</strong>'+(row.detail?'<small>'+esc(row.detail.slice(0,220))+'</small>':'')+'</div><span class="agent-activity-badge" data-tone="'+(row.tone==='warn'?'info':row.tone)+'">'+esc(row.badge)+'</span><time>'+esc(timestamp(row.at))+'</time></li>').join('')+'</ol>':'<p class="agent-activity-empty">Aucun événement pour ce filtre.</p>')
+        +(view.next?'<p class="agent-timeline-more"><button type="button" class="agent-fix" data-timeline-more '+(view.loading?'disabled':'')+'>'+(view.loading?'Chargement…':'Charger les événements plus anciens')+'</button></p>':'');
+    }
+    function paintTimeline(){const host=find('[data-agent-timeline]');if(host)host.innerHTML=timelineHTML();}
+    async function syncTimeline(more=false){
+      const agent=agents.find(row=>row.id===detailAgentId);
+      if(!agent||agent.local||detailTab!=='timeline'||!can('edr.read',agent)||!workspaceModules.allows('edr'))return;
+      if(timelineView.id!==agent.id)timelineView={id:agent.id,loading:false,error:'',events:[],commands:[],next:null,filter:'all',loaded:false};
+      if(timelineView.loading||(!more&&timelineView.loaded&&Date.now()-(timelineView.at||0)<30000)){paintTimeline();return;}
+      timelineView.loading=true;paintTimeline();const id=agent.id,query=more&&timelineView.next?'&beforeAt='+timelineView.next.beforeAt+'&beforeKey='+timelineView.next.beforeKey:'';
+      try{const data=await WolfGuardCloud.agentRequest('edr/events?agentId='+encodeURIComponent(id)+query,undefined,{signal});if(timelineView.id===id){timelineView.events=more?[...timelineView.events,...(data.events||[])]:(data.events||[]);if(!more)timelineView.commands=data.commands||[];timelineView.next=data.next||null;timelineView.loaded=true;timelineView.error='';timelineView.at=Date.now();}}
+      catch(error){if(timelineView.id===id&&!signal.aborted)timelineView.error='Chronologie indisponible : '+error.message;}
+      finally{if(timelineView.id===id)timelineView.loading=false;if(live())paintTimeline();}
+    }
+    function exportTimeline(){
+      const csv=value=>'"'+String(value??'').replace(/"/g,'""')+'"',agent=agents.find(row=>row.id===detailAgentId);
+      const lines=[['Date','Type','Événement','Détail','État'],...timelineItems().filter(row=>timelineView.filter==='all'||row.kind===timelineView.filter).map(row=>[new Date(row.at).toISOString(),TIMELINE_FILTERS[row.kind]||row.kind,row.title,row.detail,row.badge])].map(line=>line.map(csv).join(';')).join('\r\n');
+      const url=URL.createObjectURL(new Blob(['\ufeff'+lines],{type:'text/csv;charset=utf-8'})),link=document.createElement('a');
+      link.href=url;link.download='WolfGuard-chronologie-'+(agent?.name||'poste').replace(/[^A-Za-z0-9_-]+/g,'-')+'-'+new Date().toISOString().slice(0,10)+'.csv';link.click();setTimeout(()=>URL.revokeObjectURL(url),60000);
     }
     // Compliance tab: score, then each check with its explanation and the advice to fix it.
     const CHECK_ICON={pass:'✓',warn:'!',fail:'✕',unknown:'?'},GRADE_LABEL={good:'Conforme',fair:'À améliorer',poor:'Non conforme',unknown:'Non évaluable'};
@@ -637,14 +700,15 @@ const agentsWorkspace = (() => {
       const ownState=!snapshot||!own?'unknown':!own.installed?'missing':!own.enabled?'paused':own.state==='error'?'error':own.state==='ready'?'ready':['scanning','updating','installing'].includes(own.state)?'running':'unknown';
       const ownLabel = !snapshot ? 'État non confirmé' : !own ? 'Agent à mettre à jour' : !own.installed ? 'Moteur à installer' : !own.enabled ? 'Surveillance suspendue' : ({ready:'Surveillance réactive',scanning:'Analyse en cours',updating:'Signatures en cours',installing:'Installation en cours',error:'Intervention nécessaire'})[own.state]||'État à confirmer';
       const connected = stale ? 'À confirmer' : agent.online ? 'Connecté' : 'Hors ligne';
-      const compliance = evaluateCompliance(snapshot);
+      const compliance = evaluateCompliance(snapshot, Date.now(), {lastSeen: agent.lastSeen, vulnerabilities: vulnView.id===agent.id?vulnView.data:null});
       const detailsOpen = find('#agentDetailsTechnical')?.open, policyOpen = find('#agentDetailsPolicy')?.open;
       find('#agentDetailsTarget').textContent = agent.name;
       find('#agentDetailsTitle').textContent = agent.name;
       const tabs=[['overview','Vue d’ensemble','layout-dashboard'],['history','Historique','history'],['tools','Outils','wrench'],['details','Détails','sliders-horizontal']];
       if(edrAllowed&&!agent.local)tabs.splice(1,0,['protection','Protection','shield-check'],['quarantine','Quarantaine','lock'],['journal','Journal','list']);else protectionControls.close();
       tabs.splice(1,0,['compliance','Conformité','shield-check']);
-      if(edrAllowed&&!agent.local)tabs.splice(tabs.findIndex(([id])=>id==='history'),0,['software','Logiciels','package']);
+      if(edrAllowed&&!agent.local)tabs.splice(2,0,['vulns','Vulnérabilités','shield-alert']);
+      if(edrAllowed&&!agent.local)tabs.splice(tabs.findIndex(([id])=>id==='history'),0,['software','Logiciels','package'],['timeline','Chronologie','history']);
       if(!tabs.some(([id])=>id===detailTab)){detailTab='overview';journal.close();}
       const panel=name=>'id="agentRecord-'+name+'" role="tabpanel" aria-labelledby="agentRecordTab-'+name+'" '+(detailTab===name?'':'hidden');
       const sectionHeading=(icon,title,extra='')=>'<header><h3><span aria-hidden="true">'+settingsIcon(icon)+'</span>'+title+'</h3>'+extra+'</header>';
@@ -702,6 +766,7 @@ const agentsWorkspace = (() => {
             ${(snapshot?.warnings||[]).map(message=>'<p class="agent-record-notice">'+esc(message)+'</p>').join('')}
           </section>
           <section ${panel('compliance')}>${complianceHTML(compliance,agent,snapshot,edrAllowed)}</section>
+          ${edrAllowed&&!agent.local?'<section '+panel('vulns')+'><div class="agent-record-page-heading"><h3>Vulnérabilités des logiciels</h3></div><div data-agent-vulns></div></section><section '+panel('timeline')+'><div class="agent-record-page-heading"><h3>Chronologie du poste</h3></div><div data-agent-timeline></div></section>':''}
           ${edrAllowed&&!agent.local?'<section '+panel('software')+'><div class="agent-record-page-heading"><h3>Logiciels installés</h3></div><div data-agent-software></div></section>':''}
           ${edrAllowed&&!agent.local?'<section '+panel('protection')+'><div class="agent-record-page-heading"><h3>Protection du poste</h3></div><div data-agent-protection></div></section><section '+panel('quarantine')+'><div class="agent-record-page-heading"><h3>Quarantaine</h3></div><div data-agent-quarantine></div></section><section '+panel('journal')+'><div class="agent-record-page-heading"><h3>Journal de l’agent</h3></div><div data-agent-journal></div></section>':''}
           <section ${panel('history')}><div data-agent-history></div></section>
@@ -727,12 +792,12 @@ const agentsWorkspace = (() => {
         </div>
       </div>`;
       if (html !== detailHTML) {
-        const preserved=[find('[data-agent-protection]'),find('[data-agent-quarantine]'),find('[data-agent-history]'),find('[data-agent-software]')].filter(Boolean);
+        const preserved=[find('[data-agent-protection]'),find('[data-agent-quarantine]'),find('[data-agent-history]'),find('[data-agent-software]'),find('[data-agent-vulns]'),find('[data-agent-timeline]')].filter(Boolean);
         const activeProtection=document.activeElement?.dataset.protectionField||document.activeElement?.dataset.protectionAction;
         const scrollTop=find('.agent-record-content')?.scrollTop||0;
         const focused = document.activeElement, action = focused?.dataset.detailAction, update = focused?.dataset.agentInstallUpdate, tab = focused?.dataset.recordTab, log = focused?.hasAttribute('data-record-journal'), revoke = focused?.dataset.recordRevoke, disclosure = focused?.tagName==='SUMMARY'&&focused.parentElement?.id;
         find('#agentDetailsBody').innerHTML = html; detailHTML = html;
-        for(const node of preserved){const selector=node.hasAttribute('data-agent-protection')?'[data-agent-protection]':node.hasAttribute('data-agent-quarantine')?'[data-agent-quarantine]':node.hasAttribute('data-agent-software')?'[data-agent-software]':'[data-agent-history]';find(selector)?.replaceWith(node);}
+        for(const node of preserved){const selector=node.hasAttribute('data-agent-protection')?'[data-agent-protection]':node.hasAttribute('data-agent-quarantine')?'[data-agent-quarantine]':node.hasAttribute('data-agent-software')?'[data-agent-software]':node.hasAttribute('data-agent-vulns')?'[data-agent-vulns]':node.hasAttribute('data-agent-timeline')?'[data-agent-timeline]':'[data-agent-history]';find(selector)?.replaceWith(node);}
         if(activeProtection)find('[data-protection-field="'+CSS.escape(activeProtection)+'"],[data-protection-action="'+CSS.escape(activeProtection)+'"]')?.focus({preventScroll:true});
         find('.agent-record-content').scrollTop=scrollTop;
         if (action) (find('[data-detail-action="' + CSS.escape(action) + '"]:not(:disabled)') || find('#agentDetailsClose')).focus({preventScroll:true});
@@ -741,7 +806,7 @@ const agentsWorkspace = (() => {
         else if(tab)find('[data-record-tab="'+CSS.escape(tab)+'"]')?.focus({preventScroll:true});
         else if(disclosure)find('#'+CSS.escape(disclosure)+' summary')?.focus({preventScroll:true});
       }
-      syncJournal();syncProtection();syncHistory();syncSoftware();paintActivity();syncActivity();
+      syncJournal();syncProtection();syncHistory();syncSoftware();syncVulns();syncTimeline();paintActivity();syncActivity();
     }
     async function refresh() {
       if (!live() || busy || selecting || revoking || bulkBusy || groupsBusy || dragged.length) return;
@@ -980,6 +1045,13 @@ const agentsWorkspace = (() => {
       if(update){if(!update.disabled)updateAgent(update.dataset.agentInstallUpdate);return;}
       const uninstall=event.target.closest('[data-record-uninstall]');if(uninstall){const id=uninstall.dataset.recordUninstall;if(!await protectionControls.beforeLeave())return;dismissDetails();openAgentRemovalInterface({agentId:id,onClose:()=>{if(live())openDetails(id);}});return;}
       const revoke=event.target.closest('[data-record-revoke]');if(revoke){if(!revoke.disabled)revokeAgent(revoke.dataset.recordRevoke);return;}
+      const refreshVulns = event.target.closest('[data-vuln-refresh]');
+      if (refreshVulns) { if (!refreshVulns.disabled) syncVulns(true); return; }
+      const more = event.target.closest('[data-timeline-more]');
+      if (more) { if (!more.disabled) syncTimeline(true); return; }
+      const filter = event.target.closest('[data-timeline-filter]');
+      if (filter) { timelineView.filter = filter.dataset.timelineFilter; paintTimeline(); return; }
+      if (event.target.closest('[data-timeline-export]')) { exportTimeline(); return; }
       const fix = event.target.closest('[data-agent-fix]');
       if (fix) { if (!fix.disabled) requestFix(fix); return; }
       const button = event.target.closest('[data-detail-action],[data-hero-action]');
