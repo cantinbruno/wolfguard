@@ -1,5 +1,7 @@
 'use strict';
 
+// "Comptes" tab: one table of accounts. Each row shows the person, their single group (a selector),
+// their state, their last connection and a small actions menu. Rights themselves live in the "Droits" tab.
 const workspaceUsers=(()=>{
   let generation=0,timer=0,controller=null,canLeave=async()=>true;
   function unmount(){generation++;clearTimeout(timer);controller?.abort();controller=null;canLeave=async()=>true;}
@@ -8,144 +10,145 @@ const workspaceUsers=(()=>{
     const live=()=>generation===token&&root.isConnected&&state.vaultKey===key&&!$('#app').classList.contains('hidden');
     const cloud=()=>typeof WolfGuardCloud==='undefined'?null:WolfGuardCloud;
     const available=()=>cloud()?.enabled&&cloud().hasSession()&&(cloud().isAdmin()||cloud().can?.('users.read'));
-    const manage=(action='manage')=>cloud()?.can?.('users.'+({edit:'edit',toggle:'disable',reset:'reset','reset-otp':'mfa',disconnect:'sessions',delete:'delete',create:'create'}[action]||action)),rights=()=>cloud()?.can?.('users.permissions');
+    const manage=(action='manage')=>cloud()?.can?.('users.'+({edit:'edit',toggle:'disable',reset:'reset','reset-otp':'mfa',disconnect:'sessions',delete:'delete',create:'create'}[action]||action));
+    const rights=()=>cloud()?.can?.('users.permissions');
     const request=(path,value)=>cloud().agentRequest('users'+path,value,{signal});
-    const find=selector=>root.querySelector(selector),permissionEditor=()=>window.WolfGuardPermissionEditor;
+    const find=selector=>root.querySelector(selector);
     const date=value=>value?new Date(value).toLocaleString('fr-FR',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}):'Jamais';
-    const profile=user=>user.role==='admin'?'Propriétaire':user.permissions?.accessGroup?.names?.includes('GG_Acces_Application_administrateur')?'Administrateur':user.permissions?.accessGroup?.names?.length?(user.permissions.accessGroup.names.length+' groupe(s)'):'Aucun groupe';
-    const accountState=user=>user.disabled?'Désactivé':user.credentialPending?'À activer':'Actif';
-    let users=[],invitations=[],selected=null,filter='all',search='',busy=false,stale=true,editing=null,refreshing=null,detailController=null,detailRevision=null,confirming=false;
-    root.classList.add('users-manager');
-    root.innerHTML=`<header class="settings-panel-head users-manager-heading"><div><div class="settings-heading">${settingsIcon('users')}<h3>Comptes</h3></div><p>Crée les comptes et gère leur sécurité. Chaque personne reçoit un seul groupe ; les droits de chaque groupe se règlent dans l’onglet <button type="button" class="link-button" id="wgUsersToRights">Droits</button>.</p></div><div class="actions"><button type="button" class="settings-btn settings-btn-icon" id="wgUsersRefresh" aria-label="Actualiser les utilisateurs">${settingsIcon('refresh-cw')}</button><button type="button" class="settings-btn primary" id="wgUserAdd">${settingsIcon('plus')}Nouvel utilisateur</button></div></header>
-      <p id="wgUsersError" class="access-error" role="alert"></p><p id="wgUsersStatus" class="access-feedback" role="status"></p>
-      <section id="wgUserInvitation" class="users-invitation" aria-labelledby="wgUserInvitationTitle" hidden><header><div><span class="users-eyebrow">INVITATION · 24 H · USAGE UNIQUE</span><h4 id="wgUserInvitationTitle">Lien prêt à partager</h4></div><button type="button" class="settings-btn" id="wgUserInvitationClose">Fermer</button></header><p id="wgUserInvitationHelp"></p><textarea id="wgUserInvitationLink" rows="2" readonly aria-label="Lien personnel de connexion"></textarea><div class="actions"><button type="button" class="settings-btn primary" id="wgUserInvitationCopy">Copier le lien</button><a class="settings-btn" id="wgUserInvitationEmail">Préparer l’e-mail</a></div></section>
-      <form id="wgUserForm" class="users-form" hidden><h4 id="wgUserFormTitle"></h4><p class="users-new-account-help" id="wgUserGuestHelp">Accès initial : <strong>aucun groupe</strong> · Toutes les sections restent invisibles jusqu’à une attribution.</p><label>E-mail<input id="wgUserName" type="email" inputmode="email" maxlength="254" autocomplete="off" required></label><p id="wgUserFormError" class="access-error" role="alert"></p><div class="actions"><button type="submit" class="settings-btn primary" id="wgUserSave">Créer</button><button type="button" class="settings-btn" id="wgUserCancel">Annuler</button></div></form>
-      <div class="users-management-layout"><aside class="users-directory" aria-label="Choisir un utilisateur"><label class="users-search">${settingsIcon('search')}<input id="wgUsersSearch" type="search" placeholder="Compte ou groupe…" aria-label="Rechercher un utilisateur ou un groupe"></label><label class="users-filter-label">Afficher<select id="wgUsersFilter"><option value="all">Tous</option><option value="active">Actifs</option><option value="pending">À activer</option><option value="disabled">Désactivés</option></select></label><div id="wgUsersList" class="users-account-list"><p>Chargement…</p></div></aside>
-      <section id="wgUserDetail" class="users-detail" aria-label="Compte sélectionné"><div id="wgUserOverview"></div><div class="users-detail-tabs" role="tablist" aria-label="Réglages du compte"><button type="button" role="tab" id="wgUserTabRights" data-user-pane="rights" aria-controls="wgPermissionHost">Groupe</button><button type="button" role="tab" id="wgUserTabAccount" data-user-pane="account" aria-controls="wgUserAccountActions">Compte</button></div><p id="wgUserStale" class="users-stale" role="status" hidden>Ce compte a changé. <button type="button" class="settings-btn" id="wgUserReloadRights">Recharger</button></p><div id="wgPermissionHost" role="tabpanel" tabindex="0"></div><div id="wgUserAccountActions" role="tabpanel" tabindex="0" aria-labelledby="wgUserTabAccount" hidden></div></section></div>`;
-    const feedback=(message,error=false)=>{if(live())find(error?'#wgUsersError':'#wgUsersStatus').textContent=message;};
+    const accountState=user=>user.disabled?'disabled':user.credentialPending?'pending':'active';
+    const STATE_LABEL={active:'Actif',pending:'À activer',disabled:'Désactivé'};
     const protectedAdmin=user=>user?.role==='admin';
-    const draft=()=>find('#wgUserForm').dataset.dirty==='true'||permissionEditor()?.isDirty(root);
+    let users=[],groups=null,groupsAt=0,filter='all',search='',busy=false,stale=true,editing=null,refreshing=null,confirming=false;
+    root.classList.add('users-manager','accounts-manager');
+    root.innerHTML=`<header class="accounts-head-bar"><div class="accounts-title"><span class="accounts-title-icon" aria-hidden="true">${settingsIcon('users')}</span><div><h3>Comptes</h3><p id="wgUsersSummary">Chargement…</p></div></div><div class="actions"><button type="button" class="settings-btn settings-btn-icon" id="wgUsersRefresh" aria-label="Actualiser les comptes" title="Actualiser">${settingsIcon('refresh-cw')}</button><button type="button" class="settings-btn primary" id="wgUserAdd">${settingsIcon('plus')}Nouvel utilisateur</button></div></header>
+      <p id="wgUsersError" class="access-error" role="alert"></p><p id="wgUsersStatus" class="access-feedback" role="status"></p>
+      <section id="wgUserInvitation" class="accounts-card accounts-invitation" aria-labelledby="wgUserInvitationTitle" hidden><header><div><span class="users-eyebrow">INVITATION · 24 H · USAGE UNIQUE</span><h4 id="wgUserInvitationTitle">Lien prêt à partager</h4></div><button type="button" class="settings-btn" id="wgUserInvitationClose">Fermer</button></header><p id="wgUserInvitationHelp"></p><textarea id="wgUserInvitationLink" rows="2" readonly aria-label="Lien personnel de connexion"></textarea><div class="actions"><button type="button" class="settings-btn primary" id="wgUserInvitationCopy">Copier le lien</button><a class="settings-btn" id="wgUserInvitationEmail">Préparer l’e-mail</a></div></section>
+      <form id="wgUserForm" class="accounts-card accounts-form" hidden><h4 id="wgUserFormTitle"></h4><p class="accounts-hint" id="wgUserGuestHelp">Le nouveau compte n’a aucun groupe : il ne voit rien tant que tu ne lui en attribues pas un.</p><label>Adresse e-mail<input id="wgUserName" type="email" inputmode="email" maxlength="254" autocomplete="off" required></label><p id="wgUserFormError" class="access-error" role="alert"></p><div class="actions"><button type="submit" class="settings-btn primary" id="wgUserSave">Créer</button><button type="button" class="settings-btn" id="wgUserCancel">Annuler</button></div></form>
+      <div class="accounts-toolbar"><label class="users-search accounts-search">${settingsIcon('search')}<input id="wgUsersSearch" type="search" placeholder="Rechercher un compte ou un groupe" aria-label="Rechercher un compte ou un groupe"></label><div class="accounts-filters" id="wgUsersFilter" role="group" aria-label="Filtrer par état"></div></div>
+      <div id="wgUsersList" class="accounts-table" role="table" aria-label="Comptes"><p class="accounts-empty">Chargement…</p></div>`;
+    const feedback=(message,error=false)=>{if(live())find(error?'#wgUsersError':'#wgUsersStatus').textContent=message;};
     canLeave=async()=>{
-      if(busy||permissionEditor()?.isSaving(root)){feedback('Enregistrement en cours.',true);return false;}
-      if(!draft())return true;if(confirming)return false;confirming=true;
-      try{return await appConfirm('Quitter les modifications non enregistrées de ce compte ?', {title:'Modifications en cours',confirmLabel:'Quitter sans enregistrer'});}finally{confirming=false;}
+      if(busy){feedback('Enregistrement en cours.',true);return false;}
+      if(find('#wgUserForm').dataset.dirty!=='true'||find('#wgUserForm').hidden)return true;
+      if(confirming)return false;confirming=true;
+      try{return await appConfirm('Quitter la saisie du compte sans l’enregistrer ?',{title:'Modifications en cours',confirmLabel:'Quitter sans enregistrer'});}finally{confirming=false;}
     };
-    function clearEditor(){detailController?.abort();detailController=null;permissionEditor()?.reset(root);detailRevision=null;}
     function showInvitation(invitation,username){
       const url=new URL(location.href);url.hash='account='+invitation.ticket;find('#wgUserInvitationLink').value=url.href;invitation.ticket='';
       find('#wgUserInvitationEmail').href='mailto:'+encodeURIComponent(username||'')+'?subject='+encodeURIComponent('Votre accès WolfGuard')+'&body='+encodeURIComponent('Voici votre lien personnel WolfGuard :\n'+url.href+'\nValable 24 h, une seule utilisation.\n');
       find('#wgUserInvitationHelp').textContent='Valable jusqu’au '+date(invitation.expiresAt)+'.';
       find('#wgUserInvitation').dataset.invitationId=invitation.id||'';find('#wgUserInvitation').hidden=false;find('#wgUserInvitation').scrollIntoView({block:'nearest'});find('#wgUserInvitationCopy').focus();
     }
-    function setPane(pane,scroll=true){
-      if(pane==='posts')pane='rights';
-      if(!rights())pane='account';
-      const detail=find('#wgUserDetail'),hasUser=users.some(user=>user.id===selected);
-      detail.dataset.pane=pane;find('.users-detail-tabs').hidden=!hasUser;
-      findAllTabs().forEach(tab=>{const active=tab.dataset.userPane===pane;tab.hidden=tab.dataset.userPane==='posts'||!rights()&&tab.dataset.userPane!=='account';tab.setAttribute('aria-selected',String(active));tab.tabIndex=active?0:-1;});
-      const host=find('#wgPermissionHost');host.hidden=pane==='account';host.setAttribute('aria-labelledby','wgUserTab'+(pane==='posts'?'Posts':'Rights'));
-      find('#wgUserAccountActions').hidden=pane!=='account';permissionEditor()?.setView(root,pane==='posts'?'posts':'rights');
-      if(scroll){detail.scrollTop=0;if(matchMedia('(max-width:850px)').matches)detail.scrollIntoView({block:'start'});}
+    // Group choices: the automatic administrator group, then the groups created in the Droits tab.
+    const choices=()=>{if(!groups)return [];const admin=groups.groups.find(group=>group.presetKind==='admin');return [...(admin?[admin]:[]),...groups.groups.filter(group=>!group.preset)];};
+    const groupOf=user=>choices().find(group=>group.memberIds.includes(user.id));
+    const groupName=user=>{const group=groupOf(user);return group?(group.presetKind==='admin'?'Administrateur':group.name):(user.permissions?.accessGroup?.names||[])[0]||'';};
+    function groupCell(user){
+      if(protectedAdmin(user))return '<span class="accounts-badge" data-tone="owner">Propriétaire · accès complet</span>';
+      if(!rights()||!groups)return '<span class="accounts-muted">'+esc(groupName(user)||'Aucun groupe')+'</span>';
+      const current=groupOf(user),options=choices();
+      if(!options.length)return '<span class="accounts-muted">Crée un groupe dans Droits</span>';
+      return '<select class="accounts-group-select" data-user-group="'+esc(user.id)+'" aria-label="Groupe de '+esc(user.username)+'" '+(busy||stale?'disabled':'')+'>'+(current?'':'<option value="" selected disabled>Aucun groupe</option>')+options.map(group=>'<option value="'+esc(group.id)+'" '+(current?.id===group.id?'selected':'')+'>'+esc(group.presetKind==='admin'?'Administrateur':group.name)+'</option>').join('')+'</select>';
     }
-    function findAllTabs(){return [...root.querySelectorAll('[data-user-pane]')];}
-    find('.users-detail-tabs').addEventListener('click',event=>{const tab=event.target.closest('[data-user-pane]');if(tab)setPane(tab.dataset.userPane);},{signal});
-    find('.users-detail-tabs').addEventListener('keydown',event=>{
-      const tabs=findAllTabs().filter(tab=>!tab.hidden),index=tabs.indexOf(event.target);if(index<0)return;
-      const next=event.key==='ArrowRight'?(index+1)%tabs.length:event.key==='ArrowLeft'?(index+tabs.length-1)%tabs.length:event.key==='Home'?0:event.key==='End'?tabs.length-1:null;
-      if(next===null)return;event.preventDefault();setPane(tabs[next].dataset.userPane);tabs[next].focus({preventScroll:true});
-    },{signal});
-    function renderOverview(){
-      const user=users.find(row=>row.id===selected);if(!user){find('#wgUserOverview').innerHTML='<div class="users-detail-placeholder">'+settingsIcon('users')+'<p>Sélectionne un utilisateur dans la liste.</p></div>';find('#wgUserAccountActions').innerHTML='';return;}
-      const disabled=busy||stale,mfa=user.mfa?.complete;
-      find('#wgUserOverview').innerHTML='<header class="users-detail-heading"><span class="user-avatar" aria-hidden="true">'+esc(user.username.slice(0,2).toUpperCase())+'</span><div><span class="users-eyebrow">'+(user.current?'MON COMPTE':'COMPTE')+'</span><h4>'+esc(user.username)+'</h4><div class="users-account-badges"><span class="access-badge">'+esc(profile(user))+'</span>'+'<span class="users-account-state" data-state="'+(user.disabled?'disabled':user.credentialPending?'pending':'active')+'">'+accountState(user)+'</span></div></div></header>';
-      find('#wgUserAccountActions').innerHTML='<dl class="users-account-facts"><div><dt>MFA</dt><dd data-mfa-state="'+(mfa?'complete':'missing')+'">'+(mfa?'Activée':'À configurer')+'</dd></div><div><dt>Sessions</dt><dd>'+user.sessions+'</dd></div><div><dt>Dernière connexion</dt><dd>'+esc(date(user.lastLogin))+'</dd></div></dl><div class="users-account-rename"><button type="button" class="settings-btn" data-user-action="edit" data-user-id="'+esc(user.id)+'" '+(disabled||!manage('edit')?'disabled':'')+'>Renommer</button></div><section class="users-account-security" aria-labelledby="wgUserActionsTitle"><h5 id="wgUserActionsTitle">Actions du compte</h5><div class="access-actions">'+(user.current?'<button type="button" class="settings-btn" data-user-action="security" data-user-id="'+esc(user.id)+'">'+(mfa?'Gérer ma MFA':'Configurer ma MFA')+'</button>':'')+[['disconnect','Déconnecter les sessions'],['toggle',user.disabled?'Activer':'Désactiver'],['reset',user.credentialPending?'Nouveau lien':'Réinitialiser le code'],...(!protectedAdmin(user)?[['reset-otp','Réinitialiser Authenticator']]:[]),['delete','Supprimer']].map(([action,label])=>'<button type="button" class="settings-btn'+(action==='delete'?' access-danger':'')+'" data-user-action="'+action+'" data-user-id="'+esc(user.id)+'" '+(disabled||!manage(action)||user.current&&action==='reset'||protectedAdmin(user)&&['toggle','delete','restricted'].includes(action)?'disabled':'')+'>'+label+'</button>').join('')+'</div></section>';
+    function actionsMenu(user){
+      const off=busy||stale,item=(action,label,disabled=false,danger=false)=>'<button type="button" role="menuitem" class="accounts-menu-item'+(danger?' is-danger':'')+'" data-user-action="'+action+'" data-user-id="'+esc(user.id)+'" '+(off||disabled||(!manage(action)&&action!=='security')?'disabled':'')+'>'+label+'</button>';
+      const mfa=user.mfa?.complete;
+      return '<details class="accounts-menu"><summary aria-label="Actions pour '+esc(user.username)+'">⋯</summary><div role="menu">'
+        +item('edit','Renommer')
+        +(user.current?item('security',mfa?'Gérer ma MFA':'Configurer ma MFA'):'')
+        +item('disconnect','Déconnecter les sessions')
+        +item('reset',user.credentialPending?'Nouveau lien d’invitation':'Réinitialiser le code',user.current)
+        +(!protectedAdmin(user)?item('reset-otp','Réinitialiser Authenticator'):'')
+        +item('toggle',user.disabled?'Activer le compte':'Désactiver le compte',protectedAdmin(user))
+        +item('delete','Supprimer le compte',protectedAdmin(user),true)
+        +'</div></details>';
     }
-    async function loadPermissions(){
-      clearEditor();const user=users.find(row=>row.id===selected);if(!user)return;
-      find('#wgUserStale').hidden=true;detailRevision=user.permission_revision;
-      if(!rights()){find('#wgPermissionHost').innerHTML='';return;}
-      detailController=new AbortController();const current=detailController;
-      try{
-        const groups=await workspaceGroups.ensure(current.signal);if(current.signal.aborted||!live()||selected!==user.id)return;
-        if(user.role==='admin'){find('#wgPermissionHost').innerHTML='<div class="group-owner-note">'+settingsIcon('shield-check')+'<div><h5>Propriétaire protégé</h5><p>Tous les droits de l’application sont actifs.</p></div></div>';return;}
-        const admin=groups.groups.find(group=>group.presetKind==='admin'),choices=[...(admin?[admin]:[]),...groups.groups.filter(group=>!group.preset)];
-        const mine=choices.filter(group=>group.memberIds.includes(user.id)).map(group=>group.id),initial=mine[0]||'';
-        find('#wgPermissionHost').innerHTML='<fieldset class="user-single-group"><legend>Groupe de la personne</legend><p>Chaque personne a un seul groupe, qui décide de ce qu’elle voit et fait. Les droits d’un groupe se règlent dans l’onglet Droits.</p><div class="user-access-group-list">'+(choices.map(group=>'<label><input type="radio" name="wgUserGroup" value="'+esc(group.id)+'" '+(group.id===initial?'checked':'')+'><span><strong>'+esc(group.presetKind==='admin'?'Administrateur':group.name)+'</strong><small>'+(group.presetKind==='admin'?'Accès complet, gestion des droits comprise':group.memberIds.length+' membre(s)')+'</small></span></label>').join('')||'<p class="access-empty">Aucun groupe. Crée-en un dans l’onglet Droits.</p>')+'</div>'+(initial?'':'<p class="access-help">Aucun groupe : cette personne ne voit encore aucune section.</p>')+'</fieldset><div class="group-assignment-actions"><button type="button" class="settings-btn primary" id="wgUserApplyGroup" disabled>Enregistrer le groupe</button><button type="button" class="settings-btn" id="wgUserManageGroups">Ouvrir les droits</button></div>';
-        const apply=find('#wgUserApplyGroup'),chosen=()=>find('#wgPermissionHost input[name=wgUserGroup]:checked')?.value||'';
-        find('#wgUserManageGroups').onclick=()=>setSettingsTab('rights',true);
-        find('#wgPermissionHost').onchange=()=>{const dirty=chosen()!==initial;find('#wgPermissionHost').dataset.dirty=String(dirty);apply.disabled=!dirty||!chosen();};
-        apply.onclick=async()=>{if(busy||!chosen())return;busy=true;apply.disabled=true;try{const result=await WolfGuardCloud.agentRequest('users/groups/memberships',{userId:user.id,groupIds:[chosen()],revision:groups.revision},{signal:current.signal});if(result.reconnect){await lockApplication();return;}feedback('Groupe enregistré. Les sessions de la personne ont été déconnectées.');find('#wgPermissionHost').dataset.dirty='false';busy=false;await refresh();await loadPermissions();}catch(error){feedback(error.message,true);}finally{busy=false;if(live())apply.disabled=false;}};
-      }catch(error){if(!current.signal.aborted&&live())find('#wgPermissionHost').textContent=error.message;}
+    function visibleUsers(){
+      return users.filter(user=>(!search||[user.username,groupName(user)].some(value=>String(value).toLocaleLowerCase().includes(search)))&&(filter==='all'||accountState(user)===filter));
     }
-    function visibleUsers(){return users.filter(user=>(!search||[user.username,...(user.permissions?.accessGroup?.names||[])].some(value=>value.toLocaleLowerCase().includes(search)))&&(filter==='all'||filter==='disabled'&&user.disabled||filter==='pending'&&!user.disabled&&user.credentialPending||filter==='active'&&!user.disabled&&!user.credentialPending));}
     function render(){
-      if(!live())return;const disabled=busy||stale||!available()||!manage('create');find('#wgUserAdd').disabled=disabled;
-      find('#wgUsersSearch').value=search?find('#wgUsersSearch').value:'';
-      const visible=visibleUsers();
-      const focused=document.activeElement?.dataset.selectUser;
-      find('#wgUsersList').innerHTML=visible.map(user=>'<button type="button" class="user-card users-account-row" data-user-id="'+esc(user.id)+'" data-select-user="'+esc(user.id)+'" aria-pressed="'+(user.id===selected)+'"><span class="user-avatar" aria-hidden="true">'+esc(user.username.slice(0,2).toUpperCase())+'</span><span class="users-account-copy"><strong>'+esc(user.username)+'</strong><small>'+esc(profile(user))+' \u00b7 '+esc(accountState(user))+(user.current?' · Moi':'')+'</small></span><span class="users-account-arrow" aria-hidden="true">›</span></button>').join('')||'<p class="access-empty">Aucun compte.</p>';
-      if(focused)find('[data-select-user="'+focused+'"]')?.focus({preventScroll:true});
-      renderOverview();setPane(find('#wgUserDetail').dataset.pane||'rights',false);const fieldset=find('#wgPermissionHost fieldset');if(fieldset)fieldset.disabled=busy||stale||permissionEditor()?.isSaving(root);
+      if(!live())return;
+      find('#wgUserAdd').disabled=busy||stale||!available()||!manage('create');
+      const counts={all:users.length,active:0,pending:0,disabled:0};for(const user of users)counts[accountState(user)]++;
+      find('#wgUsersSummary').textContent=users.length?users.length+' compte'+(users.length>1?'s':'')+' · '+counts.active+' actif'+(counts.active>1?'s':'')+(counts.pending?' · '+counts.pending+' à activer':'')+(counts.disabled?' · '+counts.disabled+' désactivé'+(counts.disabled>1?'s':''):''):'Aucun compte';
+      find('#wgUsersFilter').innerHTML=[['all','Tous'],['active','Actifs'],['pending','À activer'],['disabled','Désactivés']].map(([value,label])=>'<button type="button" data-filter="'+value+'" aria-pressed="'+(filter===value)+'">'+label+' <b>'+counts[value]+'</b></button>').join('');
+      const list=visibleUsers(),openMenu=find('.accounts-menu[open] summary')?.getAttribute('aria-label');
+      find('#wgUsersList').innerHTML=list.length?'<div class="accounts-row accounts-head" role="row"><span role="columnheader">Utilisateur</span><span role="columnheader">Groupe</span><span role="columnheader">Statut</span><span role="columnheader">Dernière connexion</span><span role="columnheader"></span></div>'+list.map(user=>{
+        const status=accountState(user),mfa=user.mfa?.complete;
+        return '<div class="accounts-row" role="row" data-user-row="'+esc(user.id)+'"><div class="accounts-user" role="cell"><span class="user-avatar" aria-hidden="true">'+esc(user.username.slice(0,2).toUpperCase())+'</span><span class="accounts-identity"><strong>'+esc(user.username)+'</strong>'+(user.current?'<small>Mon compte</small>':'')+'</span></div>'
+          +'<div class="accounts-cell" role="cell" data-label="Groupe">'+groupCell(user)+'</div>'
+          +'<div class="accounts-cell" role="cell" data-label="Statut"><span class="accounts-badge" data-tone="'+status+'">'+STATE_LABEL[status]+'</span><span class="accounts-badge" data-tone="'+(mfa?'mfa-on':'mfa-off')+'" data-mfa-state="'+(mfa?'complete':'missing')+'">MFA '+(mfa?'active':'à configurer')+'</span></div>'
+          +'<div class="accounts-cell accounts-muted" role="cell" data-label="Dernière connexion">'+esc(date(user.lastLogin))+(user.sessions?' · '+user.sessions+' session'+(user.sessions>1?'s':''):'')+'</div>'
+          +'<div class="accounts-actions" role="cell">'+actionsMenu(user)+'</div></div>';
+      }).join(''):'<p class="accounts-empty">'+(users.length?'Aucun compte ne correspond.':'Aucun compte.')+'</p>';
+      if(openMenu)[...root.querySelectorAll('.accounts-menu summary')].find(node=>node.getAttribute('aria-label')===openMenu)?.parentElement.setAttribute('open','');
+    }
+    async function loadGroups(){
+      if(!rights()||!live())return;
+      try{groups=await workspaceGroups.ensure(signal);groupsAt=Date.now();}catch(error){if(!signal.aborted)groups=null;}
     }
     async function refresh({reloadGroups=false}={}){
       if(!live()||busy)return;if(refreshing)return refreshing;
-      if(!available()){find('#wgUsersList').textContent='Gestion réservée aux comptes autorisés.';return;}
+      if(!available()){find('#wgUsersList').innerHTML='<p class="accounts-empty">Gestion réservée aux comptes autorisés.</p>';return;}
       find('#wgUsersRefresh').disabled=true;
       refreshing=(async()=>{try{
-        const recovered=stale,result=await request('');if(!live())return;users=result.users;invitations=result.invitations||[];stale=false;
-        const user=users.find(row=>row.id===selected);let replace=false;
-        if(!user){selected=users[0]?.id||null;replace=true;}
-        render();
-        if(replace||reloadGroups&&!draft())await loadPermissions();
-        else if(user&&user.permission_revision!==detailRevision&&!find('#wgPermissionHost [data-close-audit]'))find('#wgUserStale').hidden=false;
-        if(recovered)feedback('',true);
+        const recovered=stale,result=await request('');if(!live())return;users=result.users;stale=false;
+        if(reloadGroups||!groups||Date.now()-groupsAt>60000)await loadGroups();
+        render();if(recovered)feedback('',true);
       }catch(error){stale=true;feedback(error.message,true);render();}finally{if(live())find('#wgUsersRefresh').disabled=false;}})();
       try{await refreshing;}finally{refreshing=null;}
     }
-    async function selectUser(id){
-      if(id===selected&&!find('#wgPermissionHost [data-close-audit]'))return;
-      if(!await canLeave()||!live())return;
-      find('#wgUserForm').hidden=true;find('#wgUserForm').dataset.dirty='false';editing=null;selected=id;render();await loadPermissions();if(live())find('#wgUserDetail').scrollIntoView({block:matchMedia('(max-width:850px)').matches?'start':'nearest'});
-    }
     function editor(user=null){
-      editing=user;find('#wgUserGuestHelp').hidden=!!user;const form=find('#wgUserForm');form.hidden=false;form.reset();form.dataset.dirty='false';find('#wgUserFormError').textContent='';find('#wgUserFormTitle').textContent=user?'Renommer le compte':'Nouvel utilisateur';find('#wgUserName').value=user?.username||'';find('#wgUserName').readOnly=!!user&&protectedAdmin(user);find('#wgUserName').focus();form.scrollIntoView({block:'nearest'});
+      editing=user;find('#wgUserGuestHelp').hidden=!!user;const form=find('#wgUserForm');form.hidden=false;form.reset();form.dataset.dirty='false';find('#wgUserFormError').textContent='';find('#wgUserFormTitle').textContent=user?'Renommer le compte':'Nouvel utilisateur';find('#wgUserSave').textContent=user?'Enregistrer':'Créer';find('#wgUserName').value=user?.username||'';find('#wgUserName').readOnly=!!user&&protectedAdmin(user);find('#wgUserName').focus();form.scrollIntoView({block:'nearest'});
     }
-    find('#wgUsersToRights').onclick=()=>{if(typeof setSettingsTab==='function')setSettingsTab('rights',true);};
     find('#wgUserForm').oninput=()=>{find('#wgUserForm').dataset.dirty='true';};
-    find('#wgUsersSearch').oninput=event=>{search=event.target.value.trim().toLowerCase();render();};find('#wgUsersFilter').onchange=event=>{filter=event.target.value;render();};
+    find('#wgUsersSearch').oninput=event=>{search=event.target.value.trim().toLowerCase();render();};
+    find('#wgUsersFilter').addEventListener('click',event=>{const button=event.target.closest('[data-filter]');if(!button)return;filter=button.dataset.filter;render();},{signal});
     find('#wgUserInvitationCopy').onclick=async()=>{const copied=await copyText(find('#wgUserInvitationLink').value);feedback(copied?'Lien copié.':'Copie impossible.',!copied);};
     find('#wgUserInvitationClose').onclick=()=>{find('#wgUserInvitationLink').value='';find('#wgUserInvitationEmail').removeAttribute('href');find('#wgUserInvitation').hidden=true;};
-    find('#wgUserReloadRights').onclick=async()=>{if(await canLeave()&&live())await loadPermissions();};
     find('#wgUserForm').onsubmit=async event=>{
-      event.preventDefault();if(busy||stale||!live()||!manage(editing?'edit':'create')||permissionEditor()?.isSaving(root))return;
+      event.preventDefault();if(busy||stale||!live()||!manage(editing?'edit':'create'))return;
       const target=editing,value={username:find('#wgUserName').value.trim(),role:target?.role||'member'};if(target){value.id=target.id;value.disabled=target.disabled;}
-      if(!live())return;busy=true;find('#wgUserSave').disabled=true;render();
-      try{const result=await request(target?'/update':'/create',value);if(!live())return;find('#wgUserForm').reset();find('#wgUserForm').hidden=true;find('#wgUserForm').dataset.dirty='false';if(result.reconnect){await lockApplication();return;}selected=result.user?.id||selected;feedback(target?'Compte modifié.':'Compte créé. Transmets le lien personnel à la personne.');if(result.invitation)showInvitation(result.invitation,value.username);feedback('',true);}
+      busy=true;find('#wgUserSave').disabled=true;render();
+      try{const result=await request(target?'/update':'/create',value);if(!live())return;find('#wgUserForm').reset();find('#wgUserForm').hidden=true;find('#wgUserForm').dataset.dirty='false';if(result.reconnect){await lockApplication();return;}feedback(target?'Compte modifié.':'Compte créé. Transmets le lien personnel à la personne, puis attribue-lui un groupe.');if(result.invitation)showInvitation(result.invitation,value.username);}
       catch(error){if(live())find('#wgUserFormError').textContent=error.message;}
-      finally{busy=false;if(live()){find('#wgUserSave').disabled=false;await refresh();if(selected!==target?.id)await loadPermissions();}}
+      finally{busy=false;if(live()){find('#wgUserSave').disabled=false;await refresh({reloadGroups:true});}}
     };
     find('#wgUserCancel').onclick=()=>{find('#wgUserForm').reset();find('#wgUserForm').hidden=true;find('#wgUserForm').dataset.dirty='false';editing=null;};
-    find('#wgUserAdd').onclick=async()=>{if(await canLeave()&&live())editor();};find('#wgUsersRefresh').onclick=()=>refresh({reloadGroups:true});
+    find('#wgUserAdd').onclick=async()=>{if(await canLeave()&&live())editor();};
+    find('#wgUsersRefresh').onclick=()=>refresh({reloadGroups:true});
+    // One group per person: the selector applies the choice after a confirmation and signs the person out.
+    find('#wgUsersList').addEventListener('change',async event=>{
+      const select=event.target.closest('[data-user-group]');if(!select||busy||stale||!groups)return;
+      const user=users.find(row=>row.id===select.dataset.userGroup);if(!user||!select.value)return;
+      const target=choices().find(group=>group.id===select.value);
+      if(!await appConfirm('Attribuer le groupe « '+(target.presetKind==='admin'?'Administrateur':target.name)+' » à '+user.username+' ? Ses sessions seront déconnectées.',{title:'Changer de groupe',confirmLabel:'Attribuer'})||!live()){render();return;}
+      busy=true;render();feedback('');feedback('',true);
+      try{const result=await cloud().agentRequest('users/groups/memberships',{userId:user.id,groupIds:[select.value],revision:groups.revision},{signal});if(!live())return;if(result.reconnect){await lockApplication();return;}groups=result;groupsAt=Date.now();feedback('Groupe enregistré pour '+user.username+'. Ses sessions ont été déconnectées.');}
+      catch(error){feedback(error.message,true);await loadGroups();}
+      finally{busy=false;if(live())await refresh({reloadGroups:true});}
+    },{signal});
     root.addEventListener('click',async event=>{
-      const row=event.target.closest('[data-select-user]');if(row&&!row.disabled){await selectUser(row.dataset.selectUser);return;}
-      const button=event.target.closest('[data-user-action]');if(!button||button.disabled||busy||stale)return;const user=users.find(row=>row.id===button.dataset.userId);if(!user)return;
+      for(const menu of root.querySelectorAll('.accounts-menu[open]'))if(!menu.contains(event.target))menu.removeAttribute('open');
+      const button=event.target.closest('[data-user-action]');if(!button||button.disabled||busy||stale)return;
+      button.closest('details')?.removeAttribute('open');
+      const user=users.find(row=>row.id===button.dataset.userId);if(!user)return;
       const action=button.dataset.userAction;
-      if(action==='edit'){if(!permissionEditor()?.isSaving(root))editor(user);return;}if(action==='security'&&user.current){if(await canLeave()&&live())window.openAccountMFA?.();return;}
+      if(action==='edit'){editor(user);return;}
+      if(action==='security'&&user.current){if(await canLeave()&&live())window.openAccountMFA?.();return;}
       if(!manage(action)||!await canLeave()||!live())return;
       const labels={disconnect:'Déconnecter toutes les sessions',toggle:user.disabled?'Activer':'Désactiver',reset:'Réinitialiser le code','reset-otp':'Réinitialiser Authenticator',delete:'Supprimer définitivement'};
       if(!labels[action]||!await appConfirm(labels[action]+' de « '+user.username+' » ?',{title:'Gestion de '+user.username,confirmLabel:labels[action],danger:action==='delete'||action==='toggle'&&!user.disabled})||!live()||busy)return;
       busy=true;render();feedback('');feedback('',true);
       try{
-        let path=action==='reset'?'reset-code':action==='toggle'?'update':action,value=action==='toggle'?{id:user.id,username:user.username,role:user.role,disabled:!user.disabled}:{id:user.id};
-
+        const path=action==='reset'?'reset-code':action==='toggle'?'update':action,value=action==='toggle'?{id:user.id,username:user.username,role:user.role,disabled:!user.disabled}:{id:user.id};
         const result=await request('/'+path,value);if(!live())return;if(result.reconnect){await lockApplication();return;}
         feedback(action==='reset'?'Nouveau lien créé.':'Action effectuée pour '+user.username+'.');
         if(result.invitation)showInvitation(result.invitation,user.username);
         if(action==='delete'&&result.purgeVaultHome)feedback('Coffre-fort personnel de '+user.username+' supprimé avec le compte.');
       }
-      catch(error){feedback(error.message,true);}finally{busy=false;if(live())await refresh();}
+      catch(error){feedback(error.message,true);}finally{busy=false;if(live())await refresh({reloadGroups:action==='delete'});}
     },{signal});
-    signal.addEventListener('abort',()=>detailController?.abort(),{once:true});
     async function poll(){try{await refresh();}finally{if(live())timer=setTimeout(poll,20000);}}poll();
   }
   return {mount,unmount,beforeLeave:()=>canLeave()};

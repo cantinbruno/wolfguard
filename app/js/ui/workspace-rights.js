@@ -29,7 +29,6 @@ const workspaceRights = (() => {
       <section class="rights-detail" id="wgRightsDetail" aria-label="Droits du groupe" hidden>
         <header class="rights-detail-head"><div><span class="users-eyebrow">GROUPE</span><h4 id="wgRightsName"></h4><p id="wgRightsMembers" class="access-help"></p></div><div class="actions"><button type="button" class="settings-btn" data-rights-op="rename">Renommer</button><button type="button" class="settings-btn" data-rights-op="duplicate">Dupliquer</button><button type="button" class="settings-btn access-danger" data-rights-op="remove">Supprimer</button></div></header>
         <div class="rights-legend" aria-hidden="true"><span data-level="deny">Invisible : la section n’apparaît pas</span><span data-level="read">Lecture : consulter seulement</span><span data-level="write">Écriture : tout faire</span></div>
-        <label class="rights-bulk">Appliquer à toutes les sections<select id="wgRightsAll" aria-label="Appliquer un niveau à toutes les sections"><option value="">Choisir…</option>${LEVELS.map(([value, label]) => `<option value="${value}">${label}</option>`).join('')}</select></label>
         <div id="wgRightsRows" class="rights-rows"></div>
         <div class="rights-save-bar" id="wgRightsSaveBar" hidden><div><strong>Modifications en attente</strong><p>Les membres du groupe devront se reconnecter.</p></div><div class="actions"><button type="button" class="settings-btn" id="wgRightsCancel">Annuler</button><button type="button" class="settings-btn primary" id="wgRightsSave">Enregistrer</button></div></div>
       </section></div>`;
@@ -114,7 +113,6 @@ const workspaceRights = (() => {
       find('#wgRightsName').textContent = group.name;
       const names = users.filter(user => group.memberIds.includes(user.id)).map(user => user.username);
       find('#wgRightsMembers').textContent = names.length ? 'Membres : ' + names.join(', ') : 'Aucun membre. Attribue ce groupe à une personne dans l’onglet Comptes.';
-      find('#wgRightsAll').value = '';
       renderRows();
       refreshDirty();
     }
@@ -160,14 +158,6 @@ const workspaceRights = (() => {
       refreshDirty();
       find(`[data-rights-row-id="${CSS.escape(button.dataset.rightsRowId)}"][data-level="${button.dataset.level}"]`)?.focus({ preventScroll: true });
     }, { signal });
-
-    find('#wgRightsAll').onchange = event => {
-      if (!event.target.value || !draft) return;
-      for (const row of rows()) setLevel(row, event.target.value);
-      renderRows();
-      refreshDirty();
-      event.target.value = '';
-    };
 
     async function structural(operation, value, success, keep) {
       if (busy || !groupsState) return;
