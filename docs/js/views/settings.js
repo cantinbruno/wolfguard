@@ -250,13 +250,14 @@ async function openSettings(initialTab = 'account') {
             <div><strong>${esc(filename)}</strong><span class="settings-connection-state ${connectionClass}">${connectionLabel}</span></div>
           </div>
           ${multipleDatabases ? '<div class="settings-database-list">' + databaseFiles.map(file => '<div class="settings-database-file"><div><strong>' + esc(file.name) + '</strong><code>' + esc(file.path) + '</code><span>' + (file.id === 'main' ? 'Reglages partages' : file.itemCount.toLocaleString('fr-FR') + ' element(s)') + '</span></div><button type="button" class="settings-btn" data-storage-folder="' + esc(file.id) + '" aria-label="Afficher le dossier ' + esc(file.name) + '">' + settingsIcon('folder-open') + 'Dossier</button></div>').join('') + '</div>' : ''}
-          <section class="settings-transfer" aria-labelledby="settingsTransferTitle"><h4 id="settingsTransferTitle">Importer et exporter</h4><p>Transférez vos mémos et accès autorisés dans un fichier chiffré avec un code de transfert. L’import ajoute des copies et conserve les fiches existantes.</p><div class="actions"><button type="button" class="settings-btn" id="exportDataBtn">${settingsIcon('download')}Exporter</button><button type="button" class="settings-btn" id="importDataBtn">${settingsIcon('upload')}Importer</button><input type="file" id="importDataFile" accept=".json,application/json" hidden></div><p id="dataTransferStatus" role="status" aria-live="polite"></p></section>
-          <section id="settingsStorageUsage" aria-live="polite"><p>Chargement de la répartition des espaces…</p></section>
-          <section id="settingsWeight" class="settings-weight" aria-live="polite"><p>Calcul de ce qui pèse dans l’espace…</p></section><dl class="settings-data-facts">
+          <dl class="settings-data-facts">
             <div><dt>Éléments</dt><dd>${n.toLocaleString('fr-FR')}</dd></div>
             <div><dt>Données chiffrées</dt><dd>${esc(totalLabel)}</dd></div>
             <div><dt>Dépôt complet</dt><dd id="wgRepositorySize">Chargement…</dd></div>
           </dl>
+          <section id="settingsWeight" class="settings-weight" aria-live="polite"><p>Calcul de ce qui pèse dans l’espace…</p></section>
+          <section id="settingsStorageUsage" aria-live="polite"><p>Chargement de la répartition des espaces…</p></section>
+          <section class="settings-transfer" aria-labelledby="settingsTransferTitle"><h4 id="settingsTransferTitle">Importer et exporter</h4><p>Transférez vos mémos et accès autorisés dans un fichier chiffré avec un code de transfert. L’import ajoute des copies et conserve les fiches existantes.</p><div class="actions"><button type="button" class="settings-btn" id="exportDataBtn">${settingsIcon('download')}Exporter</button><button type="button" class="settings-btn" id="importDataBtn">${settingsIcon('upload')}Importer</button><input type="file" id="importDataFile" accept=".json,application/json" hidden></div><p id="dataTransferStatus" role="status" aria-live="polite"></p></section>
           <div class="settings-file-actions">
             <button type="button" class="settings-btn primary" id="saveBaseBtn" ${connected?'':'disabled'} title="${connected?'Enregistrer dans le fichier connecté':'Écriture directe indisponible pour cette connexion'}">${settingsIcon('save')}Enregistrer</button>
             <button type="button" class="settings-btn" id="reloadBaseBtn">${settingsIcon('refresh-cw')}Recharger</button>
@@ -454,13 +455,11 @@ async function loadSettingsWeight(dialog){
   const [items,folders,activity,settings]=await Promise.all([all('items'),all('folders'),all('activity'),all('settings')]);
   if(!host.isConnected||!itemActionSessionValid(key))return;
   const weight=workspaceWeight({items,folders,activity,settings}),top=weight.categories[0]?.bytes||1;
-  const historyLimit=memoHistoryLimit();
   const bar=row=>'<div class="settings-weight-row"><span>'+esc(row.label)+(row.hint?' <small>('+esc(row.hint)+')</small>':'')+'</span><span class="settings-weight-bar"><i style="width:'+Math.max(2,Math.round(row.bytes/top*100))+'%"></i></span><b>'+esc(formatWeight(row.bytes))+'</b></div>';
   const withHistory=weight.top.filter(row=>row.history>0);
   host.innerHTML='<h4 class="settings-group-title">Ce qui pèse dans l’espace : '+esc(formatWeight(weight.total))+'</h4>'
-    +'<p class="settings-row-desc">Chaque enregistrement traite l’espace entier : plus il est léger, plus c’est rapide. Ce calcul est fait ici, dans ton navigateur ; rien n’est envoyé.</p>'
+    +'<p class="settings-row-desc">Chaque enregistrement traite l’espace entier : plus il est léger, plus c’est rapide. Ce calcul est fait ici, dans ton navigateur ; rien n’est envoyé. Chaque fiche garde ses 10 dernières versions.</p>'
     +'<div class="settings-weight-list">'+weight.categories.map(bar).join('')+'</div>'
-    +'<label class="settings-weight-setting" for="memoHistoryLimit">Versions gardées dans l’historique de chaque fiche <select id="memoHistoryLimit">'+[3,5,10,20].map(n=>'<option value="'+n+'"'+(n===historyLimit?' selected':'')+'>'+n+'</option>').join('')+'</select></label>'
     +'<h4 class="settings-group-title">Les fiches les plus lourdes</h4>'
     +'<div class="settings-weight-table" role="table"><div class="settings-weight-head" role="row"><span>Fiche</span><span>Taille</span><span>Historique</span><span>Images</span><span></span></div>'
     +weight.top.map(row=>'<div role="row"><span title="'+esc(row.title)+'">'+esc(row.title)+'</span><b>'+esc(formatWeight(row.bytes))+'</b><span>'+(row.history?esc(formatWeight(row.history))+' · '+row.versions+' v.':'—')+'</span><span>'+(row.images?esc(formatWeight(row.images)):'—')+'</span><span>'+(row.history?'<button type="button" class="settings-btn" data-weight-clear="'+esc(row.id)+'">Vider l’historique</button>':'')+'</span></div>').join('')+'</div>'
@@ -478,10 +477,6 @@ async function loadSettingsWeight(dialog){
     }catch(error){appNotify('Historique non vidé : '+error.message,{kind:'warning'});}
     host.innerHTML='<p>Calcul de ce qui pèse dans l’espace…</p>';loadSettingsWeight(dialog);
   };
-  host.querySelector('#memoHistoryLimit')?.addEventListener('change',async event=>{
-    try{await setSetting('memoHistoryLimit',Number(event.target.value));appNotify('Historique : '+event.target.value+' versions par fiche. Les fiches déjà plus longues sont raccourcies à leur prochain enregistrement.');}
-    catch(error){appNotify('Réglage non enregistré : '+error.message,{kind:'warning'});}
-  });
   host.querySelectorAll('[data-weight-clear]').forEach(button=>button.onclick=()=>clear([button.dataset.weightClear]));
   host.querySelector('#weightClearAll')?.addEventListener('click',()=>clear(items.filter(item=>Array.isArray(item.history)&&item.history.length).map(item=>item.id)));
 }
