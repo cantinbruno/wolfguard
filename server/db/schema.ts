@@ -44,6 +44,11 @@ export const scanAgents = sqliteTable('scan_agents', {
 export const scanPairings = sqliteTable('scan_pairings', {
   tokenHash: text('token_hash').primaryKey(), generation: integer('generation').notNull(), expiresAt: integer('expires_at').notNull()
 });
+export const scanEnrollRequests = sqliteTable('scan_enroll_requests', {
+  id: text('id').primaryKey(), pollHash: text('poll_hash').notNull(), userCode: text('user_code').notNull(), name: text('name').notNull(),
+  platform: text('platform').notNull(), ip: text('ip'), generation: integer('generation').notNull(), status: text('status').notNull(),
+  agentId: text('agent_id'), tokenCipher: text('token_cipher'), createdAt: integer('created_at').notNull(), expiresAt: integer('expires_at').notNull()
+});
 export const scanIntelligence=sqliteTable('scan_intelligence',{
   jobId:text('job_id').primaryKey(),reportRevision:integer('report_revision').notNull(),resultCipher:text('result_cipher').notNull(),checkedAt:integer('checked_at').notNull()
 });

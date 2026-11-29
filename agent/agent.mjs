@@ -26,6 +26,23 @@ export class AgentClient {
   constructor(origin=API,{allowLoopback=false}={}){const url=new URL(origin);if(origin!==API&&!(allowLoopback&&url.protocol==='http:'&&url.hostname==='127.0.0.1'))throw new Error('Relais non autorisé.');this.origin=origin;this.token='';}
   async post(route,body,{signal}={}){const response=await fetch(this.origin+'/api/agent/'+route,{method:'POST',headers:{'Content-Type':'application/json','User-Agent':'WolfGuard-Agent/2.0',...(this.token?{Authorization:'Agent '+this.token}:{})},body:JSON.stringify(body),redirect:'error',credentials:'omit',signal:signal?AbortSignal.any([signal,AbortSignal.timeout(10000)]):AbortSignal.timeout(10000)});const result=await response.json().catch(()=>({}));if(!response.ok){const error=new Error(result.error||'Relais indisponible.');error.status=result.error?response.status:503;throw error;}return result;}
 }
+// Enrollment by approval: no code to type. The poste asks to join, the owner approves it in WolfGuard > Agents.
+export async function requestEnrollment(client,{name,platform=process.platform,onCode=()=>{},signal,sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms))}={}){
+  const request=await client.post('enroll/request',{name:String(name).slice(0,100),platform},{signal});
+  onCode(request);
+  const deadline=Math.min(Number(request.expiresAt)||0,Date.now()+15*60000);
+  while(Date.now()<deadline){
+    await sleep(Math.max(2,Number(request.pollSeconds)||3)*1000);
+    signal?.throwIfAborted();
+    let answer;
+    try{answer=await client.post('enroll/poll',{requestId:request.requestId,pollToken:request.pollToken},{signal});}
+    catch(error){if(error.status&&error.status<500)throw error;continue;}
+    if(answer.status==='approved')return {id:answer.id,token:answer.token,pollSeconds:answer.pollSeconds};
+    if(answer.status==='denied')throw new Error('La demande a été refusée dans WolfGuard.');
+    if(answer.status==='expired')break;
+  }
+  throw new Error('Demande expirée. Relance l’installation pour en envoyer une nouvelle.');
+}
 export async function executeJob(client,job,{signal,onStatus=()=>{},passiveCollector,securityCollector}={}){
   const cancel=new AbortController(),deadline=setTimeout(()=>cancel.abort(),180000),externalAbort=()=>cancel.abort();signal?.addEventListener('abort',externalAbort,{once:true});if(signal?.aborted)cancel.abort();
   const label=({map:'Cartographie',vulnerability:'Audit de sécurité'})[job.spec.workspace]||('Scan '+(job.spec.strategy==='passive'?'passif':'actif'));

@@ -5622,8 +5622,8 @@ const workspaceAgents = (() => {
   const platformNames = {win32:'Windows',linux:'Linux',darwin:'macOS'};
   const downloads = {
     win32:{name:'Windows',file:'WolfGuard-Agent-Windows.exe',help:'Windows 10 / 11 · x64',instruction:'Ouvre le fichier téléchargé. L’agent démarre et s’associe automatiquement à ton espace, puis se lance au démarrage de Windows. Aucun code à saisir.'},
-    linux:{name:'Linux',file:'WolfGuard-Agent-Linux.zip',help:'x64 / ARM64 · glibc',instruction:'Extrais l’archive et lance sh Start-Agent.sh : l’agent s’associe automatiquement à ton espace et démarre en arrière-plan.'},
-    darwin:{name:'macOS',file:'WolfGuard-Agent-macOS.zip',help:'Intel / Apple Silicon',instruction:'Extrais l’archive et ouvre Start-Agent.command : l’agent s’associe automatiquement à ton espace et démarre en arrière-plan.'}
+    linux:{name:'Linux',file:'WolfGuard-Agent-Linux.zip',help:'x64 / ARM64 · glibc',instruction:'Extrais l’archive et lance sh Start-Agent.sh : aucun code à saisir. Le poste apparaît ici en attente : vérifie son code et clique sur Approuver.'},
+    darwin:{name:'macOS',file:'WolfGuard-Agent-macOS.zip',help:'Intel / Apple Silicon',instruction:'Extrais l’archive et ouvre Start-Agent.command : aucun code à saisir. Le poste apparaît ici en attente : vérifie son code et clique sur Approuver.'}
   };
   const platformIcon = value => value==='win32'?'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m3 5 8-1v7H3Zm10-1 8-1v8h-8ZM3 13h8v7l-8-1Zm10 0h8v8l-8-1Z"/></svg>':value==='darwin'?'<span aria-hidden="true">⌘</span>':value==='linux'?'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="m7 9 3 3-3 3m6 0h4"/></svg>':settingsIcon('monitor');
   let timer=0,generation=0;
@@ -12915,6 +12915,7 @@ const agentsWorkspace = (() => {
     function tableKeyboard(){root.querySelectorAll('[data-agent-sort]').forEach(button=>{button.tabIndex=mobileTable.matches?-1:0;});find('.agent-record-tabs')?.setAttribute('aria-orientation',mobileTable.matches?'horizontal':'vertical');}
     mobileTable.addEventListener('change',tableKeyboard,{signal});
     root.innerHTML = `<h1 class="agents-visually-hidden">Sécurité des postes</h1>
+    <section class="agents-pending" id="agentsPending" aria-label="Postes en attente d’approbation" hidden></section>
     <div class="agents-console">
       <section class="agents-fleet" aria-label="Liste des agents">
         <div class="agents-fleet-filters">
@@ -13710,8 +13711,38 @@ const agentsWorkspace = (() => {
       }
       syncJournal();syncProtection();syncHistory();syncSoftware();syncVulns();syncTimeline();paintActivity();syncActivity();
     }
+    // Postes that asked to join without a code: the owner approves or refuses them here.
+    let pendingRequests = [], pendingBusy = false;
+    const PLATFORM_NAMES = {win32:'Windows', linux:'Linux', darwin:'macOS'};
+    function drawPending() {
+      const host = find('#agentsPending');
+      if (!host) return;
+      host.hidden = !pendingRequests.length;
+      host.innerHTML = pendingRequests.map(item => '<article class="agents-pending-item"><span class="agents-pending-icon" aria-hidden="true">' + settingsIcon('monitor') + '</span><div class="agents-pending-copy"><strong>' + esc(item.name) + '</strong><small>' + esc(PLATFORM_NAMES[item.platform] || item.platform) + (item.ip ? ' · ' + esc(item.ip) : '') + ' · code ' + esc(item.userCode) + ' · demandé ' + esc(new Date(item.createdAt).toLocaleTimeString('fr-FR')) + '</small></div><div class="agents-pending-actions"><button type="button" class="agents-pending-approve" data-pending-approve="' + esc(item.id) + '" ' + (pendingBusy ? 'disabled' : '') + '>Approuver</button><button type="button" data-pending-deny="' + esc(item.id) + '" ' + (pendingBusy ? 'disabled' : '') + '>Refuser</button></div></article>').join('');
+      if (pendingRequests.length) host.insertAdjacentHTML('afterbegin', '<p class="agents-pending-title">' + settingsIcon('plus') + pendingRequests.length + ' poste' + (pendingRequests.length > 1 ? 's demandent' : ' demande') + ' à rejoindre WolfGuard. Vérifie que le code correspond à celui affiché sur le poste, puis approuve.</p>');
+    }
+    async function loadPending() {
+      if (!live() || pendingBusy || !can('agents.pair') || !workspaceAgents.available()) return;
+      try { pendingRequests = (await WolfGuardCloud.agentRequest('agents/pending', undefined, {signal})).requests || []; }
+      catch { pendingRequests = []; }
+      if (live()) drawPending();
+    }
+    root.addEventListener('click', async event => {
+      const approve = event.target.closest('[data-pending-approve]'), deny = event.target.closest('[data-pending-deny]');
+      if (!approve && !deny || pendingBusy || !can('agents.pair')) return;
+      const id = (approve || deny).dataset.pendingApprove || (approve || deny).dataset.pendingDeny, item = pendingRequests.find(row => row.id === id);
+      if (!item) return;
+      if (approve && !await appConfirm('Approuver « ' + item.name + ' » (' + (PLATFORM_NAMES[item.platform] || item.platform) + (item.ip ? ', ' + item.ip : '') + ') ? Vérifie que le code ' + item.userCode + ' est bien celui affiché sur le poste : ce poste rejoindra ton espace.', {title: 'Approuver ce poste', confirmLabel: 'Approuver'})) return;
+      pendingBusy = true; drawPending();
+      try {
+        await WolfGuardCloud.agentRequest('agents/pending/' + (approve ? 'approve' : 'deny'), {id}, {signal});
+        find('#agentsStatus').textContent = approve ? '« ' + item.name + ' » approuvé : il apparaît dans la liste dans un instant.' : 'Demande refusée.';
+      } catch (error) { if (live()) find('#agentsStatus').textContent = error.message; }
+      pendingBusy = false; await loadPending(); if (approve && live()) refresh();
+    }, {signal});
     async function refresh() {
       if (!live() || busy || selecting || revoking || bulkBusy || groupsBusy || dragged.length) return;
+      loadPending();
       busy = true; find('#agentsRefresh').disabled = true; find('#agentDetailsRefresh').disabled = true;
       root.dataset.refreshing = 'true';
       find('.agents-table-scroll').setAttribute('aria-busy', 'true');
