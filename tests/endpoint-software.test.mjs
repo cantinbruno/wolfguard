@@ -276,3 +276,22 @@ test('the security policy is one for every poste, and the server records the pub
     assert.equal(rowA.snapshot.inventory.adapters[0].mac, 'AA-BB-CC-DD-EE-FF');
   } finally { await s.close?.(); }
 });
+
+test('static hardware details are validated and bounded', () => {
+  const now = Date.now();
+  const snapshot = endpointSnapshot({collectedAt: now, platform: 'win32', events: [], inventory: {
+    hostname: 'PC', biosVersion: '0403', biosDate: '2022-11-03', serialNumber: 'SN1', boardModel: 'ASUS PRIME', chassis: 'Poste fixe', firmware: 'UEFI', installDate: '2025-01-17', timeZone: 'Romance Standard Time',
+    memorySlots: 4, gpus: [{name: 'NVIDIA GeForce RTX 4060 Ti', memoryBytes: 8589934592, driver: '32.0.16.2101'}, ...Array.from({length: 9}, () => ({name: 'x'}))],
+    memoryModules: [{capacity: 17179869184, speed: 3200, manufacturer: 'Corsair'}, {capacity: -5, speed: 'fast'}],
+    physicalDisks: [{name: 'NVMe SSD', kind: 'SSD', size: 1000204886016, health: 'Healthy'}], battery: {percent: 250, status: 'Sur secteur'}
+  }}, now);
+  const inv = snapshot.inventory;
+  assert.equal(inv.gpus.length, 4, 'at most four graphics cards');
+  assert.equal(inv.gpus[0].name, 'NVIDIA GeForce RTX 4060 Ti');
+  assert.equal(inv.memoryModules[1].capacity, 0, 'an invalid size becomes zero');
+  assert.equal(inv.memorySlots, 4);
+  assert.equal(inv.physicalDisks[0].health, 'Healthy');
+  assert.equal(inv.battery.percent, 100, 'a percentage never exceeds 100');
+  assert.equal(inv.biosVersion, '0403');
+  assert.equal(endpointSnapshot({collectedAt: now, platform: 'win32', events: [], inventory: {hostname: 'x'}}, now).inventory.battery, null);
+});
