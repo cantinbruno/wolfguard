@@ -397,6 +397,24 @@ export async function handleAgentAPI(request, env, now, h) {
     }
     return json({ agents });
   }
+  // Active agents with the same name and system as a pending request: the poste is being installed again.
+  const sameAgents = async (generation, name, platform) => {
+    const rows = await env.DB.prepare(
+      'SELECT id,name_cipher,last_seen FROM scan_agents WHERE generation=? AND revoked_at IS NULL ORDER BY last_seen DESC'
+    )
+      .bind(generation)
+      .all();
+    const found = [];
+    for (const row of rows.results) {
+      try {
+        const meta = await open(row.name_cipher, row.id + ':name');
+        if (String(meta.name || '').toLowerCase() === String(name).toLowerCase() && meta.platform === platform) found.push(row);
+      } catch {
+        /* an unreadable record never matches */
+      }
+    }
+    return found;
+  };
   if (path === '/api/agents/pending' && request.method === 'GET') {
     requirePermission(session.user, 'agents.pair', fail, now);
     await env.DB.prepare('DELETE FROM scan_enroll_requests WHERE expires_at<=?').bind(now).run();
@@ -405,17 +423,19 @@ export async function handleAgentAPI(request, env, now, h) {
     )
       .bind(session.generation)
       .all();
-    return json({
-      requests: rows.results.map(row => ({
+    const requests = [];
+    for (const row of rows.results)
+      requests.push({
         id: row.id,
         userCode: row.user_code,
         name: row.name,
         platform: row.platform,
         ip: row.ip,
         createdAt: row.created_at,
-        expiresAt: row.expires_at
-      }))
-    });
+        expiresAt: row.expires_at,
+        replaces: (await sameAgents(session.generation, row.name, row.platform)).length
+      });
+    return json({ requests });
   }
   if (['/api/agents/pending/approve', '/api/agents/pending/deny'].includes(path) && request.method === 'POST') {
     requirePermission(session.user, 'agents.pair', fail, now);
@@ -429,6 +449,22 @@ export async function handleAgentAPI(request, env, now, h) {
       .first();
     if (!claimed) fail(404, 'Cette demande a expiré ou a déjà été traitée.');
     if (!approve) return json({ ok: true });
+    // Installing the same poste again replaces its record instead of listing it twice: the group and the history stay,
+    // the previous credential stops working and any other copy of the same poste is retired.
+    const same = await sameAgents(claimed.generation, claimed.name, claimed.platform);
+    if (same.length) {
+      const keep = same[0],
+        token = random(32);
+      await env.DB.prepare('UPDATE scan_agents SET token_hash=?,last_seen=? WHERE id=?')
+        .bind(await digest(token), now, keep.id)
+        .run();
+      for (const other of same.slice(1))
+        await env.DB.prepare('UPDATE scan_agents SET revoked_at=? WHERE id=? AND revoked_at IS NULL').bind(now, other.id).run();
+      await env.DB.prepare('UPDATE scan_enroll_requests SET agent_id=?,token_cipher=? WHERE id=?')
+        .bind(keep.id, await seal({ token }, id + ':enroll'), id)
+        .run();
+      return json({ ok: true, agentId: keep.id, replaced: same.length });
+    }
     const agentId = random(16),
       token = random(32);
     const inserted = await env.DB.prepare(
