@@ -9,7 +9,7 @@ import { cachedAnalysis, analyzeScan } from './certfr.mjs';
 import { can, requirePermission } from './permissions.mjs';
 import { userPolicy } from './permission-store.mjs';
 import { objectJSON } from './request.mjs';
-import { REACHABLE_MS, WAKE_MS } from './presence.mjs';
+import { REACHABLE_MS, WAKE_MS, pollIntervalSeconds } from './presence.mjs';
 const encode = new TextEncoder();
 const MAX_RESULT = 1024 * 1024,
   LEASE_MS = 30000,
@@ -241,6 +241,12 @@ export async function handleAgentAPI(request, env, now, h) {
     if (path === '/api/agent/ai/update') return updateAI(request, env, agent, now, remoteHelpers);
     if (path === '/api/agent/poll' && request.method === 'POST') {
       const info = await body();
+      // How often this agent should come back: frequent for a small fleet, never above the free-tier budget.
+      const fleet = await env.DB.prepare('SELECT COUNT(*) AS total FROM scan_agents WHERE generation=? AND revoked_at IS NULL')
+        .bind(agent.generation)
+        .first();
+      const nextPollSeconds = pollIntervalSeconds(fleet.total);
+      const reply = value => json({ ...value, nextPollSeconds });
       if (Array.isArray(info.capabilities)) {
         const capabilities = [
           'security-audit-v1',
@@ -270,26 +276,26 @@ export async function handleAgentAPI(request, env, now, h) {
       const old = await env.DB.prepare("SELECT id FROM scan_jobs WHERE agent_id=? AND status='running'")
         .bind(agent.id)
         .first();
-      if (old) return json({ job: null });
+      if (old) return reply({ job: null });
       const remote = await claimRemote(env, agent, now, remoteHelpers);
-      if (remote) return json({ job: null, remote });
+      if (remote) return reply({ job: null, remote });
       if (info.capabilities?.includes('ai-chat-v1')) {
         const ai = await claimAI(env, agent, now, h);
-        if (ai) return json({ job: null, ai });
+        if (ai) return reply({ job: null, ai });
       }
       const candidate = await env.DB.prepare(
         "SELECT id FROM scan_jobs WHERE agent_id=? AND generation=? AND status='queued' AND expires_at>? ORDER BY created_at LIMIT 1"
       )
         .bind(agent.id, agent.generation, now)
         .first();
-      if (!candidate) return json({ job: null });
+      if (!candidate) return reply({ job: null });
       const lease = random(32),
         row = await env.DB.prepare(
           "UPDATE scan_jobs SET status='running',lease_hash=?,lease_until=?,expires_at=?,updated_at=?,revision=revision+1 WHERE id=? AND status='queued' RETURNING *"
         )
           .bind(await digest(lease), now + LEASE_MS, now + 10 * 60000, now, candidate.id)
           .first();
-      return json({
+      return reply({
         job: row
           ? { id: row.id, lease, revision: row.revision, spec: await open(row.spec_cipher, row.id + ':spec') }
           : null

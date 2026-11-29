@@ -13869,7 +13869,7 @@ const agentsWorkspace = (() => {
       await groupChange(()=>groups.assign(ids,id),ids.length+' poste(s) déplacé(s) vers '+groups.name(id)+'. Droits de la section appliqués.');
     },{signal});
     root.addEventListener('dragend',clearDrag,{signal});
-    find('#agentsRefresh').onclick = refresh;
+    find('#agentsRefresh').onclick = async () => { await refresh(); if (live()) appNotify('Liste actualisée à ' + new Date().toLocaleTimeString('fr-FR') + '. Les postes se reconnectent d’eux-mêmes, toutes les 30 secondes à 15 minutes selon leur nombre.'); };
     find('#agentsMobileSort').onchange=event=>{sort=event.target.value;draw();};
     find('#agentsMobileDirection').onclick=()=>{descending=!descending;draw();};
     find('#agentsSelectAll').onchange=event=>{if(bulkBusy)return;for(const agent of filteredAgents().filter(agent=>!agent.local))if(event.target.checked)checked.add(agent.id);else checked.delete(agent.id);syncSelection();};

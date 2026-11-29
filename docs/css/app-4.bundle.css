@@ -18683,6 +18683,7 @@ html:has(.agents-tool-panel[open]) {overflow: hidden}
 #agentsPendingBtn[data-waiting=true]{border-color:#f2c14e;color:#f6d98f}
 #agentsPendingBtn[aria-expanded=true]{background:color-mix(in srgb,#f2c14e 16%,var(--ui-surface))}
 .agents-update-auto{display:inline-flex;align-items:center;padding:6px 10px;border:1px solid var(--agents-line);border-radius:6px;color:var(--ui-muted);font-size:.75rem;cursor:default}.agents-update-auto[data-current=true]{color:#8be2b6;border-color:color-mix(in srgb,#3ecf8e 40%,transparent)}
+[data-refreshing=true] #agentsRefresh svg{animation:agents-spin .8s linear infinite}@keyframes agents-spin{to{transform:rotate(360deg)}}
 
 /* css/website.css */
 /* Site web: a console for the website hosted in a GitHub repository. */
