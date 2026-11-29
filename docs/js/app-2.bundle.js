@@ -14005,6 +14005,7 @@ const agentsWorkspace = (() => {
 const websiteWorkspace = (() => {
   const API = 'https://api.github.com';
   const KEY = 'website.config';
+  const DEFAULT_REPO = 'cantinbruno/wavetools';
   const TEXT_LIMIT = 1024 * 1024;
   let controller = null, session = 0;
   let config = null, token = '', info = null, pages = null, commits = [], path = '', listing = [], file = null, status = '', failure = '', busy = false;
@@ -14066,7 +14067,7 @@ const websiteWorkspace = (() => {
   function setupHTML() {
     return '<section class="website-card website-setup"><h3>Connecter ton site</h3>'
       + '<p>Indique le dépôt GitHub qui contient ton site et un jeton d’accès. Le jeton est chiffré avec ton coffre et envoyé uniquement à GitHub.</p>'
-      + '<form id="websiteForm" autocomplete="off"><label>Dépôt<input id="websiteRepo" required placeholder="proprietaire/depot ou https://github.com/proprietaire/depot" value="' + esc(config?.repo || '') + '"></label>'
+      + '<form id="websiteForm" autocomplete="off"><label>Dépôt<input id="websiteRepo" required placeholder="proprietaire/depot ou https://github.com/proprietaire/depot" value="' + esc(config?.repo || DEFAULT_REPO) + '"></label>'
       + '<label>Branche publiée <small>(laisser vide pour la branche par défaut)</small><input id="websiteBranch" placeholder="main" value="' + esc(config?.branch || '') + '"></label>'
       + '<label>Jeton GitHub<input id="websiteToken" type="password" required spellcheck="false" placeholder="github_pat_…"></label>'
       + '<details class="website-help"><summary>Comment créer le jeton (gratuit)</summary><ol><li>GitHub → Settings → Developer settings → Fine-grained tokens → Generate new token.</li><li>Repository access : seulement le dépôt de ton site.</li><li>Permissions : Contents = Read and write, Pages = Read and write, Metadata = Read.</li><li>Copie le jeton ici. Tu pourras le révoquer sur GitHub à tout moment.</li></ol></details>'
