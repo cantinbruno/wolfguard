@@ -13187,7 +13187,7 @@ const agentsWorkspace = (() => {
     }
     async function openJournal(id){
       const agent=agents.find(row=>row.id===id);if(!agent||agent.local||!can('edr.read',agent)||!workspaceModules.allows('edr'))return;
-      if(await openDetails(id))selectRecordTab('journal',true);
+      if(await openDetails(id)){journalPane='journal';selectRecordTab('journal',true);}
     }
     function draw(preserveRows = false) {
       if (!live()) return;
@@ -13348,15 +13348,17 @@ const agentsWorkspace = (() => {
       closeMenu();
       if(detailAgentId!==id)detailTab='overview';
       if(detailAgentId!==id)protectionControls.close();
-      detailAgentId = id;if(tab)detailTab=tab;renderDetails();
+      detailAgentId = id;if(tab){if(tab==='timeline'){journalPane='timeline';detailTab='journal';}else detailTab=tab;}renderDetails();
       const panel = find('#agentDetailsPanel'); panel.hidden = false;
       if (!panel.open) panel.showModal();
       find('#agentDetailsClose').focus({preventScroll:true});return true;
     }
+    let journalPane='timeline';
     function selectRecordTab(id,focus=false){
+      if(id==='timeline'){journalPane='timeline';id='journal';}
       if(!find('[data-record-tab="'+id+'"]'))return;
       detailTab=id;
-      if(id==='timeline')timelineView.at=0;
+      if(id==='journal'&&journalPane==='timeline')timelineView.at=0;
       for(const button of find('#agentDetailsBody').querySelectorAll('[data-record-tab]')){const active=button.dataset.recordTab===id;button.setAttribute('aria-selected',String(active));button.tabIndex=active?0:-1;if(active&&focus)button.focus({preventScroll:true});}
       for(const panel of find('#agentDetailsBody').querySelectorAll('[role="tabpanel"]'))panel.hidden=panel.id!=='agentRecord-'+id;
       syncJournal();syncProtection();syncHistory();syncSoftware();syncVulns();syncTimeline();
@@ -13381,7 +13383,7 @@ const agentsWorkspace = (() => {
     }
     function syncJournal(){
       const agent=agents.find(item=>item.id===detailAgentId);
-      if(detailTab==='journal'&&agent&&!agent.local&&can('edr.read',agent)&&workspaceModules.allows('edr'))journal.show(find('[data-agent-journal]'),agent);else journal.hide();
+      if(detailTab==='journal'&&journalPane==='journal'&&agent&&!agent.local&&can('edr.read',agent)&&workspaceModules.allows('edr'))journal.show(find('[data-agent-journal]'),agent);else journal.hide();
     }
     // Remediation and activity: the poste record does not only show problems, it lets an administrator fix them.
     const ACTION_NAMES={'fix-smb1':'Désactivation de SMBv1','fix-rdp':'Désactivation du bureau à distance','fix-guest':'Désactivation du compte invité','fix-autologon':'Fin de l’ouverture automatique de session','fix-asr-audit':'Règles anti-ransomware en audit','fix-asr-block':'Règles anti-ransomware en blocage','enable-protection':'Activation du pare-feu','av-update':'Actualisation des signatures','av-install':'Installation du moteur','av-resume':'Reprise de la surveillance','av-pause':'Suspension de la surveillance','av-scan':'Analyse des disques','quick-scan':'Analyse rapide','refresh':'Collecte de l’état','collect-logs':'Journal de l’agent'};
@@ -13508,7 +13510,7 @@ const agentsWorkspace = (() => {
     function paintTimeline(){const host=find('[data-agent-timeline]');if(host)host.innerHTML=timelineHTML();}
     async function syncTimeline(more=false){
       const agent=agents.find(row=>row.id===detailAgentId);
-      if(!agent||agent.local||detailTab!=='timeline'||!can('edr.read',agent)||!workspaceModules.allows('edr'))return;
+      if(!agent||agent.local||detailTab!=='journal'||journalPane!=='timeline'||!can('edr.read',agent)||!workspaceModules.allows('edr'))return;
       if(timelineView.id!==agent.id)timelineView={id:agent.id,loading:false,error:'',events:[],commands:[],next:null,filter:'all',loaded:false};
       if(timelinePreset){timelineView.filter=timelinePreset;timelinePreset='';timelineView.at=0;}
       if(timelineView.loading||(!more&&timelineView.loaded&&Date.now()-(timelineView.at||0)<30000)){paintTimeline();return;}
@@ -13642,7 +13644,7 @@ const agentsWorkspace = (() => {
       const tabs=[['overview','Vue d’ensemble','layout-dashboard'],['history','Historique','history'],['tools','Outils','wrench'],['details','Détails','sliders-horizontal']];
       if(edrAllowed&&!agent.local)tabs.splice(1,0,['protection','Protection','shield-check'],['quarantine','Quarantaine','lock'],['journal','Journal','list']);else protectionControls.close();
       tabs.splice(1,0,['compliance','Conformité','shield-check']);
-      if(edrAllowed&&!agent.local)tabs.splice(tabs.findIndex(([id])=>id==='history'),0,['software','Logiciels','package'],['timeline','Chronologie','history']);
+      if(edrAllowed&&!agent.local)tabs.splice(tabs.findIndex(([id])=>id==='history'),0,['software','Logiciels','package']);
       const TAB_META={overview:['Poste','layout-dashboard'],compliance:['Sécurité','check-square'],vulns:['Sécurité','shield-alert'],protection:['Sécurité','shield-check'],quarantine:['Sécurité','lock'],timeline:['Activité','clock'],journal:['Activité','list'],history:['Activité','history'],software:['Inventaire','package'],tools:['Gestion','wrench'],details:['Gestion','sliders-horizontal']};
       const GROUP_ORDER=['Poste','Sécurité','Activité','Inventaire','Gestion'],TAB_ORDER=Object.keys(TAB_META);
       tabs.sort((a,b)=>GROUP_ORDER.indexOf(TAB_META[a[0]]?.[0])-GROUP_ORDER.indexOf(TAB_META[b[0]]?.[0])||TAB_ORDER.indexOf(a[0])-TAB_ORDER.indexOf(b[0]));
@@ -13680,9 +13682,9 @@ const agentsWorkspace = (() => {
                   ${fields([['Moteur',own?.installed?own.engineVersion||'Version non renseignée':own?'Non installé':'Non confirmé'],['Dernière analyse',own?.lastScanAt?timestamp(own.lastScanAt):'Non renseignée'],['Quarantaine',own?count(own.quarantineTotal||own.quarantine?.length||0)+' fichier(s)':'Non confirmée'],['Signatures mises à jour',own?.signatureAt?timestamp(own.signatureAt):'Non renseignées']])}
                 </section>
               </section></div>`)}</section>
-          ${edrAllowed&&!agent.local?'<section '+panel('timeline')+'><div class="agent-record-page-heading"><h3>Chronologie du poste</h3></div><div data-agent-timeline></div></section>':''}
+          ${edrAllowed&&!agent.local?'':''}
           ${edrAllowed&&!agent.local?'<section '+panel('software')+'><div class="agent-record-page-heading"><h3>Logiciels installés</h3></div><h4 class="agent-software-subtitle">Vulnérabilités des logiciels</h4><div data-agent-vulns></div><h4 class="agent-software-subtitle">Inventaire</h4><div data-agent-software></div></section>':''}
-          ${edrAllowed&&!agent.local?'<section '+panel('protection')+'><div class="agent-record-page-heading"><h3>Protection du poste</h3></div><div data-agent-protection></div></section><section '+panel('quarantine')+'><div class="agent-record-page-heading"><h3>Quarantaine</h3></div><div data-agent-quarantine></div></section><section '+panel('journal')+'><div class="agent-record-page-heading"><h3>Journal de l’agent</h3></div><div data-agent-journal></div></section>':''}
+          ${edrAllowed&&!agent.local?'<section '+panel('protection')+'><div class="agent-record-page-heading"><h3>Protection du poste</h3></div><div data-agent-protection></div></section><section '+panel('quarantine')+'><div class="agent-record-page-heading"><h3>Quarantaine</h3></div><div data-agent-quarantine></div></section><section '+panel('journal')+'><div class="agent-record-page-heading"><h3>Journal du poste</h3><div class="agent-seg" role="group" aria-label="Affichage du journal"><button type="button" data-journal-pane="timeline" aria-pressed="'+(journalPane==='timeline')+'">Chronologie</button><button type="button" data-journal-pane="journal" aria-pressed="'+(journalPane==='journal')+'">Journal détaillé</button></div></div><div data-agent-timeline '+(journalPane==='timeline'?'':'hidden')+'></div><div data-agent-journal '+(journalPane==='journal'?'':'hidden')+'></div></section>':''}
           <section ${panel('history')}><div data-agent-history></div></section>
           <section ${panel('tools')} class="agent-record-tools">
             <div class="agent-record-page-heading"><h3>Outils et diagnostics</h3></div>
@@ -13955,6 +13957,14 @@ const agentsWorkspace = (() => {
       const revoke=event.target.closest('[data-record-revoke]');if(revoke){if(!revoke.disabled)revokeAgent(revoke.dataset.recordRevoke);return;}
       const refreshVulns = event.target.closest('[data-vuln-refresh]');
       if (refreshVulns) { if (!refreshVulns.disabled) syncVulns(true); return; }
+      const paneButton = event.target.closest('[data-journal-pane]');
+      if (paneButton) {
+        journalPane = paneButton.dataset.journalPane;
+        for (const button of root.querySelectorAll('[data-journal-pane]')) button.setAttribute('aria-pressed', String(button.dataset.journalPane === journalPane));
+        find('[data-agent-timeline]').hidden = journalPane !== 'timeline'; find('[data-agent-journal]').hidden = journalPane !== 'journal';
+        if (journalPane === 'timeline') timelineView.at = 0;
+        syncJournal(); syncTimeline(); return;
+      }
       const more = event.target.closest('[data-timeline-more]');
       if (more) { if (!more.disabled) syncTimeline(true); return; }
       const filter = event.target.closest('[data-timeline-filter]');
