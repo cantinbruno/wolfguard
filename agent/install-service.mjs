@@ -77,7 +77,7 @@ async function main(){
       const client=new AgentClient();
       const enrolled=await requestEnrollment(client,{name:hostname(),onCode:request=>{
         console.log('\nDemande envoyée à WolfGuard. Ouvre Sécurité > Agents et approuve ce poste.');
-        console.log('Code de vérification affiché dans le site : '+request.userCode+' (valable 15 minutes)');
+        console.log('Code de vérification affiché dans le site : '+request.userCode);
         console.log('En attente de ton approbation…');
       }});
       credential={api:client.origin,...enrolled};await store.save(credential);console.log('Poste approuvé.');

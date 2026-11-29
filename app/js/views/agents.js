@@ -52,7 +52,7 @@ const agentsWorkspace = (() => {
           <div class="agents-filter-actions"><button type="button" id="agentsRefresh" aria-label="Actualiser les agents" title="Actualiser les agents">${settingsIcon('refresh-cw')}</button><button type="button" id="agentsClearFilters" title="Effacer les filtres" aria-label="Effacer les filtres">${settingsIcon('x')}</button></div>
         </div>
         <div id="agentsActiveFilters" class="agents-active-filters" aria-label="Filtres appliqués" hidden></div>
-        <div class="agents-group-toolbar"><label>Organisation<select id="agentsView"><option value="groups">Sections de postes</option><option value="flat">Tableau simple</option></select></label><button type="button" id="agentsLayout" aria-pressed="false" title="Afficher les postes en tuiles colorées ou en tableau">Tuiles</button><span id="agentsGroupCount"></span><button type="button" id="agentsGroupCreate">${settingsIcon('folder-plus')}Nouvelle section</button><button type="button" id="agentsGroupsExpand">Tout déplier</button><button type="button" id="agentsGroupsCollapse">Tout replier</button><div class="agents-heading-actions agents-table-actions"><button type="button" id="agentsOverview">${settingsIcon('layout-dashboard')}État du parc</button><button type="button" id="agentsUninstall">${settingsIcon('trash-2')}Désinstaller</button><button type="button" id="agentsManage" class="agents-primary">${settingsIcon('plus')}Ajouter un poste</button></div></div>
+        <div class="agents-group-toolbar"><label>Organisation<select id="agentsView"><option value="groups">Sections de postes</option><option value="flat">Tableau simple</option></select></label><button type="button" id="agentsLayout" aria-pressed="false" title="Afficher les postes en tuiles colorées ou en tableau">Tuiles</button><span id="agentsGroupCount"></span><button type="button" id="agentsGroupCreate">${settingsIcon('folder-plus')}Nouvelle section</button><button type="button" id="agentsGroupsExpand">Tout déplier</button><button type="button" id="agentsGroupsCollapse">Tout replier</button><div class="agents-heading-actions agents-table-actions"><button type="button" id="agentsOverview">${settingsIcon('layout-dashboard')}État du parc</button><button type="button" id="agentsUninstall">${settingsIcon('trash-2')}Désinstaller</button><button type="button" id="agentsPendingBtn" aria-expanded="false" aria-controls="agentsPending">${settingsIcon('clock')}Postes en attente<span class="agents-pending-count" id="agentsPendingCount" hidden>0</span></button><button type="button" id="agentsManage" class="agents-primary">${settingsIcon('plus')}Ajouter un poste</button></div></div>
         <div class="agents-mobile-sort"><label for="agentsMobileSort">Trier par</label><select id="agentsMobileSort">${columns.map(([field,label])=>'<option value="'+field+'">'+label+'</option>').join('')}</select><button type="button" id="agentsMobileDirection" aria-label="Inverser le sens du tri">↑</button></div>
         <div class="agents-selection-bar"><label class="agents-select-all"><input type="checkbox" id="agentsSelectAll"><span id="agentsSelectionCount" role="status" aria-live="polite">Sélectionner les postes affichés</span></label><div class="agents-selection-actions" id="agentsSelectionActions" hidden><select id="agentsBulkCommand" aria-label="Commande pour les postes sélectionnés"><option value="">Action groupée…</option><option value="update">Mettre à jour les agents</option><option value="uninstall">Désinstaller les agents</option><option value="export">Exporter la sélection en CSV</option></select><button type="button" id="agentsBulkRun" disabled>Appliquer</button><button type="button" id="agentsClearSelection">Effacer</button></div></div>
         <div class="agents-bulk-feedback" id="agentsBulkFeedback" hidden><div><p id="agentsBulkStatus" role="status" aria-live="polite"></p><button type="button" id="agentsBulkCancel" hidden>Arrêter la file</button></div><details id="agentsBulkResults" hidden><summary>Résultats par poste</summary><ul></ul></details></div>
@@ -781,7 +781,7 @@ const agentsWorkspace = (() => {
       const html = `<div class="agent-record-layout">
         <aside class="agent-record-sidebar" aria-label="Navigation du poste">
           <nav class="agent-record-tabs" role="tablist" aria-label="Fiche du poste" aria-orientation="${mobileTable.matches?'horizontal':'vertical'}">
-            ${tabs.map(([id,label,icon],index)=>{const group=TAB_META[id]?.[0],first=index===0||TAB_META[tabs[index-1][0]]?.[0]!==group;return (first&&index>0?'<span class="agent-record-tab-group" role="presentation">'+esc(group)+'</span>':'')+'<button type="button" role="tab" id="agentRecordTab-'+id+'" data-record-tab="'+id+'" aria-controls="agentRecord-'+id+'" aria-selected="'+(detailTab===id)+'" tabindex="'+(detailTab===id?'0':'-1')+'"><span aria-hidden="true">'+settingsIcon(icon)+'</span>'+label+'</button>';}).join('')}
+            ${tabs.map(([id,label,icon])=>{return '<button type="button" role="tab" id="agentRecordTab-'+id+'" data-record-tab="'+id+'" aria-controls="agentRecord-'+id+'" aria-selected="'+(detailTab===id)+'" tabindex="'+(detailTab===id?'0':'-1')+'"><span aria-hidden="true">'+settingsIcon(icon)+'</span>'+label+'</button>';}).join('')}
           </nav>
           <div class="agent-record-sidebar-info"><span class="agents-eyebrow">ACCÈS AU POSTE</span><p>${esc(groups.name(groups.groupOf(agent.id)))} · accès défini par les groupes d’utilisateurs</p></div>
         </aside>
@@ -838,14 +838,18 @@ const agentsWorkspace = (() => {
       syncJournal();syncProtection();syncHistory();syncSoftware();syncVulns();syncTimeline();paintActivity();syncActivity();
     }
     // Postes that asked to join without a code: the owner approves or refuses them here.
-    let pendingRequests = [], pendingBusy = false;
+    let pendingRequests = [], pendingBusy = false, pendingOpen = false;
     const PLATFORM_NAMES = {win32:'Windows', linux:'Linux', darwin:'macOS'};
     function drawPending() {
-      const host = find('#agentsPending');
+      const host = find('#agentsPending'), count = find('#agentsPendingCount'), button = find('#agentsPendingBtn');
       if (!host) return;
-      host.hidden = !pendingRequests.length;
+      count.hidden = !pendingRequests.length; count.textContent = String(pendingRequests.length);
+      button.dataset.waiting = String(pendingRequests.length > 0); button.setAttribute('aria-expanded', String(pendingOpen));
+      host.hidden = !pendingOpen;
+      if (!pendingOpen) return;
+      if (!pendingRequests.length) { host.innerHTML = '<p class="agents-pending-title">' + settingsIcon('clock') + 'Aucun poste en attente. Un poste apparaît ici dès qu’il demande à rejoindre WolfGuard.</p>'; return; }
       host.innerHTML = pendingRequests.map(item => '<article class="agents-pending-item"><span class="agents-pending-icon" aria-hidden="true">' + settingsIcon('monitor') + '</span><div class="agents-pending-copy"><strong>' + esc(item.name) + '</strong><small>' + esc(PLATFORM_NAMES[item.platform] || item.platform) + (item.ip ? ' · ' + esc(item.ip) : '') + ' · code ' + esc(item.userCode) + (item.replaces ? ' · réinstallation' : '') + ' · demandé ' + esc(new Date(item.createdAt).toLocaleTimeString('fr-FR')) + '</small></div><div class="agents-pending-actions"><button type="button" class="agents-pending-approve" data-pending-approve="' + esc(item.id) + '" ' + (pendingBusy ? 'disabled' : '') + '>Approuver</button><button type="button" data-pending-deny="' + esc(item.id) + '" ' + (pendingBusy ? 'disabled' : '') + '>Refuser</button></div></article>').join('');
-      if (pendingRequests.length) host.insertAdjacentHTML('afterbegin', '<p class="agents-pending-title">' + settingsIcon('plus') + pendingRequests.length + ' poste' + (pendingRequests.length > 1 ? 's demandent' : ' demande') + ' à rejoindre WolfGuard. Vérifie que le code correspond à celui affiché sur le poste, puis approuve.</p>');
+      host.insertAdjacentHTML('afterbegin', '<p class="agents-pending-title">' + settingsIcon('plus') + pendingRequests.length + ' poste' + (pendingRequests.length > 1 ? 's demandent' : ' demande') + ' à rejoindre WolfGuard. Vérifie que le code correspond à celui affiché sur le poste, puis approuve.</p>');
     }
     async function loadPending() {
       if (!live() || pendingBusy || !can('agents.pair') || !workspaceAgents.available()) return;
@@ -853,6 +857,8 @@ const agentsWorkspace = (() => {
       catch { pendingRequests = []; }
       if (live()) drawPending();
     }
+    find('#agentsPendingBtn').hidden = !can('agents.pair');
+    find('#agentsPendingBtn').onclick = async () => { pendingOpen = !pendingOpen; drawPending(); if (pendingOpen) await loadPending(); };
     root.addEventListener('click', async event => {
       const approve = event.target.closest('[data-pending-approve]'), deny = event.target.closest('[data-pending-deny]');
       if (!approve && !deny || pendingBusy || !can('agents.pair')) return;
