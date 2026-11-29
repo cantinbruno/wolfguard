@@ -1,0 +1,40 @@
+/* Écran « Droits » : matrice groupes × sections, grille utilisateurs × groupes. */
+.rights-manager{--rights-line:var(--ui-border,#2c4056);padding-bottom:84px}
+.rights-manager .users-manager-heading p .link-button,.users-manager .link-button{background:none;border:0;padding:0;color:var(--users-accent,#adc8e8);text-decoration:underline;cursor:pointer;font:inherit}
+.rights-block{margin:0 0 28px;min-width:0}
+.rights-block>h4{font-size:.9375rem;margin:0 0 10px}
+.rights-scroll{overflow:auto;max-width:100%;border:1px solid var(--rights-line);border-radius:10px;background:var(--ui-sidebar,#101c2b)}
+.rights-scroll:focus-visible{outline:2px solid var(--users-accent,#adc8e8);outline-offset:2px}
+.rights-table{border-collapse:separate;border-spacing:0;width:100%;min-width:max-content;font-size:.8125rem}
+.rights-table th,.rights-table td{padding:8px 10px;border-bottom:1px solid var(--rights-line);text-align:center;vertical-align:middle;background:inherit}
+.rights-table tbody tr:last-child th,.rights-table tbody tr:last-child td{border-bottom:0}
+.rights-table thead th{position:sticky;top:0;z-index:2;background:var(--ui-sidebar,#101c2b);vertical-align:top;min-width:150px}
+.rights-table th[scope=row],.rights-corner{position:sticky;left:0;z-index:1;text-align:left;min-width:170px;background:var(--ui-sidebar,#101c2b);font-weight:600}
+.rights-corner{z-index:3}
+.rights-table th[scope=row] small,.rights-user-name+small{display:block;font-weight:400;color:var(--ui-muted,#8793a8);font-size:.75rem}
+.rights-user-name{overflow-wrap:anywhere}
+.rights-band th{position:static!important;text-align:left;font-size:.75rem;text-transform:uppercase;letter-spacing:.04em;color:var(--ui-muted,#8793a8);background:color-mix(in srgb,var(--users-accent,#adc8e8) 7%,var(--ui-sidebar,#101c2b))!important;padding:6px 10px}
+.rights-group-head{display:grid;gap:6px;justify-items:center}
+.rights-group-head strong{max-width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rights-group-head small{color:var(--ui-muted,#8793a8);font-size:.75rem}
+.rights-all{font-size:.75rem;max-width:140px}
+.rights-level,.rights-all{padding:6px 8px;border:1px solid var(--rights-line);border-radius:7px;background:var(--ui-page,#0b1420);color:var(--ui-text,#e6edf6);font:inherit;font-size:.8125rem;min-height:32px;cursor:pointer}
+.rights-level[data-level=deny]{color:var(--ui-muted,#8793a8)}
+.rights-level[data-level=read]{border-color:#5f87b3;color:#bcd6f2;background:color-mix(in srgb,#5f87b3 14%,var(--ui-page,#0b1420))}
+.rights-level[data-level=write]{border-color:#3ecf8e;color:#a8efcf;background:color-mix(in srgb,#3ecf8e 14%,var(--ui-page,#0b1420))}
+.rights-member{width:20px;height:20px;cursor:pointer;accent-color:#3ecf8e}
+.rights-changed{box-shadow:inset 0 -2px 0 #f2c14e}
+tr.rights-changed th[scope=row]{box-shadow:inset 3px 0 #f2c14e}
+.rights-group-menu{position:relative}
+.rights-group-menu summary{cursor:pointer;list-style:none;padding:0 10px;border-radius:6px;color:var(--ui-muted,#8793a8);font-size:1rem;line-height:1.4}
+.rights-group-menu summary:hover,.rights-group-menu[open] summary{background:rgba(127,127,127,.2)}
+.rights-group-menu[open]>div{position:absolute;right:50%;transform:translateX(50%);top:100%;z-index:5;display:grid;gap:6px;padding:8px;background:var(--ui-surface,#162538);border:1px solid var(--rights-line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.4)}
+.rights-save-bar{position:sticky;bottom:0;z-index:6;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:12px 16px;margin-top:8px;background:var(--ui-surface,#162538);border:1px solid #f2c14e;border-radius:12px;box-shadow:0 -8px 24px rgba(0,0,0,.35)}
+.rights-save-bar p{margin:2px 0 0;font-size:.75rem;color:var(--ui-muted,#8793a8)}
+.rights-effective{display:grid;gap:6px;max-height:60vh;overflow:auto;margin:10px 0}
+.rights-effective .effective-right{display:flex;justify-content:space-between;gap:12px;padding:8px 10px;border:1px solid var(--rights-line);border-radius:8px}
+.rights-effective .effective-right[data-allowed=false] b{color:var(--ui-muted,#8793a8)}
+.rights-effective small{display:block;color:var(--ui-muted,#8793a8);font-size:.75rem}
+@media(max-width:640px){.rights-table th[scope=row],.rights-corner{min-width:130px}.rights-table thead th{min-width:130px}}
+.rights-effective-panel header{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.rights-effective-panel[hidden]{display:none}

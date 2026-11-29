@@ -128,7 +128,7 @@ async function setSettingsTab(name, focus = false) {
   const button = dialog.querySelector(`[data-settings-tab="${name}"]`);
   if (!button || button.disabled) return;
   if(button.getAttribute('aria-selected')==='true'){if(focus)button.focus();return;}
-  if(!await workspaceUsers.beforeLeave()||!await workspaceGroups.beforeLeave())return;
+  if(!await workspaceUsers.beforeLeave()||!await workspaceGroups.beforeLeave()||!await workspaceRights.beforeLeave())return;
   if(!dialog.isConnected)return;
   dialog.querySelectorAll('[data-settings-tab]').forEach(tab => {
     const selected = tab === button;
@@ -141,12 +141,14 @@ async function setSettingsTab(name, focus = false) {
   workspaceAccess.unmount();
   workspaceUsers.unmount();
   workspaceGroups.unmount();
+  workspaceRights.unmount();
   workspaceJournal.unmount();
   if(name==='data'){loadSettingsStorageUsage(dialog);loadSettingsWeight(dialog);}
   if(name==='about')loadSettingsHealth(dialog);
   if (name === 'journal') workspaceJournal.mount(dialog.querySelector('#settings-journal'));
   if (name === 'access' || name === 'blocking') workspaceAccess.mount(dialog.querySelector('#settings-'+name),name);
   if (name === 'groups') workspaceGroups.mount(dialog.querySelector('#settings-groups'));
+  if (name === 'rights') workspaceRights.mount(dialog.querySelector('#settings-rights'));
   if (name === 'users') workspaceUsers.mount(dialog.querySelector('#settings-users'));
   if (focus) button.focus();
   settingsTabsLayout();
@@ -169,7 +171,7 @@ async function openSettings(initialTab = 'account') {
   const filename = multipleDatabases ? 'Bases par section' : portableFileName || 'Bases par section';
   const admin=typeof WolfGuardCloud==='undefined'||WolfGuardCloud.isAdmin();
   const canUsers=admin||WolfGuardCloud.can?.('users.read'),canAccess=admin||WolfGuardCloud.can?.('access.read');
-  const tabName = ['account', 'data', 'interface', 'modules', 'users', 'groups', 'access', 'blocking', 'journal', 'about'].includes(initialTab)&&(initialTab==='users'?canUsers:['access','blocking'].includes(initialTab)?canAccess:initialTab==='journal'?admin:initialTab==='groups'?WolfGuardCloud.can('users.permissions'):true) ? initialTab : 'account';
+  const tabName = ['account', 'data', 'interface', 'modules', 'users', 'groups', 'rights', 'access', 'blocking', 'journal', 'about'].includes(initialTab)&&(initialTab==='users'?canUsers:['access','blocking'].includes(initialTab)?canAccess:initialTab==='journal'?admin:(initialTab==='groups'||initialTab==='rights')?WolfGuardCloud.can('users.permissions'):true) ? initialTab : 'account';
 
   modal('Paramètres', `
     <button type="button" class="settings-btn settings-btn-icon settings-close" id="closeSettingsBtn" title="Fermer les paramètres" aria-label="Fermer les paramètres">${settingsIcon('x')}</button>
@@ -180,8 +182,9 @@ async function openSettings(initialTab = 'account') {
           <button type="button" class="settings-tab" id="settings-tab-account" data-settings-tab="account" role="tab" aria-controls="settings-account" aria-selected="false" tabindex="-1">${settingsIcon('user')}<span>Mon compte</span></button>
           <button type="button" class="settings-tab" id="settings-tab-data" data-settings-tab="data" role="tab" aria-controls="settings-data" aria-selected="false" tabindex="-1">${settingsIcon('database')}<span>Données</span></button>
           <button type="button" class="settings-tab" id="settings-tab-interface" data-settings-tab="interface" role="tab" aria-controls="settings-interface" aria-selected="false" tabindex="-1">${settingsIcon('sliders-horizontal')}<span>Interface</span></button>
-          <button type="button" class="settings-tab" id="settings-tab-users" data-settings-tab="users" role="tab" aria-controls="settings-users" aria-selected="false" tabindex="-1" ${canUsers?'':'disabled aria-disabled="true" title="Réservé à l’administrateur"'}>${settingsIcon('users')}<span>Utilisateurs et droits</span></button>
-          <button type="button" class="settings-tab" id="settings-tab-groups" data-settings-tab="groups" role="tab" aria-controls="settings-groups" aria-selected="false" tabindex="-1" ${(typeof WolfGuardCloud!=='undefined'&&WolfGuardCloud.can('users.permissions'))?'':'disabled'}>${settingsIcon('users')}<span>Groupes</span></button>
+          <button type="button" class="settings-tab" id="settings-tab-users" data-settings-tab="users" role="tab" aria-controls="settings-users" aria-selected="false" tabindex="-1" ${canUsers?'':'disabled aria-disabled="true" title="Réservé à l’administrateur"'}>${settingsIcon('users')}<span>Comptes</span></button>
+          <button type="button" class="settings-tab" id="settings-tab-rights" data-settings-tab="rights" role="tab" aria-controls="settings-rights" aria-selected="false" tabindex="-1" ${(typeof WolfGuardCloud!=='undefined'&&WolfGuardCloud.can('users.permissions'))?'':'disabled'}>${settingsIcon('shield-check')}<span>Droits</span></button>
+          <button type="button" class="settings-tab" id="settings-tab-groups" data-settings-tab="groups" role="tab" aria-controls="settings-groups" aria-selected="false" tabindex="-1" ${(typeof WolfGuardCloud!=='undefined'&&WolfGuardCloud.can('users.permissions'))?'':'disabled'}>${settingsIcon('users')}<span>Groupes avancés</span></button>
           <button type="button" class="settings-tab" id="settings-tab-access" data-settings-tab="access" role="tab" aria-controls="settings-access" aria-selected="false" tabindex="-1" ${canAccess?'':'disabled aria-disabled="true" title="Réservé à l’administrateur"'}>${settingsIcon('shield-check')}<span>Connexions</span></button>
           <button type="button" class="settings-tab" id="settings-tab-blocking" data-settings-tab="blocking" role="tab" aria-controls="settings-blocking" aria-selected="false" tabindex="-1" ${canAccess?'':'disabled'}>${settingsIcon('shield-alert')}<span>Blocage</span></button>
           <button type="button" class="settings-tab" id="settings-tab-journal" data-settings-tab="journal" role="tab" aria-controls="settings-journal" aria-selected="false" tabindex="-1" ${admin?'':'disabled aria-disabled="true" title="Réservé à l’administrateur"'}>${settingsIcon('history')}<span>Journal</span></button>
@@ -234,6 +237,7 @@ async function openSettings(initialTab = 'account') {
           <div class="settings-row">${settingsIcon('lock')}<div class="settings-row-copy"><div class="settings-row-title">Coffre et espace de travail</div><div class="settings-row-desc">Informations sensibles dans le coffre chiffré, accès par code personnel et gestion des droits.</div></div></div>
           <div class="settings-row">${settingsIcon('shield-check')}<div class="settings-row-copy"><div class="settings-row-title">Sécurité et gestion des postes</div><div class="settings-row-desc">Inventaire des agents, scans réseau, cartographie, audits, protection EDR et prise en main à distance.</div></div></div>
         </section>
+        <section class="settings-panel hidden" id="settings-rights" data-settings-panel="rights" role="tabpanel" aria-labelledby="settings-tab-rights"></section>
         <section class="settings-panel hidden" id="settings-groups" data-settings-panel="groups" role="tabpanel" aria-labelledby="settings-tab-groups"></section>
         <section class="settings-panel hidden" id="settings-users" data-settings-panel="users" role="tabpanel" aria-labelledby="settings-tab-users"></section>
         <section class="settings-panel hidden" id="settings-access" data-settings-panel="access" role="tabpanel" aria-labelledby="settings-tab-access"></section>
@@ -299,8 +303,9 @@ async function openSettings(initialTab = 'account') {
   const wrap = dialog.parentElement;
   wrap.classList.add('settings-wrap');
   const closeSettings = async () => {
-    if(!await workspaceUsers.beforeLeave()||!await workspaceGroups.beforeLeave()||!dialog.isConnected)return;
+    if(!await workspaceUsers.beforeLeave()||!await workspaceGroups.beforeLeave()||!await workspaceRights.beforeLeave()||!dialog.isConnected)return;
     workspaceGroups.unmount();
+    workspaceRights.unmount();
     closeModal();
     $('#settingsBtn')?.focus()
   };
