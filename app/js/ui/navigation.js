@@ -30,6 +30,7 @@ async function openSection(section, itemId = null, options = {}) {
     if (options.resume?.section === 'tools') networkToolsView.tool = ['ip', 'hash', 'text'].includes(options.resume.tool) ? options.resume.tool : 'ip';
     if(isScanSection(state.section)&&state.section!==section)webScanHistory.unmount();
     if (isSecurityWorkspace(state.section) && !isSecurityWorkspace(section)) agentsWorkspace.reset();
+    if (state.section === 'website' && section !== 'website') websiteWorkspace.reset();
     if (state.section === 'remote' && section !== 'remote') window.remoteDesktopWorkspace?.reset();
     state.section = section;
     state.folder = options.resume?.folder || (section==='vault'?window.WolfGuardAccess?.personalVaultHome()?.id:null) || null;
@@ -503,6 +504,7 @@ async function renderWorkspace({preserveExplorer=false,isCurrent=()=>true}={}) {
   if (!fresh()) return false;
   if (state.section === 'modules') renderModulesWorkspace();
   else if (isSecurityWorkspace(state.section)) await agentsWorkspace.render();
+  else if (state.section === 'website') await websiteWorkspace.render();
   else if (state.section === 'tools') await renderNetworkTools();
   else if (state.section === 'protocol') await renderProtocolWorkspace();
   else if (state.section === 'library') await renderLibraryWorkspace({preserveExplorer,isCurrent:fresh});
