@@ -34,7 +34,7 @@ def run():
         assert reply['command']['action']=='fix-rdp',reply
         assert owner.request.post(context.backend+'/api/agent/edr/result',data={'id':reply['command']['id'],'lease':reply['command']['lease'],'ok':True,'message':'Bureau à distance désactivé.'},headers=headers).status==200
         owner.locator('#agentDetailsRefresh').click()
-        expect(owner.locator('.agent-activity-list')).to_contain_text('Désactivation du bureau à distance',timeout=20000)
+        owner.locator('[data-record-tab=timeline]').click();expect(owner.locator('.agent-timeline-list')).to_contain_text('Désactivation du bureau à distance',timeout=20000);owner.locator('[data-record-tab=overview]').click();expect(owner.locator('.agent-activity')).to_have_count(0)
         # The hero shows the compliance score; the tab lists every check with its advice.
         expect(owner.locator('.agent-record-posture')).to_have_attribute('data-grade',__import__('re').compile('good|fair|poor'),timeout=15000)
         owner.locator('[data-record-tab=compliance]').click()

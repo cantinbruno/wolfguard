@@ -13605,7 +13605,6 @@ const agentsWorkspace = (() => {
                 ${updateHTML(agent,{record:true})}
               </section>
             </div>
-            ${edrAllowed&&!agent.local?'<section class="agent-record-card agent-activity"><header><h3><span aria-hidden="true">'+settingsIcon('history')+'</span>Activité récente</h3><button type="button" class="agent-fix agent-fix-link" data-open-record-pane="journal">Voir le journal</button></header><div data-agent-activity></div></section>':''}
             ${(snapshot?.warnings||[]).map(message=>'<p class="agent-record-notice">'+esc(message)+'</p>').join('')}
           </section>
           <section ${panel('compliance')}>${complianceHTML(compliance,agent,snapshot,edrAllowed)}</section>
