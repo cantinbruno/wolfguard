@@ -78,9 +78,13 @@ const websiteWorkspace = (() => {
   function paint() { if (live()) $('#websiteRoot').innerHTML = html(); }
   function setStatus(message, error = false) { status = error ? '' : message; failure = error ? message : ''; paint(); }
 
+  // GitHub pre-fills the token form from the address: owner, rights and one-year lifetime are already set.
+  const tokenLink = () => 'https://github.com/settings/personal-access-tokens/new?name=' + encodeURIComponent('WolfGuard Site web') + '&description=' + encodeURIComponent('Gestion du site depuis WolfGuard') + '&target_name=' + encodeURIComponent((config?.repo || DEFAULT_REPO).split('/')[0]) + '&expires_in=365&contents=write&pages=write&metadata=read';
+
   function setupHTML() {
     return '<section class="website-card website-setup"><h3>Connecter ton site</h3>'
       + '<p>Indique le dépôt GitHub qui contient ton site et un jeton d’accès. Le jeton est chiffré avec ton coffre et envoyé uniquement à GitHub.</p>'
+      + '<p><a class="website-linkbtn website-primary" href="' + esc(tokenLink()) + '" target="_blank" rel="noopener noreferrer">1. Créer le jeton sur GitHub (déjà préparé)</a></p><p class="website-muted">Sur la page GitHub, choisis « Only select repositories » et coche seulement ton dépôt, puis « Generate token » et copie-le ci-dessous.</p>'
       + '<form id="websiteForm" autocomplete="off"><label>Dépôt<input id="websiteRepo" required placeholder="proprietaire/depot ou https://github.com/proprietaire/depot" value="' + esc(config?.repo || DEFAULT_REPO) + '"></label>'
       + '<label>Branche publiée <small>(laisser vide pour la branche par défaut)</small><input id="websiteBranch" placeholder="main" value="' + esc(config?.branch || '') + '"></label>'
       + '<label>Jeton GitHub<input id="websiteToken" type="password" required spellcheck="false" placeholder="github_pat_…"></label>'
@@ -147,7 +151,7 @@ const websiteWorkspace = (() => {
   function html() {
     if (!config || file === 'setup') return setupHTML();
     return '<header class="website-head"><div><span class="website-eyebrow">SITE WEB</span><h2>' + esc(config.repo) + '</h2></div><div class="website-actions">' + (readOnly() ? '<button type="button" class="website-primary" id="websiteEditConnection">Ajouter le jeton</button>' : '<button type="button" id="websiteEditConnection">Connexion</button><button type="button" class="website-danger" id="websiteDisconnect">Déconnecter</button>') + '</div></header>'
-      + (readOnly() ? '<p class="website-muted">Connecté en lecture seule (dépôt public). Ajoute un jeton GitHub pour publier, annuler un commit et modifier les fichiers.</p>' : '')
+      + (readOnly() ? '<p class="website-muted">Connecté en lecture seule (dépôt public). Ajoute un jeton GitHub pour publier, annuler un commit et modifier les fichiers. <a href="' + esc(tokenLink()) + '" target="_blank" rel="noopener noreferrer">Créer le jeton (préparé)</a></p>' : '')
       + '<p class="website-status" role="status">' + esc(status) + '</p><p class="website-error" role="alert">' + esc(failure) + '</p>'
       + heroHTML()
       + '<div class="website-grid">' + siteHTML() + commitsHTML() + buildsHTML() + filesHTML() + '</div>';
