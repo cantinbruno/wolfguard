@@ -41,6 +41,8 @@ const uninstallFiles={
   'WolfGuard-Uninstaller.ps1.txt':Buffer.from('\ufeff'+uninstall.replace(/\r\n/g,'\n'),'utf8'),
   'WolfGuard-Uninstaller.sh.txt':Buffer.from(readFileSync(path.join(root,'agent/Uninstaller.sh'),'utf8').replace(/\r\n/g,'\n'),'utf8')
 };
+// One-command installer for Linux and macOS (published as text, like the uninstallers).
+writeFileSync(path.join(source,'downloads','WolfGuard-Installer.sh.txt'),Buffer.from(readFileSync(path.join(root,'agent/Installer.sh'),'utf8').replace(/\r\n/g,'\n'),'utf8'));
 const uninstallHashes={};
 for(const [name,bytes] of Object.entries(uninstallFiles)){
   writeFileSync(path.join(source,'downloads',name),bytes);
