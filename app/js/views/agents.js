@@ -497,9 +497,16 @@ const agentsWorkspace = (() => {
       else if(historyAgent){webScanHistory.unmount();historyAgent=null;}
     }
     async function openHistory(id){dismissTool();if(await openDetails(id,'history'))selectRecordTab('history',true);}
+    // The protection controls of the poste (antivirus, real time, signatures, firewall, engine, threats): state, reason and the fix when one exists.
+    function protectionChecksHTML(agent){
+      const snapshot=protection(agent).snapshot,compliance=evaluateCompliance(snapshot,Date.now(),{lastSeen:agent.lastSeen,vulnerabilities:vulnView.id===agent.id?vulnView.data:null});
+      const rows=compliance.checks.filter(check=>check.group==='protection'),icon={pass:'✓',warn:'!',fail:'✕',unknown:'?'},state={pass:'Conforme',warn:'À surveiller',fail:'Non conforme',unknown:'Non confirmé'};
+      if(!rows.length)return '';
+      return '<section class="agent-record-card agent-protection-controls"><header><h3>Contrôles de protection</h3><span>'+rows.filter(row=>row.status==='pass').length+' / '+rows.length+' conformes</span></header>'+rows.map(check=>'<div class="agent-compliance-check" data-status="'+check.status+'" data-check-id="'+check.id+'"><span class="agent-compliance-mark" aria-hidden="true">'+icon[check.status]+'</span><div><strong>'+esc(check.label)+'</strong><small>'+esc(check.detail)+'</small>'+(check.advice&&check.status!=='pass'?'<em>'+esc(check.advice)+'</em>':'')+'</div><span class="agent-compliance-state">'+state[check.status]+(check.fix?fixButtonHTML(check,agent,snapshot):'')+'</span></div>').join('')+'</section>';
+    }
     function syncProtection(){
       const agent=agents.find(row=>row.id===detailAgentId);
-      if(agent&&!agent.local&&can('edr.read',agent)&&workspaceModules.allows('edr')&&['protection','quarantine'].includes(detailTab))protectionControls.show(find(detailTab==='quarantine'?'[data-agent-quarantine]':'[data-agent-protection]'),{agent,endpoint:protections.get(agent.id),stale:stale||protectionStale},detailTab);else protectionControls.hide();
+      if(agent&&!agent.local&&can('edr.read',agent)&&workspaceModules.allows('edr')&&['protection','quarantine'].includes(detailTab))protectionControls.show(find(detailTab==='quarantine'?'[data-agent-quarantine]':'[data-agent-protection]'),{agent,endpoint:protections.get(agent.id),stale:stale||protectionStale,extra:detailTab==='protection'?protectionChecksHTML(agent):''},detailTab);else protectionControls.hide();
     }
     function syncJournal(){
       const agent=agents.find(item=>item.id===detailAgentId);
