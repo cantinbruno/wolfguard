@@ -17,7 +17,7 @@ const allNode=()=>readdirSync(tests).filter(name=>name.endsWith('.test.mjs')&&na
 const suites={
   'all': [
     ['publication'],
-    ['node',['migration.test.mjs', 'cloud.test.mjs', 'ai.test.mjs', 'browser-ai.test.mjs', 'access.test.mjs', 'users.test.mjs', 'permissions.test.mjs', 'shared-workspace.test.mjs', 'security.test.mjs', 'hardening.test.mjs', 'publication.test.mjs', 'server.test.mjs', 'organization.test.mjs', 'mail_cleanup.test.mjs', 'form_cleanup.test.mjs', 'memo-references.test.mjs', 'agent.test.mjs', 'topology.test.mjs', 'agent-update.test.mjs', 'scan-report.test.mjs', 'certfr.test.mjs', 'agent-posix.test.mjs', 'endpoint.test.mjs', 'remote.test.mjs', 'files.test.mjs', 'terminal.test.mjs', 'private-entry.test.mjs', 'report-integration.test.mjs', 'fleet-groups.test.mjs', 'antivirus.test.mjs', 'antivirus-api.test.mjs', 'antivirus-auto.test.mjs']],
+    ['node',['migration.test.mjs', 'cloud.test.mjs', 'ai.test.mjs', 'browser-ai.test.mjs', 'access.test.mjs', 'users.test.mjs', 'endpoint-software.test.mjs', 'compliance.test.mjs', 'permissions.test.mjs', 'shared-workspace.test.mjs', 'security.test.mjs', 'hardening.test.mjs', 'publication.test.mjs', 'server.test.mjs', 'organization.test.mjs', 'mail_cleanup.test.mjs', 'form_cleanup.test.mjs', 'memo-references.test.mjs', 'agent.test.mjs', 'topology.test.mjs', 'agent-update.test.mjs', 'scan-report.test.mjs', 'certfr.test.mjs', 'agent-posix.test.mjs', 'endpoint.test.mjs', 'remote.test.mjs', 'files.test.mjs', 'terminal.test.mjs', 'private-entry.test.mjs', 'report-integration.test.mjs', 'fleet-groups.test.mjs', 'antivirus.test.mjs', 'antivirus-api.test.mjs', 'antivirus-auto.test.mjs']],
     ['python','private_entry_test.py'],
     ['python','session_resume_test.py'],
     ['python','agent_window_test.py'],
@@ -33,6 +33,7 @@ const suites={
     ['python','memo_history_test.py'],
     ['python','workspace_weight_test.py'],
     ['python','rights_matrix_test.py'],
+    ['python','agent_compliance_test.py'],
     ['python','memo_features_test.py'],
     ['python','theme_test.py'],
     ['python','timeout_test.py'],

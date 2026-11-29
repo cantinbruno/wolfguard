@@ -1,26 +1,47 @@
 import {readFile,lstat} from 'node:fs/promises';
-import {collectPosixEndpoint,executePosixEndpoint} from './endpoint-posix.mjs';
+import {collectPosixEndpoint,executePosixEndpoint,collectPosixSoftware} from './endpoint-posix.mjs';
 import {fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
 import {setTimeout as delay} from 'node:timers/promises';
 import {fixedProcess} from './network.mjs';
-import {endpointPolicy,endpointSnapshot,DEFAULT_ENDPOINT_POLICY,ENDPOINT_COMMANDS} from '../server/lib/wolfguard/endpoint-spec.mjs';
+import {endpointPolicy,endpointSnapshot,softwareInventory,DEFAULT_ENDPOINT_POLICY,ENDPOINT_COMMANDS} from '../server/lib/wolfguard/endpoint-spec.mjs';
 import {antivirusCommand} from '../server/lib/wolfguard/antivirus-spec.mjs';
 import {getAntivirusManager} from './antivirus.mjs';
 import {hostname,userInfo} from 'node:os';
 import {collectAgentLogs} from './recent-log.mjs';
 import {AGENT_VERSION} from './version.mjs';
 
+// Slow Windows checks (BitLocker, TPM, updates, SMB) run about once an hour; their last values are reused between runs.
+const DEEP_FIELDS=['diskEncryption','secureBoot','tpm','smb1Enabled','guestEnabled','lastUpdateAt','localAdmins'];
+const deepState={at:0,values:{}};
+export function resetDeepPosture(){deepState.at=0;deepState.values={};}
+async function windowsReport(run,signal){
+  const deep=Date.now()-deepState.at>3600000;
+  const output=await run('powershell.exe',['-NoLogo','-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',fileURLToPath(new URL('./endpoint.ps1',import.meta.url)),'-Operation','collect',...(deep?['-Deep']:[])],{signal,timeout:deep?50000:25000,maxBytes:250000});
+  const value=JSON.parse(output.replace(/^﻿/,''));
+  if(!value||typeof value!=='object'||Array.isArray(value))throw new Error('Invalid native report');
+  if(value.posture&&typeof value.posture==='object'){
+    if(deep){deepState.at=Date.now();deepState.values=Object.fromEntries(DEEP_FIELDS.filter(field=>field in value.posture).map(field=>[field,value.posture[field]]));}
+    else value.posture={...value.posture,...deepState.values};
+  }
+  return value;
+}
+// Installed software, collected rarely and sent apart from the protection report.
+export async function collectSoftware({platform=process.platform,run=fixedProcess,signal}={}){
+  let raw;
+  if(platform==='win32'){
+    const output=await run('powershell.exe',['-NoLogo','-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',fileURLToPath(new URL('./endpoint.ps1',import.meta.url)),'-Operation','software'],{signal,timeout:40000,maxBytes:400000});
+    raw=JSON.parse(output.replace(/^﻿/,''));
+  }else raw=await collectPosixSoftware({platform,run,signal});
+  const inventory=softwareInventory(raw);
+  return {...inventory,digest:createHash('sha256').update(JSON.stringify(inventory.items)).digest('hex')};
+}
+
 export async function collectEndpoint({platform=process.platform,run=fixedProcess,signal,antivirus}={}){
   if(platform!=='win32')return endpointSnapshot(await collectPosixEndpoint({platform,run,signal}));
   const manager=antivirus||getAntivirusManager();
   const [native,antivirusState]=await Promise.allSettled([
-    Promise.resolve().then(async()=>{
-      const output=await run('powershell.exe',['-NoLogo','-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',fileURLToPath(new URL('./endpoint.ps1',import.meta.url)),'-Operation','collect'],{signal,timeout:25000,maxBytes:250000});
-      const value=JSON.parse(output.replace(/^\uFEFF/,''));
-      if(!value||typeof value!=='object'||Array.isArray(value))throw new Error('Invalid native report');
-      return value;
-    }),
+    windowsReport(run,signal),
     Promise.resolve().then(()=>manager.snapshot())
   ]);
   signal?.throwIfAborted();
@@ -78,7 +99,8 @@ export function protectionAlertQueue(){
   }
   return {observe,acknowledge(events){for(const event of events)if(JSON.stringify(pending.get(event.id))===JSON.stringify(event))pending.delete(event.id);}};
 }
-export async function runEndpointProtection(client,{signal,onStatus=()=>{},collect=collectEndpoint,execute=executeEndpointAction,intervalMs=30000,onReport=()=>{},antivirus=process.platform==='win32'&&collect===collectEndpoint&&execute===executeEndpointAction?getAntivirusManager():null}={}){
+export async function runEndpointProtection(client,{signal,onStatus=()=>{},collect=collectEndpoint,execute=executeEndpointAction,intervalMs=30000,onReport=()=>{},antivirus=process.platform==='win32'&&collect===collectEndpoint&&execute===executeEndpointAction?getAntivirusManager():null,software=collect===collectEndpoint?collectSoftware:null}={}){
+  let softwareAt=0,softwareDigest='',softwareSentAt=0;
   let policy={...DEFAULT_ENDPOINT_POLICY},revision=0,appliedRevision=0,lastAttempt=0;const sent=new Map();
   const alerts=protectionAlertQueue();
   let pending=null;antivirus?.start({signal});
@@ -97,6 +119,14 @@ export async function runEndpointProtection(client,{signal,onStatus=()=>{},colle
       alerts.acknowledge(report.events);
       for(const row of report.events)sent.set(row.id,JSON.stringify(row));while(sent.size>5000)sent.delete(sent.keys().next().value);
       await onReport();
+      // Installed software: collected at most hourly, sent only when it changed (or once a day as a heartbeat).
+      if(software&&Date.now()-softwareAt>3600000){
+        softwareAt=Date.now();
+        try{
+          const {digest,...inventory}=await software({signal});
+          if(digest!==softwareDigest||Date.now()-softwareSentAt>20*3600000){await client.post('edr/software',inventory,{signal});softwareDigest=digest;softwareSentAt=Date.now();}
+        }catch(error){if(signal?.aborted)break;if(error.status===401||error.status===403)throw error;}
+      }
       policy=endpointPolicy(response.policy);revision=response.revision;
       await antivirus?.setPolicy(policy.mode==='protect'&&policy.realtime?'protect':'observe');
       onStatus('Relevé de protection reçu par WolfGuard.',{state:'protection-connected'});

@@ -90,6 +90,9 @@ export const chatApiUsage=sqliteTable('chat_api_usage',{
 export const endpointStates=sqliteTable('endpoint_states',{
  agentId:text('agent_id').primaryKey().references(()=>scanAgents.id,{onDelete:'cascade'}),generation:integer('generation').notNull(),collectedAt:integer('collected_at').notNull(),receivedAt:integer('received_at').notNull(),snapshotCipher:text('snapshot_cipher').notNull()
 });
+export const endpointSoftware=sqliteTable('endpoint_software',{
+ agentId:text('agent_id').primaryKey().references(()=>scanAgents.id,{onDelete:'cascade'}),generation:integer('generation').notNull(),collectedAt:integer('collected_at').notNull(),receivedAt:integer('received_at').notNull(),fingerprint:text('fingerprint').notNull(),softwareCipher:text('software_cipher').notNull()
+});
 export const endpointPolicies=sqliteTable('endpoint_policies',{
  agentId:text('agent_id').primaryKey().references(()=>scanAgents.id,{onDelete:'cascade'}),revision:integer('revision').notNull(),policyCipher:text('policy_cipher').notNull(),updatedBy:text('updated_by').notNull(),updatedAt:integer('updated_at').notNull()
 });
