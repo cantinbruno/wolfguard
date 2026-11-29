@@ -26,7 +26,7 @@
   --workspace-audit: #ff9b9b;
   --workspace-remote: #9eafff;
   --workspace-edr: #f3dc78;
-  --workspace-website: #7fd1c7;
+  --workspace-website: #b79cff;
   --bg: var(--ui-page);
   --panel: var(--ui-sidebar);
   --panel2: var(--ui-surface);
@@ -9839,6 +9839,9 @@ body::after {
 .workspace-security-button.scan-running::before {content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--button-accent)}
 :root:has(#app[data-primary-section="security"]:not(.hidden)), #app[data-primary-section="security"] {--workspace-accent: var(--workspace-edr); --ui-accent: var(--workspace-edr)}
 
+.workspace-section-button[data-section="website"] {--button-accent: var(--workspace-website)}
+:root:has(#app[data-primary-section="website"]:not(.hidden)), #app[data-primary-section="website"] {--workspace-accent: var(--workspace-website); --ui-accent: var(--workspace-website); --ui-accent-hover: color-mix(in srgb, var(--workspace-website) 75%, white); --ui-accent-soft: color-mix(in srgb, var(--workspace-website) 15%, var(--ui-sidebar)); --ui-highlight: var(--workspace-website)}
+
 /* css/item-actions.css */
 .item-action-button {
   display: inline-grid;
@@ -18676,7 +18679,7 @@ html:has(.agents-tool-panel[open]) {overflow: hidden}
 .website-workspace button{min-height:34px;padding:7px 12px;border:1px solid var(--ui-border);border-radius:6px;background:var(--ui-surface);color:var(--ui-text);font:inherit;font-size:.8125rem;cursor:pointer}
 .website-workspace button:hover:enabled{background:var(--ui-raised);border-color:var(--workspace-website)}
 .website-workspace button:disabled{opacity:.5;cursor:default}
-.website-workspace .website-primary{background:var(--workspace-website);border-color:var(--workspace-website);color:#06201d;font-weight:700}
+.website-workspace .website-primary{background:var(--workspace-website);border-color:var(--workspace-website);color:#1b1233;font-weight:700}
 .website-workspace .website-danger{color:#ffb3bb;border-color:color-mix(in srgb,#ff6b7a 45%,transparent);background:color-mix(in srgb,#ff6b7a 12%,var(--ui-surface))}
 .website-status{margin:0 0 8px;color:#8fd8ba}.website-error{margin:0 0 8px;color:#ffb4be}.website-status:empty,.website-error:empty{display:none}
 .website-muted{color:var(--ui-muted)}
