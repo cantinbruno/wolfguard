@@ -24267,13 +24267,13 @@ button.agents-alerts:focus-visible{outline:2px solid var(--agents-accent);outlin
 
 /* Vue d'ensemble : informations du poste uniquement */
 .agent-overview-line{margin:0 0 16px}
-.agent-info-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
+.agent-info-grid{display:block;column-count:2;column-gap:16px}.agent-info-grid>.agent-info-card{break-inside:avoid;margin:0 0 16px}
 .agent-info-card>header{min-height:44px}
 .agent-details-single{max-width:640px;margin:0 0 20px}
 .agent-summary-figures{margin:0 0 16px}
 .agent-summary-figures .agent-summary-kpis{grid-template-columns:minmax(0,1fr)}
 .agent-record-overview-single{grid-template-columns:minmax(0,1fr);margin:0 0 18px}
-@media(max-width:900px){.agent-info-grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:900px){.agent-info-grid{column-count:1}}
 
 /* css/vault-detail.css */
 /* Coffre : fiche en une colonne lisible, une ligne par champ (libellé à gauche, valeur et actions à droite). */
