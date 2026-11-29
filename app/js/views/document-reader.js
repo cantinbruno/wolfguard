@@ -135,7 +135,7 @@ async function renderDocumentReader(item, crumb, options = {}) {
       <div class="reader-layout">
         <article class="reader-article ${personal?'memo-paper personal-note-paper':procedure?'procedure-document':'memo-paper'}">
           <header class="reader-document-heading"><div class="reader-eyebrow">${workspaceSectionIcon(personal?'personal':'memo')}<span>${kind}</span>${content.words?'<span class="reader-reading-time">'+minutes+' min de lecture</span>':''}</div><h1>${esc(item.title||'Sans titre')}</h1>
-            <div class="reader-metadata">${memoTagChipsHTML(item.tags,8)}${date?'<span>Mis à jour le '+date+'</span>':''}<span>${content.words.toLocaleString('fr-FR')} mot${content.words===1?'':'s'}</span>${item.vendor?'<span>'+esc(item.vendor)+'</span>':''}</div>
+            <div class="reader-metadata">${date?'<span>Mis à jour le '+date+'</span>':''}<span>${content.words.toLocaleString('fr-FR')} mot${content.words===1?'':'s'}</span>${item.vendor?'<span>'+esc(item.vendor)+'</span>':''}</div>
           </header>
           ${personal&&options.outline!==false?'<details class="reader-note-outline" hidden><summary>Dans cette note <span data-reader-outline-count></span></summary><nav aria-label="Sommaire de la note" data-reader-outline></nav></details>':''}
           <div class="reader-rich-content">${content.html||'<div class="reader-empty"><h2>'+ (personal?'Une note à écrire':'Un mémo à compléter')+'</h2><p>'+ (personal?'Ajoute tes idées, tes repères ou tes prochaines actions.':'Ajoute le contexte, les étapes et les contrôles utiles.')+'</p><button type="button" class="primary" data-item-action="edit" data-item-id="'+esc(item.id)+'">'+ITEM_ACTION_ICONS.edit+'Commencer à écrire</button></div>'}</div>

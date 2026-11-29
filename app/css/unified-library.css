@@ -1639,22 +1639,9 @@
 .library-import:hover { background: var(--ui-raised) !important; }
 .library-import + .library-create { margin-left: 0; }
 
-.memo-tags { display: inline-flex; flex-wrap: wrap; gap: 5px; }
-.memo-tag { display: inline-flex; align-items: center; padding: 2px 9px; border-radius: 999px; font-size: .75rem; font-weight: 650; border: 1px solid transparent; --tag: #8fb8ff; color: var(--tag); background: color-mix(in srgb, var(--tag) 16%, transparent); border-color: color-mix(in srgb, var(--tag) 38%, transparent); white-space: nowrap; }
-.memo-tag[data-color="green"] { --tag: #6fe0a6; } .memo-tag[data-color="amber"] { --tag: #f5cd6d; } .memo-tag[data-color="red"] { --tag: #ff9aa4; }
-.memo-tag[data-color="violet"] { --tag: #c4a5ff; } .memo-tag[data-color="cyan"] { --tag: #78dce8; } .memo-tag[data-color="pink"] { --tag: #ff9bd4; } .memo-tag[data-color="slate"] { --tag: #b6c2d6; }
-.memo-tag-more { --tag: #9fb0c9; }
-.library-card-tags { padding: 6px 0 0; }
-.catalog-tags-button { align-self: end; padding: 8px 12px; border-radius: 6px; font-size: .8125rem; }
-.reader-metadata .memo-tags { margin-right: 8px; }
-.memo-tag-manager { display: flex; flex-direction: column; gap: 8px; max-height: 50vh; overflow: auto; margin: 12px 0; }
-.memo-tag-row { display: grid; grid-template-columns: minmax(120px, 1fr) auto auto auto auto; gap: 10px; align-items: center; }
-.memo-tag-row small { color: #9fb0c9; white-space: nowrap; }
-@media (max-width: 640px) { .memo-tag-row { grid-template-columns: 1fr auto; } .memo-tag-row small { display: none; } }
 
 @media (max-width: 640px) {
   .library-catalog .catalog-controls { flex-wrap: wrap; }
   .library-catalog .catalog-select { flex: 1 1 28%; min-width: 104px; }
   .library-catalog .catalog-select select { width: 100%; min-width: 0; }
-  .library-catalog .catalog-tags-button { flex: 1 1 100%; }
 }
