@@ -68,7 +68,7 @@ def run():
         expect(owner.locator('.agent-timeline-list')).to_contain_text('Désactivation du bureau à distance',timeout=15000)
         owner.locator('[data-timeline-filter=fix]').click();expect(owner.locator('.agent-timeline-list li')).to_have_count(1)
         owner.locator('[data-timeline-filter=all]').click()
-        alert={'id':'evt-login','occurredAt':now+500,'provider':'WolfGuard · journal Security','title':'Échec de connexion au système','detail':'Tentative refusée','resource':'','status':'alert','severity':'medium'}
+        alert={'id':'evt-login','occurredAt':now+500,'provider':'WolfGuard · journal Security','title':'Journal de sécurité effacé','detail':'Tentative refusée','resource':'','status':'alert','severity':'medium'}
         assert owner.request.post(context.backend+'/api/agent/edr/report',data={**report,'collectedAt':now+2000,'events':[alert]},headers=headers).status==200
         owner.locator('#agentDetailsRefresh').click()
         # The alerts counter leads to the timeline on its alerts; they can be acknowledged in bulk.
@@ -79,6 +79,15 @@ def run():
         expect(owner.locator('[data-timeline-ack]')).to_have_count(0,timeout=15000)
         expect(owner.locator('.agent-timeline-list')).to_contain_text('Acquittée')
         owner.locator('[data-timeline-filter=all]').click()
+        # A legitimate kind of event can be ignored; the rule is listed and can be removed.
+        owner.locator('[data-timeline-filter=all]').click()
+        row=owner.locator('.agent-timeline-list li',has_text='Journal de sécurité effacé')
+        row.locator('.agent-row-menu summary').click();row.locator('[data-timeline-ignore][data-ignore-scope=agent]').click()
+        owner.locator('.app-dialog-submit').click()
+        expect(owner.locator('.agent-timeline-list li',has_text='Journal de sécurité effacé')).to_have_count(0,timeout=15000)
+        expect(owner.locator('.agent-ignore-rules summary')).to_contain_text('(1)')
+        owner.locator('.agent-ignore-rules summary').click();owner.locator('[data-ignore-remove]').click()
+        expect(owner.locator('.agent-ignore-rules')).to_have_count(0,timeout=15000)
         with owner.expect_download() as download:owner.locator('[data-timeline-export]').click()
         assert download.value.suggested_filename.endswith('.csv')
         owner.screenshot(path=str(ROOT/'.cache/agent-timeline.png'),animations='disabled')

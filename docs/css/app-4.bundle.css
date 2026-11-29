@@ -24083,6 +24083,22 @@ button.agents-alerts:focus-visible{outline:2px solid var(--agents-accent);outlin
 .agent-timeline-more{text-align:center;margin:16px 0 0}
 @media(max-width:800px){.agent-vuln summary{grid-template-columns:auto minmax(0,1fr) auto}.agent-vuln-title{grid-column:1/-1;white-space:normal}.agent-vuln-body dl>div{grid-template-columns:minmax(0,1fr)}}
 
+/* Ignorer un type d'événement légitime. */
+.agent-row-menu{position:relative}
+.agent-row-menu summary{display:grid;place-items:center;width:30px;height:30px;border-radius:8px;cursor:pointer;list-style:none;color:var(--ui-muted,#8793a8);font-size:1.125rem}
+.agent-row-menu summary::-webkit-details-marker{display:none}
+.agent-row-menu summary:hover,.agent-row-menu[open] summary{background:rgba(127,127,127,.2);color:var(--ui-text,#e6edf6)}
+.agent-row-menu summary:focus-visible{outline:2px solid var(--workspace-edr,#f3dc78);outline-offset:2px}
+.agent-row-menu[open]>div{position:absolute;right:0;top:100%;z-index:20;display:grid;min-width:260px;padding:6px;margin-top:4px;background:var(--ui-surface,#162538);border:1px solid var(--agents-line,#2c4056);border-radius:10px;box-shadow:0 12px 30px rgba(0,0,0,.45)}
+.agent-row-menu button{padding:9px 12px;border:0;border-radius:8px;background:none;color:var(--ui-text,#e6edf6);font:inherit;font-size:.8125rem;text-align:left;cursor:pointer}
+.agent-row-menu button:hover{background:rgba(127,127,127,.18)}
+.agent-activity-list li:has(.agent-row-menu){grid-template-columns:12px minmax(0,1fr) auto auto 30px}
+.agent-ignore-rules{margin:16px 0 0;border:1px solid var(--agents-line,#2c4056);border-radius:12px;background:var(--ui-sidebar,#101c2b);padding:0 16px}
+.agent-ignore-rules summary{padding:13px 0;cursor:pointer;font-size:.875rem;font-weight:600}
+.agent-ignore-rules>p{margin:0 0 8px;font-size:.8125rem;color:var(--ui-muted,#8793a8)}
+.agent-ignore-rule{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:10px 0;border-top:1px solid color-mix(in srgb,var(--agents-line,#2c4056) 60%,transparent)}
+.agent-ignore-rule small{display:block;color:var(--ui-muted,#8793a8);font-size:.75rem}
+
 /* css/record-pro.css */
 /* Fiche de poste : version sobre. Surfaces plates, traits fins, une seule couleur d'accent, états en couleur uniquement quand ils comptent. */
 .agent-details-panel{width:min(1280px,calc(100vw - 32px));height:min(880px,calc(100dvh - 32px));border-radius:14px;border:1px solid var(--agents-line,#2c4056);border-top:2px solid var(--workspace-edr,#f3dc78);background:var(--ui-page,#0b1420);box-shadow:0 18px 50px rgba(0,0,0,.45)}
