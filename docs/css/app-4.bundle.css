@@ -23620,6 +23620,10 @@ tr.rights-changed th[scope=row]{box-shadow:inset 3px 0 #f2c14e}
 .rights-block[data-rights-view][hidden]{display:none}
 #wgRightsAdvanced .users-manager-heading{margin-top:0}
 @media(max-width:700px){.rights-steps{grid-template-columns:1fr}}
+/* Chaque bloc reprend la couleur de sa section : application en bleu, sécurité en jaune (celle du bouton Sécurité). */
+.rights-band th{border-top:3px solid var(--band-color,var(--workspace-library,#9edcff))}
+.rights-band[data-kind="Sécurité"],.rights-band[data-kind="Postes"]{--band-color:var(--workspace-edr,#f3dc78)}
+.rights-band[data-kind="Sécurité"] th,.rights-band[data-kind="Postes"] th{color:var(--workspace-edr,#f3dc78)}
 
 /* css/security-ui.css */
 /* Shared rhythm for the security workspace, its tools and agent management. */

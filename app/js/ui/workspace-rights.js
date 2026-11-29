@@ -106,7 +106,7 @@ const workspaceRights = (() => {
       let previous = null;
       const body = rows().map(row => {
         const kind = row.fleet ? 'Postes' : row.security ? 'Sécurité' : 'Application';
-        const band = kind !== previous ? `<tr class="rights-band"><th colspan="${groups.length + 1}" scope="colgroup">${kind === 'Postes' ? 'Sections de postes (ce que le groupe voit de la flotte)' : kind === 'Sécurité' ? 'Outils de sécurité' : 'Application'}</th></tr>` : '';
+        const band = kind !== previous ? `<tr class="rights-band" data-kind="${kind}"><th colspan="${groups.length + 1}" scope="colgroup">${kind === 'Postes' ? 'Sections de postes (ce que le groupe voit de la flotte)' : kind === 'Sécurité' ? 'Outils de sécurité' : 'Application'}</th></tr>` : '';
         previous = kind;
         return band + `<tr data-rights-row="${esc(row.id)}"><th scope="row">${esc(row.name)}${row.fleet ? `<small>${row.count} poste(s)</small>` : ''}</th>` + groups.map(group => {
           const level = levelOf(drafts.get(group.id), row);
