@@ -13355,12 +13355,14 @@ const agentsWorkspace = (() => {
     }
     let journalPane='timeline';
     function selectRecordTab(id,focus=false){
+      const merged=!find('[data-record-tab="compliance"]')&&!!find('[data-record-tab="protection"]');
+      if(id==='compliance'&&merged)id='protection';
       if(id==='timeline'){journalPane='timeline';id='journal';}
       if(!find('[data-record-tab="'+id+'"]'))return;
       detailTab=id;
       if(id==='journal'&&journalPane==='timeline')timelineView.at=0;
       for(const button of find('#agentDetailsBody').querySelectorAll('[data-record-tab]')){const active=button.dataset.recordTab===id;button.setAttribute('aria-selected',String(active));button.tabIndex=active?0:-1;if(active&&focus)button.focus({preventScroll:true});}
-      for(const panel of find('#agentDetailsBody').querySelectorAll('[role="tabpanel"]'))panel.hidden=panel.id!=='agentRecord-'+id;
+      for(const panel of find('#agentDetailsBody').querySelectorAll('[role="tabpanel"]'))panel.hidden=panel.id!=='agentRecord-'+id&&!(merged&&id==='protection'&&panel.id==='agentRecord-compliance');
       syncJournal();syncProtection();syncHistory();syncSoftware();syncVulns();syncTimeline();
     }
     let historyAgent=null;
@@ -13370,16 +13372,9 @@ const agentsWorkspace = (() => {
       else if(historyAgent){webScanHistory.unmount();historyAgent=null;}
     }
     async function openHistory(id){dismissTool();if(await openDetails(id,'history'))selectRecordTab('history',true);}
-    // The protection controls of the poste (antivirus, real time, signatures, firewall, engine, threats): state, reason and the fix when one exists.
-    function protectionChecksHTML(agent){
-      const snapshot=protection(agent).snapshot,compliance=evaluateCompliance(snapshot,Date.now(),{lastSeen:agent.lastSeen,vulnerabilities:vulnView.id===agent.id?vulnView.data:null});
-      const rows=compliance.checks.filter(check=>check.group==='protection'),icon={pass:'✓',warn:'!',fail:'✕',unknown:'?'},state={pass:'Conforme',warn:'À surveiller',fail:'Non conforme',unknown:'Non confirmé'};
-      if(!rows.length)return '';
-      return '<section class="agent-record-card agent-protection-controls"><header><h3>Contrôles de protection</h3><span>'+rows.filter(row=>row.status==='pass').length+' / '+rows.length+' conformes</span></header>'+rows.map(check=>'<div class="agent-compliance-check" data-status="'+check.status+'" data-check-id="'+check.id+'"><span class="agent-compliance-mark" aria-hidden="true">'+icon[check.status]+'</span><div><strong>'+esc(check.label)+'</strong><small>'+esc(check.detail)+'</small>'+(check.advice&&check.status!=='pass'?'<em>'+esc(check.advice)+'</em>':'')+'</div><span class="agent-compliance-state">'+state[check.status]+(check.fix?fixButtonHTML(check,agent,snapshot):'')+'</span></div>').join('')+'</section>';
-    }
     function syncProtection(){
       const agent=agents.find(row=>row.id===detailAgentId);
-      if(agent&&!agent.local&&can('edr.read',agent)&&workspaceModules.allows('edr')&&['protection','quarantine'].includes(detailTab))protectionControls.show(find(detailTab==='quarantine'?'[data-agent-quarantine]':'[data-agent-protection]'),{agent,endpoint:protections.get(agent.id),stale:stale||protectionStale,extra:detailTab==='protection'?protectionChecksHTML(agent):''},detailTab);else protectionControls.hide();
+      if(agent&&!agent.local&&can('edr.read',agent)&&workspaceModules.allows('edr')&&['protection','quarantine'].includes(detailTab))protectionControls.show(find(detailTab==='quarantine'?'[data-agent-quarantine]':'[data-agent-protection]'),{agent,endpoint:protections.get(agent.id),stale:stale||protectionStale},detailTab);else protectionControls.hide();
     }
     function syncJournal(){
       const agent=agents.find(item=>item.id===detailAgentId);
@@ -13642,15 +13637,17 @@ const agentsWorkspace = (() => {
       find('#agentDetailsTarget').textContent = agent.name;
       find('#agentDetailsTitle').textContent = agent.name;
       const tabs=[['overview','Vue d’ensemble','layout-dashboard'],['history','Historique','history'],['tools','Outils','wrench'],['details','Détails','sliders-horizontal']];
-      if(edrAllowed&&!agent.local)tabs.splice(1,0,['protection','Protection','shield-check'],['quarantine','Quarantaine','lock'],['journal','Journal','list']);else protectionControls.close();
-      tabs.splice(1,0,['compliance','Conformité','shield-check']);
+      if(edrAllowed&&!agent.local)tabs.splice(1,0,['protection','Protection et conformité','shield-check'],['quarantine','Quarantaine','lock'],['journal','Journal','list']);else protectionControls.close();
+      const mergedProtection=edrAllowed&&!agent.local;
+      if(!mergedProtection)tabs.splice(1,0,['compliance','Conformité','shield-check']);
+      else if(detailTab==='compliance')detailTab='protection';
       if(edrAllowed&&!agent.local)tabs.splice(tabs.findIndex(([id])=>id==='history'),0,['software','Logiciels','package']);
       const TAB_META={overview:['Poste','layout-dashboard'],compliance:['Sécurité','check-square'],vulns:['Sécurité','shield-alert'],protection:['Sécurité','shield-check'],quarantine:['Sécurité','lock'],timeline:['Activité','clock'],journal:['Activité','list'],history:['Activité','history'],software:['Inventaire','package'],tools:['Gestion','wrench'],details:['Gestion','sliders-horizontal']};
       const GROUP_ORDER=['Poste','Sécurité','Activité','Inventaire','Gestion'],TAB_ORDER=Object.keys(TAB_META);
       tabs.sort((a,b)=>GROUP_ORDER.indexOf(TAB_META[a[0]]?.[0])-GROUP_ORDER.indexOf(TAB_META[b[0]]?.[0])||TAB_ORDER.indexOf(a[0])-TAB_ORDER.indexOf(b[0]));
       for(const tab of tabs)if(TAB_META[tab[0]])tab[2]=TAB_META[tab[0]][1];
       if(!tabs.some(([id])=>id===detailTab)){detailTab='overview';journal.close();}
-      const panel=name=>'id="agentRecord-'+name+'" role="tabpanel" aria-labelledby="agentRecordTab-'+name+'" '+(detailTab===name?'':'hidden');
+      const panel=name=>'id="agentRecord-'+name+'" role="tabpanel" aria-labelledby="agentRecordTab-'+name+'" '+(detailTab===name||mergedProtection&&name==='compliance'&&detailTab==='protection'?'':'hidden');
       const sectionHeading=(icon,title,extra='')=>'<header><h3><span aria-hidden="true">'+settingsIcon(icon)+'</span>'+title+'</h3>'+extra+'</header>';
       const html = `<div class="agent-record-layout">
         <aside class="agent-record-sidebar" aria-label="Navigation du poste">
