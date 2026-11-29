@@ -23,7 +23,7 @@ const workspaceUsers=(()=>{
     root.innerHTML=`<header class="accounts-head-bar"><div class="accounts-title"><span class="accounts-title-icon" aria-hidden="true">${settingsIcon('users')}</span><div><h3>Comptes</h3><p id="wgUsersSummary">Chargement…</p></div></div><div class="actions"><button type="button" class="settings-btn settings-btn-icon" id="wgUsersRefresh" aria-label="Actualiser les comptes" title="Actualiser">${settingsIcon('refresh-cw')}</button><button type="button" class="settings-btn primary" id="wgUserAdd">${settingsIcon('plus')}Nouvel utilisateur</button></div></header>
       <p id="wgUsersError" class="access-error" role="alert"></p><p id="wgUsersStatus" class="access-feedback" role="status"></p>
       <section id="wgUserInvitation" class="accounts-card accounts-invitation" aria-labelledby="wgUserInvitationTitle" hidden><header><div><span class="users-eyebrow">INVITATION · 24 H · USAGE UNIQUE</span><h4 id="wgUserInvitationTitle">Lien prêt à partager</h4></div><button type="button" class="settings-btn" id="wgUserInvitationClose">Fermer</button></header><p id="wgUserInvitationHelp"></p><textarea id="wgUserInvitationLink" rows="2" readonly aria-label="Lien personnel de connexion"></textarea><div class="actions"><button type="button" class="settings-btn primary" id="wgUserInvitationCopy">Copier le lien</button><a class="settings-btn" id="wgUserInvitationEmail">Préparer l’e-mail</a></div></section>
-      <form id="wgUserForm" class="accounts-card accounts-form" hidden><h4 id="wgUserFormTitle"></h4><p class="accounts-hint" id="wgUserGuestHelp">Le nouveau compte n’a aucun groupe : il ne voit rien tant que tu ne lui en attribues pas un.</p><label>Adresse e-mail<input id="wgUserName" type="email" inputmode="email" maxlength="254" autocomplete="off" required></label><p id="wgUserFormError" class="access-error" role="alert"></p><div class="actions"><button type="submit" class="settings-btn primary" id="wgUserSave">Créer</button><button type="button" class="settings-btn" id="wgUserCancel">Annuler</button></div></form>
+      <form id="wgUserForm" class="accounts-card accounts-form" hidden><h4 id="wgUserFormTitle"></h4><p class="accounts-hint" id="wgUserGuestHelp">Le nouveau compte n’a aucun groupe : il ne voit rien tant que tu ne lui en attribues pas un.</p><p class="accounts-hint" id="wgUserLinkHelp" hidden>Un lien personnel est créé, valable 24 h et à usage unique. La personne saisit elle-même son adresse e-mail et choisit son code en l’ouvrant.</p><div class="agent-seg accounts-mode" id="wgUserMode" role="group" aria-label="Mode d’invitation"><button type="button" data-user-mode="email" aria-pressed="true">Par adresse e-mail</button><button type="button" data-user-mode="link" aria-pressed="false">Copier un lien</button></div><label id="wgUserNameLabel">Adresse e-mail<input id="wgUserName" type="email" inputmode="email" maxlength="254" autocomplete="off" required></label><p id="wgUserFormError" class="access-error" role="alert"></p><div class="actions"><button type="submit" class="settings-btn primary" id="wgUserSave">Créer</button><button type="button" class="settings-btn" id="wgUserCancel">Annuler</button></div></form>
       <div class="accounts-toolbar"><label class="users-search accounts-search">${settingsIcon('search')}<input id="wgUsersSearch" type="search" placeholder="Rechercher un compte ou un groupe" aria-label="Rechercher un compte ou un groupe"></label><div class="accounts-filters" id="wgUsersFilter" role="group" aria-label="Filtrer par état"></div></div>
       <div id="wgUsersList" class="accounts-table" role="table" aria-label="Comptes"><p class="accounts-empty">Chargement…</p></div>`;
     const feedback=(message,error=false)=>{if(live())find(error?'#wgUsersError':'#wgUsersStatus').textContent=message;};
@@ -37,7 +37,7 @@ const workspaceUsers=(()=>{
       const url=new URL(location.href);url.hash='account='+invitation.ticket;find('#wgUserInvitationLink').value=url.href;invitation.ticket='';
       find('#wgUserInvitationEmail').href='mailto:'+encodeURIComponent(username||'')+'?subject='+encodeURIComponent('Votre accès WolfGuard')+'&body='+encodeURIComponent('Voici votre lien personnel WolfGuard :\n'+url.href+'\nValable 24 h, une seule utilisation.\n');
       find('#wgUserInvitationHelp').textContent='Valable jusqu’au '+date(invitation.expiresAt)+'.';
-      find('#wgUserInvitation').dataset.invitationId=invitation.id||'';find('#wgUserInvitation').hidden=false;find('#wgUserInvitation').scrollIntoView({block:'nearest'});find('#wgUserInvitationCopy').focus();
+      find('#wgUserInvitationEmail').hidden=!username;find('#wgUserInvitation').dataset.invitationId=invitation.id||'';find('#wgUserInvitation').hidden=false;find('#wgUserInvitation').scrollIntoView({block:'nearest'});find('#wgUserInvitationCopy').focus();
     }
     // Group choices: the automatic administrator group, then the groups created in the Droits tab.
     const choices=()=>{if(!groups)return [];const admin=groups.groups.find(group=>group.presetKind==='admin');return [...(admin?[admin]:[]),...groups.groups.filter(group=>!group.preset)];};
@@ -98,8 +98,16 @@ const workspaceUsers=(()=>{
       }catch(error){stale=true;feedback(error.message,true);render();}finally{if(live())find('#wgUsersRefresh').disabled=false;}})();
       try{await refreshing;}finally{refreshing=null;}
     }
+    let inviteMode='email';
+    function setMode(mode){
+      inviteMode=mode;const link=mode==='link';
+      for(const button of find('#wgUserMode').querySelectorAll('[data-user-mode]'))button.setAttribute('aria-pressed',String(button.dataset.userMode===mode));
+      find('#wgUserNameLabel').hidden=link;find('#wgUserName').required=!link;find('#wgUserLinkHelp').hidden=!link;
+      find('#wgUserSave').textContent=link?'Créer le lien':'Créer';
+    }
+    find('#wgUserMode').addEventListener('click',event=>{const button=event.target.closest('[data-user-mode]');if(button&&!editing)setMode(button.dataset.userMode);},{signal});
     function editor(user=null){
-      editing=user;find('#wgUserGuestHelp').hidden=!!user;const form=find('#wgUserForm');form.hidden=false;form.reset();form.dataset.dirty='false';find('#wgUserFormError').textContent='';find('#wgUserFormTitle').textContent=user?'Renommer le compte':'Nouvel utilisateur';find('#wgUserSave').textContent=user?'Enregistrer':'Créer';find('#wgUserName').value=user?.username||'';find('#wgUserName').readOnly=!!user&&protectedAdmin(user);find('#wgUserName').focus();form.scrollIntoView({block:'nearest'});
+      editing=user;find('#wgUserMode').hidden=!!user;if(!user)setMode('email');find('#wgUserGuestHelp').hidden=!!user;const form=find('#wgUserForm');form.hidden=false;form.reset();form.dataset.dirty='false';find('#wgUserFormError').textContent='';find('#wgUserFormTitle').textContent=user?'Renommer le compte':'Nouvel utilisateur';find('#wgUserSave').textContent=user?'Enregistrer':'Créer';find('#wgUserName').value=user?.username||'';find('#wgUserName').readOnly=!!user&&protectedAdmin(user);find('#wgUserName').focus();form.scrollIntoView({block:'nearest'});
     }
     find('#wgUserForm').oninput=()=>{find('#wgUserForm').dataset.dirty='true';};
     find('#wgUsersSearch').oninput=event=>{search=event.target.value.trim().toLowerCase();render();};
@@ -108,6 +116,13 @@ const workspaceUsers=(()=>{
     find('#wgUserInvitationClose').onclick=()=>{find('#wgUserInvitationLink').value='';find('#wgUserInvitationEmail').removeAttribute('href');find('#wgUserInvitation').hidden=true;};
     find('#wgUserForm').onsubmit=async event=>{
       event.preventDefault();if(busy||stale||!live()||!manage(editing?'edit':'create'))return;
+      if(!editing&&inviteMode==='link'){
+        busy=true;find('#wgUserSave').disabled=true;render();
+        try{const result=await request('/invite',{});if(!live())return;find('#wgUserForm').reset();find('#wgUserForm').hidden=true;find('#wgUserForm').dataset.dirty='false';feedback('Lien créé. Copie-le et transmets-le à la personne : elle choisira son code, puis tu lui attribueras un groupe.');showInvitation(result.invitation,'');}
+        catch(error){if(live())find('#wgUserFormError').textContent=error.message;}
+        finally{busy=false;if(live()){find('#wgUserSave').disabled=false;await refresh({reloadGroups:true});}}
+        return;
+      }
       const target=editing,value={username:find('#wgUserName').value.trim(),role:target?.role||'member'};if(target){value.id=target.id;value.disabled=target.disabled;}
       busy=true;find('#wgUserSave').disabled=true;render();
       try{const result=await request(target?'/update':'/create',value);if(!live())return;find('#wgUserForm').reset();find('#wgUserForm').hidden=true;find('#wgUserForm').dataset.dirty='false';if(result.reconnect){await lockApplication();return;}feedback(target?'Compte modifié.':'Compte créé. Transmets le lien personnel à la personne, puis attribue-lui un groupe.');if(result.invitation)showInvitation(result.invitation,value.username);}

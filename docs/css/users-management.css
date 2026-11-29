@@ -217,3 +217,4 @@
 .user-role-option small{display:block;opacity:.75}
 .user-advanced-groups{margin:0 0 12px}
 .user-advanced-groups>summary{cursor:pointer;font-weight:600;padding:6px 0}
+.accounts-mode{margin:4px 0 12px;width:fit-content}.accounts-mode button{min-height:34px}
