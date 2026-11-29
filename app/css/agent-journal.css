@@ -39,3 +39,8 @@ button.agents-alerts:focus-visible{outline:2px solid var(--agents-accent);outlin
   .agent-log-row>div{grid-column:1/-1}
 }
 @media(max-width:480px){.agent-record-tabs button>span{display:none}}
+.agent-journal-selection{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:8px 12px;font-size:.8125rem;color:var(--ui-muted);border-bottom:1px solid var(--ui-border)}
+.agent-journal-selection label{display:flex;align-items:center;gap:8px;cursor:pointer}.agent-journal-selection>div{display:flex;gap:8px}
+.agent-journal-selection button{min-height:32px;padding:6px 10px;border:1px solid var(--ui-border);border-radius:6px;background:var(--ui-surface);color:var(--ui-text);font:inherit;font-size:.75rem;cursor:pointer}
+.agent-journal-selection button:disabled{opacity:.5;cursor:default}.agent-journal-selection .agent-journal-danger{color:#e6b3b7;border-color:#b77c854d}
+.agent-log-check{margin:5px 0 0}@media(min-width:701px){.agent-log-row{grid-template-columns:22px 135px 90px minmax(0,1fr)}}@media(max-width:700px){.agent-log-check{grid-column:1/-1;justify-self:start}}

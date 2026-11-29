@@ -61,3 +61,7 @@
 .scan-history-heading .settings-heading>svg{width:22px;height:22px;flex:none}
 .scan-history-toolbar .settings-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:38px}
 .scan-history-toolbar .settings-btn>svg{width:18px;height:18px;flex:none}
+.scan-history-selection{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:8px 0;font-size:.8125rem;color:var(--ui-muted)}
+.scan-history-selection label{display:flex;align-items:center;gap:8px;cursor:pointer}.scan-history-selection>div{display:flex;gap:8px}
+.scan-history-selection .settings-btn{font-size:.75rem;min-height:32px;padding:6px 9px}.scan-history-selection .settings-btn svg{width:13px;height:13px}
+.scan-history-item{position:relative;padding-left:30px}.scan-history-item>.scan-history-check{position:absolute;left:2px;top:50%;transform:translateY(-50%);margin:0}

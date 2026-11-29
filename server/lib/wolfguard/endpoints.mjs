@@ -429,6 +429,18 @@ export async function handleEndpointAPI(request, env, now, h) {
       .run();
     return json({ ok: true });
   }
+  if (path === '/api/edr/events/delete') {
+    requirePermission(user, 'edr.manage', fail, now);
+    const keys = Array.isArray(data.keys) ? [...new Set(data.keys)] : [];
+    if (!keys.length || keys.length > 100 || keys.some(key => !/^[a-f0-9]{64}$/.test(key || '')))
+      fail(400, 'Sélection d’événements invalide.');
+    await env.DB.prepare(
+      'DELETE FROM endpoint_events WHERE agent_id=? AND event_key IN (' + keys.map(() => '?').join(',') + ')'
+    )
+      .bind(agent.id, ...keys)
+      .run();
+    return json({ ok: true, deleted: keys.length });
+  }
   if (path === '/api/edr/ignore/remove') {
     requirePermission(user, 'edr.manage', fail, now);
     if (!idOK(data.id)) fail(400, 'Règle invalide.');

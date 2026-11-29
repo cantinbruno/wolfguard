@@ -12145,12 +12145,13 @@ const webScanHistory = (() => {
     const find=selector=>panel.querySelector(selector);
     const lifetime=new AbortController();let exportController=null;
     dispose=()=>{lifetime.abort();exportController?.abort();};
-    let items=[],kind=section||'all',query='',stateFilter='all',from='',to='',sort='recent',page=0,loading=false,complete=false,busy=false;
+    let items=[],kind=section||'all',query='',stateFilter='all',from='',to='',sort='recent',page=0,loading=false,complete=false,busy=false;const selected=new Set();
     panel.innerHTML=`<header class="settings-panel-head scan-history-heading"><div class="settings-heading">${settingsIcon('history')}<h3>Historique des scans</h3></div><span class="settings-status" id="wgHistoryCount">Chargement…</span></header>
       <p class="scan-history-intro">Retrouve les rapports PDF de ce poste. Les rapports et les journaux sont conservés 30 jours.</p>
       <div class="scan-history-toolbar"><label class="scan-history-search">${PROTOCOL_ICONS.search}<input id="wgHistorySearch" type="search" aria-label="Rechercher un ancien scan" placeholder="Cible, poste, nom du relevé…" autocomplete="off"></label><button type="button" class="settings-btn settings-btn-icon" id="wgHistoryRefresh" title="Actualiser l’historique" aria-label="Actualiser l’historique">${settingsIcon('refresh-cw')}</button><button type="button" class="settings-btn primary" id="wgHistoryExportAll" disabled>${settingsIcon('download')}Exporter tout</button></div>
       <div class="scan-history-filters" ${section?'hidden':''} role="group" aria-label="Type de scan">${[['all','Tous'],['passive','Passif'],['active','Actif'],['map','Cartographie'],['vulnerability','Vulnérabilités']].map(([value,label])=>'<button type="button" data-history-kind="'+value+'" aria-pressed="'+(value==='all')+'">'+label+'<span>0</span></button>').join('')}</div>
       <div class="scan-history-refine"><label>État<select id="wgHistoryState"><option value="all">Tous les états</option><option value="completed">Terminés</option><option value="progress">En attente / en cours</option><option value="partial">Interrompus / en échec</option><option value="saved">Anciens relevés enregistrés</option></select></label><label>Du<input id="wgHistoryFrom" type="date"></label><label>Au<input id="wgHistoryTo" type="date"></label><label>Ordre<select id="wgHistorySort"><option value="recent">Plus récents</option><option value="oldest">Plus anciens</option></select></label><button type="button" class="settings-btn" id="wgHistoryReset" hidden>Effacer les filtres</button></div>
+      <div class="scan-history-selection" id="wgHistorySelection"><label><input type="checkbox" id="wgHistorySelectAll"><span id="wgHistorySelectionCount">Sélectionner les scans affichés</span></label><div><button type="button" class="settings-btn" id="wgHistoryExportSelected" disabled>${settingsIcon('download')}Exporter la sélection</button><button type="button" class="settings-btn scan-history-delete" id="wgHistoryDeleteSelected" disabled>${settingsIcon('trash-2')}Supprimer la sélection</button></div></div>
       <div id="wgHistoryExportProgress" class="scan-history-export-progress" hidden><div><progress id="wgHistoryProgress" value="0" max="1" aria-label="Rapports PDF préparés"></progress><span id="wgHistoryProgressLabel"></span></div><button type="button" class="settings-btn" id="wgHistoryCancel">Annuler l’export</button></div>
       <p id="wgHistoryStatus" class="scan-history-status" role="status" aria-live="polite" aria-atomic="true"></p><div id="wgHistoryList" class="scan-history-list" aria-label="Scans enregistrés"></div><nav id="wgHistoryPages" class="scan-history-pages" aria-label="Pages de l’historique"></nav>`;
     function status(value,error=false){if(!live())return;const el=find('#wgHistoryStatus');el.textContent=value;el.classList.toggle('is-error',error);el.setAttribute('role',error?'alert':'status');}
@@ -12166,6 +12167,12 @@ const webScanHistory = (() => {
       const rows=filtered();find('#wgHistoryExportAll').disabled=busy||!complete||!rows.length||!!window.WolfGuardAccess&&rows.some(item=>!WolfGuardAccess.can('scan.'+item.kind+'.export'));
       find('#wgHistoryExportAll').innerHTML=settingsIcon('download')+(hasFilters()?'Exporter la sélection':'Exporter tout')+' <span>('+rows.length+')</span>';
       find('#wgHistoryExportAll').setAttribute('aria-busy',String(busy));
+      {const ids=new Set(items.map(item=>item.id));for(const id of [...selected])if(!ids.has(id))selected.delete(id);
+        const shown=rows.slice(page*20,page*20+20),chosen=items.filter(item=>selected.has(item.id)),all=find('#wgHistorySelectAll');
+        all.checked=!!shown.length&&shown.every(item=>selected.has(item.id));all.indeterminate=!all.checked&&shown.some(item=>selected.has(item.id));all.disabled=busy||!shown.length;
+        find('#wgHistorySelectionCount').textContent=chosen.length?chosen.length+' scan'+(chosen.length>1?'s':'')+' sélectionné'+(chosen.length>1?'s':''):'Sélectionner les scans affichés';
+        find('#wgHistoryExportSelected').disabled=busy||!chosen.length||chosen.some(item=>!!window.WolfGuardAccess&&!WolfGuardAccess.can('scan.'+item.kind+'.export'));
+        find('#wgHistoryDeleteSelected').disabled=busy||loading||!chosen.length;}
       find('#wgHistoryRefresh').disabled=busy||loading;
       find('#wgHistoryList').setAttribute('aria-busy',String(loading));
       find('#wgHistoryReset').hidden=!hasFilters();
@@ -12179,9 +12186,10 @@ const webScanHistory = (() => {
       find('#wgHistoryCount').textContent=items.filter(item=>!section||item.kind===section).length.toLocaleString('fr-FR')+' scan(s)';
       for(const button of panel.querySelectorAll('[data-history-kind]')){button.setAttribute('aria-pressed',String(kind===button.dataset.historyKind));button.querySelector('span').textContent=items.filter(item=>button.dataset.historyKind==='all'||item.kind===button.dataset.historyKind).length;}
       const focused=panel.contains(document.activeElement)?document.activeElement:null,focusId=focused?.id,exportId=focused?.dataset.historyExport,deleteId=focused?.dataset.historyDelete;
-      find('#wgHistoryList').innerHTML=rows.slice(page*20,page*20+20).map(item=>'<article class="scan-history-item" data-kind="'+item.kind+'"><span class="scan-history-icon" aria-hidden="true">'+workspaceSectionIcon('scan-'+item.kind)+'</span><div class="scan-history-copy"><div><strong>'+esc(scanInsights.definitions[item.kind].short)+'</strong><span class="scan-history-state" data-status="'+esc(item.status)+'">'+esc(statuses[item.status]||'État non fourni')+'</span></div><p>'+esc(item.target||(item.kind==='vulnerability'?'Poste de l’agent':'Cible non fournie'))+'</p><small>'+esc(item.agentName||item.name||'Source non fournie')+'</small></div><time datetime="'+esc(new Date(item.createdAt).toISOString())+'">'+esc(date(item.createdAt))+'</time><div class="scan-history-actions"><button type="button" class="settings-btn" data-history-export="'+esc(item.id)+'" aria-label="Exporter le PDF '+esc(item.name)+' du '+esc(date(item.createdAt))+'">'+settingsIcon('download')+'Exporter PDF</button><button type="button" class="settings-btn scan-history-delete" data-history-delete="'+esc(item.id)+'" title="'+(['queued','running'].includes(item.status)?'Arr?ter le scan avant de le supprimer':'Supprimer ce scan')+'" aria-label="Supprimer '+esc(item.name)+' du '+esc(date(item.createdAt))+'">'+ITEM_ACTION_ICONS.delete+'Supprimer</button></div></article>').join('')||'<div class="scan-history-empty">'+settingsIcon('history')+'<h4>'+(loading?'Chargement des anciens scans…':items.length?'Aucun scan pour ces filtres':'Aucun ancien scan disponible')+'</h4><p>'+(items.length?'Efface ou ajuste les filtres pour retrouver un relevé.':'Les prochains scans apparaîtront ici. Les résultats supprimés avant l’activation de cet historique ne sont plus récupérables.')+'</p></div>';
+      find('#wgHistoryList').innerHTML=rows.slice(page*20,page*20+20).map(item=>'<article class="scan-history-item" data-kind="'+item.kind+'"><input type="checkbox" class="scan-history-check" data-history-select="'+esc(item.id)+'" aria-label="Sélectionner '+esc(item.name)+' du '+esc(date(item.createdAt))+'" '+(selected.has(item.id)?'checked':'')+'><span class="scan-history-icon" aria-hidden="true">'+workspaceSectionIcon('scan-'+item.kind)+'</span><div class="scan-history-copy"><div><strong>'+esc(scanInsights.definitions[item.kind].short)+'</strong><span class="scan-history-state" data-status="'+esc(item.status)+'">'+esc(statuses[item.status]||'État non fourni')+'</span></div><p>'+esc(item.target||(item.kind==='vulnerability'?'Poste de l’agent':'Cible non fournie'))+'</p><small>'+esc(item.agentName||item.name||'Source non fournie')+'</small></div><time datetime="'+esc(new Date(item.createdAt).toISOString())+'">'+esc(date(item.createdAt))+'</time><div class="scan-history-actions"><button type="button" class="settings-btn" data-history-export="'+esc(item.id)+'" aria-label="Exporter le PDF '+esc(item.name)+' du '+esc(date(item.createdAt))+'">'+settingsIcon('download')+'Exporter PDF</button><button type="button" class="settings-btn scan-history-delete" data-history-delete="'+esc(item.id)+'" title="'+(['queued','running'].includes(item.status)?'Arr?ter le scan avant de le supprimer':'Supprimer ce scan')+'" aria-label="Supprimer '+esc(item.name)+' du '+esc(date(item.createdAt))+'">'+ITEM_ACTION_ICONS.delete+'Supprimer</button></div></article>').join('')||'<div class="scan-history-empty">'+settingsIcon('history')+'<h4>'+(loading?'Chargement des anciens scans…':items.length?'Aucun scan pour ces filtres':'Aucun ancien scan disponible')+'</h4><p>'+(items.length?'Efface ou ajuste les filtres pour retrouver un relevé.':'Les prochains scans apparaîtront ici. Les résultats supprimés avant l’activation de cet historique ne sont plus récupérables.')+'</p></div>';
       find('#wgHistoryPages').innerHTML=pages>1?'<span role="status" aria-live="polite">'+rows.length+' scan(s) · Page '+(page+1)+' sur '+pages+'</span><div><button type="button" class="settings-btn" id="wgHistoryPrev" '+(page===0?'disabled':'')+'>Précédente</button><button type="button" class="settings-btn" id="wgHistoryNext" '+(page+1===pages?'disabled':'')+'>Suivante</button></div>':'<span role="status" aria-live="polite">'+rows.length+' scan(s)'+(hasFilters()?' pour ces filtres':'')+'</span>';
       if(find('#wgHistoryPrev'))find('#wgHistoryPrev').onclick=()=>{page--;draw();find('#wgHistoryList').scrollIntoView({block:'start',behavior:'instant'});};if(find('#wgHistoryNext'))find('#wgHistoryNext').onclick=()=>{page++;draw();find('#wgHistoryList').scrollIntoView({block:'start',behavior:'instant'});};
+      for(const box of panel.querySelectorAll('[data-history-select]'))box.onchange=()=>{box.checked?selected.add(box.dataset.historySelect):selected.delete(box.dataset.historySelect);controls();};
       for(const button of panel.querySelectorAll('[data-history-export]'))button.onclick=()=>exportRows([items.find(item=>item.id===button.dataset.historyExport)],false);
       for(const button of panel.querySelectorAll('[data-history-delete]'))button.onclick=()=>deleteRow(items.find(item=>item.id===button.dataset.historyDelete));
       controls();
@@ -12240,6 +12248,21 @@ const webScanHistory = (() => {
       }catch(error){if(live())status('Suppression impossible : '+error.message,true);}
       finally{busy=false;if(live()){draw();const target=[...panel.querySelectorAll('[data-history-delete]')].find(button=>button.dataset.historyDelete===item.id)||find('#wgHistoryList');target.focus({preventScroll:true});}}
     }
+    async function deleteSelected(){
+      const rows=items.filter(item=>selected.has(item.id)),removable=rows.filter(item=>item.status!=='saved'&&!['queued','running'].includes(item.status)&&(!window.WolfGuardAccess||WolfGuardAccess.can('scan.'+item.kind+'.delete'))),skipped=rows.length-removable.length;
+      if(busy||loading||!live()||!removable.length){if(live()&&rows.length)status('Aucun de ces scans ne peut être supprimé ici (scan en cours, ancien relevé local ou droits insuffisants).',true);return;}
+      busy=true;controls();
+      try{
+        if(!await appConfirm('Supprimer '+removable.length+' scan'+(removable.length>1?'s':'')+' de l’historique ? Leurs rapports seront définitivement supprimés.'+(skipped?' '+skipped+' élément(s) de la sélection ne peuvent pas être supprimés ici et seront conservés.':''),{title:'Supprimer la sélection ?',confirmLabel:'Supprimer',danger:true})||!live())return;
+        let done=0,failure='';
+        for(const item of removable){
+          status('Suppression '+(done+1)+' sur '+removable.length+'…');
+          try{await WolfGuardCloud.agentRequest('scans/delete',{id:item.id},{signal:lifetime.signal});if(!live())return;items=items.filter(row=>row.id!==item.id);selected.delete(item.id);done++;}
+          catch(error){failure=error.message;break;}
+        }
+        status(done+' scan'+(done>1?'s':'')+' supprimé'+(done>1?'s':'')+(failure?' · Arrêt : '+failure:'')+(skipped&&!failure?' · '+skipped+' conservé(s)':'')+'.',!!failure);
+      }finally{busy=false;if(live())draw();}
+    }
     async function resolve(item,signal){
       if(item.report)return item.report;
       const data=await WolfGuardCloud.agentRequest('scans/result?id='+item.id,undefined,{signal});if(!live()||signal.aborted)return null;
@@ -12276,6 +12299,9 @@ const webScanHistory = (() => {
     for(const [selector,update] of [['#wgHistoryState',value=>stateFilter=value],['#wgHistoryFrom',value=>from=value],['#wgHistoryTo',value=>to=value],['#wgHistorySort',value=>sort=value]])find(selector).onchange=event=>{update(event.target.value);page=0;find('#wgHistoryFrom').max=to;find('#wgHistoryTo').min=from;draw();};
     find('#wgHistoryReset').onclick=()=>{kind=section||'all';query='';stateFilter='all';from='';to='';page=0;find('#wgHistorySearch').value='';find('#wgHistoryState').value='all';for(const id of ['From','To']){const input=find('#wgHistory'+id);input.value='';input.removeAttribute('min');input.removeAttribute('max');}draw();find('#wgHistorySearch').focus({preventScroll:true});};
     for(const button of panel.querySelectorAll('[data-history-kind]'))button.onclick=()=>{kind=button.dataset.historyKind;page=0;draw();};
+    find('#wgHistorySelectAll').onchange=event=>{for(const item of filtered().slice(page*20,page*20+20))event.target.checked?selected.add(item.id):selected.delete(item.id);draw();};
+    find('#wgHistoryExportSelected').onclick=()=>exportRows(items.filter(item=>selected.has(item.id)),true);
+    find('#wgHistoryDeleteSelected').onclick=deleteSelected;
     find('#wgHistoryRefresh').onclick=refresh;find('#wgHistoryExportAll').onclick=()=>exportRows(filtered(),true);
     refresh();
   }
@@ -12557,16 +12583,42 @@ window.WolfGuardAgentJournal=(()=>{
   const statuses={alert:'Alerte',failed:'Échec',blocked:'Bloqué',quarantined:'Quarantaine',removed:'Supprimé',cleaned:'Nettoyé',info:'Information'};
   const severities={critical:'Critique',high:'Élevée',medium:'Moyenne',low:'Faible',info:'Info'};
   function create({signal,can=()=>false}){
-    let host=null,agent=null,events=[],next=null,error='',last=0,loading=false,paused=false,history=false,query='',filter='all',controller=null,revision=0,helpOpen=false;
+    let host=null,agent=null,events=[],next=null,error='',last=0,loading=false,paused=false,history=false,query='',filter='all',controller=null,revision=0,helpOpen=false;const selected=new Set();
     const live=()=>!signal.aborted&&host?.isConnected;
     const find=selector=>host?.querySelector(selector);
+    const shown=()=>events.filter(event=>(filter==='all'||filter==='alerts'&&['alert','failed'].includes(event.status)||filter==='info'&&event.status==='info')&&(!query||[event.title,event.provider,event.resource,event.detail].some(value=>String(value||'').toLocaleLowerCase().includes(query))));
+    const stamp=event=>event.key||event.id;
+    function bar(visible){
+      const keys=new Set(events.map(stamp));for(const key of [...selected])if(!keys.has(key))selected.delete(key);
+      const all=find('[data-journal-select-all]'),count=selected.size;
+      all.checked=!!visible.length&&visible.every(event=>selected.has(stamp(event)));all.indeterminate=!all.checked&&visible.some(event=>selected.has(stamp(event)));all.disabled=!visible.length;
+      find('[data-journal-selection]').textContent=count?count+' événement'+(count>1?'s':'')+' sélectionné'+(count>1?'s':''):'Sélectionner les événements affichés';
+      find('[data-journal-export]').disabled=!count;
+      find('[data-journal-delete]').hidden=!can('edr.manage',agent);find('[data-journal-delete]').disabled=!count||loading||!events.some(event=>selected.has(stamp(event))&&event.key);
+    }
+    function exportSelected(){
+      const rows=events.filter(event=>selected.has(stamp(event)));if(!rows.length)return;
+      const cell=value=>'"'+String(value??'').replace(/"/g,'""').replace(/^[=+\-@\t\r]/,"'$&")+'"';
+      const lines=[['Date','Statut','Gravité','Événement','Fournisseur','Ressource','Détail','Acquitté le'],...rows.map(event=>[new Date(event.occurredAt).toLocaleString('fr-FR'),statuses[event.status]||event.status,severities[event.severity]||'',event.title,event.provider,event.resource,event.detail,event.acknowledgedAt?new Date(event.acknowledgedAt).toLocaleString('fr-FR'):''])];
+      const url=URL.createObjectURL(new Blob(['\ufeff'+lines.map(line=>line.map(cell).join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'})),link=document.createElement('a');
+      link.href=url;link.download='WolfGuard-journal-'+String(agent.name||agent.id).replace(/[^\w.-]+/g,'_')+'-'+new Date().toISOString().slice(0,10)+'.csv';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+    }
+    async function deleteSelected(){
+      const keys=events.filter(event=>selected.has(stamp(event))&&event.key).map(event=>event.key);if(!keys.length||loading||!can('edr.manage',agent))return;
+      if(!await appConfirm('Supprimer '+keys.length+' événement'+(keys.length>1?'s':'')+' du journal de ce poste ? Cette suppression est définitive.',{title:'Supprimer du journal',confirmLabel:'Supprimer',danger:true})||!live())return;
+      const id=agent.id,run=revision;loading=true;error='';draw();
+      try{for(let index=0;index<keys.length;index+=100)await WolfGuardCloud.agentRequest('edr/events/delete',{agentId:id,keys:keys.slice(index,index+100)},{signal});if(live()&&run===revision&&agent.id===id){events=events.filter(event=>!keys.includes(event.key));for(const key of keys)selected.delete(key);}}
+      catch(problem){if(live()&&run===revision)error=problem.message;}
+      finally{if(run===revision){loading=false;draw();}}
+    }
     function draw(){
       if(!live())return;
-      const visible=events.filter(event=>(filter==='all'||filter==='alerts'&&['alert','failed'].includes(event.status)||filter==='info'&&event.status==='info')&&(!query||[event.title,event.provider,event.resource,event.detail].some(value=>String(value||'').toLocaleLowerCase().includes(query))));
+      const visible=shown().filter(event=>(filter==='all'||filter==='alerts'&&['alert','failed'].includes(event.status)||filter==='info'&&event.status==='info')&&(!query||[event.title,event.provider,event.resource,event.detail].some(value=>String(value||'').toLocaleLowerCase().includes(query))));
+      bar(visible);
       const list=find('.agent-journal-list'),top=list.scrollTop;
       const open=new Set([...list.querySelectorAll('details[open]')].map(row=>row.dataset.logKey));
       const focused=document.activeElement?.closest('[data-log-key]')?.dataset.logKey;
-      const html=visible.map(event=>'<article class="agent-log-row" data-log-status="'+esc(event.status)+'" data-severity="'+esc(event.severity)+'"><time datetime="'+new Date(event.occurredAt).toISOString()+'">'+esc(new Date(event.occurredAt).toLocaleString('fr-FR'))+'</time><span class="agent-log-level">'+esc(statuses[event.status]||event.status)+'<small>'+esc(severities[event.severity]||'')+'</small></span><div><strong>'+esc(event.title)+'</strong><span class="agent-log-provider">'+esc(event.provider)+'</span><details data-log-key="'+esc(event.key||event.id)+'" '+(open.has(event.key||event.id)?'open':'')+'><summary>Détails</summary>'+(event.resource?'<p>'+esc(event.resource)+'</p>':'')+'<p>'+esc(event.detail||'Aucun détail complémentaire.')+'</p>'+(event.acknowledgedAt?'<p>Acquitté le '+esc(new Date(event.acknowledgedAt).toLocaleString('fr-FR'))+'</p>':can('edr.acknowledge',agent)?'<button type="button" class="settings-btn" data-journal-ack="'+esc(event.key)+'" '+(loading?'disabled':'')+'>Acquitter</button>':'')+(can('edr.manage',agent)&&event.key?' <button type="button" class="settings-btn" data-journal-ignore="'+esc(event.key)+'" '+(loading?'disabled':'')+' title="Ne plus remonter ce type d’événement, car il est légitime">Ignorer ce type</button>':'')+'</details></div></article>').join('')||'<p class="agent-journal-empty">'+(loading?'Chargement du journal…':events.length?'Aucun événement pour ces filtres.':'Aucun événement remonté par ce poste.')+'</p>';
+      const html=visible.map(event=>'<article class="agent-log-row" data-log-status="'+esc(event.status)+'" data-severity="'+esc(event.severity)+'"><input type="checkbox" class="agent-log-check" data-journal-select="'+esc(stamp(event))+'" aria-label="Sélectionner cet événement" '+(selected.has(stamp(event))?'checked':'')+'><time datetime="'+new Date(event.occurredAt).toISOString()+'">'+esc(new Date(event.occurredAt).toLocaleString('fr-FR'))+'</time><span class="agent-log-level">'+esc(statuses[event.status]||event.status)+'<small>'+esc(severities[event.severity]||'')+'</small></span><div><strong>'+esc(event.title)+'</strong><span class="agent-log-provider">'+esc(event.provider)+'</span><details data-log-key="'+esc(event.key||event.id)+'" '+(open.has(event.key||event.id)?'open':'')+'><summary>Détails</summary>'+(event.resource?'<p>'+esc(event.resource)+'</p>':'')+'<p>'+esc(event.detail||'Aucun détail complémentaire.')+'</p>'+(event.acknowledgedAt?'<p>Acquitté le '+esc(new Date(event.acknowledgedAt).toLocaleString('fr-FR'))+'</p>':can('edr.acknowledge',agent)?'<button type="button" class="settings-btn" data-journal-ack="'+esc(event.key)+'" '+(loading?'disabled':'')+'>Acquitter</button>':'')+(can('edr.manage',agent)&&event.key?' <button type="button" class="settings-btn" data-journal-ignore="'+esc(event.key)+'" '+(loading?'disabled':'')+' title="Ne plus remonter ce type d’événement, car il est légitime">Ignorer ce type</button>':'')+'</details></div></article>').join('')||'<p class="agent-journal-empty">'+(loading?'Chargement du journal…':events.length?'Aucun événement pour ces filtres.':'Aucun événement remonté par ce poste.')+'</p>';
       if(list.innerHTML!==html){list.innerHTML=html;list.scrollTop=top;if(focused)list.querySelector('[data-log-key="'+CSS.escape(focused)+'"] summary')?.focus({preventScroll:true});}
       find('[data-journal-status]').textContent=error?'Actualisation impossible : '+error+(events.length?' · Derniers événements conservés.':''):loading?'Chargement…':events.length+' événement(s) chargé(s)'+(paused?' · Actualisation en pause':history?' · Consultation de l’historique':last?' · Actualisé à '+new Date(last).toLocaleTimeString('fr-FR'):'');
       find('[data-journal-refresh]').disabled=loading;
@@ -12587,15 +12639,22 @@ window.WolfGuardAgentJournal=(()=>{
       finally{if(run===revision){loading=false;draw();}}
     }
     function hide(){revision++;controller?.abort();controller=null;loading=false;host=null;}
-    function close(){hide();agent=null;events=[];next=null;last=0;history=false;error='';query='';filter='all';paused=false;helpOpen=false;}
+    function close(){hide();agent=null;events=[];next=null;last=0;history=false;error='';selected.clear();query='';filter='all';paused=false;helpOpen=false;}
     function show(target,post){
       if(!target||signal.aborted)return;
       if(agent?.id!==post.id)close();
       agent=post;
       if(target!==host){
         host=target;
-        host.innerHTML='<details class="agent-journal-help" '+(helpOpen?'open':'')+'><summary>Quels logs sont remontés ?</summary><ul><li>Détections, blocages, quarantaines et restaurations signalés par les antivirus.</li><li>Protections désactivées, signatures à actualiser et rétablissements confirmés.</li><li>Installation de WolfGuard Antivirus et vérification des signatures : résultats et échecs.</li></ul><p>Chaque ligne indique la date, la gravité, le fournisseur et les détails reçus, avec le chemin concerné lorsqu’il est fourni.</p></details><div class="agent-journal-controls"><label>Rechercher<input type="search" data-journal-search placeholder="Événement, fichier, fournisseur…"></label><label>Afficher<select data-journal-filter><option value="all">Tous les événements</option><option value="alerts">Alertes et échecs</option><option value="info">Informations</option></select></label><button type="button" data-journal-pause aria-pressed="false">Pause</button><button type="button" data-journal-refresh>Actualiser</button></div><p data-journal-status role="status"></p><div class="agent-journal-list" role="log" aria-live="off" tabindex="0" aria-label="Journal horodaté remonté par l’agent"></div><button type="button" data-journal-more hidden>Événements plus anciens</button>';
+        host.innerHTML='<details class="agent-journal-help" '+(helpOpen?'open':'')+'><summary>Quels logs sont remontés ?</summary><ul><li>Détections, blocages, quarantaines et restaurations signalés par les antivirus.</li><li>Protections désactivées, signatures à actualiser et rétablissements confirmés.</li><li>Installation de WolfGuard Antivirus et vérification des signatures : résultats et échecs.</li></ul><p>Chaque ligne indique la date, la gravité, le fournisseur et les détails reçus, avec le chemin concerné lorsqu’il est fourni.</p></details><div class="agent-journal-controls"><label>Rechercher<input type="search" data-journal-search placeholder="Événement, fichier, fournisseur…"></label><label>Afficher<select data-journal-filter><option value="all">Tous les événements</option><option value="alerts">Alertes et échecs</option><option value="info">Informations</option></select></label><button type="button" data-journal-pause aria-pressed="false">Pause</button><button type="button" data-journal-refresh>Actualiser</button></div><div class="agent-journal-selection"><label><input type="checkbox" data-journal-select-all><span data-journal-selection>Sélectionner les événements affichés</span></label><div><button type="button" data-journal-export disabled>Exporter (CSV)</button><button type="button" data-journal-delete class="agent-journal-danger" disabled>Supprimer</button></div></div><p data-journal-status role="status"></p><div class="agent-journal-list" role="log" aria-live="off" tabindex="0" aria-label="Journal horodaté remonté par l’agent"></div><button type="button" data-journal-more hidden>Événements plus anciens</button>';
+        host.onchange=event=>{
+          const box=event.target.closest('[data-journal-select]');
+          if(box){box.checked?selected.add(box.dataset.journalSelect):selected.delete(box.dataset.journalSelect);bar(shown());return;}
+          if(event.target.matches('[data-journal-select-all]')){for(const row of shown())event.target.checked?selected.add(stamp(row)):selected.delete(stamp(row));draw();}
+        };
         host.onclick=async event=>{
+          if(event.target.closest('[data-journal-export]')){exportSelected();return;}
+          if(event.target.closest('[data-journal-delete]')){deleteSelected();return;}
           const ignore=event.target.closest('[data-journal-ignore]');
           if(ignore){
             if(ignore.disabled||loading||!can('edr.manage',agent))return;
@@ -12853,10 +12912,7 @@ const agentsWorkspace = (() => {
     const mobileTable=matchMedia('(max-width:700px)');
     function tableKeyboard(){root.querySelectorAll('[data-agent-sort]').forEach(button=>{button.tabIndex=mobileTable.matches?-1:0;});find('.agent-record-tabs')?.setAttribute('aria-orientation',mobileTable.matches?'horizontal':'vertical');}
     mobileTable.addEventListener('change',tableKeyboard,{signal});
-    root.innerHTML = `<header class="agents-heading">
-      <div class="agents-heading-intro"><span class="agents-heading-icon" aria-hidden="true">${settingsIcon('shield-check')}</span><div><span class="agents-eyebrow">PARC INFORMATIQUE</span><h1>Sécurité des postes</h1></div></div>
-    </header>
-    <div class="agents-status-bar"><div class="agents-fleet-summary agents-visually-hidden" id="agentsFleetSummary"></div><p id="agentsStatus" role="status" aria-live="polite">Chargement des agents…</p></div>
+    root.innerHTML = `<h1 class="agents-visually-hidden">Sécurité des postes</h1>
     <div class="agents-console">
       <section class="agents-fleet" aria-label="Liste des agents">
         <div class="agents-fleet-filters">
@@ -12874,7 +12930,7 @@ const agentsWorkspace = (() => {
         <div class="agents-table-scroll" tabindex="0" role="region" aria-label="Liste des postes, défilement vertical et horizontal">
           <table class="agents-table"><caption class="agents-visually-hidden">Agents associés et derniers états de protection. Sélectionne un poste pour utiliser ses outils.</caption><thead><tr>${columns.map(([field,label])=>'<th scope="col" data-agent-column="'+field+'" aria-sort="'+(field==='name'?'ascending':'none')+'"><button type="button" data-agent-sort="'+field+'">'+label+'<span class="agents-sort-indicator" aria-hidden="true">'+(field==='name'?'↑':'↕')+'</span></button></th>').join('')}</tr></thead><tbody id="agentsList"></tbody></table>
         </div>
-        <footer class="agents-table-footer"><span id="agentsCount">0 poste</span><span class="agents-check-legend" aria-label="Légende des protections"><span data-check="enabled">✓ Activé</span><span data-check="disabled">! À traiter</span><span data-check="unknown">? À confirmer</span></span><span>Clic : fiche · Clic droit : options · Ctrl/⌘ + clic : sélectionner · Maj : plage.</span></footer>
+        <footer class="agents-table-footer"><span id="agentsCount">0 poste</span><span class="agents-visually-hidden" id="agentsFleetSummary"></span><span id="agentsStatus" role="status" aria-live="polite">Chargement des agents…</span><span class="agents-check-legend" aria-label="Légende des protections"><span data-check="enabled">✓ Activé</span><span data-check="disabled">! À traiter</span><span data-check="unknown">? À confirmer</span></span><span>Clic : fiche · Clic droit : options · Ctrl/⌘ + clic : sélectionner · Maj : plage.</span></footer>
       </section>
       <div class="agents-main">
         <dialog id="agentToolPanel" class="agents-tool-panel" aria-labelledby="agentToolTitle" aria-describedby="agentToolTarget" hidden><header class="agents-tool-heading"><div><span class="agents-eyebrow" id="agentToolTarget"></span><h2 id="agentToolTitle"></h2></div><button type="button" id="agentToolClose" autofocus>${settingsIcon('x')}Retour aux postes</button></header><div id="agentToolHost"></div></dialog>
