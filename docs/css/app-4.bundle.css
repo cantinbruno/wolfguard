@@ -18614,6 +18614,8 @@ html:has(.agents-tool-panel[open]) {overflow: hidden}
 .agents-workspace[data-layout="tiles"] .agents-fleet-row td[data-label="Alertes"]:empty { display: none; }
 #agentsLayout { min-height: 32px; border: 1px solid var(--agents-line); border-radius: 5px; background: var(--ui-page); color: var(--ui-text); padding: 6px 12px; font: inherit; cursor: pointer; }
 #agentsLayout[aria-pressed="true"] { border-color: var(--agents-accent); }
+.agents-table-actions{margin-left:auto}
+.agents-group-toolbar .agents-table-actions{flex-wrap:nowrap}.agents-group-toolbar .agents-table-actions button{margin-left:0}
 
 /* css/agent-journal.css */
 /* A bounded journal: the latest observations stay in the machine's context. */

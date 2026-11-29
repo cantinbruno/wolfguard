@@ -5438,7 +5438,7 @@ globalThis.WolfGuardAgentUpdates=(()=>{
         if(!['requested','preparing'].includes(remote.status))throw new Error(remote.message||'Le poste n’a pas accepté la mise à jour.');
         await sleep(750);
       }
-      if(!ready)throw new Error('Le poste ne répond pas.');
+      if(!ready)throw new Error('Aucun accord sur le poste après 75 s : la mise à jour demande une confirmation sur le poste. Réessaie en restant devant.');
       await request('remote/terminal/command',{id:session.id,seq:1,command:script});change('downloading','Téléchargement et vérification de l’agent…');
       let launched=false;
       for(let attempt=0;attempt<80;attempt++){
@@ -12855,9 +12855,7 @@ const agentsWorkspace = (() => {
     mobileTable.addEventListener('change',tableKeyboard,{signal});
     root.innerHTML = `<header class="agents-heading">
       <div class="agents-heading-intro"><span class="agents-heading-icon" aria-hidden="true">${settingsIcon('shield-check')}</span><div><span class="agents-eyebrow">PARC INFORMATIQUE</span><h1>Sécurité des postes</h1></div></div>
-      <div class="agents-heading-actions"><button type="button" id="agentsOverview">${settingsIcon('layout-dashboard')}État du parc</button><button type="button" id="agentsManage" class="agents-primary">${settingsIcon('plus')}Ajouter un poste</button><button type="button" id="agentsUninstall">${settingsIcon('trash-2')}Désinstaller</button></div>
     </header>
-    <div class="agents-kpis" id="agentsKpis" role="group" aria-label="Résumé du parc"></div>
     <div class="agents-status-bar"><div class="agents-fleet-summary agents-visually-hidden" id="agentsFleetSummary"></div><p id="agentsStatus" role="status" aria-live="polite">Chargement des agents…</p></div>
     <div class="agents-console">
       <section class="agents-fleet" aria-label="Liste des agents">
@@ -12869,7 +12867,7 @@ const agentsWorkspace = (() => {
           <div class="agents-filter-actions"><button type="button" id="agentsRefresh" aria-label="Actualiser les agents" title="Actualiser les agents">${settingsIcon('refresh-cw')}</button><button type="button" id="agentsClearFilters" title="Effacer les filtres" aria-label="Effacer les filtres">${settingsIcon('x')}</button></div>
         </div>
         <div id="agentsActiveFilters" class="agents-active-filters" aria-label="Filtres appliqués" hidden></div>
-        <div class="agents-group-toolbar"><label>Organisation<select id="agentsView"><option value="groups">Sections de postes</option><option value="flat">Tableau simple</option></select></label><button type="button" id="agentsLayout" aria-pressed="false" title="Afficher les postes en tuiles colorées ou en tableau">Tuiles</button><span id="agentsGroupCount"></span><button type="button" id="agentsGroupCreate">${settingsIcon('folder-plus')}Nouvelle section</button><button type="button" id="agentsGroupsExpand">Tout déplier</button><button type="button" id="agentsGroupsCollapse">Tout replier</button></div>
+        <div class="agents-group-toolbar"><label>Organisation<select id="agentsView"><option value="groups">Sections de postes</option><option value="flat">Tableau simple</option></select></label><button type="button" id="agentsLayout" aria-pressed="false" title="Afficher les postes en tuiles colorées ou en tableau">Tuiles</button><span id="agentsGroupCount"></span><button type="button" id="agentsGroupCreate">${settingsIcon('folder-plus')}Nouvelle section</button><button type="button" id="agentsGroupsExpand">Tout déplier</button><button type="button" id="agentsGroupsCollapse">Tout replier</button><div class="agents-heading-actions agents-table-actions"><button type="button" id="agentsOverview">${settingsIcon('layout-dashboard')}État du parc</button><button type="button" id="agentsUninstall">${settingsIcon('trash-2')}Désinstaller</button><button type="button" id="agentsManage" class="agents-primary">${settingsIcon('plus')}Ajouter un poste</button></div></div>
         <div class="agents-mobile-sort"><label for="agentsMobileSort">Trier par</label><select id="agentsMobileSort">${columns.map(([field,label])=>'<option value="'+field+'">'+label+'</option>').join('')}</select><button type="button" id="agentsMobileDirection" aria-label="Inverser le sens du tri">↑</button></div>
         <div class="agents-selection-bar"><label class="agents-select-all"><input type="checkbox" id="agentsSelectAll"><span id="agentsSelectionCount" role="status" aria-live="polite">Sélectionner les postes affichés</span></label><div class="agents-selection-actions" id="agentsSelectionActions" hidden><select id="agentsBulkCommand" aria-label="Commande pour les postes sélectionnés"><option value="">Action groupée…</option><option value="update">Mettre à jour les agents</option><option value="uninstall">Désinstaller les agents</option><option value="export">Exporter la sélection en CSV</option></select><button type="button" id="agentsBulkRun" disabled>Appliquer</button><button type="button" id="agentsClearSelection">Effacer</button></div></div>
         <div class="agents-bulk-feedback" id="agentsBulkFeedback" hidden><div><p id="agentsBulkStatus" role="status" aria-live="polite"></p><button type="button" id="agentsBulkCancel" hidden>Arrêter la file</button></div><details id="agentsBulkResults" hidden><summary>Résultats par poste</summary><ul></ul></details></div>
@@ -13143,19 +13141,6 @@ const agentsWorkspace = (() => {
       root.dataset.stale = String(stale);
       const unknown = agents.filter(agent => protection(agent).health === 'unknown').length;
       find('#agentsFleetSummary').textContent = stale ? 'Disponibilité des postes à confirmer' : online + ' connecté' + (online === 1 ? '' : 's') + ' · ' + (agents.length - online) + ' hors ligne · ' + unknown + ' protection' + (unknown === 1 ? '' : 's') + ' à confirmer';
-      {
-        const known = protectionAvailable, count = test => agents.filter(test).length;
-        const cards = [
-          ['all','Postes',agents.length,'monitor',''],
-          ['online','Connectés',online,'server','good'],
-          ['offline','Hors ligne',agents.length-online,'clock',agents.length-online?'warn':''],
-          ['protected','Protégés',known?count(agent=>protection(agent).health==='protected'):'—','shield-check','good'],
-          ['attention','À protéger',known?count(agent=>protection(agent).health==='attention'):'—','shield-alert',known&&count(agent=>protection(agent).health==='attention')?'bad':''],
-          ['alerts','Avec alertes',known?count(agent=>protection(agent).alerts>0):'—','circle-alert',known&&count(agent=>protection(agent).alerts>0)?'bad':'']
-        ];
-        const active = id => id==='all' ? !query&&filter==='all'&&platform==='all'&&protectionFilter==='all' : ['online','offline'].includes(id) ? filter===id : protectionFilter===id;
-        find('#agentsKpis').innerHTML = cards.map(([id,label,value,icon,tone])=>'<button type="button" class="agents-kpi" data-agent-kpi="'+id+'" data-tone="'+tone+'" aria-pressed="'+active(id)+'" '+(!known&&['protected','attention','alerts'].includes(id)?'disabled':'')+'><span class="agents-kpi-icon" aria-hidden="true">'+settingsIcon(icon)+'</span><span class="agents-kpi-copy"><strong>'+value+'</strong><small>'+label+'</small></span></button>').join('');
-      }
       const rows = filteredAgents();
       root.dataset.empty = String(!rows.length);
       const focusId = document.activeElement?.dataset.fleetAgent, focusedUpdate = document.activeElement?.dataset.agentInstallUpdate, focusedCheck=document.activeElement?.dataset.fleetCheck;
@@ -13707,14 +13692,6 @@ const agentsWorkspace = (() => {
       }
     }
     find('#agentsSearch').oninput = event => { query = event.target.value.trim(); draw(); };
-    find('#agentsKpis').addEventListener('click', event => {
-      const card = event.target.closest('[data-agent-kpi]');
-      if (!card || card.disabled) return;
-      const id = card.dataset.agentKpi;
-      query = ''; platform = 'all'; filter = 'all'; protectionFilter = 'all';
-      if (['online','offline'].includes(id)) filter = id; else if (id !== 'all') protectionFilter = id;
-      draw();
-    }, {signal});
     find('#agentsFilter').onchange = event => { filter = event.target.value; draw(); };
     find('#agentsPlatform').onchange = event => { platform = event.target.value; draw(); };
     find('#agentsProtection').onchange = event => { protectionFilter = event.target.value; draw(); };
