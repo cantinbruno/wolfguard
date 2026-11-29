@@ -15,23 +15,23 @@ function evaluateCompliance(snapshot, now = Date.now()) {
   const inventory = snapshot?.inventory || null;
   const own = snapshot?.wolfguardAntivirus || null;
   const checks = [];
-  const add = (id, group, label, weight, status, detail, advice = '') => checks.push({id, group, label, weight, status, detail, advice});
-  const layer = (id, label, value, passText, failText, advice, weight = 3) => {
+  const add = (id, group, label, weight, status, detail, advice = '', fix = null) => checks.push({id, group, label, weight, status, detail, advice, fix: fix && status !== 'pass' && status !== 'unknown' ? fix : null});
+  const layer = (id, label, value, passText, failText, advice, weight = 3, fix = null) => {
     if (!known) return add(id, 'protection', label, weight, 'unknown', 'Aucun relevé récent.', 'Attends le prochain relevé du poste.');
     if (value === 'enabled') add(id, 'protection', label, weight, 'pass', passText);
-    else if (value === 'disabled') add(id, 'protection', label, weight, 'fail', failText, advice);
+    else if (value === 'disabled') add(id, 'protection', label, weight, 'fail', failText, advice, fix);
     else if (value === 'passive') add(id, 'protection', label, weight, 'warn', 'Géré par un antivirus tiers.', 'Vérifie que cet antivirus est à jour.');
     else add(id, 'protection', label, weight, 'unknown', 'Non confirmé par le poste.', 'Mets à jour l’agent ou attends le prochain relevé.');
   };
   layer('antivirus', 'Antivirus', snapshot?.antivirus, 'Un antivirus est actif.', 'Aucun antivirus actif.', 'Installe ou active l’antivirus depuis l’onglet Protection.');
-  layer('realtime', 'Protection en temps réel', snapshot?.realtime, 'La surveillance permanente est active.', 'La surveillance permanente est suspendue.', 'Réactive la surveillance depuis l’onglet Protection.');
-  layer('signatures', 'Signatures à jour', snapshot?.signatures, 'Les signatures de menaces sont récentes.', 'Les signatures sont trop anciennes.', 'Lance une actualisation des signatures.', 2);
-  layer('firewall', 'Pare-feu', snapshot?.firewall, 'Le pare-feu est actif sur tous les profils.', 'Le pare-feu est désactivé.', 'Active le pare-feu ou applique la politique de protection.');
+  layer('realtime', 'Protection en temps réel', snapshot?.realtime, 'La surveillance permanente est active.', 'La surveillance permanente est suspendue.', 'Réactive la surveillance depuis l’onglet Protection.', 3, {action: 'av-resume', label: 'Réactiver', needs: 'av'});
+  layer('signatures', 'Signatures à jour', snapshot?.signatures, 'Les signatures de menaces sont récentes.', 'Les signatures sont trop anciennes.', 'Lance une actualisation des signatures.', 2, {action: 'av-update', label: 'Actualiser', needs: 'av'});
+  layer('firewall', 'Pare-feu', snapshot?.firewall, 'Le pare-feu est actif sur tous les profils.', 'Le pare-feu est désactivé.', 'Active le pare-feu ou applique la politique de protection.', 3, {action: 'enable-protection', label: 'Activer le pare-feu', needs: 'enforce'});
   if (snapshot?.platform === 'win32') {
     if (!own) add('engine', 'protection', 'Moteur WolfGuard', 2, 'unknown', known ? 'Agent trop ancien pour remonter le moteur.' : 'Aucun relevé récent.', 'Mets à jour l’agent.');
-    else if (!own.installed) add('engine', 'protection', 'Moteur WolfGuard', 2, 'warn', 'Le moteur n’est pas installé.', 'Installe le moteur depuis l’onglet Protection.');
+    else if (!own.installed) add('engine', 'protection', 'Moteur WolfGuard', 2, 'warn', 'Le moteur n’est pas installé.', 'Installe le moteur depuis l’onglet Protection.', {action: 'av-install', label: 'Installer le moteur', needs: 'av'});
     else if (own.state === 'error') add('engine', 'protection', 'Moteur WolfGuard', 2, 'fail', 'Le moteur signale une erreur.', 'Consulte le journal de l’agent.');
-    else if (!own.enabled) add('engine', 'protection', 'Moteur WolfGuard', 2, 'warn', 'La surveillance est suspendue.', 'Reprends la surveillance depuis l’onglet Protection.');
+    else if (!own.enabled) add('engine', 'protection', 'Moteur WolfGuard', 2, 'warn', 'La surveillance est suspendue.', 'Reprends la surveillance depuis l’onglet Protection.', {action: 'av-resume', label: 'Reprendre', needs: 'av'});
     else add('engine', 'protection', 'Moteur WolfGuard', 2, 'pass', 'Le moteur est installé et surveille le poste.');
   }
   if (known) {
@@ -41,10 +41,10 @@ function evaluateCompliance(snapshot, now = Date.now()) {
     else add('threats', 'protection', 'Menaces actives', 4, 'pass', 'Aucune menace active signalée.');
   }
 
-  const yes = (id, group, label, weight, field, {good, passText, failText, advice, bad = 'fail'}) => {
+  const yes = (id, group, label, weight, field, {good, passText, failText, advice, bad = 'fail', fix = null}) => {
     const value = posture?.[field];
     if (value === 'unknown' || !posture) return add(id, group, label, weight, 'unknown', 'Non remonté par ce poste.', 'L’agent doit avoir des droits suffisants ou être mis à jour.');
-    add(id, group, label, weight, value === good ? 'pass' : bad, value === good ? passText : failText, value === good ? '' : advice);
+    add(id, group, label, weight, value === good ? 'pass' : bad, value === good ? passText : failText, value === good ? '' : advice, fix);
   };
   yes('diskEncryption', 'system', 'Chiffrement du disque', 3, 'diskEncryption', {good: 'yes', passText: 'Le disque système est chiffré.', failText: 'Le disque système n’est pas chiffré.', advice: 'Active BitLocker, FileVault ou LUKS.'});
   yes('secureBoot', 'system', 'Démarrage sécurisé', 2, 'secureBoot', {good: 'yes', passText: 'Secure Boot est actif.', failText: 'Secure Boot est désactivé.', advice: 'Active Secure Boot dans le firmware.', bad: 'warn'});
@@ -68,10 +68,10 @@ function evaluateCompliance(snapshot, now = Date.now()) {
   }
 
   yes('uac', 'access', 'Contrôle de compte utilisateur (UAC)', 2, 'uacEnabled', {good: 'yes', passText: 'L’UAC est actif.', failText: 'L’UAC est désactivé.', advice: 'Réactive l’UAC.'});
-  yes('rdp', 'access', 'Bureau à distance Windows (RDP)', 2, 'rdpEnabled', {good: 'no', passText: 'Le RDP est désactivé.', failText: 'Le RDP est activé.', advice: 'Désactive le RDP s’il n’est pas indispensable.', bad: 'warn'});
-  yes('autoLogon', 'access', 'Ouverture de session automatique', 2, 'autoLogon', {good: 'no', passText: 'Aucune ouverture de session automatique.', failText: 'Une session s’ouvre sans mot de passe.', advice: 'Désactive l’ouverture automatique de session.'});
-  yes('guest', 'access', 'Compte invité', 1, 'guestEnabled', {good: 'no', passText: 'Le compte invité est désactivé.', failText: 'Le compte invité est activé.', advice: 'Désactive le compte invité.', bad: 'warn'});
-  yes('smb1', 'access', 'Protocole SMBv1', 2, 'smb1Enabled', {good: 'no', passText: 'SMBv1 est désactivé.', failText: 'SMBv1, protocole obsolète, est activé.', advice: 'Désactive SMBv1.'});
+  yes('rdp', 'access', 'Bureau à distance Windows (RDP)', 2, 'rdpEnabled', {good: 'no', passText: 'Le RDP est désactivé.', failText: 'Le RDP est activé.', advice: 'Désactive le RDP s’il n’est pas indispensable.', bad: 'warn', fix: {action: 'fix-rdp', label: 'Désactiver le RDP', needs: 'remediation', warning: 'Les connexions RDP vers ce poste seront refusées.'}});
+  yes('autoLogon', 'access', 'Ouverture de session automatique', 2, 'autoLogon', {good: 'no', passText: 'Aucune ouverture de session automatique.', failText: 'Une session s’ouvre sans mot de passe.', advice: 'Désactive l’ouverture automatique de session.', fix: {action: 'fix-autologon', label: 'Désactiver', needs: 'remediation', warning: 'Le poste demandera un mot de passe au démarrage.'}});
+  yes('guest', 'access', 'Compte invité', 1, 'guestEnabled', {good: 'no', passText: 'Le compte invité est désactivé.', failText: 'Le compte invité est activé.', advice: 'Désactive le compte invité.', bad: 'warn', fix: {action: 'fix-guest', label: 'Désactiver', needs: 'remediation'}});
+  yes('smb1', 'access', 'Protocole SMBv1', 2, 'smb1Enabled', {good: 'no', passText: 'SMBv1 est désactivé.', failText: 'SMBv1, protocole obsolète, est activé.', advice: 'Désactive SMBv1.', fix: {action: 'fix-smb1', label: 'Désactiver SMBv1', needs: 'remediation', warning: 'Les très anciens appareils qui utilisent SMBv1 ne pourront plus se connecter.'}});
   yes('sshRoot', 'access', 'Connexion SSH en root', 2, 'sshRootLogin', {good: 'no', passText: 'Le root ne peut pas se connecter en SSH.', failText: 'Le root peut se connecter en SSH.', advice: 'Mets PermitRootLogin à no.'});
   if (!posture || posture.localAdmins < 0) add('admins', 'access', 'Administrateurs locaux', 1, 'unknown', 'Non remonté par ce poste.');
   else add('admins', 'access', 'Administrateurs locaux', 1, posture.localAdmins <= 3 ? 'pass' : 'warn', posture.localAdmins + ' compte(s) administrateur.', posture.localAdmins <= 3 ? '' : 'Réduis le nombre d’administrateurs locaux.');

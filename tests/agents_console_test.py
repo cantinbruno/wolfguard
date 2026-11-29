@@ -181,7 +181,8 @@ def run():
             assert page.locator('#agentDetailsPanel svg').evaluate_all('icons=>icons.every(icon=>icon.childElementCount>0)')
             assert page.locator('.agent-record-sidebar').bounding_box()['x'] < page.locator('.agent-record-content').bounding_box()['x']
             expect(page.locator('.agent-record-overview > .agent-record-card')).to_have_count(2)
-            assert page.locator('.agent-record-content').evaluate('el=>el.scrollHeight<=el.clientHeight'), 'The desktop overview must fit without clipping its essential information'
+            assert page.locator('.agent-record-content').evaluate('el=>el.scrollWidth<=el.clientWidth+1'), 'The overview must never need horizontal scrolling'
+            expect(page.locator('.agent-record-hero')).to_be_in_viewport();expect(page.locator('.agent-priorities')).to_be_visible()
             page.screenshot(path=str(ROOT/'.cache/agent-record-desktop.png'))
             page.set_viewport_size({'width':1440,'height':560})
             page.locator('.agent-record-content').evaluate('el=>el.scrollTop=120')

@@ -185,6 +185,7 @@ export async function handleAgentAPI(request, env, now, h) {
           'agent-logs-v1',
           'ai-chat-v1',
           'endpoint-protection-v1',
+          'endpoint-remediation-v1',
           'auto-update-v1'
         ].filter(value => info.capabilities.includes(value));
         const metadata = await open(agent.name_cipher, agent.id + ':name');

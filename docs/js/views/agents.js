@@ -522,13 +522,69 @@ const agentsWorkspace = (() => {
       const agent=agents.find(item=>item.id===detailAgentId);
       if(detailTab==='journal'&&agent&&!agent.local&&can('edr.read',agent)&&workspaceModules.allows('edr'))journal.show(find('[data-agent-journal]'),agent);else journal.hide();
     }
+    // Remediation and activity: the poste record does not only show problems, it lets an administrator fix them.
+    const ACTION_NAMES={'fix-smb1':'Désactivation de SMBv1','fix-rdp':'Désactivation du bureau à distance','fix-guest':'Désactivation du compte invité','fix-autologon':'Fin de l’ouverture automatique de session','enable-protection':'Activation du pare-feu','av-update':'Actualisation des signatures','av-install':'Installation du moteur','av-resume':'Reprise de la surveillance','av-pause':'Suspension de la surveillance','av-scan':'Analyse des disques','quick-scan':'Analyse rapide','refresh':'Collecte de l’état','collect-logs':'Journal de l’agent'};
+    const COMMAND_STATE={queued:'En attente du poste',running:'En cours',completed:'Confirmée',failed:'Échec',expired:'Expirée',cancelled:'Annulée'};
+    let activityView={id:null,loading:false,data:null,at:0,error:''};
+    const pendingCommand=action=>!!activityView.data?.commands?.some(command=>command.action===action&&['queued','running'].includes(command.status));
+    function fixAvailability(check,agent,snapshot){
+      const fix=check.fix;if(!fix)return null;
+      if(!can('edr.manage',agent))return {disabled:true,why:'Droit « Protection : administrer » nécessaire.'};
+      if(!snapshot||!agent.online||stale)return {disabled:true,why:'Le poste doit être connecté avec un relevé récent.'};
+      if(fix.needs==='av'&&!snapshot.wolfguardAntivirus?.capable)return {disabled:true,why:'Mets à jour l’agent pour piloter son antivirus.'};
+      if(fix.needs==='enforce'&&!snapshot.canEnforce)return {disabled:true,why:'L’agent n’a pas les droits administrateur nécessaires.'};
+      if(fix.needs==='remediation'&&!agent.capabilities?.includes('endpoint-remediation-v1'))return {disabled:true,why:'Mets à jour l’agent pour appliquer des corrections.'};
+      if(fix.needs==='remediation'&&!snapshot.canEnforce)return {disabled:true,why:'L’agent n’a pas les droits administrateur nécessaires.'};
+      if(pendingCommand(fix.action))return {disabled:true,why:'Déjà demandée : le poste l’applique à son prochain contact.',pending:true};
+      return {disabled:false,why:''};
+    }
+    function fixButtonHTML(check,agent,snapshot){
+      const availability=fixAvailability(check,agent,snapshot);if(!availability)return '';
+      return '<button type="button" class="agent-fix" data-agent-fix="'+esc(check.fix.action)+'" data-fix-label="'+esc(check.label)+'" data-fix-warning="'+esc(check.fix.warning||'')+'" '+(availability.disabled?'disabled':'')+' title="'+esc(availability.why||'Appliquer cette correction sur le poste')+'">'+(availability.pending?'Demandée…':esc(check.fix.label))+'</button>';
+    }
+    function prioritiesHTML(compliance,agent,snapshot){
+      const issues=compliance.checks.filter(check=>check.status==='fail'||check.status==='warn').sort((a,b)=>(a.status==='fail'?0:1)-(b.status==='fail'?0:1)||b.weight-a.weight).slice(0,5);
+      const head='<header><h3><span aria-hidden="true">'+settingsIcon('shield-alert')+'</span>À traiter en priorité</h3><span>'+(issues.length?issues.length+' point'+(issues.length>1?'s':'')+(compliance.counts.fail+compliance.counts.warn>issues.length?' sur '+(compliance.counts.fail+compliance.counts.warn):''):'')+'</span></header>';
+      if(compliance.score===null)return '<section class="agent-record-card agent-priorities" data-state="waiting">'+head+'<p class="agent-priorities-empty">En attente du premier relevé complet de ce poste.</p></section>';
+      if(!issues.length)return '<section class="agent-record-card agent-priorities" data-state="clean">'+head+'<p class="agent-priorities-empty"><b aria-hidden="true">✓</b>Aucune action requise : tous les contrôles confirmés sont conformes.</p></section>';
+      return '<section class="agent-record-card agent-priorities" data-state="issues">'+head+'<ul>'+issues.map(check=>'<li data-status="'+check.status+'"><span class="agent-compliance-mark" aria-hidden="true">'+(check.status==='fail'?'✕':'!')+'</span><div><strong>'+esc(check.label)+'</strong><small>'+esc(check.detail)+(check.advice?' · '+esc(check.advice):'')+'</small></div>'+(check.fix?fixButtonHTML(check,agent,snapshot):'<button type="button" class="agent-fix agent-fix-link" data-open-record-pane="compliance">Voir</button>')+'</li>').join('')+'</ul></section>';
+    }
+    function activityHTML(){
+      const view=activityView;
+      if(view.error)return '<p class="agent-activity-empty">'+esc(view.error)+'</p>';
+      if(!view.data)return '<p class="agent-activity-empty" role="status">Chargement de l’activité…</p>';
+      const rows=[...(view.data.events||[]).map(event=>({at:event.occurredAt,title:event.title,detail:event.resource||'',tone:['alert','failed'].includes(event.status)?'bad':['blocked','quarantined','removed','cleaned'].includes(event.status)?'good':'info',badge:({alert:'Alerte',failed:'Échec',blocked:'Bloqué',quarantined:'Mis en quarantaine',removed:'Supprimé',cleaned:'Nettoyé',info:'Info'})[event.status]||'Info'})),
+        ...(view.data.commands||[]).map(command=>({at:command.createdAt,title:ACTION_NAMES[command.action]||command.action,detail:command.result?.message||'',tone:command.status==='failed'?'bad':command.status==='completed'?'good':'info',badge:COMMAND_STATE[command.status]||command.status}))].sort((a,b)=>b.at-a.at).slice(0,8);
+      if(!rows.length)return '<p class="agent-activity-empty">Aucune activité récente pour ce poste.</p>';
+      return '<ol class="agent-activity-list">'+rows.map(row=>'<li data-tone="'+row.tone+'"><i aria-hidden="true"></i><div><strong>'+esc(row.title)+'</strong>'+(row.detail?'<small>'+esc(row.detail.slice(0,140))+'</small>':'')+'</div><span class="agent-activity-badge" data-tone="'+row.tone+'">'+esc(row.badge)+'</span><time>'+esc(timestamp(row.at))+'</time></li>').join('')+'</ol>';
+    }
+    function paintActivity(){const host=find('[data-agent-activity]');if(host)host.innerHTML=activityHTML();}
+    async function syncActivity(force=false){
+      const agent=agents.find(row=>row.id===detailAgentId);
+      if(!agent||agent.local||!can('edr.read',agent)||!workspaceModules.allows('edr'))return;
+      if(activityView.id!==agent.id)activityView={id:agent.id,loading:false,data:null,at:0,error:''};
+      if(activityView.loading||(!force&&Date.now()-activityView.at<30000)){paintActivity();return;}
+      activityView.loading=true;const id=agent.id;
+      try{const data=await WolfGuardCloud.agentRequest('edr/events?agentId='+encodeURIComponent(id),undefined,{signal});if(activityView.id===id){activityView.data=data;activityView.error='';}}
+      catch(error){if(activityView.id===id&&!signal.aborted)activityView.error='Activité indisponible : '+error.message;}
+      finally{if(activityView.id===id){activityView.loading=false;activityView.at=Date.now();}if(live()){paintActivity();if(find('[data-agent-fix]'))renderDetails();}}
+    }
+    async function requestFix(button){
+      const agentId=detailAgentId,action=button.dataset.agentFix,label=button.dataset.fixLabel,warning=button.dataset.fixWarning;
+      const confirmed=await appConfirm('Appliquer « '+(ACTION_NAMES[action]||action)+' » sur ce poste ? '+(warning?warning+' ':'')+'L’agent l’exécute à son prochain contact avec WolfGuard et le résultat apparaît dans l’activité.',{title:'Corriger : '+label,confirmLabel:'Appliquer'});
+      if(!confirmed||!live()||detailAgentId!==agentId)return;
+      button.disabled=true;
+      try{await WolfGuardCloud.agentRequest('edr/command',{agentId,action},{signal});appNotify('Correction demandée : le poste l’appliquera à son prochain contact.');}
+      catch(error){appNotify('Correction refusée : '+error.message,{kind:'warning'});}
+      await syncActivity(true);if(live())renderDetails();
+    }
     // Compliance tab: score, then each check with its explanation and the advice to fix it.
     const CHECK_ICON={pass:'✓',warn:'!',fail:'✕',unknown:'?'},GRADE_LABEL={good:'Conforme',fair:'À améliorer',poor:'Non conforme',unknown:'Non évaluable'};
     function complianceHTML(compliance,agent,snapshot,edrAllowed){
       const inventory=snapshot?.inventory,gib=value=>(value/1073741824).toFixed(value>=10737418240?0:1)+' Go';
       const groupsHTML=COMPLIANCE_GROUPS.map(([id,label])=>{
         const rows=compliance.checks.filter(check=>check.group===id);if(!rows.length)return '';
-        return '<section class="agent-compliance-group"><h4>'+esc(label)+'<small>'+rows.filter(row=>row.status==='pass').length+' / '+rows.length+'</small></h4>'+rows.map(check=>'<div class="agent-compliance-check" data-status="'+check.status+'" data-check-id="'+check.id+'"><span class="agent-compliance-mark" aria-hidden="true">'+CHECK_ICON[check.status]+'</span><div><strong>'+esc(check.label)+'</strong><small>'+esc(check.detail)+'</small>'+(check.advice&&check.status!=='pass'?'<em>'+esc(check.advice)+'</em>':'')+'</div><span class="agent-compliance-state">'+({pass:'Conforme',warn:'À surveiller',fail:'Non conforme',unknown:'Non confirmé'})[check.status]+'</span></div>').join('')+'</section>';
+        return '<section class="agent-compliance-group"><h4>'+esc(label)+'<small>'+rows.filter(row=>row.status==='pass').length+' / '+rows.length+'</small></h4>'+rows.map(check=>'<div class="agent-compliance-check" data-status="'+check.status+'" data-check-id="'+check.id+'"><span class="agent-compliance-mark" aria-hidden="true">'+CHECK_ICON[check.status]+'</span><div><strong>'+esc(check.label)+'</strong><small>'+esc(check.detail)+'</small>'+(check.advice&&check.status!=='pass'?'<em>'+esc(check.advice)+'</em>':'')+'</div><span class="agent-compliance-state">'+({pass:'Conforme',warn:'À surveiller',fail:'Non conforme',unknown:'Non confirmé'})[check.status]+(check.fix?fixButtonHTML(check,agent,snapshot):'')+'</span></div>').join('')+'</section>';
       }).join('');
       const drives=(inventory?.drives||[]).filter(row=>row.size>0).map(row=>{const used=Math.round((row.size-row.free)/row.size*100);return '<div class="agent-resource-drive"><span>'+esc(row.name)+'</span><i class="agent-resource-bar" data-level="'+(used>=95?'bad':used>=90?'warn':'good')+'"><b style="width:'+used+'%"></b></i><small>'+gib(row.free)+' libres sur '+gib(row.size)+'</small></div>';}).join('');
       const boot=inventory?.bootTime&&Number.isFinite(Date.parse(inventory.bootTime))?Date.parse(inventory.bootTime):0;
@@ -621,6 +677,7 @@ const agentsWorkspace = (() => {
           </section>
           ${stale||!agent.online?'<p class="agent-record-notice">'+(stale?'Le service est indisponible. Les états restent à confirmer.':'Poste hors ligne. Les protections actuelles ne sont pas confirmées.')+'</p>':''}
           <section ${panel('overview')}>
+            ${prioritiesHTML(compliance,agent,snapshot)}
             <div class="agent-record-overview">
               <section class="agent-record-card agent-record-protection">
                 ${sectionHeading('shield-check','Protection du poste','<button type="button" class="agent-record-events" data-record-journal '+(reason(actions.find(a=>a.id==='edr'),agent)||selecting?'disabled':'')+'>'+settingsIcon('list')+'Voir le journal</button>')}
@@ -641,6 +698,7 @@ const agentsWorkspace = (() => {
                 ${updateHTML(agent,{record:true})}
               </section>
             </div>
+            ${edrAllowed&&!agent.local?'<section class="agent-record-card agent-activity"><header><h3><span aria-hidden="true">'+settingsIcon('history')+'</span>Activité récente</h3><button type="button" class="agent-fix agent-fix-link" data-open-record-pane="journal">Voir le journal</button></header><div data-agent-activity></div></section>':''}
             ${(snapshot?.warnings||[]).map(message=>'<p class="agent-record-notice">'+esc(message)+'</p>').join('')}
           </section>
           <section ${panel('compliance')}>${complianceHTML(compliance,agent,snapshot,edrAllowed)}</section>
@@ -683,7 +741,7 @@ const agentsWorkspace = (() => {
         else if(tab)find('[data-record-tab="'+CSS.escape(tab)+'"]')?.focus({preventScroll:true});
         else if(disclosure)find('#'+CSS.escape(disclosure)+' summary')?.focus({preventScroll:true});
       }
-      syncJournal();syncProtection();syncHistory();syncSoftware();
+      syncJournal();syncProtection();syncHistory();syncSoftware();paintActivity();syncActivity();
     }
     async function refresh() {
       if (!live() || busy || selecting || revoking || bulkBusy || groupsBusy || dragged.length) return;
@@ -922,6 +980,8 @@ const agentsWorkspace = (() => {
       if(update){if(!update.disabled)updateAgent(update.dataset.agentInstallUpdate);return;}
       const uninstall=event.target.closest('[data-record-uninstall]');if(uninstall){const id=uninstall.dataset.recordUninstall;if(!await protectionControls.beforeLeave())return;dismissDetails();openAgentRemovalInterface({agentId:id,onClose:()=>{if(live())openDetails(id);}});return;}
       const revoke=event.target.closest('[data-record-revoke]');if(revoke){if(!revoke.disabled)revokeAgent(revoke.dataset.recordRevoke);return;}
+      const fix = event.target.closest('[data-agent-fix]');
+      if (fix) { if (!fix.disabled) requestFix(fix); return; }
       const button = event.target.closest('[data-detail-action],[data-hero-action]');
       if (button && !button.disabled) runAction(button.dataset.detailAction||button.dataset.heroAction,detailAgentId);
     };
