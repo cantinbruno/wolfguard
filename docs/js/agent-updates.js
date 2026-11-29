@@ -46,7 +46,7 @@ globalThis.WolfGuardAgentUpdates=(()=>{
         if(!['requested','preparing'].includes(remote.status))throw new Error(remote.message||'Le poste n’a pas accepté la mise à jour.');
         await sleep(750);
       }
-      if(!ready)throw new Error('Le poste ne répond pas.');
+      if(!ready)throw new Error('Aucun accord sur le poste après 75 s : la mise à jour demande une confirmation sur le poste. Réessaie en restant devant.');
       await request('remote/terminal/command',{id:session.id,seq:1,command:script});change('downloading','Téléchargement et vérification de l’agent…');
       let launched=false;
       for(let attempt=0;attempt<80;attempt++){
