@@ -23834,6 +23834,76 @@ button.agents-alerts:focus-visible{outline:2px solid var(--agents-accent);outlin
   #agentToolHost .edr-policy { grid-template-columns: minmax(0, 1fr); }
 }
 
+/* css/security-ems.css */
+/* Sécurité : synthèse du parc en cartes cliquables, protections lisibles d'un coup d'œil, fiche du poste avec bandeau de situation. */
+.agents-kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;margin:2px 0 14px}
+.agents-kpi{display:flex;align-items:center;gap:12px;min-width:0;padding:13px 14px;border:1px solid var(--agents-line,#2c4056);border-left:4px solid #5b6b82;border-radius:12px;background:var(--ui-sidebar,#101c2b);color:var(--ui-text,#e6edf6);font:inherit;text-align:left;cursor:pointer;transition:border-color .15s,background .15s,transform .15s}
+.agents-kpi:hover:not(:disabled){background:color-mix(in srgb,var(--workspace-edr,#f3dc78) 6%,var(--ui-sidebar,#101c2b));transform:translateY(-1px)}
+.agents-kpi:focus-visible{outline:2px solid var(--workspace-edr,#f3dc78);outline-offset:2px}
+.agents-kpi:disabled{opacity:.5;cursor:default}
+.agents-kpi[aria-pressed=true]{border-color:var(--workspace-edr,#f3dc78);background:color-mix(in srgb,var(--workspace-edr,#f3dc78) 10%,var(--ui-sidebar,#101c2b))}
+.agents-kpi[data-tone=good]{border-left-color:#3ecf8e}
+.agents-kpi[data-tone=warn]{border-left-color:#f2c14e}
+.agents-kpi[data-tone=bad]{border-left-color:#ff6b7a}
+.agents-kpi-icon{display:grid;place-items:center;flex:none;width:34px;height:34px;border-radius:9px;background:var(--ui-surface,#162538);color:#9fb0c9}
+.agents-kpi[data-tone=good] .agents-kpi-icon{color:#3ecf8e}.agents-kpi[data-tone=warn] .agents-kpi-icon{color:#f2c14e}.agents-kpi[data-tone=bad] .agents-kpi-icon{color:#ff6b7a}
+.agents-kpi-icon svg{width:18px;height:18px}
+.agents-kpi-copy{display:grid;gap:1px;min-width:0}
+.agents-kpi-copy strong{font-size:1.375rem;font-weight:650;line-height:1.1}
+.agents-kpi-copy small{font-size:.75rem;color:var(--ui-muted,#8793a8);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* Protections par poste : quatre pastilles pleines, vert / rouge / gris. */
+.agents-fleet [data-agent-check]{display:inline-flex;align-items:center;gap:5px;padding:2px 9px;border-radius:999px;font-size:.75rem;font-weight:600;border:1px solid transparent;background:rgba(127,127,127,.14);color:var(--ui-muted,#9fb0c9)}
+.agents-fleet [data-agent-check]::before{content:'';width:6px;height:6px;border-radius:50%;background:currentColor;flex:none}
+.agents-fleet [data-agent-check] i{display:none}
+.agents-fleet [data-agent-check][data-check=enabled]{color:#8be2b6;background:color-mix(in srgb,#3ecf8e 13%,transparent);border-color:color-mix(in srgb,#3ecf8e 35%,transparent)}
+.agents-fleet [data-agent-check][data-check=disabled]{color:#ff9aa4;background:color-mix(in srgb,#ff6b7a 13%,transparent);border-color:color-mix(in srgb,#ff6b7a 35%,transparent)}
+.agents-fleet [data-agent-check][data-check=passive]{color:#f3dc78;background:color-mix(in srgb,#f3dc78 10%,transparent)}
+
+/* Fiche du poste : bandeau de situation. */
+.agent-record-hero{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:16px;align-items:center;margin:0 0 16px;padding:16px 18px;border:1px solid var(--agents-line,#2c4056);border-left:5px solid #5b6b82;border-radius:14px;background:var(--ui-sidebar,#101c2b)}
+.agent-record-hero[data-connection=online]{border-left-color:#3ecf8e}
+.agent-record-hero[data-connection=offline]{border-left-color:#ff6b7a}
+.agent-record-hero[data-health=attention]{border-left-color:#f2c14e}
+.agent-record-hero-avatar{display:grid;place-items:center;width:56px;height:56px;border-radius:14px;background:var(--ui-surface,#162538);color:var(--workspace-edr,#f3dc78)}
+.agent-record-hero-avatar svg{width:28px;height:28px}
+.agent-record-hero-main{display:grid;gap:8px;min-width:0}
+.agent-record-hero-chips{display:flex;flex-wrap:wrap;gap:6px}
+.agent-chip{display:inline-flex;align-items:center;padding:3px 10px;border-radius:999px;font-size:.75rem;font-weight:600;border:1px solid var(--agents-line,#2c4056);color:var(--ui-muted,#9fb0c9)}
+.agent-chip[data-tone=good]{color:#8be2b6;border-color:color-mix(in srgb,#3ecf8e 45%,transparent);background:color-mix(in srgb,#3ecf8e 10%,transparent)}
+.agent-chip[data-tone=bad]{color:#ff9aa4;border-color:color-mix(in srgb,#ff6b7a 45%,transparent);background:color-mix(in srgb,#ff6b7a 10%,transparent)}
+.agent-record-hero-meta{display:flex;align-items:center;gap:7px;margin:0;font-size:.8125rem;color:var(--ui-muted,#8793a8);flex-wrap:wrap}
+.agent-record-hero-meta svg{width:14px;height:14px}
+.agent-record-hero-actions{display:flex;flex-wrap:wrap;gap:8px}
+.agent-record-hero-actions button{padding:7px 14px;border:1px solid var(--agents-line,#2c4056);border-radius:8px;background:var(--ui-page,#0b1420);color:var(--ui-text,#e6edf6);font:inherit;font-size:.8125rem;cursor:pointer}
+.agent-record-hero-actions button:hover:not(:disabled){border-color:var(--workspace-edr,#f3dc78)}
+.agent-record-hero-actions button:disabled{opacity:.45;cursor:default}
+.agent-record-hero-actions button:focus-visible{outline:2px solid var(--workspace-edr,#f3dc78);outline-offset:2px}
+.agent-record-posture{--score:0%;display:grid;place-content:center;justify-items:center;width:84px;height:84px;border-radius:50%;background:radial-gradient(closest-side,var(--ui-sidebar,#101c2b) 74%,transparent 76%),conic-gradient(#3ecf8e var(--score),rgba(127,127,127,.25) 0);text-align:center}
+.agent-record-posture[data-score="0"]{background:radial-gradient(closest-side,var(--ui-sidebar,#101c2b) 74%,transparent 76%),conic-gradient(rgba(127,127,127,.25) 0 100%)}
+.agent-record-posture strong{font-size:1.125rem;line-height:1}
+.agent-record-posture small{font-size:.6875rem;color:var(--ui-muted,#8793a8)}
+@media(max-width:1100px){.agents-kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:700px){
+  .agents-kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .agents-kpi{padding:10px}.agents-kpi-icon{display:none}
+  .agent-record-hero{grid-template-columns:auto minmax(0,1fr);padding:14px}
+  .agent-record-posture{grid-column:1/-1;width:100%;height:auto;border-radius:10px;background:none;grid-auto-flow:column;gap:8px;justify-content:start}
+}
+.agents-fleet [data-agent-check]{padding:1px 8px;gap:4px}
+.agents-fleet .agents-protection-checks,.agents-fleet [data-agent-check]:first-child{row-gap:4px}
+.agents-fleet [data-agent-check]{padding:0 6px;gap:0;font-weight:500;border-radius:6px}
+.agents-fleet [data-agent-check]::before{display:none}
+.agent-record-hero{grid-template-columns:auto minmax(0,1fr) auto auto}
+.agent-record-hero .agent-record-counters{display:grid;grid-template-columns:repeat(3,minmax(88px,auto));gap:8px}
+.agent-record-hero .agent-record-counters>div{display:grid;gap:2px;justify-items:center;padding:8px 10px;border:1px solid var(--agents-line,#2c4056);border-radius:10px;background:var(--ui-page,#0b1420);text-align:center}
+.agent-record-hero .agent-record-counters strong{font-size:1.25rem;line-height:1.1}
+.agent-record-hero .agent-record-counters span{display:flex;align-items:center;gap:5px;font-size:.75rem;color:var(--ui-muted,#8793a8)}
+.agent-record-hero .agent-record-counters svg{width:13px;height:13px}
+.agent-record-hero .agent-record-counters [data-alert=true] strong{color:#ff9aa4}
+@media(max-width:1100px){.agent-record-hero{grid-template-columns:auto minmax(0,1fr) auto}.agent-record-hero .agent-record-counters{grid-column:1/-1;grid-row:2}}
+@media(max-width:700px){.agent-record-hero{grid-template-columns:auto minmax(0,1fr)}.agent-record-hero .agent-record-counters{grid-template-columns:repeat(3,minmax(0,1fr))}}
+
 /* css/vault-detail.css */
 /* Coffre : fiche en une colonne lisible, une ligne par champ (libellé à gauche, valeur et actions à droite). */
 .vault-view .vault-view-body {

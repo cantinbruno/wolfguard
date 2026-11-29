@@ -44,7 +44,8 @@ const agentsWorkspace = (() => {
       <div class="agents-heading-intro"><span class="agents-heading-icon" aria-hidden="true">${settingsIcon('shield-check')}</span><div><span class="agents-eyebrow">PARC INFORMATIQUE</span><h1>Sécurité des postes</h1></div></div>
       <div class="agents-heading-actions"><button type="button" id="agentsOverview">${settingsIcon('layout-dashboard')}État du parc</button><button type="button" id="agentsManage" class="agents-primary">${settingsIcon('plus')}Ajouter un poste</button><button type="button" id="agentsUninstall">${settingsIcon('trash-2')}Désinstaller</button></div>
     </header>
-    <div class="agents-status-bar"><div class="agents-fleet-summary" id="agentsFleetSummary"></div><p id="agentsStatus" role="status" aria-live="polite">Chargement des agents…</p></div>
+    <div class="agents-kpis" id="agentsKpis" role="group" aria-label="Résumé du parc"></div>
+    <div class="agents-status-bar"><div class="agents-fleet-summary agents-visually-hidden" id="agentsFleetSummary"></div><p id="agentsStatus" role="status" aria-live="polite">Chargement des agents…</p></div>
     <div class="agents-console">
       <section class="agents-fleet" aria-label="Liste des agents">
         <div class="agents-fleet-filters">
@@ -329,6 +330,19 @@ const agentsWorkspace = (() => {
       root.dataset.stale = String(stale);
       const unknown = agents.filter(agent => protection(agent).health === 'unknown').length;
       find('#agentsFleetSummary').textContent = stale ? 'Disponibilité des postes à confirmer' : online + ' connecté' + (online === 1 ? '' : 's') + ' · ' + (agents.length - online) + ' hors ligne · ' + unknown + ' protection' + (unknown === 1 ? '' : 's') + ' à confirmer';
+      {
+        const known = protectionAvailable, count = test => agents.filter(test).length;
+        const cards = [
+          ['all','Postes',agents.length,'monitor',''],
+          ['online','Connectés',online,'server','good'],
+          ['offline','Hors ligne',agents.length-online,'clock',agents.length-online?'warn':''],
+          ['protected','Protégés',known?count(agent=>protection(agent).health==='protected'):'—','shield-check','good'],
+          ['attention','À protéger',known?count(agent=>protection(agent).health==='attention'):'—','shield-alert',known&&count(agent=>protection(agent).health==='attention')?'bad':''],
+          ['alerts','Avec alertes',known?count(agent=>protection(agent).alerts>0):'—','circle-alert',known&&count(agent=>protection(agent).alerts>0)?'bad':'']
+        ];
+        const active = id => id==='all' ? !query&&filter==='all'&&platform==='all'&&protectionFilter==='all' : ['online','offline'].includes(id) ? filter===id : protectionFilter===id;
+        find('#agentsKpis').innerHTML = cards.map(([id,label,value,icon,tone])=>'<button type="button" class="agents-kpi" data-agent-kpi="'+id+'" data-tone="'+tone+'" aria-pressed="'+active(id)+'" '+(!known&&['protected','attention','alerts'].includes(id)?'disabled':'')+'><span class="agents-kpi-icon" aria-hidden="true">'+settingsIcon(icon)+'</span><span class="agents-kpi-copy"><strong>'+value+'</strong><small>'+label+'</small></span></button>').join('');
+      }
       const rows = filteredAgents();
       root.dataset.empty = String(!rows.length);
       const focusId = document.activeElement?.dataset.fleetAgent, focusedUpdate = document.activeElement?.dataset.agentInstallUpdate, focusedCheck=document.activeElement?.dataset.fleetCheck;
@@ -529,6 +543,7 @@ const agentsWorkspace = (() => {
       const ownState=!snapshot||!own?'unknown':!own.installed?'missing':!own.enabled?'paused':own.state==='error'?'error':own.state==='ready'?'ready':['scanning','updating','installing'].includes(own.state)?'running':'unknown';
       const ownLabel = !snapshot ? 'État non confirmé' : !own ? 'Agent à mettre à jour' : !own.installed ? 'Moteur à installer' : !own.enabled ? 'Surveillance suspendue' : ({ready:'Surveillance réactive',scanning:'Analyse en cours',updating:'Signatures en cours',installing:'Installation en cours',error:'Intervention nécessaire'})[own.state]||'État à confirmer';
       const connected = stale ? 'À confirmer' : agent.online ? 'Connecté' : 'Hors ligne';
+      const posture = ['antivirus','realtime','firewall','signatures'].filter(field=>snapshot?.[field]==='enabled').length;
       const detailsOpen = find('#agentDetailsTechnical')?.open, policyOpen = find('#agentDetailsPolicy')?.open;
       find('#agentDetailsTarget').textContent = agent.name;
       find('#agentDetailsTitle').textContent = agent.name;
@@ -549,20 +564,22 @@ const agentsWorkspace = (() => {
           <div class="agent-record-sidebar-info"><span class="agents-eyebrow">ACCÈS AU POSTE</span><p>${esc(groups.name(groups.groupOf(agent.id)))} · accès défini par les groupes d’utilisateurs</p></div>
         </aside>
         <div class="agent-record-content">
+          <section class="agent-record-hero" data-connection="${stale?'unknown':agent.online?'online':'offline'}" data-health="${status.health}">
+            <span class="agent-record-hero-avatar" aria-hidden="true">${settingsIcon(agent.platform==='darwin'?'laptop':agent.platform==='linux'?'server':'monitor')}</span>
+            <div class="agent-record-hero-main">
+              <div class="agent-record-hero-chips"><span class="agent-chip" data-tone="${stale?'neutral':agent.online?'good':'bad'}">${connected}</span><span class="agent-chip" data-tone="${status.health==='protected'?'good':status.health==='attention'?'bad':'neutral'}">${esc(status.label)}</span><span class="agent-chip">${esc(workspaceAgents.platformName(agent.platform))}</span><span class="agent-chip">${esc(groups.name(groups.groupOf(agent.id)))}</span>${agent.version?'<span class="agent-chip">Agent '+esc(agent.version.slice(0,8))+'</span>':''}</div>
+              <p class="agent-record-hero-meta">${settingsIcon('clock')}Dernier contact ${esc(timestamp(agent.lastSeen))} · Relevé : ${esc(status.collectedAt?timestamp(status.collectedAt):'aucun')}${snapshot?.inventory?.username?' · Session '+esc(snapshot.inventory.username):''}${(snapshot?.inventory?.addresses||[]).length?' · '+esc(snapshot.inventory.addresses[0]):''}</p>
+              <div class="agent-record-hero-actions">${actions.filter(a=>['desktop','terminal','files','vulnerability'].includes(a.id)).map(a=>{const unavailable=reason(a,agent);return '<button type="button" data-hero-action="'+a.id+'" '+(unavailable||selecting?'disabled':'')+' title="'+esc(unavailable||a.description)+'">'+a.label+'</button>';}).join('')}</div>
+            </div>
+<div class="agent-record-counters">
+              <div data-metric="alerts" data-alert="${status.alerts>0}" data-known="${Number.isSafeInteger(status.alerts)&&status.alerts>=0}"><strong>${metric(status.alerts)}</strong><span>${settingsIcon('circle-alert')}Alertes ouvertes</span></div>
+              <div data-metric="blocks" data-known="${Number.isSafeInteger(endpoint?.blocks)&&endpoint.blocks>=0}"><strong>${metric(endpoint?.blocks)}</strong><span>${settingsIcon('lock')}Blocages · 24 h</span></div>
+              <div data-metric="threats" data-alert="${snapshot?.activeThreats>0}" data-known="${Number.isSafeInteger(snapshot?.activeThreats)&&snapshot.activeThreats>=0}"><strong>${metric(snapshot?.activeThreats)}</strong><span>${settingsIcon('shield-alert')}Menaces actives</span></div>
+            </div>
+            <div class="agent-record-posture" style="--score:${Math.round(posture/4*100)}%" data-score="${posture}" role="img" aria-label="${posture} protection${posture>1?'s':''} sur 4 actives"><strong>${snapshot?posture+'/4':'—'}</strong><small>protections</small></div>
+          </section>
           ${stale||!agent.online?'<p class="agent-record-notice">'+(stale?'Le service est indisponible. Les états restent à confirmer.':'Poste hors ligne. Les protections actuelles ne sont pas confirmées.')+'</p>':''}
           <section ${panel('overview')}>
-            <div class="agent-record-page-heading"><h3>Vue d’ensemble</h3><span class="agent-record-report-time">${settingsIcon('clock')}<span>${esc(status.collectedAt?timestamp(status.collectedAt):'Aucun relevé de protection')}</span></span></div>
-            <div class="agent-record-summary">
-              <div class="agent-record-health-strip" data-health="${status.health}">
-                <span class="agent-record-health-icon" aria-hidden="true">${settingsIcon(status.health==='protected'?'shield-check':status.health==='attention'?'shield-alert':'shield')}</span>
-                <div><span>État des protections</span><strong>${esc(status.label)}</strong></div>
-              </div>
-              <div class="agent-record-counters">
-                <div data-metric="alerts" data-alert="${status.alerts>0}" data-known="${Number.isSafeInteger(status.alerts)&&status.alerts>=0}"><strong>${metric(status.alerts)}</strong><span>${settingsIcon('circle-alert')}Alertes ouvertes</span></div>
-                <div data-metric="blocks" data-known="${Number.isSafeInteger(endpoint?.blocks)&&endpoint.blocks>=0}"><strong>${metric(endpoint?.blocks)}</strong><span>${settingsIcon('lock')}Blocages · 24 h</span></div>
-                <div data-metric="threats" data-alert="${snapshot?.activeThreats>0}" data-known="${Number.isSafeInteger(snapshot?.activeThreats)&&snapshot.activeThreats>=0}"><strong>${metric(snapshot?.activeThreats)}</strong><span>${settingsIcon('shield-alert')}Menaces actives</span></div>
-              </div>
-            </div>
             <div class="agent-record-overview">
               <section class="agent-record-card agent-record-protection">
                 ${sectionHeading('shield-check','Protection du poste','<button type="button" class="agent-record-events" data-record-journal '+(reason(actions.find(a=>a.id==='edr'),agent)||selecting?'disabled':'')+'>'+settingsIcon('list')+'Voir le journal</button>')}
@@ -669,6 +686,14 @@ const agentsWorkspace = (() => {
       }
     }
     find('#agentsSearch').oninput = event => { query = event.target.value.trim(); draw(); };
+    find('#agentsKpis').addEventListener('click', event => {
+      const card = event.target.closest('[data-agent-kpi]');
+      if (!card || card.disabled) return;
+      const id = card.dataset.agentKpi;
+      query = ''; platform = 'all'; filter = 'all'; protectionFilter = 'all';
+      if (['online','offline'].includes(id)) filter = id; else if (id !== 'all') protectionFilter = id;
+      draw();
+    }, {signal});
     find('#agentsFilter').onchange = event => { filter = event.target.value; draw(); };
     find('#agentsPlatform').onchange = event => { platform = event.target.value; draw(); };
     find('#agentsProtection').onchange = event => { protectionFilter = event.target.value; draw(); };
@@ -853,8 +878,8 @@ const agentsWorkspace = (() => {
       if(update){if(!update.disabled)updateAgent(update.dataset.agentInstallUpdate);return;}
       const uninstall=event.target.closest('[data-record-uninstall]');if(uninstall){const id=uninstall.dataset.recordUninstall;if(!await protectionControls.beforeLeave())return;dismissDetails();openAgentRemovalInterface({agentId:id,onClose:()=>{if(live())openDetails(id);}});return;}
       const revoke=event.target.closest('[data-record-revoke]');if(revoke){if(!revoke.disabled)revokeAgent(revoke.dataset.recordRevoke);return;}
-      const button = event.target.closest('[data-detail-action]');
-      if (button && !button.disabled) runAction(button.dataset.detailAction,detailAgentId);
+      const button = event.target.closest('[data-detail-action],[data-hero-action]');
+      if (button && !button.disabled) runAction(button.dataset.detailAction||button.dataset.heroAction,detailAgentId);
     };
     async function revokeAgent(id){
       const agent=agents.find(row=>row.id===id);
