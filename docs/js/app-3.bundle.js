@@ -102,8 +102,9 @@ const workspaceRights = (() => {
     }
 
     function renderList() {
-      const groups = businessGroups();
-      find('#wgRightsList').innerHTML = groups.map(group => `<button type="button" class="rights-group-row" data-rights-group="${esc(group.id)}" aria-pressed="${group.id === selected}"><strong>${esc(group.name)}</strong><small>${group.memberIds.length} membre(s)</small></button>`).join('') || '<p class="access-empty">Aucun groupe. Crée-en un pour commencer.</p>';
+      const admin = groupsState.groups.find(group => group.presetKind === 'admin');
+      const groups = [...(admin ? [admin] : []), ...businessGroups()];
+      find('#wgRightsList').innerHTML = groups.map(group => `<button type="button" class="rights-group-row" data-rights-group="${esc(group.id)}" aria-pressed="${group.id === selected}"><strong>${esc(group.presetKind === 'admin' ? 'Administrateur' : group.name)}</strong><small>${group.memberIds.length} membre(s)</small></button>`).join('') || '<p class="access-empty">Aucun groupe. Crée-en un pour commencer.</p>';
     }
 
     function renderRows() {
@@ -129,7 +130,10 @@ const workspaceRights = (() => {
       if (!group) { draft = null; original = ''; return; }
       draft = structuredClone(group.policy);
       original = normalized(group.policy);
-      find('#wgRightsName').textContent = group.name;
+      const locked = !!group.preset;
+      find('#wgRightsDetail').dataset.locked = String(locked);
+      for (const button of find('#wgRightsDetail').querySelectorAll('[data-rights-op]')) button.hidden = locked;
+      find('#wgRightsName').textContent = group.presetKind === 'admin' ? 'Administrateur' : group.name;
       const names = users.filter(user => group.memberIds.includes(user.id)).map(user => user.username);
       find('#wgRightsMembers').textContent = names.length ? 'Membres : ' + names.join(', ') : 'Aucun membre. Attribue ce groupe à une personne dans l’onglet Comptes.';
       renderRows();
@@ -171,7 +175,7 @@ const workspaceRights = (() => {
 
     find('#wgRightsRows').addEventListener('click', event => {
       const button = event.target.closest('[data-rights-row-id]');
-      if (!button || !draft) return;
+      if (!button || !draft || current()?.preset) return;
       setLevel({ id: button.dataset.rightsRowId, fleet: button.dataset.rightsFleet === 'true' }, button.dataset.level);
       renderRows();
       refreshDirty();
