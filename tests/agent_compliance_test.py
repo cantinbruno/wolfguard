@@ -24,6 +24,7 @@ def run():
         open_security(owner)
         owner.locator('[data-fleet-agent]').first.click();expect(owner.locator('#agentDetailsPanel')).to_be_visible()
         owner.wait_for_timeout(1500);owner.screenshot(path=str(ROOT/'.cache/agent-record-overview.png'),animations='disabled')
+        owner.locator('[data-record-tab=details]').click();owner.wait_for_timeout(500);owner.screenshot(path=str(ROOT/'.cache/agent-details.png'),animations='disabled');owner.locator('[data-record-tab=overview]').click()
         # Priorities offer one-click fixes: the request is confirmed, queued for the agent, and its outcome appears in the activity.
         expect(owner.locator('.agent-priorities')).to_contain_text('Pare-feu')
         expect(owner.locator('.agent-priorities [data-agent-fix=enable-protection]')).to_be_enabled()
@@ -44,7 +45,7 @@ def run():
         expect(owner.locator('[data-check-id=rdp]')).to_have_attribute('data-status','warn')
         expect(owner.locator('[data-check-id=tpm]')).to_have_attribute('data-status','unknown')
         expect(owner.locator('[data-check-id=secureBoot]')).to_have_attribute('data-status','pass')
-        expect(owner.locator('.agent-resource-bar[data-level=bad]')).to_have_count(1)
+        expect(owner.locator('#agentRecord-overview .agent-resource-bar[data-level=bad]')).to_have_count(1)
         owner.screenshot(path=str(ROOT/'.cache/agent-compliance.png'),animations='disabled')
         # Software inventory: loaded on demand, searchable.
         owner.locator('[data-record-tab=software]').click()

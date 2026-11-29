@@ -13485,6 +13485,25 @@ const agentsWorkspace = (() => {
       const url=URL.createObjectURL(new Blob(['\ufeff'+lines],{type:'text/csv;charset=utf-8'})),link=document.createElement('a');
       link.href=url;link.download='WolfGuard-chronologie-'+(agent?.name||'poste').replace(/[^A-Za-z0-9_-]+/g,'-')+'-'+new Date().toISOString().slice(0,10)+'.csv';link.click();setTimeout(()=>URL.revokeObjectURL(url),60000);
     }
+    // Memory and disks as plain bars: used in the summary and in the details.
+    const GIB=value=>(value/1073741824).toFixed(value>=10737418240?0:1)+' Go';
+    function resourcesHTML(inventory){
+      const drives=(inventory?.drives||[]).filter(row=>row.size>0).map(row=>{const used=Math.round((row.size-row.free)/row.size*100);return '<div class="agent-resource-drive"><span>Disque '+esc(row.name)+'</span><i class="agent-resource-bar" data-level="'+(used>=95?'bad':used>=90?'warn':'good')+'"><b style="width:'+used+'%"></b></i><small>'+GIB(row.free)+' libres sur '+GIB(row.size)+'</small></div>';}).join('');
+      const boot=inventory?.bootTime&&Number.isFinite(Date.parse(inventory.bootTime))?Date.parse(inventory.bootTime):0,days=boot?Math.floor((Date.now()-boot)/86400000):null;
+      return '<div class="agent-resources-block"><div class="agent-resource-line"><span>Mémoire</span><b>'+(inventory?.memoryBytes?GIB(inventory.memoryBytes):'Non renseignée')+'</b></div><div class="agent-resource-line"><span>Allumé depuis</span><b>'+(days===null?'Non renseigné':days<1?'aujourd’hui':days+' jour'+(days>1?'s':''))+'</b></div>'+drives+'</div>';
+    }
+    function detailCards(agent,snapshot,endpoint,fields){
+      const inv=snapshot?.inventory,posture=snapshot?.posture,monitor=snapshot?.systemMonitor,known=value=>value>=0?value:null;
+      const card=(title,body)=>'<section class="agent-record-card agent-detail-card"><header><h3>'+title+'</h3></header>'+body+'</section>';
+      const boot=inv?.bootTime&&Number.isFinite(Date.parse(inv.bootTime))?timestamp(Date.parse(inv.bootTime)):null;
+      return '<div class="agent-details-grid">'
+        +card('Système',fields([['Système',inv?.os||workspaceAgents.platformName(agent.platform)],['Version',inv?.osVersion],['Architecture',inv?.architecture],['Dernier démarrage',boot],['Domaine',inv?.domain?inv.domain+(inv.domainJoined?' (domaine)':' (groupe de travail)'):null],['Session ouverte',inv?.username||'Aucune session interactive']]))
+        +card('Matériel',fields([['Fabricant / modèle',[inv?.manufacturer,inv?.model].filter(Boolean).join(' ')],['Processeur',inv?.cpu],['Cœurs logiques',inv?.logicalProcessors||null]])+resourcesHTML(inv))
+        +card('Réseau',fields([['Adresses IP',(inv?.addresses||[]).join(' · ')||null],['Ports en écoute',posture?known(posture.listeningPorts):null],['Connexions établies',monitor?monitor.connections:null]]))
+        +card('Activité du système',fields([['Processus',monitor?monitor.processes:null],['Services',monitor?monitor.services:null],['Éléments au démarrage',monitor?monitor.startupEntries:null],['Administrateurs locaux',posture?known(posture.localAdmins):null]]))
+        +card('Agent',fields([['Version installée',agent.version?agent.version.slice(0,12):null,'version'],['Mises à jour',agent.capabilities?.includes('auto-update-v1')?'Automatiques':'Manuelles'],['Dernier contact',timestamp(agent.lastSeen)],['Dernier relevé',timestamp(endpoint?.collectedAt)],['Identifiant',agent.id.slice(0,12)+'…']]))
+        +'</div>';
+    }
     // Compliance tab: score, then each check with its explanation and the advice to fix it.
     const CHECK_ICON={pass:'✓',warn:'!',fail:'✕',unknown:'?'},GRADE_LABEL={good:'Conforme',fair:'À améliorer',poor:'Non conforme',unknown:'Non évaluable'};
     function complianceHTML(compliance,agent,snapshot,edrAllowed){
@@ -13498,7 +13517,7 @@ const agentsWorkspace = (() => {
       const collected=protections.get(agent.id)?.collectedAt;
       return '<div class="agent-record-page-heading"><h3>Conformité du poste</h3><span class="agent-record-report-time">'+settingsIcon('clock')+'<span>'+esc(snapshot&&collected?'Relevé du '+timestamp(collected):'Aucun relevé récent')+'</span></span></div>'
         +'<section class="agent-compliance-summary" data-grade="'+compliance.grade+'"><div class="agent-compliance-ring" style="--score:'+(compliance.score??0)+'%" role="img" aria-label="Score de conformité '+(compliance.score===null?'indisponible':compliance.score+' sur 100')+'"><strong>'+(compliance.score===null?'—':compliance.score)+'</strong><small>/ 100</small></div><div class="agent-compliance-verdict"><strong>'+GRADE_LABEL[compliance.grade]+'</strong><p>'+(compliance.score===null?'Le poste n’a remonté aucune information exploitable pour le moment.':compliance.checked+' contrôle'+(compliance.checked>1?'s':'')+' évalué'+(compliance.checked>1?'s':'')+' sur '+compliance.total+(compliance.counts.unknown?' · '+compliance.counts.unknown+' non confirmé'+(compliance.counts.unknown>1?'s':'')+' par l’agent':'')+'.')+'</p><div class="agent-compliance-counts"><span data-status="pass">'+compliance.counts.pass+' conforme'+(compliance.counts.pass>1?'s':'')+'</span><span data-status="warn">'+compliance.counts.warn+' à surveiller</span><span data-status="fail">'+compliance.counts.fail+' non conforme'+(compliance.counts.fail>1?'s':'')+'</span></div></div>'+'</section>'
-        +'<div class="agent-compliance-layout"><div class="agent-compliance-groups">'+groupsHTML+'</div><aside class="agent-record-card agent-resources"><header><h3><span aria-hidden="true">'+settingsIcon('server')+'</span>Ressources</h3></header><dl><div><dt>Processeur</dt><dd>'+esc(inventory?.cpu||'Non renseigné')+(inventory?.logicalProcessors?' · '+inventory.logicalProcessors+' cœurs':'')+'</dd></div><div><dt>Mémoire</dt><dd>'+(inventory?.memoryBytes?gib(inventory.memoryBytes):'Non renseignée')+'</dd></div><div><dt>Démarré le</dt><dd>'+(boot?esc(timestamp(boot)):'Non renseigné')+'</dd></div><div><dt>Fabricant</dt><dd>'+esc([inventory?.manufacturer,inventory?.model].filter(Boolean).join(' ')||'Non renseigné')+'</dd></div></dl>'+(drives?'<h4>Disques</h4>'+drives:'')+'</aside></div>';
+        +'<div class="agent-compliance-groups">'+groupsHTML+'</div>';
     }
     // Software tab: loaded on demand (the list is stored apart from the protection report) and filtered locally.
     let softwareView={id:null,loading:false,error:'',data:null,query:'',at:0};
@@ -13568,6 +13587,8 @@ const agentsWorkspace = (() => {
           <div class="agent-record-sidebar-info"><span class="agents-eyebrow">ACCÈS AU POSTE</span><p>${esc(groups.name(groups.groupOf(agent.id)))} · accès défini par les groupes d’utilisateurs</p></div>
         </aside>
         <div class="agent-record-content">
+          ${stale||!agent.online?'<p class="agent-record-notice">'+(stale?'Le service est indisponible. Les états restent à confirmer.':'Poste hors ligne. Les protections actuelles ne sont pas confirmées.')+'</p>':''}
+          <section ${panel('overview')}>
           <section class="agent-record-hero agent-summary" data-connection="${stale?'unknown':agent.online?'online':'offline'}" data-health="${status.health}">
             <div class="agent-summary-line">
               <span class="agent-chip" data-tone="${stale?'neutral':agent.online?'good':'bad'}">${connected}</span><span class="agent-chip" data-tone="${status.health==='protected'?'good':status.health==='attention'?'bad':'neutral'}">${esc(status.label)}</span><span class="agent-chip">${esc(workspaceAgents.platformName(agent.platform))}</span><span class="agent-chip">${esc(groups.name(groups.groupOf(agent.id)))}</span>${agent.version?'<span class="agent-chip">Agent '+esc(agent.version.slice(0,8))+'</span>':''}
@@ -13582,8 +13603,6 @@ const agentsWorkspace = (() => {
               </div>
             </div>
           </section>
-          ${stale||!agent.online?'<p class="agent-record-notice">'+(stale?'Le service est indisponible. Les états restent à confirmer.':'Poste hors ligne. Les protections actuelles ne sont pas confirmées.')+'</p>':''}
-          <section ${panel('overview')}>
             ${prioritiesHTML(compliance,agent,snapshot)}
             <div class="agent-record-overview">
               <section class="agent-record-card agent-record-protection">
@@ -13601,6 +13620,7 @@ const agentsWorkspace = (() => {
               <section class="agent-record-card agent-record-general agent-record-maintenance">
                 ${sectionHeading('monitor','Poste et agent')}
                 ${fields([['Nom du poste',snapshot?.inventory?.hostname||agent.name],['Utilisateur connecté',snapshot?.inventory?.username||'Aucune session interactive remontée'],['Domaine',snapshot?.inventory?.domain],['Adresse IP',(snapshot?.inventory?.addresses||[])[0]],['Système',snapshot?.inventory?.os||workspaceAgents.platformName(agent.platform),'info'],['Version',agent.version?.slice(0,12)||'Non remontée','version'],['Mises à jour',agent.capabilities?.includes('auto-update-v1')?'Automatiques (5 min)':'Manuelles'],['Politique configurée',policy?policy.mode==='protect'?'Protection':'Observation':edrAllowed?'Non renseignée':'Accès non accordé',policy?'info':null],['Dernier contact',timestamp(agent.lastSeen)]])}
+                ${resourcesHTML(snapshot?.inventory)}
                 ${updateHTML(agent,{record:true})}
               </section>
             </div>
@@ -13617,7 +13637,9 @@ const agentsWorkspace = (() => {
             <section class="agent-record-card">${sectionHeading('scan','Analyse et protection')}<div class="agent-details-actions">${actions.filter(a=>!a.mode&&a.id!=='edr').map(tool).join('')}</div></section>
           </section>
           <section ${panel('details')} class="agent-record-details">
-            <div class="agent-record-page-heading"><h3>Configuration et détails</h3></div>
+            <div class="agent-record-page-heading"><h3>Le poste en détail</h3></div>
+            ${detailCards(agent,snapshot,endpoint,fields)}
+            <h4 class="agent-details-advanced">Avancé</h4>
             <details id="agentDetailsPolicy" class="agent-record-disclosure" ${policyOpen?'open':''}>
               <summary>Politique EDR configurée</summary>
               ${fields([['Mode demandé',policy?policy.mode==='protect'?'Protéger et maintenir les protections':'Observer les protections existantes':edrAllowed?'Non renseigné':'Accès non accordé'],['Surveillance WolfGuard',policy?policy.realtime?'Demandé':'Non demandé':'Non renseigné'],['Maintien du pare-feu',policy?policy.firewall?'Demandé':'Non demandé':'Non renseigné'],['Révision demandée',count(endpoint?.revision)],['Révision appliquée confirmée',count(snapshot?.appliedRevision)]])}
