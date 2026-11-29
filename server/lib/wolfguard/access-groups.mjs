@@ -29,6 +29,12 @@ function token(value) {
 function preset(id, name, policy, kind, extra = {}) {
   return { id, name, policy: normalizePolicy(policy), preset: true, presetKind: kind, ...extra };
 }
+// The owner may edit the rights of the Administrateur group: keep that choice when presets are rebuilt.
+export const keepCustomizedPresets = (desired, current) =>
+  desired.map(group => {
+    const stored = group.presetKind === 'admin' ? current.groups.find(row => row.id === group.id) : null;
+    return stored?.customized ? { ...group, policy: stored.policy, customized: true } : group;
+  });
 export function accessPresets(fleet) {
   const groups = [],
     allFleet = Object.fromEntries(fleet.groups.map(section => [section.id, 'write']));
@@ -40,6 +46,8 @@ export function accessPresets(fleet) {
       'admin'
     )
   );
+  // Default group: everything invisible. A new account without a group already sees nothing; this makes it explicit.
+  groups.push(preset('preset-default', 'GG_Acces_Par_defaut', guest(), 'default'));
   for (const [section, label] of PERMISSION_SECTIONS)
     for (const [level, suffix] of [
       ['read', 'lecture'],
@@ -185,7 +193,7 @@ export async function reconcileFleetAccessGroups(env, fleet, now) {
   if (!row) return [];
   const current = normalizedState(await open(row.config_cipher, 'WolfGuard access groups v1', env), row.revision);
   if (current.model !== 2) return [];
-  const desired = accessPresets(fleet).map(group => ({
+  const desired = keepCustomizedPresets(accessPresets(fleet), current).map(group => ({
       ...group,
       ...(current.groups.find(row => row.id === group.id)?.includedGroupIds
         ? { includedGroupIds: current.groups.find(row => row.id === group.id).includedGroupIds }
@@ -411,7 +419,7 @@ export async function accessGroupAPI(request, env, now, session, h) {
     if (session.user.role !== 'admin') fail(403, 'Le propriétaire doit préparer les groupes d’accès.');
     if (!fleet) fail(409, 'Initialise les sections de postes avant les groupes d’accès.');
     if (ready()) return json(snapshot());
-    const presets = accessPresets(fleet).map(group => ({
+    const presets = keepCustomizedPresets(accessPresets(fleet), state).map(group => ({
         ...group,
         ...(state.groups.find(row => row.id === group.id)?.includedGroupIds
           ? { includedGroupIds: state.groups.find(row => row.id === group.id).includedGroupIds }
@@ -477,7 +485,7 @@ export async function accessGroupAPI(request, env, now, session, h) {
         else children.delete(id);
       }
       group.includedGroupIds = [...children];
-    } else if (group.preset)
+    } else if (group.preset && !(operation === 'policy' && group.presetKind === 'admin'))
       fail(409, 'Ce groupe automatique suit sa section et ne peut pas être modifié manuellement.');
     else if (operation === 'rename') group.name = name();
     else if (operation === 'policy') {
@@ -493,6 +501,7 @@ export async function accessGroupAPI(request, env, now, session, h) {
         fail(409, 'Une section de postes a changé. Recharge les droits.');
       permit(policy);
       group.policy = policy;
+      if (group.presetKind === 'admin') group.customized = true;
       for (const [id, ids] of Object.entries(next.memberships)) if (ids.includes(group.id)) affected.add(id);
     } else if (operation === 'remove') {
       if (

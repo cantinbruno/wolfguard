@@ -40,4 +40,4 @@
 .user-single-group .user-access-group-list label{cursor:pointer}
 @media(max-width:850px){.rights-layout{grid-template-columns:minmax(0,1fr)}.rights-groups{position:static}.rights-group-list{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:560px){.rights-levels{width:100%}.rights-levels button{flex:1;padding:7px 6px}.rights-group-list{grid-template-columns:1fr}}
-.rights-detail[data-locked=true] .rights-rows{pointer-events:none;opacity:.8}.rights-detail[data-locked=true] .rights-legend::after{content:"Groupe intégré : droits complets, non modifiables.";margin-left:12px;color:var(--ui-muted)}
+.rights-detail[data-locked=true] .rights-rows{pointer-events:none;opacity:.8}.rights-detail[data-locked=true] .rights-legend::after{content:"Groupe intégré : tout est invisible, non modifiable. Il sert de point de départ.";margin-left:12px;color:var(--ui-muted)}.rights-detail[data-kind=admin] .rights-legend::after{content:"Groupe Administrateur modifiable. Le propriétaire garde toujours tous les droits.";margin-left:12px;color:var(--ui-muted)}
