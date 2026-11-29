@@ -83,6 +83,8 @@ globalThis.WolfGuardAgentUpdates=(()=>{
         if(!sameSession()||!allowed())return;
         if(globalThis.WolfGuardAccess?.canAgent&&!['agents.write','remote.terminal'].every(right=>WolfGuardAccess.canAgent(agent.id,right)))continue;
         const last=attempts.get(agent.id);
+        // Linux and macOS agents update themselves and nobody sits at those postes to accept a prompt: never from the site.
+        if(agent.platform!=='win32')continue;
         if(agent.local||!agent.online||agent.version===target.version||!Object.hasOwn(WolfGuardUpdateCommand.UPDATE_FILES,agent.platform)||!agent.capabilities?.includes('remote-consent-v1')||!agent.capabilities?.includes('remote-terminal-v1')||agent.capabilities.includes('auto-update-v1')||states.get(agent.id)?.running||last?.version===target.version&&Date.now()-last.at<15*60000)continue;
         attempts.set(agent.id,{version:target.version,at:Date.now()});
         await start(agent,{onChange});
