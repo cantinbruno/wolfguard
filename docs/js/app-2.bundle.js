@@ -14034,7 +14034,7 @@ const websiteWorkspace = (() => {
       response = await fetch(API + route, {
         method,
         signal: controller?.signal,
-        headers: {Accept: 'application/vnd.github+json', Authorization: 'Bearer ' + token, 'X-GitHub-Api-Version': '2022-11-28', ...(body ? {'Content-Type': 'application/json'} : {})},
+        headers: {Accept: 'application/vnd.github+json', ...(token ? {Authorization: 'Bearer ' + token} : {}), 'X-GitHub-Api-Version': '2022-11-28', ...(body ? {'Content-Type': 'application/json'} : {})},
         body: body ? JSON.stringify(body) : undefined
       });
     } catch (error) {
@@ -14053,11 +14053,13 @@ const websiteWorkspace = (() => {
   async function loadConfig() {
     const record = await get('settings', KEY);
     const value = record?.value;
-    if (!value?.repo || !value.tokenEnc) return null;
+    // Without a saved token the section is already connected to the public repository, in read-only mode.
+    if (!value?.repo || !value.tokenEnc) { token = ''; return {repo: DEFAULT_REPO, branch: '', readOnly: true}; }
     token = await decSecret(value.tokenEnc);
     return {repo: value.repo, branch: value.branch || ''};
   }
 
+  const readOnly = () => !!config?.readOnly;
   const branch = () => config.branch || info?.default_branch || 'main';
   const repoRoute = () => '/repos/' + config.repo;
   const live = () => !!$('#websiteRoot');
@@ -14085,11 +14087,11 @@ const websiteWorkspace = (() => {
       + '<div><dt>HTTPS</dt><dd>' + esc(pages ? (pages.https_enforced ? 'Obligatoire' : 'Non imposé') + (certificate ? ' · certificat ' + (({approved: 'valide', issued: 'émis', pending: 'en attente'})[certificate.state] || certificate.state) + (certificate.expires_at ? ' jusqu’au ' + new Date(certificate.expires_at).toLocaleDateString('fr-FR') : '') : '') : '—') + '</dd></div>'
       + '<div><dt>Dépôt</dt><dd><a href="' + esc(info?.html_url || '#') + '" target="_blank" rel="noopener noreferrer">' + esc(config.repo) + '</a> · branche ' + esc(branch()) + '</dd></div>'
       + '<div><dt>Dernière publication</dt><dd>' + esc(pages?.updated_at ? date(pages.updated_at) : '—') + '</dd></div></dl>'
-      + '<div class="website-actions"><button type="button" class="website-primary" id="websitePublish" ' + (busy || !pages ? 'disabled' : '') + '>Publier maintenant</button><button type="button" id="websiteRefresh" ' + (busy ? 'disabled' : '') + '>Actualiser</button></div></section>';
+      + '<div class="website-actions"><button type="button" class="website-primary" id="websitePublish" ' + (busy || !pages || readOnly() ? 'disabled' : '') + '>Publier maintenant</button><button type="button" id="websiteRefresh" ' + (busy ? 'disabled' : '') + '>Actualiser</button></div></section>';
   }
 
   function commitsHTML() {
-    return '<section class="website-card"><header><h3>Derniers commits</h3>' + (commits.length ? '<button type="button" class="website-danger" id="websiteRevert" ' + (busy ? 'disabled' : '') + ' title="Crée un nouveau commit qui rétablit l’état précédent">Annuler le dernier commit</button>' : '') + '</header>'
+    return '<section class="website-card"><header><h3>Derniers commits</h3>' + (commits.length && !readOnly() ? '<button type="button" class="website-danger" id="websiteRevert" ' + (busy ? 'disabled' : '') + ' title="Crée un nouveau commit qui rétablit l’état précédent">Annuler le dernier commit</button>' : '') + '</header>'
       + (commits.length ? '<ol class="website-commits">' + commits.map(commit => '<li><div><strong>' + esc(commit.commit.message.split('\n')[0]) + '</strong><small>' + esc(commit.commit.author?.name || '') + ' · ' + esc(date(commit.commit.author?.date)) + '</small></div><a href="' + esc(commit.html_url) + '" target="_blank" rel="noopener noreferrer"><code>' + esc(commit.sha.slice(0, 7)) + '</code></a></li>').join('') + '</ol>' : '<p class="website-muted">Aucun commit.</p>') + '</section>';
   }
 
@@ -14099,17 +14101,18 @@ const websiteWorkspace = (() => {
     if (file) {
       return '<section class="website-card website-wide"><header><h3>' + esc(file.path || 'Nouveau fichier') + '</h3><button type="button" id="websiteCloseFile">Fermer</button></header>'
         + (file.path ? '' : '<label>Chemin du nouveau fichier<input id="websiteFilePath" placeholder="dossier/page.html" value="' + esc(path ? path + '/' : '') + '"></label>')
-        + '<textarea id="websiteEditor" spellcheck="false" aria-label="Contenu du fichier">' + esc(file.content) + '</textarea>'
+        + '<textarea id="websiteEditor" spellcheck="false" ' + (readOnly() ? 'readonly ' : '') + 'aria-label="Contenu du fichier">' + esc(file.content) + '</textarea>'
         + '<label>Message du commit<input id="websiteMessage" maxlength="200" placeholder="Décris la modification" value="' + esc(file.path ? 'Modifie ' + file.path : '') + '"></label>'
-        + '<div class="website-actions"><button type="button" class="website-primary" id="websiteSaveFile" ' + (busy ? 'disabled' : '') + '>Enregistrer (commit sur ' + esc(branch()) + ')</button></div></section>';
+        + (readOnly() ? '<p class="website-muted">Lecture seule : ajoute un jeton pour modifier ce fichier.</p>' : '<div class="website-actions"><button type="button" class="website-primary" id="websiteSaveFile" ' + (busy ? 'disabled' : '') + '>Enregistrer (commit sur ' + esc(branch()) + ')</button></div>') + '</section>';
     }
-    return '<section class="website-card website-wide"><header><h3>Fichiers du site</h3><button type="button" id="websiteNewFile">Nouveau fichier</button></header>' + bar
+    return '<section class="website-card website-wide"><header><h3>Fichiers du site</h3>' + (readOnly() ? '' : '<button type="button" id="websiteNewFile">Nouveau fichier</button>') + '</header>' + bar
       + (listing.length ? '<ul class="website-files">' + listing.map(item => '<li><button type="button" data-website-open="' + esc(item.path) + '" data-website-type="' + item.type + '"><span aria-hidden="true">' + (item.type === 'dir' ? '📁' : '📄') + '</span><strong>' + esc(item.name) + '</strong>' + (item.type === 'file' ? '<small>' + Math.ceil(item.size / 1024) + ' Ko</small>' : '') + '</button></li>').join('') + '</ul>' : '<p class="website-muted">Dossier vide.</p>') + '</section>';
   }
 
   function html() {
     if (!config || file === 'setup') return setupHTML();
-    return '<header class="website-head"><div><span class="website-eyebrow">SITE WEB</span><h2>' + esc(config.repo) + '</h2></div><div class="website-actions"><button type="button" id="websiteEditConnection">Connexion</button><button type="button" class="website-danger" id="websiteDisconnect">Déconnecter</button></div></header>'
+    return '<header class="website-head"><div><span class="website-eyebrow">SITE WEB</span><h2>' + esc(config.repo) + '</h2></div><div class="website-actions">' + (readOnly() ? '<button type="button" class="website-primary" id="websiteEditConnection">Ajouter le jeton</button>' : '<button type="button" id="websiteEditConnection">Connexion</button><button type="button" class="website-danger" id="websiteDisconnect">Déconnecter</button>') + '</div></header>'
+      + (readOnly() ? '<p class="website-muted">Connecté en lecture seule (dépôt public). Ajoute un jeton GitHub pour publier, annuler un commit et modifier les fichiers.</p>' : '')
       + '<p class="website-status" role="status">' + esc(status) + '</p><p class="website-error" role="alert">' + esc(failure) + '</p>'
       + '<div class="website-grid">' + siteHTML() + commitsHTML() + filesHTML() + '</div>';
   }
@@ -14148,6 +14151,7 @@ const websiteWorkspace = (() => {
   }
 
   async function saveFile() {
+    if (readOnly()) return;
     const content = $('#websiteEditor').value, message = $('#websiteMessage').value.trim();
     const target = file.path || $('#websiteFilePath').value.trim().replace(/^\/+/, '');
     if (!target || /\.\.|\/\//.test(target)) { setStatus('Indique un chemin valide.', true); return; }
@@ -14162,6 +14166,7 @@ const websiteWorkspace = (() => {
   }
 
   async function publish() {
+    if (readOnly()) return;
     if (!await appConfirm('Lancer une nouvelle publication du site maintenant ?', {title: 'Publier le site', confirmLabel: 'Publier'})) return;
     busy = true; failure = ''; paint();
     try { await api(repoRoute() + '/pages/builds', {method: 'POST'}); status = 'Publication demandée. Actualise dans une minute.'; }
@@ -14170,6 +14175,7 @@ const websiteWorkspace = (() => {
   }
 
   async function revertLast() {
+    if (readOnly()) return;
     const head = commits[0];
     if (!head) return;
     if (!await appConfirm('Annuler le commit « ' + head.commit.message.split('\n')[0] + ' » ? Un nouveau commit rétablira l’état précédent ; l’historique est conservé.', {title: 'Annuler le dernier commit', confirmLabel: 'Annuler le commit', danger: true})) return;
@@ -14222,7 +14228,7 @@ const websiteWorkspace = (() => {
       else if (id === 'websiteDisconnect') {
         if (!await appConfirm('Déconnecter ce site de WolfGuard ? Le jeton enregistré est supprimé ; ton dépôt n’est pas modifié.', {title: 'Déconnecter le site', confirmLabel: 'Déconnecter', danger: true})) return;
         await put('settings', {key: KEY, value: null});
-        config = null; token = ''; info = null; pages = null; commits = []; listing = []; file = null; status = ''; failure = ''; paint();
+        token = ''; config = {repo: DEFAULT_REPO, branch: '', readOnly: true}; info = null; pages = null; commits = []; listing = []; file = null; path = ''; status = ''; failure = ''; await refreshAll();
       }
     });
   }
