@@ -54,19 +54,14 @@ def run():
         page.set_viewport_size({'width':1440,'height':1000})
         expect(page.locator('#agentsGroupsRights')).to_have_count(0)
         expect(page.locator('[data-section-rights]')).to_have_count(0)
-        page.locator('#settingsBtn').click();page.locator('#settings-tab-rights').click();page.locator('[data-rights-pane=advanced]').click()
-        expect(page.locator('#settings-groups')).to_be_visible()
-        expect(page.locator('#wgRightsAdvanced .settings-panel-head')).to_contain_text('groupes métier')
+        page.locator('#settingsBtn').click();page.locator('#settings-tab-rights').click()
+        expect(page.locator('#settings-rights')).to_be_visible()
+        expect(page.locator('#settings-rights .settings-panel-head')).to_contain_text('un seul groupe')
         url=invite(page,'group-ui@example.test');guest=context().new_page();activate(guest,url,'group-ui@example.test')
         page.locator('#wgUserInvitationClose').click();page.locator('#wgUsersRefresh').click()
-        page.locator('#settings-tab-rights').click();page.locator('[data-rights-pane=advanced]').click()
-        for name in ['GG_Acces_Application_administrateur','GG_Acces_Atelier_lecture','GG_Acces_Atelier_ecriture','GG_Acces_Serveurs_lecture','GG_Acces_Serveurs_ecriture']:
-            expect(page.locator('#wgGroupsList')).to_contain_text(name)
-        for name in ['GG_Acces_Memo_lecture','GG_Acces_Serveurs_ecriture']:
-            page.locator('[data-access-group]').filter(has_text=name).click()
-            if page.locator('#wgGroupMembers').get_attribute('open') is None:page.locator('#wgGroupMembers > summary').click()
-            page.locator('#wgGroupAddMember').select_option(label='group-ui@example.test');page.locator('#wgGroupAssign').click()
-            expect(page.locator('#wgGroupMemberList')).to_contain_text('group-ui@example.test')
+        names=page.evaluate("async()=>(await WolfGuardCloud.agentRequest('users/groups')).groups.map(g=>g.name)")
+        for name in ['GG_Acces_Application_administrateur','GG_Acces_Atelier_lecture','GG_Acces_Atelier_ecriture','GG_Acces_Serveurs_lecture','GG_Acces_Serveurs_ecriture']:assert name in names,name
+        page.evaluate("""async()=>{let s=await WolfGuardCloud.agentRequest('users/groups');const u=(await WolfGuardCloud.agentRequest('users')).users.find(x=>x.username==='group-ui@example.test');for(const name of ['GG_Acces_Memo_lecture','GG_Acces_Serveurs_ecriture']){const g=s.groups.find(x=>x.name===name);s=await WolfGuardCloud.agentRequest('users/groups/assign',{id:g.id,userIds:[u.id],revision:s.revision});}}""")
         saved=page.evaluate("async()=>{const s=await WolfGuardCloud.agentRequest('users/groups');return s.groups.filter(g=>g.memberIds.length).map(g=>g.name)}")
         assert 'GG_Acces_Memo_lecture' in saved and 'GG_Acces_Serveurs_ecriture' in saved,saved
         page.locator('.settings-close').click()
@@ -74,7 +69,6 @@ def run():
         expect(page.locator('[data-agent-group=ungrouped]')).to_contain_text('Sans section')
         expect(page.locator('#agentsGroupsRights')).to_have_count(0)
         expect(page.locator('[data-section-rights]')).to_have_count(0)
-        page.locator('#settingsBtn').click();page.locator('#settings-tab-rights').click();page.locator('[data-rights-pane=advanced]').click()
         assert page.evaluate("""async()=>{
           const groups=(await WolfGuardCloud.agentRequest('users/groups')).groups;
           const catalogue=await WolfGuardCloud.agentRequest('users/permissions');
