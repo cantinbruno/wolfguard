@@ -1,5 +1,7 @@
 """Headless, real API: an agent reports its posture and software; the poste record shows compliance and inventory."""
 import time
+import os
+os.environ["WG_TEST_CERTFR"]="1"
 from playwright.sync_api import expect
 from account_ui_fixture import account_ui,ROOT
 from site_fixture import open_security
@@ -14,9 +16,9 @@ def run():
         now=int(time.time()*1000)
         report={'collectedAt':now,'platform':'win32','provider':'WolfGuard Antivirus / ClamAV','supported':True,'canEnforce':True,'antivirus':'enabled','realtime':'enabled','firewall':'disabled','signatures':'enabled','events':[],'warnings':[],
           'inventory':{'hostname':'PC-Conformite','os':'Windows 11','cpu':'Test CPU','logicalProcessors':8,'memoryBytes':17179869184,'bootTime':'2026-11-01T08:00:00.000Z','drives':[{'name':'C:','size':1000000000000,'free':40000000000}]},
-          'posture':{'diskEncryption':'no','secureBoot':'yes','tpm':'unknown','pendingReboot':'no','rdpEnabled':'yes','uacEnabled':'yes','autoLogon':'no','guestEnabled':'no','smb1Enabled':'no','autoUpdates':'yes','lastUpdateAt':now-5*86400000,'localAdmins':2,'listeningPorts':30,'screenLockSeconds':600}}
+          'posture':{'diskEncryption':'no','secureBoot':'yes','tpm':'unknown','pendingReboot':'no','rdpEnabled':'yes','uacEnabled':'yes','autoLogon':'no','guestEnabled':'no','smb1Enabled':'no','autoUpdates':'yes','lastUpdateAt':now-5*86400000,'localAdmins':2,'listeningPorts':30,'screenLockSeconds':600,'asrMode':'audit'}}
         assert owner.request.post(context.backend+'/api/agent/edr/report',data=report,headers=headers).status==200
-        software={'collectedAt':now,'total':4,'items':[{'name':'Mozilla Firefox','version':'130.0','publisher':'Mozilla'},{'name':'7-Zip','version':'23.01','publisher':'Igor Pavlov'},{'name':'Visual Studio Code','version':'1.95','publisher':'Microsoft'},{'name':'Zoom','version':'6.0','publisher':'Zoom'}]}
+        software={'collectedAt':now,'total':5,'items':[{'name':'OpenSSH','version':'9.2p1','publisher':'OpenBSD'},{'name':'Mozilla Firefox','version':'130.0','publisher':'Mozilla'},{'name':'7-Zip','version':'23.01','publisher':'Igor Pavlov'},{'name':'Visual Studio Code','version':'1.95','publisher':'Microsoft'},{'name':'Zoom','version':'6.0','publisher':'Zoom'}]}
         assert owner.request.post(context.backend+'/api/agent/edr/software',data=software,headers=headers).status==200
         owner.set_viewport_size({'width':1440,'height':1000})
         open_security(owner)
@@ -47,10 +49,28 @@ def run():
         # Software inventory: loaded on demand, searchable.
         owner.locator('[data-record-tab=software]').click()
         expect(owner.locator('.agent-software-table')).to_contain_text('Mozilla Firefox',timeout=15000)
-        expect(owner.locator('.agent-software-bar')).to_contain_text('4 sur 4')
+        expect(owner.locator('.agent-software-bar')).to_contain_text('5 sur 5')
         owner.locator('[data-software-search]').fill('microsoft');expect(owner.locator('.agent-software-table [role=row]:not(.agent-software-head)')).to_have_count(1)
-        expect(owner.locator('.agent-software-bar')).to_contain_text('1 sur 4')
+        expect(owner.locator('.agent-software-bar')).to_contain_text('1 sur 5')
         owner.screenshot(path=str(ROOT/'.cache/agent-software.png'),animations='disabled')
+        # Anti-ransomware rules are offered as a fix; unreachable agents are flagged from their last contact.
+        expect(owner.locator('[data-check-id=asr]')).to_have_attribute('data-status','warn')
+        owner.locator('[data-record-tab=compliance]').click();expect(owner.locator('[data-check-id=asr] [data-agent-fix=fix-asr-block]')).to_be_enabled()
+        expect(owner.locator('[data-check-id=contact]')).to_have_attribute('data-status','pass')
+        # Vulnerabilities: installed software matched against the (stubbed) CERT-FR bulletins.
+        owner.locator('[data-record-tab=vulns]').click()
+        expect(owner.locator('.agent-vuln-summary')).to_contain_text('1 avis concernent',timeout=30000)
+        expect(owner.locator('.agent-vuln')).to_contain_text('OpenSSH 9.2p1');owner.locator('.agent-vuln summary').first.click()
+        expect(owner.locator('.agent-vuln-body')).to_contain_text('CVE-2024-6387');expect(owner.locator('.agent-vuln-body a')).to_have_attribute('href',__import__('re').compile('cert.cyber.gouv.fr'))
+        owner.locator('[data-record-tab=compliance]').click();expect(owner.locator('[data-check-id=vulns]')).to_have_attribute('data-status','warn',timeout=15000)
+        # Timeline: events, actions and filters in one list.
+        owner.locator('[data-record-tab=timeline]').click()
+        expect(owner.locator('.agent-timeline-list')).to_contain_text('Désactivation du bureau à distance',timeout=15000)
+        owner.locator('[data-timeline-filter=fix]').click();expect(owner.locator('.agent-timeline-list li')).to_have_count(1)
+        owner.locator('[data-timeline-filter=all]').click()
+        with owner.expect_download() as download:owner.locator('[data-timeline-export]').click()
+        assert download.value.suggested_filename.endswith('.csv')
+        owner.screenshot(path=str(ROOT/'.cache/agent-timeline.png'),animations='disabled')
         for width in [900,390,320]:
             owner.set_viewport_size({'width':width,'height':900});assert owner.locator('#agentDetailsPanel').evaluate('el=>el.scrollWidth<=el.clientWidth+1'),width
             owner.locator('[data-record-tab=compliance]').click()

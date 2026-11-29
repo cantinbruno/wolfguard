@@ -1,4 +1,5 @@
-import {readFile,lstat} from 'node:fs/promises';
+import {readFile,lstat,writeFile,mkdir} from 'node:fs/promises';
+import path from 'node:path';
 import {collectPosixEndpoint,executePosixEndpoint,collectPosixSoftware} from './endpoint-posix.mjs';
 import {fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
@@ -7,7 +8,7 @@ import {fixedProcess} from './network.mjs';
 import {endpointPolicy,endpointSnapshot,softwareInventory,DEFAULT_ENDPOINT_POLICY,ENDPOINT_COMMANDS,ENDPOINT_FIXES} from '../server/lib/wolfguard/endpoint-spec.mjs';
 import {antivirusCommand} from '../server/lib/wolfguard/antivirus-spec.mjs';
 import {getAntivirusManager} from './antivirus.mjs';
-import {hostname,userInfo} from 'node:os';
+import {hostname,userInfo,homedir} from 'node:os';
 import {collectAgentLogs} from './recent-log.mjs';
 import {AGENT_VERSION} from './version.mjs';
 
@@ -81,10 +82,27 @@ export function boundedEndpointReport(snapshot,events,appliedRevision){
 }
 // Keep observations queued until the relay confirms receipt. Unknown states
 // cannot resolve an incident: only a confirmed enabled state does so.
+// Posture settings whose change is worth a line in the poste timeline: [value that is a weakness, label].
+const POSTURE_WATCH={diskEncryption:['no','Chiffrement du disque'],secureBoot:['no','Démarrage sécurisé'],rdpEnabled:['yes','Bureau à distance'],uacEnabled:['no','Contrôle de compte (UAC)'],autoLogon:['yes','Ouverture de session automatique'],guestEnabled:['yes','Compte invité'],smb1Enabled:['yes','SMBv1']};
+const ASR_LABEL={off:'désactivées',audit:'en mode audit',block:'en blocage'};
 export function protectionAlertQueue(){
-  const active=new Map(),pending=new Map();let sequence=0;
+  const active=new Map(),pending=new Map(),lastPosture=new Map();let sequence=0;
   const labels={antivirus:'Antivirus',realtime:'Protection en temps réel',firewall:'Pare-feu',signatures:'Signatures antivirus',wolfguard:'Moteur WolfGuard Antivirus'};
+  function posture(snapshot){
+    const at=snapshot.collectedAt,values=snapshot.posture;if(!values)return;
+    const note=(key,title,detail,severity)=>{const event={id:createHash('sha256').update('posture:'+key+':'+at+':'+(++sequence)).digest('hex'),occurredAt:at,provider:'WolfGuard · conformité',title,detail,resource:'',status:'info',severity};pending.set(event.id,event);};
+    for(const [key,[weak,label]] of Object.entries(POSTURE_WATCH)){
+      const value=values[key];if(!['yes','no'].includes(value))continue;
+      const previous=lastPosture.get(key);lastPosture.set(key,value);
+      if(previous!==undefined&&previous!==value)note(key,label+(value===weak?' : réglage dégradé':' : rétabli'),'Changement détecté sur le poste : '+(previous==='yes'?'oui':'non')+' → '+(value==='yes'?'oui':'non')+'.',value===weak?'low':'info');
+    }
+    if(values.asrMode&&values.asrMode!=='unknown'){
+      const previous=lastPosture.get('asrMode');lastPosture.set('asrMode',values.asrMode);
+      if(previous!==undefined&&previous!==values.asrMode)note('asrMode','Règles anti-ransomware '+ASR_LABEL[values.asrMode],'Mode précédent : '+ASR_LABEL[previous]+'.',values.asrMode==='off'?'low':'info');
+    }
+  }
   function observe(snapshot){
+    posture(snapshot);
     if(!snapshot.supported)return [...pending.values()];
     const states={...Object.fromEntries(['antivirus','realtime','firewall','signatures'].map(key=>[key,snapshot[key]])),wolfguard:snapshot.wolfguardAntivirus?.installed&&snapshot.wolfguardAntivirus.enabled?(snapshot.wolfguardAntivirus.state==='error'?'disabled':snapshot.wolfguardAntivirus.state==='ready'?'enabled':'unknown'):'unknown'};
     for(const [key,state] of Object.entries(states)){
@@ -102,12 +120,29 @@ export function protectionAlertQueue(){
     while(pending.size>100)pending.delete(pending.keys().next().value);
     return [...pending.values()];
   }
-  return {observe,acknowledge(events){for(const event of events)if(JSON.stringify(pending.get(event.id))===JSON.stringify(event))pending.delete(event.id);}};
+  return {observe,push(event){pending.set(event.id,event);},acknowledge(events){for(const event of events)if(JSON.stringify(pending.get(event.id))===JSON.stringify(event))pending.delete(event.id);}};
 }
-export async function runEndpointProtection(client,{signal,onStatus=()=>{},collect=collectEndpoint,execute=executeEndpointAction,intervalMs=30000,onReport=()=>{},antivirus=process.platform==='win32'&&collect===collectEndpoint&&execute===executeEndpointAction?getAntivirusManager():null,software=collect===collectEndpoint?collectSoftware:null}={}){
+// Run marker: lets the agent report its own interruptions (crash, stop, long pause) in the poste timeline.
+export function runStatePath(env=process.env,platform=process.platform,home=homedir()){
+  const base=env.WOLFGUARD_AGENT_HOME&&path.isAbsolute(env.WOLFGUARD_AGENT_HOME)?env.WOLFGUARD_AGENT_HOME:platform==='win32'?path.join(env.LOCALAPPDATA||path.join(home,'AppData','Local'),'WolfGuardAgent'):platform==='darwin'?path.join(home,'Library','Application Support','WolfGuardAgent'):path.join(env.XDG_CONFIG_HOME&&path.isAbsolute(env.XDG_CONFIG_HOME)?env.XDG_CONFIG_HOME:path.join(home,'.config'),'WolfGuardAgent');
+  return path.join(base,'run-state.json');
+}
+export async function interruptionEvent(file,now=Date.now(),read=readFile){
+  let state=null;try{state=JSON.parse(await read(file,'utf8'));}catch{}
+  if(!state||!Number.isSafeInteger(state.lastAt)||state.lastAt>now)return null;
+  const gap=now-state.lastAt,minutes=Math.max(1,Math.round(gap/60000));
+  const title=state.clean===false&&gap>180000?'Agent relancé après un arrêt inattendu':state.clean===true&&gap>20*60000?'Agent relancé après un arrêt':null;
+  if(!title)return null;
+  return {id:createHash('sha256').update('agent-restart:'+state.lastAt+':'+now).digest('hex'),occurredAt:now,provider:'WolfGuard · agent',title,detail:'Dernier signe de vie de l’agent il y a '+minutes+' minute'+(minutes>1?'s':'')+'.',resource:'',status:'info',severity:state.clean===false?'medium':'low'};
+}
+async function writeRunState(file,clean){
+  try{await mkdir(path.dirname(file),{recursive:true});await writeFile(file,JSON.stringify({lastAt:Date.now(),clean}),{mode:0o600});}catch{}
+}
+export async function runEndpointProtection(client,{signal,onStatus=()=>{},collect=collectEndpoint,execute=executeEndpointAction,intervalMs=30000,onReport=()=>{},antivirus=process.platform==='win32'&&collect===collectEndpoint&&execute===executeEndpointAction?getAntivirusManager():null,software=collect===collectEndpoint?collectSoftware:null,stateFile=collect===collectEndpoint?runStatePath():null}={}){
   let softwareAt=0,softwareDigest='',softwareSentAt=0;
   let policy={...DEFAULT_ENDPOINT_POLICY},revision=0,appliedRevision=0,lastAttempt=0;const sent=new Map();
   const alerts=protectionAlertQueue();
+  if(stateFile){const event=await interruptionEvent(stateFile);if(event)alerts.push(event);await writeRunState(stateFile,false);}
   let pending=null;antivirus?.start({signal});
   try{
   while(!signal?.aborted){
@@ -116,6 +151,7 @@ export async function runEndpointProtection(client,{signal,onStatus=()=>{},colle
         const base=process.platform==='darwin'?'/Library/Application Support/WolfGuardAgent':'/var/lib/wolfguard-agent',directory=base+'/'+process.getuid(),marker=directory+'/protection-heartbeat.json';
         try{const [parent,folder,file]=await Promise.all([lstat(base),lstat(directory),lstat(marker)]);if(parent.uid===0&&!(parent.mode&0o022)&&!parent.isSymbolicLink()&&folder.uid===0&&!(folder.mode&0o022)&&file.uid===0&&!(file.mode&0o022)&&!folder.isSymbolicLink()&&!file.isSymbolicLink()){const heartbeat=JSON.parse(await readFile(marker,'utf8'));if(heartbeat.agentId===client.agentId&&Date.now()-heartbeat.at<120000){await delay(intervalMs,undefined,{signal}).catch(()=>{});continue;}}}catch{}
       }
+      if(stateFile)await writeRunState(stateFile,false);
       let snapshot=await collect({signal,antivirus});
       if(snapshot.wolfguardAntivirus)snapshot={...snapshot,wolfguardAntivirus:{...snapshot.wolfguardAntivirus,commandId:pending?.id||''}};
       const events=[...alerts.observe(snapshot),...snapshot.events.filter(row=>sent.get(row.id)!==JSON.stringify(row))].slice(0,100);
@@ -160,5 +196,5 @@ export async function runEndpointProtection(client,{signal,onStatus=()=>{},colle
     }catch(error){if(signal?.aborted)break;if(error.status===401||error.status===403)throw error;onStatus('La surveillance locale continue ; la remontée EDR sera retentée.',{state:'protection-offline'});}
     await delay(typeof intervalMs==='function'?intervalMs():intervalMs,undefined,{signal}).catch(()=>{});
   }
-  }finally{pending?.controller.abort();await pending?.promise;}
+  }finally{pending?.controller.abort();await pending?.promise;if(stateFile)await writeRunState(stateFile,true);}
 }

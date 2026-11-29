@@ -22,6 +22,7 @@ const withoutLogs = result => {
 };
 import { antivirusCommand } from './antivirus-spec.mjs';
 import { retainRecentLogs, LOG_RETENTION_MS } from './retention.mjs';
+import { consultCERTFR } from './certfr.mjs';
 
 const idOK = value => typeof value === 'string' && /^[a-f0-9]{32}$/.test(value);
 export const canReadEndpoints = (user, now) =>
@@ -281,6 +282,32 @@ export async function handleEndpointAPI(request, env, now, h) {
       receivedAt: row.received_at,
       ...(await open(row.software_cipher, agent.id + ':endpoint-software'))
     });
+  }
+  if (path === '/api/edr/vulnerabilities' && request.method === 'GET') {
+    // Installed software matched against the CERT-FR bulletins already used for network scans. The result is cached
+    // per software list (six hours), because consulting the bulletins is slow and the list rarely changes.
+    const agent = await permit(url.searchParams.get('id'));
+    const software = await env.DB.prepare('SELECT * FROM endpoint_software WHERE agent_id=? AND generation=?')
+      .bind(agent.id, agent.generation)
+      .first();
+    if (!software) return json({ available: false, reason: 'no-software' });
+    const saved = await env.DB.prepare('SELECT * FROM endpoint_vulnerabilities WHERE agent_id=?').bind(agent.id).first();
+    const reusable = saved && saved.fingerprint === software.fingerprint && now - saved.checked_at < 6 * 3600000;
+    if (reusable) return json({ available: true, cached: true, ...(await open(saved.result_cipher, agent.id + ':endpoint-vulnerabilities')) });
+    if (url.searchParams.get('cached') === '1') return json({ available: false, reason: 'not-computed' });
+    const inventory = await open(software.software_cipher, agent.id + ':endpoint-software');
+    const result = await consultCERTFR(
+      { software: inventory.items.slice(0, 250).map(row => ({ name: row.name, version: row.version, source: 'Inventaire du poste' })) },
+      env,
+      now
+    );
+    await env.DB.prepare(
+      `INSERT INTO endpoint_vulnerabilities(agent_id,fingerprint,checked_at,result_cipher) VALUES(?,?,?,?)
+      ON CONFLICT(agent_id) DO UPDATE SET fingerprint=excluded.fingerprint,checked_at=excluded.checked_at,result_cipher=excluded.result_cipher`
+    )
+      .bind(agent.id, software.fingerprint, now, await seal(result, agent.id + ':endpoint-vulnerabilities'))
+      .run();
+    return json({ available: true, cached: false, ...result });
   }
   if (path === '/api/edr/command-logs' && request.method === 'GET') {
     const commandId = url.searchParams.get('id');

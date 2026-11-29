@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {setup} from './endpoint-fixture.mjs';
 import {endpointPosture,softwareInventory,endpointSnapshot} from '../server/lib/wolfguard/endpoint-spec.mjs';
 import {collectPosixPosture,collectPosixSoftware} from '../agent/endpoint-posix.mjs';
-import {collectSoftware, executeEndpointAction} from '../agent/endpoint.mjs';
+import {collectSoftware, executeEndpointAction, protectionAlertQueue, interruptionEvent} from '../agent/endpoint.mjs';
 
 test('posture keeps tri-state checks and counts and never invents a value', () => {
   const posture = endpointPosture({diskEncryption: 'yes', secureBoot: 'maybe', rdpEnabled: 'no', localAdmins: 3, listeningPorts: -5, lastUpdateAt: 1700000000000});
@@ -117,4 +117,66 @@ test('the agent maps a fix name to a fixed script branch and refuses anything el
   assert.equal((await executeEndpointAction('fix-smb1', undefined, {platform: 'linux', run})).code, 'UNSUPPORTED');
   await assert.rejects(() => executeEndpointAction('fix-smb1; calc', undefined, {platform: 'win32', run}), /inconnue/);
   assert.equal(calls.length, 1, 'nothing was executed for the unknown name');
+});
+
+test('posture changes become timeline events only after a baseline, and only when the value really changes', () => {
+  const queue = protectionAlertQueue();
+  const snap = (at, posture) => ({supported: true, collectedAt: at, antivirus: 'enabled', realtime: 'enabled', firewall: 'enabled', signatures: 'enabled', posture});
+  assert.equal(queue.observe(snap(1000, {rdpEnabled: 'no', smb1Enabled: 'no', asrMode: 'off'})).length, 0, 'the first observation only sets the baseline');
+  assert.equal(queue.observe(snap(2000, {rdpEnabled: 'no', smb1Enabled: 'no', asrMode: 'off'})).length, 0, 'no change, no event');
+  const events = queue.observe(snap(3000, {rdpEnabled: 'yes', smb1Enabled: 'no', asrMode: 'block'}));
+  assert.equal(events.length, 2);
+  assert.ok(events.every(event => event.status === 'info'), 'a posture change never counts as a threat');
+  assert.ok(events.some(event => /Bureau à distance : réglage dégradé/.test(event.title) && event.severity === 'low'));
+  assert.ok(events.some(event => /anti-ransomware en blocage/.test(event.title)));
+  assert.equal(queue.observe(snap(4000, {rdpEnabled: 'unknown'})).length, 2, 'an unreadable value changes nothing');
+});
+
+test('the agent reports its own interruptions from its run marker', async () => {
+  const now = 10 * 3600000;
+  const read = value => async () => JSON.stringify(value);
+  assert.equal(await interruptionEvent('x', now, async () => { throw new Error('missing'); }), null, 'first run: nothing to report');
+  assert.equal(await interruptionEvent('x', now, read({lastAt: now - 60000, clean: false})), null, 'a short gap is normal');
+  const crash = await interruptionEvent('x', now, read({lastAt: now - 600000, clean: false}));
+  assert.match(crash.title, /arrêt inattendu/);
+  assert.equal(crash.severity, 'medium');
+  const stop = await interruptionEvent('x', now, read({lastAt: now - 3 * 3600000, clean: true}));
+  assert.match(stop.title, /relancé après un arrêt/);
+  assert.equal(await interruptionEvent('x', now, read({lastAt: now - 10 * 60000, clean: true})), null, 'a clean stop of a few minutes is not reported');
+  assert.equal(await interruptionEvent('x', now, read({lastAt: now + 5000, clean: false})), null, 'a clock in the future is ignored');
+});
+
+test('installed software is matched against CERT-FR bulletins, cached per software list', async () => {
+  const s = await setup();
+  try {
+    await s.initialize();
+    const owner = await s.login('proprietaire@example.invalid', '09876543');
+    const agentAPI = (route, data, agent) => s.api('agent/' + route, data, null, {Authorization: 'Agent ' + agent.token});
+    const ticket = await (await s.api('agents/pair', {}, owner.token)).json();
+    const agent = await (await s.api('agent/enroll', {code: ticket.code, name: 'Poste vulnerable', platform: 'win32'})).json();
+    assert.equal((await (await s.api('edr/vulnerabilities?id=' + agent.id, undefined, owner.token)).json()).available, false, 'no inventory yet');
+    await agentAPI('edr/software', {collectedAt: s.clock(), total: 2, items: [{name: 'OpenSSH', version: '9.2p1'}, {name: 'Notepad++', version: '8.6'}]}, agent);
+    let calls = 0;
+    s.env.LOCAL_TEST_ORIGIN = 'http://localhost';
+    s.env.CERTFR_FETCH = async url => {
+      calls++;
+      if (url.endsWith('/avis/json/')) return Response.json([{reference: 'CERTFR-2026-AVI-0001', title: 'OpenSSH', last_revision_date: '2026-11-06'}]);
+      if (url.endsWith('/alerte/json/')) return Response.json([]);
+      return Response.json({reference: 'CERTFR-2026-AVI-0001', title: 'OpenSSH security', affected_systems: [{product: {name: 'OpenSSH'}, description: 'versions antérieures à 9.8p1'}], cves: [{name: 'CVE-2024-6387'}], summary: 'Evidence', content: 'Update OpenSSH'});
+    };
+    const cachedOnly = await (await s.api('edr/vulnerabilities?id=' + agent.id + '&cached=1', undefined, owner.token)).json();
+    assert.equal(cachedOnly.available, false);
+    assert.equal(calls, 0, 'asking for the cache never consults the CERT-FR');
+    const first = await (await s.api('edr/vulnerabilities?id=' + agent.id, undefined, owner.token)).json();
+    assert.equal(first.available, true);
+    assert.equal(first.findings[0].reference, 'CERTFR-2026-AVI-0001');
+    assert.equal(first.findings[0].product, 'OpenSSH');
+    assert.equal(first.findings[0].applicability, 'version-in-range');
+    const used = calls;
+    const second = await (await s.api('edr/vulnerabilities?id=' + agent.id, undefined, owner.token)).json();
+    assert.equal(second.cached, true);
+    assert.equal(calls, used, 'the second read comes from the cache');
+    assert.equal((await (await s.api('edr/vulnerabilities?id=' + agent.id + '&cached=1', undefined, owner.token)).json()).available, true);
+    assert.equal((await s.api('edr/vulnerabilities?id=' + agent.id, undefined, null)).status, 401);
+  } finally { await s.close?.(); }
 });
