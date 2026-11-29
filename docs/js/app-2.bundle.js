@@ -5476,6 +5476,8 @@ globalThis.WolfGuardAgentUpdates=(()=>{
         if(!sameSession()||!allowed())return;
         if(globalThis.WolfGuardAccess?.canAgent&&!['agents.write','remote.terminal'].every(right=>WolfGuardAccess.canAgent(agent.id,right)))continue;
         const last=attempts.get(agent.id);
+        // Linux and macOS agents update themselves and nobody sits at those postes to accept a prompt: never from the site.
+        if(agent.platform!=='win32')continue;
         if(agent.local||!agent.online||agent.version===target.version||!Object.hasOwn(WolfGuardUpdateCommand.UPDATE_FILES,agent.platform)||!agent.capabilities?.includes('remote-consent-v1')||!agent.capabilities?.includes('remote-terminal-v1')||agent.capabilities.includes('auto-update-v1')||states.get(agent.id)?.running||last?.version===target.version&&Date.now()-last.at<15*60000)continue;
         attempts.set(agent.id,{version:target.version,at:Date.now()});
         await start(agent,{onChange});
@@ -13002,10 +13004,12 @@ const agentsWorkspace = (() => {
     function updateHTML(agent,{record=false}={}) {
       const info = updateInfo(agent);
       const label = info.task?.running ? 'Mise à jour…' : info.current ? 'À jour' : 'Mettre à jour';
-      const message = info.task?.running || info.task?.status === 'failed' && !info.current ? info.task.message : info.current ? 'Version confirmée par le poste' : info.reason || 'Mise à jour automatique dès que le poste est disponible';
+      // Agents update themselves (administrator rights, no one to ask on the poste): nothing to click.
+      const selfUpdating = agent.capabilities?.includes('auto-update-v1');
+      const message = selfUpdating ? (info.current ? 'Version confirmée par le poste' : 'Cet agent se met à jour tout seul à son prochain contact.') : info.task?.running || info.task?.status === 'failed' && !info.current ? info.task.message : info.current ? 'Version confirmée par le poste' : info.reason || 'Mise à jour automatique dès que le poste est disponible';
       const manual = agent.online && (!agent.capabilities?.includes('remote-consent-v1')||!agent.capabilities?.includes('remote-terminal-v1')) && ['win32','linux','darwin'].includes(agent.platform);
       const file = {win32:'WolfGuard-Agent-Windows.exe',linux:'WolfGuard-Agent-Linux.zip',darwin:'WolfGuard-Agent-macOS.zip'}[agent.platform];
-      const control=manual ? '<a class="agents-update-button" href="downloads/' + file + '" download title="Télécharger l’agent récent à installer sur ce poste">Installer</a>' : '<button type="button" class="agents-update-button" data-agent-install-update="' + esc(agent.id) + '" data-current="' + info.current + '" ' + (!info.canUpdate ? 'disabled' : '') + ' title="' + esc(message) + '">' + label + '</button>';
+      const control=selfUpdating ? '<span class="agents-update-button agents-update-auto" data-current="' + info.current + '" title="' + esc(message) + '">' + (info.current ? 'À jour' : 'Automatique') + '</span>' : manual ? '<a class="agents-update-button" href="downloads/' + file + '" download title="Télécharger l’agent récent à installer sur ce poste">Installer</a>' : '<button type="button" class="agents-update-button" data-agent-install-update="' + esc(agent.id) + '" data-current="' + info.current + '" ' + (!info.canUpdate ? 'disabled' : '') + ' title="' + esc(message) + '">' + label + '</button>';
       const feedback='<small class="agents-update-status" data-agent-update-status="' + esc(agent.id) + '" data-state="' + (info.current ? 'completed' : info.task?.status || 'idle') + '" title="' + esc(message) + '" role="status">' + esc(message) + '</small>';
       if(record)return '<div class="agent-record-update" data-update="'+(info.current?'current':info.task?.running?'running':info.task?.status==='failed'?'failed':info.outdated?'available':'unknown')+'"><div><span>Maintenance</span><strong data-current="'+info.current+'">'+(info.current?'Agent à jour':info.task?.running?'Mise à jour en cours':info.outdated?'Mise à jour disponible':'Version à vérifier')+'</strong></div>'+control+'</div>'+(info.task?.running||!info.current&&(info.task?.status==='failed'||info.reason)?feedback:'');
       return '<div class="agents-version-line"><code title="' + esc(agent.version || 'Version non remontée') + '">' + esc(agent.version?.slice(0,8) || 'Non remontée') + '</code>' + control + '</div>' + feedback;
