@@ -225,6 +225,26 @@ test('a refused or expired enrollment request never produces a credential and re
   }finally{s.env.DB.db.close();}
 });
 
+test('installing the same poste again replaces its record instead of listing it twice',async()=>{
+  const s=await setup();try{
+    const first=await s.pair('api','linux'),other=await s.pair('autre','linux');
+    const asked=await (await s.api('agent/enroll/request',{name:'API',platform:'linux'})).json();
+    const listed=await (await s.api('agents/pending',undefined,s.user)).json();
+    assert.equal(listed.requests[0].replaces,1,'the owner is told this is a reinstallation');
+    const approved=await s.api('agents/pending/approve',{id:asked.requestId},s.user);
+    assert.equal(approved.status,200);
+    assert.equal((await approved.json()).replaced,1);
+    const answer=await (await s.api('agent/enroll/poll',{requestId:asked.requestId,pollToken:asked.pollToken})).json();
+    assert.equal(answer.id,first.id,'the same record is kept, with its group and history');
+    assert.notEqual(answer.token,first.token);
+    assert.equal((await s.api('agent/poll',{capabilities:['network-scan-v3']},first.auth)).status,401,'the previous credential stops working');
+    assert.equal((await s.api('agent/poll',{capabilities:['network-scan-v3']},'Agent '+answer.token)).status,200);
+    assert.equal((await s.api('agent/poll',{capabilities:['network-scan-v3']},other.auth)).status,200,'another poste is untouched');
+    const names=(await (await s.api('agents',undefined,s.user)).json()).agents.map(agent=>agent.name).sort();
+    assert.deepEqual(names,['autre','api'].sort(),'one record per poste');
+  }finally{s.env.DB.db.close();}
+});
+
 test('agent pairing is one-use, scoped, encrypted, revocable and separate from vault sessions',async()=>{
   const s=await setup();assert.equal((await s.api('agents')).status,401);
   const a=await s.pair('Poste confidentiel');assert.equal((await s.api('agent/enroll',{code:a.code,name:'Replay',platform:'win32'})).status,403);

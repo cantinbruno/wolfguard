@@ -844,7 +844,7 @@ const agentsWorkspace = (() => {
       const host = find('#agentsPending');
       if (!host) return;
       host.hidden = !pendingRequests.length;
-      host.innerHTML = pendingRequests.map(item => '<article class="agents-pending-item"><span class="agents-pending-icon" aria-hidden="true">' + settingsIcon('monitor') + '</span><div class="agents-pending-copy"><strong>' + esc(item.name) + '</strong><small>' + esc(PLATFORM_NAMES[item.platform] || item.platform) + (item.ip ? ' · ' + esc(item.ip) : '') + ' · code ' + esc(item.userCode) + ' · demandé ' + esc(new Date(item.createdAt).toLocaleTimeString('fr-FR')) + '</small></div><div class="agents-pending-actions"><button type="button" class="agents-pending-approve" data-pending-approve="' + esc(item.id) + '" ' + (pendingBusy ? 'disabled' : '') + '>Approuver</button><button type="button" data-pending-deny="' + esc(item.id) + '" ' + (pendingBusy ? 'disabled' : '') + '>Refuser</button></div></article>').join('');
+      host.innerHTML = pendingRequests.map(item => '<article class="agents-pending-item"><span class="agents-pending-icon" aria-hidden="true">' + settingsIcon('monitor') + '</span><div class="agents-pending-copy"><strong>' + esc(item.name) + '</strong><small>' + esc(PLATFORM_NAMES[item.platform] || item.platform) + (item.ip ? ' · ' + esc(item.ip) : '') + ' · code ' + esc(item.userCode) + (item.replaces ? ' · réinstallation' : '') + ' · demandé ' + esc(new Date(item.createdAt).toLocaleTimeString('fr-FR')) + '</small></div><div class="agents-pending-actions"><button type="button" class="agents-pending-approve" data-pending-approve="' + esc(item.id) + '" ' + (pendingBusy ? 'disabled' : '') + '>Approuver</button><button type="button" data-pending-deny="' + esc(item.id) + '" ' + (pendingBusy ? 'disabled' : '') + '>Refuser</button></div></article>').join('');
       if (pendingRequests.length) host.insertAdjacentHTML('afterbegin', '<p class="agents-pending-title">' + settingsIcon('plus') + pendingRequests.length + ' poste' + (pendingRequests.length > 1 ? 's demandent' : ' demande') + ' à rejoindre WolfGuard. Vérifie que le code correspond à celui affiché sur le poste, puis approuve.</p>');
     }
     async function loadPending() {
@@ -858,7 +858,7 @@ const agentsWorkspace = (() => {
       if (!approve && !deny || pendingBusy || !can('agents.pair')) return;
       const id = (approve || deny).dataset.pendingApprove || (approve || deny).dataset.pendingDeny, item = pendingRequests.find(row => row.id === id);
       if (!item) return;
-      if (approve && !await appConfirm('Approuver « ' + item.name + ' » (' + (PLATFORM_NAMES[item.platform] || item.platform) + (item.ip ? ', ' + item.ip : '') + ') ? Vérifie que le code ' + item.userCode + ' est bien celui affiché sur le poste : ce poste rejoindra ton espace.', {title: 'Approuver ce poste', confirmLabel: 'Approuver'})) return;
+      if (approve && !await appConfirm('Approuver « ' + item.name + ' » (' + (PLATFORM_NAMES[item.platform] || item.platform) + (item.ip ? ', ' + item.ip : '') + ') ? Vérifie que le code ' + item.userCode + ' est bien celui affiché sur le poste : ' + (item.replaces ? 'ce poste est déjà dans ta liste, il sera remplacé sans doublon (réinstallation).' : 'ce poste rejoindra ton espace.'), {title: 'Approuver ce poste', confirmLabel: 'Approuver'})) return;
       pendingBusy = true; drawPending();
       try {
         await WolfGuardCloud.agentRequest('agents/pending/' + (approve ? 'approve' : 'deny'), {id}, {signal});
