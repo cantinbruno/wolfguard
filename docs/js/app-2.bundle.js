@@ -14008,9 +14008,21 @@ const websiteWorkspace = (() => {
   const DEFAULT_REPO = 'cantinbruno/wavetools';
   const TEXT_LIMIT = 1024 * 1024;
   let controller = null, session = 0;
+  let pollTimer = null, builds = [], filesFilter = '';
   let config = null, token = '', info = null, pages = null, commits = [], path = '', listing = [], file = null, status = '', failure = '', busy = false;
 
   const date = value => value ? new Date(value).toLocaleString('fr-FR') : '—';
+  const ago = value => {
+    if (!value) return '—';
+    const seconds = Math.max(0, (Date.now() - new Date(value).getTime()) / 1000);
+    if (seconds < 60) return 'à l’instant';
+    if (seconds < 3600) return 'il y a ' + Math.floor(seconds / 60) + ' min';
+    if (seconds < 86400) return 'il y a ' + Math.floor(seconds / 3600) + ' h';
+    if (seconds < 2592000) return 'il y a ' + Math.floor(seconds / 86400) + ' j';
+    return new Date(value).toLocaleDateString('fr-FR');
+  };
+  const ICONS = {html: '🌐', htm: '🌐', css: '🎨', js: '⚙️', mjs: '⚙️', json: '🧾', md: '📝', txt: '📝', png: '🖼️', jpg: '🖼️', jpeg: '🖼️', gif: '🖼️', svg: '🖼️', webp: '🖼️', ico: '🖼️'};
+  const fileIcon = item => item.type === 'dir' ? '📁' : ICONS[item.name.split('.').pop().toLowerCase()] || '📄';
   const bytesToBase64 = text => {
     const bytes = new TextEncoder().encode(text);
     let binary = '';
@@ -14076,6 +14088,26 @@ const websiteWorkspace = (() => {
       + '<p class="website-error" role="alert">' + esc(failure) + '</p><div class="website-actions"><button type="submit" class="website-primary" ' + (busy ? 'disabled' : '') + '>Enregistrer et tester</button>' + (config ? '<button type="button" id="websiteCancelSetup">Annuler</button>' : '') + '</div></form></section>';
   }
 
+  const STATES = {built: 'Réussie', errored: 'Échec', building: 'En cours'};
+  function heroHTML() {
+    const state = pages?.status, tone = state === 'built' ? 'good' : state === 'errored' ? 'bad' : 'warn';
+    const title = !pages ? 'GitHub Pages non lisible' : state === 'built' ? 'Site en ligne' : state === 'building' ? 'Publication en cours…' : state === 'errored' ? 'Erreur de publication' : 'État inconnu';
+    const url = pages?.html_url || info?.homepage || '';
+    const last = commits[0], lastBuild = builds[0];
+    const tiles = [
+      ['Dernier commit', last ? ago(last.commit.author?.date) : '—', last ? last.commit.message.split('\n')[0] : ''],
+      ['Dernière publication', lastBuild ? STATES[lastBuild.status] || lastBuild.status : pages?.updated_at ? ago(pages.updated_at) : '—', lastBuild ? ago(lastBuild.updated_at || lastBuild.created_at) + (lastBuild.duration ? ' · ' + Math.round(lastBuild.duration / 1000) + ' s' : '') : ''],
+      ['Domaine', pages?.cname || (pages ? 'Adresse GitHub Pages' : '—'), pages ? (pages.https_enforced ? 'HTTPS obligatoire' : 'HTTPS non imposé') : ''],
+      ['Dépôt', info ? (info.private ? 'Privé' : 'Public') : '—', info ? Math.ceil(info.size / 1024) + ' Mo · branche ' + branch() : '']
+    ];
+    return '<section class="website-hero" data-tone="' + tone + '"><span class="website-hero-icon" aria-hidden="true">' + workspaceSectionIcon('website') + '</span><div class="website-hero-copy"><span class="website-eyebrow">' + esc(config.repo) + ' · ' + esc(branch()) + '</span><h3>' + esc(title) + '</h3>' + (url ? '<a href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">' + esc(url) + '</a>' : '<p>Active GitHub Pages dans le dépôt, ou ajoute un jeton pour lire son état.</p>') + '</div><div class="website-hero-actions">' + (url ? '<a class="website-linkbtn website-primary" href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">Ouvrir le site</a>' : '') + (info?.html_url ? '<a class="website-linkbtn" href="' + esc(info.html_url) + '" target="_blank" rel="noopener noreferrer">Ouvrir le dépôt</a>' : '') + '</div></section>'
+      + '<div class="website-tiles">' + tiles.map(([name, value, detail]) => '<div class="website-tile"><small>' + esc(name) + '</small><strong>' + esc(value) + '</strong>' + (detail ? '<span title="' + esc(detail) + '">' + esc(detail) + '</span>' : '') + '</div>').join('') + '</div>';
+  }
+
+  function buildsHTML() {
+    return '<section class="website-card"><header><h3>Publications</h3></header>' + (builds.length ? '<ol class="website-commits">' + builds.map(item => '<li><div><strong>' + esc(STATES[item.status] || item.status) + '</strong><small>' + esc(date(item.created_at)) + (item.duration ? ' · ' + Math.round(item.duration / 1000) + ' s' : '') + (item.error?.message ? ' · ' + esc(item.error.message) : '') + '</small></div><code>' + esc((item.commit || '').slice(0, 7)) + '</code></li>').join('') + '</ol>' : '<p class="website-muted">Aucune publication lisible' + (readOnly() ? ' sans jeton' : '') + '.</p>') + '</section>';
+  }
+
   function siteHTML() {
     const url = pages?.html_url || info?.homepage || '';
     const build = pages?.status ? ({built: 'Publié', building: 'Publication en cours', errored: 'Erreur de publication'})[pages.status] || pages.status : pages ? 'État inconnu' : 'GitHub Pages non activé';
@@ -14092,21 +14124,24 @@ const websiteWorkspace = (() => {
 
   function commitsHTML() {
     return '<section class="website-card"><header><h3>Derniers commits</h3>' + (commits.length && !readOnly() ? '<button type="button" class="website-danger" id="websiteRevert" ' + (busy ? 'disabled' : '') + ' title="Crée un nouveau commit qui rétablit l’état précédent">Annuler le dernier commit</button>' : '') + '</header>'
-      + (commits.length ? '<ol class="website-commits">' + commits.map(commit => '<li><div><strong>' + esc(commit.commit.message.split('\n')[0]) + '</strong><small>' + esc(commit.commit.author?.name || '') + ' · ' + esc(date(commit.commit.author?.date)) + '</small></div><a href="' + esc(commit.html_url) + '" target="_blank" rel="noopener noreferrer"><code>' + esc(commit.sha.slice(0, 7)) + '</code></a></li>').join('') + '</ol>' : '<p class="website-muted">Aucun commit.</p>') + '</section>';
+      + (commits.length ? '<ol class="website-commits">' + commits.map(commit => '<li><div><strong>' + esc(commit.commit.message.split('\n')[0]) + '</strong><small>' + esc(commit.commit.author?.name || '') + ' · <time title="' + esc(date(commit.commit.author?.date)) + '">' + esc(ago(commit.commit.author?.date)) + '</time></small></div><a href="' + esc(commit.html_url) + '" target="_blank" rel="noopener noreferrer"><code>' + esc(commit.sha.slice(0, 7)) + '</code></a></li>').join('') + '</ol>' : '<p class="website-muted">Aucun commit.</p>') + '</section>';
   }
+
+  const editorInfo = (text, dirty) => text.split('\n').length + ' lignes · ' + text.length + ' caractères' + (dirty ? ' · modifications non enregistrées' : '');
+  const isDirty = () => !!file && typeof file === 'object' && !!$('#websiteEditor') && $('#websiteEditor').value !== file.content;
 
   function filesHTML() {
     const crumbs = ['Racine', ...path.split('/').filter(Boolean)];
     const bar = '<nav class="website-crumbs" aria-label="Chemin">' + crumbs.map((name, index) => '<button type="button" data-website-dir="' + esc(index === 0 ? '' : crumbs.slice(1, index + 1).join('/')) + '">' + esc(name) + '</button>').join('<span aria-hidden="true">/</span>') + '</nav>';
     if (file) {
-      return '<section class="website-card website-wide"><header><h3>' + esc(file.path || 'Nouveau fichier') + '</h3><button type="button" id="websiteCloseFile">Fermer</button></header>'
+      return '<section class="website-card website-wide"><header><h3>' + esc(file.path || 'Nouveau fichier') + '</h3><span id="websiteEditorInfo" class="website-muted">' + esc(editorInfo(file.content, false)) + '</span><button type="button" id="websiteCloseFile">Fermer</button></header>'
         + (file.path ? '' : '<label>Chemin du nouveau fichier<input id="websiteFilePath" placeholder="dossier/page.html" value="' + esc(path ? path + '/' : '') + '"></label>')
         + '<textarea id="websiteEditor" spellcheck="false" ' + (readOnly() ? 'readonly ' : '') + 'aria-label="Contenu du fichier">' + esc(file.content) + '</textarea>'
         + '<label>Message du commit<input id="websiteMessage" maxlength="200" placeholder="Décris la modification" value="' + esc(file.path ? 'Modifie ' + file.path : '') + '"></label>'
         + (readOnly() ? '<p class="website-muted">Lecture seule : ajoute un jeton pour modifier ce fichier.</p>' : '<div class="website-actions"><button type="button" class="website-primary" id="websiteSaveFile" ' + (busy ? 'disabled' : '') + '>Enregistrer (commit sur ' + esc(branch()) + ')</button></div>') + '</section>';
     }
-    return '<section class="website-card website-wide"><header><h3>Fichiers du site</h3>' + (readOnly() ? '' : '<button type="button" id="websiteNewFile">Nouveau fichier</button>') + '</header>' + bar
-      + (listing.length ? '<ul class="website-files">' + listing.map(item => '<li><button type="button" data-website-open="' + esc(item.path) + '" data-website-type="' + item.type + '"><span aria-hidden="true">' + (item.type === 'dir' ? '📁' : '📄') + '</span><strong>' + esc(item.name) + '</strong>' + (item.type === 'file' ? '<small>' + Math.ceil(item.size / 1024) + ' Ko</small>' : '') + '</button></li>').join('') + '</ul>' : '<p class="website-muted">Dossier vide.</p>') + '</section>';
+    return '<section class="website-card website-wide"><header><h3>Fichiers du site</h3>' + (readOnly() ? '' : '<button type="button" id="websiteNewFile">Nouveau fichier</button>') + '</header>' + bar + '<input id="websiteFilter" class="website-filter" type="search" placeholder="Filtrer les fichiers…" aria-label="Filtrer les fichiers" value="' + esc(filesFilter) + '">'
+      + (listing.length ? '<ul class="website-files">' + listing.map(item => '<li data-website-name="' + esc(item.name.toLowerCase()) + '"><button type="button" data-website-open="' + esc(item.path) + '" data-website-type="' + item.type + '"><span aria-hidden="true">' + fileIcon(item) + '</span><strong>' + esc(item.name) + '</strong>' + (item.type === 'file' ? '<small>' + Math.ceil(item.size / 1024) + ' Ko</small>' : '') + '</button></li>').join('') + '</ul>' : '<p class="website-muted">Dossier vide.</p>') + '</section>';
   }
 
   function html() {
@@ -14114,18 +14149,22 @@ const websiteWorkspace = (() => {
     return '<header class="website-head"><div><span class="website-eyebrow">SITE WEB</span><h2>' + esc(config.repo) + '</h2></div><div class="website-actions">' + (readOnly() ? '<button type="button" class="website-primary" id="websiteEditConnection">Ajouter le jeton</button>' : '<button type="button" id="websiteEditConnection">Connexion</button><button type="button" class="website-danger" id="websiteDisconnect">Déconnecter</button>') + '</div></header>'
       + (readOnly() ? '<p class="website-muted">Connecté en lecture seule (dépôt public). Ajoute un jeton GitHub pour publier, annuler un commit et modifier les fichiers.</p>' : '')
       + '<p class="website-status" role="status">' + esc(status) + '</p><p class="website-error" role="alert">' + esc(failure) + '</p>'
-      + '<div class="website-grid">' + siteHTML() + commitsHTML() + filesHTML() + '</div>';
+      + heroHTML()
+      + '<div class="website-grid">' + siteHTML() + commitsHTML() + buildsHTML() + filesHTML() + '</div>';
   }
 
-  async function refreshAll() {
-    busy = true; failure = ''; paint();
+  async function refreshAll(quiet = false) {
+    clearTimeout(pollTimer);
+    if (!quiet) { busy = true; failure = ''; paint(); }
     try {
       info = await api(repoRoute());
-      const [pageResult, commitResult, listResult] = await Promise.allSettled([
+      const [pageResult, commitResult, listResult, buildResult] = await Promise.allSettled([
         api(repoRoute() + '/pages'),
         api(repoRoute() + '/commits?per_page=12&sha=' + encodeURIComponent(branch())),
-        api(repoRoute() + '/contents/' + path.split('/').filter(Boolean).map(encodeURIComponent).join('/') + '?ref=' + encodeURIComponent(branch()))
+        api(repoRoute() + '/contents/' + path.split('/').filter(Boolean).map(encodeURIComponent).join('/') + '?ref=' + encodeURIComponent(branch())),
+        api(repoRoute() + '/pages/builds?per_page=6')
       ]);
+      builds = buildResult.status === 'fulfilled' && Array.isArray(buildResult.value) ? buildResult.value : [];
       pages = pageResult.status === 'fulfilled' ? pageResult.value : null;
       commits = commitResult.status === 'fulfilled' ? commitResult.value : [];
       listing = listResult.status === 'fulfilled' && Array.isArray(listResult.value) ? listResult.value.sort((a, b) => (a.type === 'dir' ? 0 : 1) - (b.type === 'dir' ? 0 : 1) || a.name.localeCompare(b.name)) : [];
@@ -14133,7 +14172,12 @@ const websiteWorkspace = (() => {
       if (rejected && rejected.reason.name !== 'AbortError') failure = rejected.reason.message;
     } catch (error) {
       if (error.name !== 'AbortError') failure = error.message;
-    } finally { busy = false; paint(); }
+    } finally {
+      busy = false;
+      if (!(quiet && isDirty())) paint();
+      // While GitHub is publishing, check again every 15 seconds.
+      if (live() && pages?.status === 'building') pollTimer = setTimeout(() => { if (live() && !busy) refreshAll(true); }, 15000);
+    }
   }
 
   async function openPath(target, type) {
@@ -14210,6 +14254,18 @@ const websiteWorkspace = (() => {
   }
 
   function bind(root) {
+    root.addEventListener('input', event => {
+      if (event.target.id === 'websiteFilter') {
+        filesFilter = event.target.value.trim().toLowerCase();
+        for (const row of root.querySelectorAll('[data-website-name]')) row.hidden = !!filesFilter && !row.dataset.websiteName.includes(filesFilter);
+      } else if (event.target.id === 'websiteEditor' && file && typeof file === 'object') {
+        const info = $('#websiteEditorInfo');
+        if (info) info.textContent = editorInfo(event.target.value, event.target.value !== file.content);
+      }
+    });
+    root.addEventListener('keydown', event => {
+      if (event.target.id === 'websiteEditor' && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') { event.preventDefault(); if (!readOnly() && !busy) saveFile(); }
+    });
     root.addEventListener('submit', event => { if (event.target.id === 'websiteForm') saveConnection(event); });
     root.addEventListener('click', async event => {
       const target = event.target.closest('button');
@@ -14221,7 +14277,10 @@ const websiteWorkspace = (() => {
       else if (id === 'websitePublish') publish();
       else if (id === 'websiteRevert') revertLast();
       else if (id === 'websiteSaveFile') saveFile();
-      else if (id === 'websiteCloseFile') { file = null; paint(); }
+      else if (id === 'websiteCloseFile') {
+        if (isDirty() && !await appConfirm('Fermer ce fichier sans enregistrer tes modifications ?', {title: 'Modifications en cours', confirmLabel: 'Fermer sans enregistrer', danger: true})) return;
+        file = null; paint();
+      }
       else if (id === 'websiteNewFile') { file = {path: '', sha: '', content: ''}; paint(); }
       else if (id === 'websiteEditConnection') { file = 'setup'; failure = ''; paint(); }
       else if (id === 'websiteCancelSetup') { file = null; failure = ''; paint(); }
@@ -14234,7 +14293,8 @@ const websiteWorkspace = (() => {
   }
 
   async function render() {
-    controller?.abort(); controller = new AbortController(); const mine = ++session;
+    controller?.abort(); clearTimeout(pollTimer); controller = new AbortController(); const mine = ++session;
+    filesFilter = ''; builds = [];
     $('#content').innerHTML = '<div class="website-workspace"><div id="websiteRoot" class="website-root" aria-busy="true"></div></div>';
     bind($('#websiteRoot'));
     file = null; status = ''; failure = ''; path = '';
@@ -14244,7 +14304,7 @@ const websiteWorkspace = (() => {
     if (!config) { paint(); return; }
     await refreshAll();
   }
-  function reset() { controller?.abort(); controller = null; token = ''; }
+  function reset() { controller?.abort(); controller = null; token = ''; clearTimeout(pollTimer); }
   return {render, reset};
 })();
 

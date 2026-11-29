@@ -18710,6 +18710,24 @@ html:has(.agents-tool-panel[open]) {overflow: hidden}
 .website-help{font-size:.8125rem;color:var(--ui-muted)}.website-help ol{margin:8px 0 0;padding-left:20px;line-height:1.7}
 @media(max-width:900px){.website-grid{grid-template-columns:minmax(0,1fr)}.website-workspace{padding:14px}}
 
+/* Overview banner, figures, file filter */
+.website-hero{display:flex;align-items:center;gap:18px;flex-wrap:wrap;margin-bottom:14px;padding:20px 22px;border:1px solid var(--ui-border);border-left:5px solid #5b6b82;border-radius:12px;background:var(--ui-sidebar)}
+.website-hero-icon{display:grid;place-items:center;flex:none;width:52px;height:52px;border-radius:14px;background:var(--ui-surface);color:#9fb0c9}.website-hero-icon svg{width:28px;height:28px}
+.website-hero-copy{flex:1;min-width:220px}.website-hero h3{margin:2px 0 4px;font-size:1.375rem;font-weight:650}.website-hero p{margin:0;color:var(--ui-muted)}.website-hero a{color:var(--workspace-website);overflow-wrap:anywhere}
+.website-hero[data-tone=good]{border-left-color:#3ecf8e;background:color-mix(in srgb,#3ecf8e 8%,var(--ui-sidebar))}.website-hero[data-tone=good] .website-hero-icon{color:#3ecf8e;background:color-mix(in srgb,#3ecf8e 16%,transparent)}
+.website-hero[data-tone=bad]{border-left-color:#ff6b7a;background:color-mix(in srgb,#ff6b7a 8%,var(--ui-sidebar))}.website-hero[data-tone=bad] .website-hero-icon{color:#ff6b7a;background:color-mix(in srgb,#ff6b7a 16%,transparent)}
+.website-hero[data-tone=warn]{border-left-color:#f2c14e;background:color-mix(in srgb,#f2c14e 7%,var(--ui-sidebar))}.website-hero[data-tone=warn] .website-hero-icon{color:#f2c14e;background:color-mix(in srgb,#f2c14e 16%,transparent)}
+.website-hero-actions{display:flex;gap:8px;flex-wrap:wrap}
+.website-linkbtn{display:inline-flex;align-items:center;min-height:34px;padding:7px 14px;border:1px solid var(--ui-border);border-radius:6px;background:var(--ui-surface);color:var(--ui-text)!important;font-size:.8125rem;text-decoration:none}
+.website-linkbtn:hover{border-color:var(--workspace-website);background:var(--ui-raised)}
+.website-linkbtn.website-primary{background:var(--workspace-website);border-color:var(--workspace-website);color:#1b1233!important;font-weight:700}
+.website-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-bottom:16px}
+.website-tile{display:flex;flex-direction:column;gap:4px;min-width:0;padding:14px 16px;border:1px solid var(--ui-border);border-radius:10px;background:var(--ui-sidebar)}
+.website-tile small{font-size:.75rem;color:var(--ui-muted)}.website-tile strong{font-size:1.0625rem;font-weight:600;overflow-wrap:anywhere}.website-tile span{font-size:.8125rem;color:var(--ui-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.website-filter{margin:0 0 10px}
+.website-files li[hidden]{display:none}
+.website-commits time{white-space:nowrap}
+
 /* css/agent-journal.css */
 /* A bounded journal: the latest observations stay in the machine's context. */
 #agentRecord-journal{display:flex;flex-direction:column;height:100%;min-height:0}
