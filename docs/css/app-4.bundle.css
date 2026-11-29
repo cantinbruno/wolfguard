@@ -23225,6 +23225,30 @@ button.agents-alerts:focus-visible{outline:2px solid var(--agents-accent);outlin
 .agent-log-view {max-height: 60vh; overflow: auto; margin: 10px 0; padding: 12px; border: 1px solid var(--ui-border); border-radius: 8px; background: var(--ui-code, #0a1421); color: var(--ui-text); font: .75rem/1.5 Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere}
 .agent-protection-history [data-protection-logs] {margin-left: auto}
 
+/* Protection tab: status banner, figures, actions, policy */
+.agent-protection-hero{display:flex;align-items:center;gap:18px;padding:20px 22px;border:1px solid var(--ui-border);border-left:5px solid #5b6b82;border-radius:12px;background:var(--ui-sidebar)}
+.agent-protection-hero-icon{display:grid;place-items:center;flex:none;width:52px;height:52px;border-radius:14px;background:var(--ui-surface);color:#9fb0c9}
+.agent-protection-hero-icon svg{width:28px;height:28px}
+.agent-protection-hero-copy{min-width:0}.agent-protection-hero-kicker{font-size:.75rem;letter-spacing:.08em;text-transform:uppercase;color:var(--ui-muted)}
+.agent-protection-hero h3{margin:2px 0 0;font-size:1.375rem;font-weight:650}.agent-protection-hero p{margin:6px 0 0;color:var(--ui-muted);line-height:1.6;overflow-wrap:anywhere}
+.agent-protection-hero:is([data-state=ready],[data-state=completed]){border-left-color:#3ecf8e;background:color-mix(in srgb,#3ecf8e 8%,var(--ui-sidebar))}.agent-protection-hero:is([data-state=ready],[data-state=completed]) .agent-protection-hero-icon{color:#3ecf8e;background:color-mix(in srgb,#3ecf8e 16%,transparent)}
+.agent-protection-hero:is([data-state=error],[data-state=failed]){border-left-color:#ff6b7a;background:color-mix(in srgb,#ff6b7a 8%,var(--ui-sidebar))}.agent-protection-hero:is([data-state=error],[data-state=failed]) .agent-protection-hero-icon{color:#ff6b7a;background:color-mix(in srgb,#ff6b7a 16%,transparent)}
+.agent-protection-hero:is([data-state=paused],[data-state=missing],[data-state=installing],[data-state=updating],[data-state=scanning],[data-state=unknown]){border-left-color:#f2c14e;background:color-mix(in srgb,#f2c14e 7%,var(--ui-sidebar))}.agent-protection-hero:is([data-state=paused],[data-state=missing],[data-state=installing],[data-state=updating],[data-state=scanning],[data-state=unknown]) .agent-protection-hero-icon{color:#f2c14e;background:color-mix(in srgb,#f2c14e 16%,transparent)}
+.agent-protection-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+.agent-protection-tile{display:flex;flex-direction:column;gap:6px;min-width:0;padding:14px 16px;border:1px solid var(--ui-border);border-radius:10px;background:var(--ui-sidebar)}
+.agent-protection-tile small{font-size:.75rem;color:var(--ui-muted)}.agent-protection-tile strong{font-size:.9375rem;font-weight:600;overflow-wrap:anywhere;line-height:1.4}
+.agent-protection-panel>.agent-protection-actions{padding:0;border:0}
+.agent-protection-panel>.agent-protection-actions .settings-btn{border-color:color-mix(in srgb,#7fb4e6 45%,transparent);background:color-mix(in srgb,#7fb4e6 14%,var(--ui-page));color:#d6e8fa}
+.agent-protection-panel>.agent-protection-actions .settings-btn:first-child:not(:disabled){background:#6cb2f0;border-color:#6cb2f0;color:#06223a;font-weight:700}
+.agent-protection-panel>.agent-protection-actions .settings-btn:disabled{opacity:.45}
+.agent-protection-panel>.agent-protection-actions .agent-protection-danger{background:color-mix(in srgb,#ff6b7a 14%,var(--ui-page))!important}
+.agent-protection-policy label.agent-protection-checkbox{padding:12px 14px;border:1px solid var(--ui-border);border-radius:10px;background:var(--ui-page)}
+.agent-protection-checkbox input{appearance:none;-webkit-appearance:none;width:38px;height:22px;border-radius:999px;background:#3a4a60;position:relative;cursor:pointer;transition:background .15s;flex:none}
+.agent-protection-checkbox input::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:transform .15s}
+.agent-protection-checkbox input:checked{background:#3ecf8e}.agent-protection-checkbox input:checked::after{transform:translateX(16px)}
+.agent-protection-checkbox input:disabled{opacity:.5;cursor:default}.agent-protection-checkbox input:focus-visible{outline:2px solid #a6cbea;outline-offset:2px}
+@media(max-width:640px){.agent-protection-hero{padding:16px;gap:12px}.agent-protection-hero-icon{width:42px;height:42px}.agent-protection-hero h3{font-size:1.125rem}}
+
 /* css/users-management.css */
 /* One account workspace: directory, identity and permissions. */
 .users-manager{--users-accent:#adc8e8;min-width:0}
