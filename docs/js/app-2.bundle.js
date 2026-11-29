@@ -13409,11 +13409,11 @@ const agentsWorkspace = (() => {
       finally{if(vulnView.id===id){vulnView.loading=false;if(onTab)vulnView.at=Date.now();else vulnView.cachedAt=Date.now();}if(live()){if(onTab)paintVulns();if(before!==JSON.stringify(vulnView.data?.findings?.length??null))renderDetails();}}
     }
     // Timeline: alerts, protection and conformity changes, actions asked of the agent, in one list.
-    let timelineView={id:null,loading:false,error:'',events:[],commands:[],next:null,filter:'all',loaded:false};
+    let timelineView={id:null,loading:false,error:'',events:[],commands:[],next:null,filter:'all',loaded:false},timelinePreset='';
     const TIMELINE_FILTERS={all:'Tout',alert:'Alertes',fix:'Corrections',scan:'Analyses',compliance:'Conformité',agent:'Agent'};
     function timelineItems(){
       const view=timelineView;
-      const fromEvents=view.events.map(event=>({at:event.occurredAt,title:event.title,detail:event.detail||event.resource||'',kind:/conformité/i.test(event.provider||'')||/état du poste/i.test(event.provider||'')?'compliance':/agent/i.test(event.provider||'')?'agent':['alert','failed'].includes(event.status)?'alert':['blocked','quarantined','removed','cleaned'].includes(event.status)?'alert':'scan',tone:['alert','failed'].includes(event.status)?'bad':['blocked','quarantined','removed','cleaned'].includes(event.status)?'good':event.severity==='low'||event.severity==='medium'?'warn':'info',badge:({alert:'Alerte',failed:'Échec',blocked:'Bloqué',quarantined:'Quarantaine',removed:'Supprimé',cleaned:'Nettoyé',info:'Info'})[event.status]||'Info'}));
+      const fromEvents=view.events.map(event=>({key:event.key,open:['alert','failed'].includes(event.status)&&!event.acknowledgedAt,at:event.occurredAt,title:event.title,detail:event.detail||event.resource||'',kind:/conformité/i.test(event.provider||'')||/état du poste/i.test(event.provider||'')?'compliance':/agent/i.test(event.provider||'')?'agent':['alert','failed'].includes(event.status)?'alert':['blocked','quarantined','removed','cleaned'].includes(event.status)?'alert':'scan',tone:['alert','failed'].includes(event.status)?'bad':['blocked','quarantined','removed','cleaned'].includes(event.status)?'good':event.severity==='low'||event.severity==='medium'?'warn':'info',badge:['alert','failed'].includes(event.status)&&event.acknowledgedAt?'Acquittée':({alert:'Alerte',failed:'Échec',blocked:'Bloqué',quarantined:'Quarantaine',removed:'Supprimé',cleaned:'Nettoyé',info:'Info'})[event.status]||'Info'}));
       const fromCommands=view.commands.map(command=>({at:command.createdAt,title:ACTION_NAMES[command.action]||command.action,detail:command.result?.message||'',kind:['av-scan','quick-scan'].includes(command.action)?'scan':'fix',tone:command.status==='failed'?'bad':command.status==='completed'?'good':'info',badge:COMMAND_STATE[command.status]||command.status}));
       return [...fromEvents,...fromCommands].sort((a,b)=>b.at-a.at);
     }
@@ -13421,8 +13421,8 @@ const agentsWorkspace = (() => {
       const view=timelineView;
       if(view.error)return '<p class="agent-activity-empty" role="alert">'+esc(view.error)+'</p>';
       if(!view.loaded)return '<p class="agent-activity-empty" role="status">Chargement de la chronologie…</p>';
-      const rows=timelineItems().filter(row=>view.filter==='all'||row.kind===view.filter);
-      return '<div class="agent-timeline-bar"><div class="agent-seg" role="group" aria-label="Filtrer la chronologie">'+Object.entries(TIMELINE_FILTERS).map(([id,label])=>'<button type="button" data-timeline-filter="'+id+'" aria-pressed="'+(view.filter===id)+'">'+label+'</button>').join('')+'</div><button type="button" class="agent-fix agent-fix-link" data-timeline-export '+(rows.length?'':'disabled')+'>Exporter (CSV)</button></div>'
+      const rows=timelineItems().filter(row=>view.filter==='all'||row.kind===view.filter),openAlerts=rows.filter(row=>row.open&&row.key).length;
+      return '<div class="agent-timeline-bar"><div class="agent-seg" role="group" aria-label="Filtrer la chronologie">'+Object.entries(TIMELINE_FILTERS).map(([id,label])=>'<button type="button" data-timeline-filter="'+id+'" aria-pressed="'+(view.filter===id)+'">'+label+'</button>').join('')+'</div><div class="agent-timeline-tools">'+(openAlerts&&can('edr.acknowledge',agents.find(row=>row.id===view.id))?'<button type="button" class="agent-fix" data-timeline-ack>Acquitter '+openAlerts+' alerte'+(openAlerts>1?'s':'')+'</button>':'')+'<button type="button" class="agent-fix agent-fix-link" data-timeline-export '+(rows.length?'':'disabled')+'>Exporter (CSV)</button></div></div>'
         +(rows.length?'<ol class="agent-activity-list agent-timeline-list">'+rows.map(row=>'<li data-tone="'+row.tone+'"><i aria-hidden="true"></i><div><strong>'+esc(row.title)+'</strong>'+(row.detail?'<small>'+esc(row.detail.slice(0,220))+'</small>':'')+'</div><span class="agent-activity-badge" data-tone="'+(row.tone==='warn'?'info':row.tone)+'">'+esc(row.badge)+'</span><time>'+esc(timestamp(row.at))+'</time></li>').join('')+'</ol>':'<p class="agent-activity-empty">Aucun événement pour ce filtre.</p>')
         +(view.next?'<p class="agent-timeline-more"><button type="button" class="agent-fix" data-timeline-more '+(view.loading?'disabled':'')+'>'+(view.loading?'Chargement…':'Charger les événements plus anciens')+'</button></p>':'');
     }
@@ -13431,11 +13431,21 @@ const agentsWorkspace = (() => {
       const agent=agents.find(row=>row.id===detailAgentId);
       if(!agent||agent.local||detailTab!=='timeline'||!can('edr.read',agent)||!workspaceModules.allows('edr'))return;
       if(timelineView.id!==agent.id)timelineView={id:agent.id,loading:false,error:'',events:[],commands:[],next:null,filter:'all',loaded:false};
+      if(timelinePreset){timelineView.filter=timelinePreset;timelinePreset='';timelineView.at=0;}
       if(timelineView.loading||(!more&&timelineView.loaded&&Date.now()-(timelineView.at||0)<30000)){paintTimeline();return;}
       timelineView.loading=true;paintTimeline();const id=agent.id,query=more&&timelineView.next?'&beforeAt='+timelineView.next.beforeAt+'&beforeKey='+timelineView.next.beforeKey:'';
       try{const data=await WolfGuardCloud.agentRequest('edr/events?agentId='+encodeURIComponent(id)+query,undefined,{signal});if(timelineView.id===id){timelineView.events=more?[...timelineView.events,...(data.events||[])]:(data.events||[]);if(!more)timelineView.commands=data.commands||[];timelineView.next=data.next||null;timelineView.loaded=true;timelineView.error='';timelineView.at=Date.now();}}
       catch(error){if(timelineView.id===id&&!signal.aborted)timelineView.error='Chronologie indisponible : '+error.message;}
       finally{if(timelineView.id===id)timelineView.loading=false;if(live())paintTimeline();}
+    }
+    async function acknowledgeAlerts(){
+      const targets=timelineItems().filter(row=>(timelineView.filter==='all'||row.kind===timelineView.filter)&&row.open&&row.key).slice(0,100),id=timelineView.id;
+      if(!targets.length)return;
+      if(!await appConfirm('Acquitter '+targets.length+' alerte'+(targets.length>1?'s':'')+' de ce poste ? Elles restent dans la chronologie, mais ne comptent plus comme alertes ouvertes.',{title:'Acquitter les alertes',confirmLabel:'Acquitter'})||!live()||id!==detailAgentId)return;
+      let failed=0;
+      for(const row of targets){try{await WolfGuardCloud.agentRequest('edr/acknowledge',{agentId:id,key:row.key},{signal});}catch{failed++;}}
+      appNotify(failed?failed+' alerte(s) n’ont pas pu être acquittées.':targets.length+' alerte'+(targets.length>1?'s':'')+' acquittée'+(targets.length>1?'s':'')+'.',failed?{kind:'warning'}:undefined);
+      timelineView.at=0;await syncTimeline();refresh();
     }
     function exportTimeline(){
       const csv=value=>'"'+String(value??'').replace(/"/g,'""')+'"',agent=agents.find(row=>row.id===detailAgentId);
@@ -13511,17 +13521,17 @@ const agentsWorkspace = (() => {
       tabs.splice(1,0,['compliance','Conformité','shield-check']);
       if(edrAllowed&&!agent.local)tabs.splice(2,0,['vulns','Vulnérabilités','shield-alert']);
       if(edrAllowed&&!agent.local)tabs.splice(tabs.findIndex(([id])=>id==='history'),0,['software','Logiciels','package'],['timeline','Chronologie','history']);
+      const TAB_META={overview:['Poste','layout-dashboard'],compliance:['Sécurité','check-square'],vulns:['Sécurité','shield-alert'],protection:['Sécurité','shield-check'],quarantine:['Sécurité','lock'],timeline:['Activité','clock'],journal:['Activité','list'],history:['Activité','history'],software:['Inventaire','package'],tools:['Gestion','wrench'],details:['Gestion','sliders-horizontal']};
+      const GROUP_ORDER=['Poste','Sécurité','Activité','Inventaire','Gestion'],TAB_ORDER=Object.keys(TAB_META);
+      tabs.sort((a,b)=>GROUP_ORDER.indexOf(TAB_META[a[0]]?.[0])-GROUP_ORDER.indexOf(TAB_META[b[0]]?.[0])||TAB_ORDER.indexOf(a[0])-TAB_ORDER.indexOf(b[0]));
+      for(const tab of tabs)if(TAB_META[tab[0]])tab[2]=TAB_META[tab[0]][1];
       if(!tabs.some(([id])=>id===detailTab)){detailTab='overview';journal.close();}
       const panel=name=>'id="agentRecord-'+name+'" role="tabpanel" aria-labelledby="agentRecordTab-'+name+'" '+(detailTab===name?'':'hidden');
       const sectionHeading=(icon,title,extra='')=>'<header><h3><span aria-hidden="true">'+settingsIcon(icon)+'</span>'+title+'</h3>'+extra+'</header>';
       const html = `<div class="agent-record-layout">
         <aside class="agent-record-sidebar" aria-label="Navigation du poste">
-          <div class="agent-record-profile" data-connection="${stale?'unknown':agent.online?'online':'offline'}">
-            <span class="agent-record-avatar" aria-hidden="true">${settingsIcon(agent.platform==='darwin'?'laptop':agent.platform==='linux'?'server':'monitor')}</span>
-            <div><strong>${esc(workspaceAgents.platformName(agent.platform))}</strong><span class="agent-record-presence"><i aria-hidden="true"></i>${connected}</span></div>
-          </div>
           <nav class="agent-record-tabs" role="tablist" aria-label="Fiche du poste" aria-orientation="${mobileTable.matches?'horizontal':'vertical'}">
-            ${tabs.map(([id,label,icon])=>'<button type="button" role="tab" id="agentRecordTab-'+id+'" data-record-tab="'+id+'" aria-controls="agentRecord-'+id+'" aria-selected="'+(detailTab===id)+'" tabindex="'+(detailTab===id?'0':'-1')+'"><span aria-hidden="true">'+settingsIcon(icon)+'</span>'+label+'</button>').join('')}
+            ${tabs.map(([id,label,icon],index)=>{const group=TAB_META[id]?.[0],first=index===0||TAB_META[tabs[index-1][0]]?.[0]!==group;return (first&&index>0?'<span class="agent-record-tab-group" role="presentation">'+esc(group)+'</span>':'')+'<button type="button" role="tab" id="agentRecordTab-'+id+'" data-record-tab="'+id+'" aria-controls="agentRecord-'+id+'" aria-selected="'+(detailTab===id)+'" tabindex="'+(detailTab===id?'0':'-1')+'"><span aria-hidden="true">'+settingsIcon(icon)+'</span>'+label+'</button>';}).join('')}
           </nav>
           <div class="agent-record-sidebar-info"><span class="agents-eyebrow">ACCÈS AU POSTE</span><p>${esc(groups.name(groups.groupOf(agent.id)))} · accès défini par les groupes d’utilisateurs</p></div>
         </aside>
@@ -13534,7 +13544,7 @@ const agentsWorkspace = (() => {
               <div class="agent-record-hero-actions">${actions.filter(a=>['desktop','terminal','files','vulnerability'].includes(a.id)).map(a=>{const unavailable=reason(a,agent);return '<button type="button" data-hero-action="'+a.id+'" '+(unavailable||selecting?'disabled':'')+' title="'+esc(unavailable||a.description)+'">'+a.label+'</button>';}).join('')}</div>
             </div>
 <div class="agent-record-counters">
-              <div data-metric="alerts" data-alert="${status.alerts>0}" data-known="${Number.isSafeInteger(status.alerts)&&status.alerts>=0}"><strong>${metric(status.alerts)}</strong><span>${settingsIcon('circle-alert')}Alertes ouvertes</span></div>
+              <button type="button" data-metric="alerts" data-open-record-pane="timeline" data-timeline-preset="alert" data-alert="${status.alerts>0}" data-known="${Number.isSafeInteger(status.alerts)&&status.alerts>=0}" title="Voir les alertes dans la chronologie"><strong>${metric(status.alerts)}</strong><span>${settingsIcon('circle-alert')}Alertes ouvertes</span></button>
               <div data-metric="blocks" data-known="${Number.isSafeInteger(endpoint?.blocks)&&endpoint.blocks>=0}"><strong>${metric(endpoint?.blocks)}</strong><span>${settingsIcon('lock')}Blocages · 24 h</span></div>
               <div data-metric="threats" data-alert="${snapshot?.activeThreats>0}" data-known="${Number.isSafeInteger(snapshot?.activeThreats)&&snapshot.activeThreats>=0}"><strong>${metric(snapshot?.activeThreats)}</strong><span>${settingsIcon('shield-alert')}Menaces actives</span></div>
             </div>
@@ -13842,7 +13852,7 @@ const agentsWorkspace = (() => {
     find('#agentDetailsBody').onclick = async event => {
       const tab=event.target.closest('[data-record-tab]');if(tab){selectRecordTab(tab.dataset.recordTab);return;}
       const log=event.target.closest('[data-record-journal]');if(log){if(!log.disabled)openJournal(detailAgentId);return;}
-      const pane=event.target.closest('[data-open-record-pane]');if(pane){selectRecordTab(pane.dataset.openRecordPane);return;}
+      const pane=event.target.closest('[data-open-record-pane]');if(pane){if(pane.dataset.timelinePreset)timelinePreset=pane.dataset.timelinePreset;selectRecordTab(pane.dataset.openRecordPane);return;}
       const update = event.target.closest('[data-agent-install-update]');
       if(update){if(!update.disabled)updateAgent(update.dataset.agentInstallUpdate);return;}
       const uninstall=event.target.closest('[data-record-uninstall]');if(uninstall){const id=uninstall.dataset.recordUninstall;if(!await protectionControls.beforeLeave())return;dismissDetails();openAgentRemovalInterface({agentId:id,onClose:()=>{if(live())openDetails(id);}});return;}
@@ -13854,6 +13864,7 @@ const agentsWorkspace = (() => {
       const filter = event.target.closest('[data-timeline-filter]');
       if (filter) { timelineView.filter = filter.dataset.timelineFilter; paintTimeline(); return; }
       if (event.target.closest('[data-timeline-export]')) { exportTimeline(); return; }
+      if (event.target.closest('[data-timeline-ack]')) { acknowledgeAlerts(); return; }
       const fix = event.target.closest('[data-agent-fix]');
       if (fix) { if (!fix.disabled) requestFix(fix); return; }
       const button = event.target.closest('[data-detail-action],[data-hero-action]');
