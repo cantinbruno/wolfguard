@@ -31,6 +31,14 @@ export async function handleEndpointAPI(request, env, now, h) {
   const { fail, json, body, seal, open, agentAuth, authorize, random, digest } = h,
     url = new URL(request.url),
     path = url.pathname;
+  // "Ignore this kind of event": a rule is the hash of provider + title, per poste or for every poste ('*').
+  const eventFingerprint = event => digest('event-rule:' + event.provider + '|' + event.title);
+  const ignoredFingerprints = async agentId =>
+    new Set(
+      (
+        await env.DB.prepare("SELECT fingerprint FROM endpoint_ignore_rules WHERE agent_id IN (?, '*')").bind(agentId).all()
+      ).results.map(row => row.fingerprint)
+    );
   const policyFor = async agentId => {
     const row = await env.DB.prepare('SELECT * FROM endpoint_policies WHERE agent_id=?').bind(agentId).first();
     return row
@@ -165,6 +173,17 @@ export async function handleEndpointAPI(request, env, now, h) {
     } catch (error) {
       fail(400, error.message);
     }
+    const ignored = await ignoredFingerprints(agent.id);
+    if (ignored.size && snapshot.events.length) {
+      const kept = [];
+      let droppedAlerts = 0;
+      for (const event of snapshot.events) {
+        if (ignored.has(await eventFingerprint(event))) {
+          if (['alert', 'failed'].includes(event.status)) droppedAlerts++;
+        } else kept.push(event);
+      }
+      snapshot = { ...snapshot, events: kept, activeThreats: Math.max(0, snapshot.activeThreats - droppedAlerts) };
+    }
     const cipher = await seal({ ...snapshot, events: [] }, agent.id + ':endpoint-state');
     const statements = [
       env.DB.prepare(
@@ -271,6 +290,22 @@ export async function handleEndpointAPI(request, env, now, h) {
     }
     return json({ endpoints, serverTime: now });
   }
+  if (path === '/api/edr/ignore' && request.method === 'GET') {
+    const agent = await permit(url.searchParams.get('agentId'));
+    const rows = await env.DB.prepare("SELECT * FROM endpoint_ignore_rules WHERE agent_id IN (?, '*') ORDER BY created_at DESC LIMIT 200")
+      .bind(agent.id)
+      .all();
+    return json({
+      rules: await Promise.all(
+        rows.results.map(async row => ({
+          id: row.id,
+          scope: row.agent_id === '*' ? 'all' : 'agent',
+          createdAt: row.created_at,
+          ...(await open(row.label_cipher, row.id + ':endpoint-ignore'))
+        }))
+      )
+    });
+  }
   if (path === '/api/edr/software' && request.method === 'GET') {
     const agent = await permit(url.searchParams.get('id'));
     const row = await env.DB.prepare('SELECT * FROM endpoint_software WHERE agent_id=? AND generation=?')
@@ -343,13 +378,18 @@ export async function handleEndpointAPI(request, env, now, h) {
       .bind(...(before !== null ? [id, Number(before), Number(before), key] : [id]))
       .all();
     const selected = rows.results.slice(0, 50),
+      hidden = await ignoredFingerprints(id),
       events = await Promise.all(
         selected.map(async row => ({
           ...(await open(row.event_cipher, id + ':endpoint-event:' + row.event_key)),
           key: row.event_key,
           acknowledgedAt: row.acknowledged_at
         }))
-      );
+      ).then(async list => {
+        const visible = [];
+        for (const event of list) if (!hidden.has(await eventFingerprint(event))) visible.push(event);
+        return visible;
+      });
     const commands = await env.DB.prepare(
       'SELECT * FROM endpoint_commands WHERE agent_id=? ORDER BY created_at DESC LIMIT 10'
     )
@@ -386,6 +426,46 @@ export async function handleEndpointAPI(request, env, now, h) {
       .bind(now, user.id, agent.id, data.key)
       .run();
     return json({ ok: true });
+  }
+  if (path === '/api/edr/ignore/remove') {
+    requirePermission(user, 'edr.manage', fail, now);
+    if (!idOK(data.id)) fail(400, 'Règle invalide.');
+    await env.DB.prepare("DELETE FROM endpoint_ignore_rules WHERE id=? AND agent_id IN (?, '*')").bind(data.id, agent.id).run();
+    return json({ ok: true });
+  }
+  if (path === '/api/edr/ignore') {
+    requirePermission(user, 'edr.manage', fail, now);
+    if (!/^[a-f0-9]{64}$/.test(data.key || '')) fail(400, 'Événement invalide.');
+    const scope = data.scope === 'all' ? 'all' : 'agent',
+      source = await env.DB.prepare('SELECT * FROM endpoint_events WHERE agent_id=? AND event_key=?').bind(agent.id, data.key).first();
+    if (!source) fail(404, 'Événement introuvable.');
+    const event = await open(source.event_cipher, agent.id + ':endpoint-event:' + source.event_key),
+      fingerprint = await eventFingerprint(event),
+      owner = scope === 'all' ? '*' : agent.id;
+    const count = await env.DB.prepare('SELECT COUNT(*) AS count FROM endpoint_ignore_rules WHERE agent_id=?').bind(owner).first();
+    if (count.count >= 200) fail(409, 'Trop de règles d’exclusion : retire-en avant d’en ajouter.');
+    const id = random(16);
+    await env.DB.prepare(
+      'INSERT OR IGNORE INTO endpoint_ignore_rules(id,agent_id,fingerprint,label_cipher,created_by,created_at) VALUES(?,?,?,?,?,?)'
+    )
+      .bind(id, owner, fingerprint, await seal({ provider: event.provider, title: event.title }, id + ':endpoint-ignore'), user.id, now)
+      .run();
+    // Events already stored that match the rule are acknowledged, so they stop counting as open alerts.
+    const open_ = await env.DB.prepare(
+      `SELECT agent_id,event_key,event_cipher FROM endpoint_events WHERE acknowledged_at IS NULL AND status IN ('alert','failed')${scope === 'agent' ? ' AND agent_id=?' : ''} ORDER BY occurred_at DESC LIMIT 1000`
+    )
+      .bind(...(scope === 'agent' ? [agent.id] : []))
+      .all();
+    let acknowledged = 0;
+    for (const row of open_.results) {
+      const stored = await open(row.event_cipher, row.agent_id + ':endpoint-event:' + row.event_key);
+      if ((await eventFingerprint(stored)) !== fingerprint) continue;
+      await env.DB.prepare('UPDATE endpoint_events SET acknowledged_at=?,acknowledged_by=? WHERE agent_id=? AND event_key=? AND acknowledged_at IS NULL')
+        .bind(now, user.id, row.agent_id, row.event_key)
+        .run();
+      acknowledged++;
+    }
+    return json({ ok: true, acknowledged });
   }
   requirePermission(user, 'edr.manage', fail, now);
   const metadata = await open(agent.name_cipher, agent.id + ':name');

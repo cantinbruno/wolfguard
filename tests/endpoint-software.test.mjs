@@ -196,3 +196,48 @@ test('a single failed logon reported by an older agent is information, not an al
   assert.equal(by('c').status, 'alert', 'a cleared log stays an alert');
   assert.equal(snapshot.activeThreats, 2, 'only the relevant alerts count as active threats');
 });
+
+test('a legitimate kind of event can be ignored for one poste or for all, and the rule can be removed', async () => {
+  const s = await setup();
+  try {
+    await s.initialize();
+    const owner = await s.login('cantin.bruno@gmx.fr', '09876543');
+    const agentAPI = (route, data, agent) => s.api('agent/' + route, data, null, {Authorization: 'Agent ' + agent.token});
+    const enroll = async name => {
+      const ticket = await (await s.api('agents/pair', {}, owner.token)).json();
+      const agent = await (await s.api('agent/enroll', {code: ticket.code, name, platform: 'win32'})).json();
+      await agentAPI('poll', {capabilities: ['endpoint-protection-v1']}, agent);
+      return agent;
+    };
+    const a = await enroll('Poste A'), b = await enroll('Poste B');
+    const report = (at, events) => ({collectedAt: at, platform: 'win32', provider: 'x', supported: true, canEnforce: false, antivirus: 'enabled', realtime: 'enabled', firewall: 'enabled', signatures: 'enabled', events, warnings: []});
+    const noisy = (id, at) => ({id, occurredAt: at, provider: 'WolfGuard · surveillance système', title: 'Interpréteur lancé par une application Office', detail: 'x', resource: '', status: 'alert', severity: 'medium'});
+    const other = (id, at) => ({id, occurredAt: at, provider: 'WolfGuard · journal Security', title: 'Journal de sécurité effacé', detail: 'x', resource: '', status: 'alert', severity: 'medium'});
+    const at = s.clock();
+    await agentAPI('edr/report', report(at, [noisy('n1', at - 3000), other('o1', at - 2000)]), a);
+    let list = await (await s.api('edr/events?agentId=' + a.id, undefined, owner.token)).json();
+    assert.equal(list.events.length, 2);
+    const key = list.events.find(row => row.title.startsWith('Interpréteur')).key;
+    assert.equal((await s.api('edr/ignore', {agentId: a.id, key, scope: 'agent'}, null)).status, 401);
+    const created = await s.api('edr/ignore', {agentId: a.id, key, scope: 'agent'}, owner.token);
+    assert.equal(created.status, 200);
+    assert.equal((await created.json()).acknowledged, 1, 'the matching open alert is acknowledged');
+    list = await (await s.api('edr/events?agentId=' + a.id, undefined, owner.token)).json();
+    assert.deepEqual(list.events.map(row => row.title), ['Journal de sécurité effacé'], 'the ignored kind disappears from the timeline');
+    await agentAPI('edr/report', report(at + 1000, [noisy('n2', at + 500), other('o2', at + 600)]), a);
+    list = await (await s.api('edr/events?agentId=' + a.id, undefined, owner.token)).json();
+    assert.equal(list.events.filter(row => row.title.startsWith('Interpréteur')).length, 0, 'new events of that kind are dropped on arrival');
+    assert.equal(list.events.filter(row => row.title.startsWith('Journal')).length, 2, 'other alerts are untouched');
+    // The other poste still reports it.
+    await agentAPI('edr/report', report(at + 1000, [noisy('n3', at + 500)]), b);
+    assert.equal((await (await s.api('edr/events?agentId=' + b.id, undefined, owner.token)).json()).events.length, 1);
+    const bKey = (await (await s.api('edr/events?agentId=' + b.id, undefined, owner.token)).json()).events[0].key;
+    assert.equal((await s.api('edr/ignore', {agentId: b.id, key: bKey, scope: 'all'}, owner.token)).status, 200);
+    const rules = await (await s.api('edr/ignore?agentId=' + a.id, undefined, owner.token)).json();
+    assert.deepEqual(rules.rules.map(row => row.scope).sort(), ['agent', 'all']);
+    assert.equal(rules.rules[0].title, 'Interpréteur lancé par une application Office');
+    await s.api('edr/ignore/remove', {agentId: a.id, id: rules.rules.find(row => row.scope === 'agent').id}, owner.token);
+    assert.equal((await (await s.api('edr/ignore?agentId=' + a.id, undefined, owner.token)).json()).rules.length, 1);
+    assert.equal((await s.api('edr/ignore', {agentId: a.id, key: 'f'.repeat(64)}, owner.token)).status, 404);
+  } finally { await s.close?.(); }
+});

@@ -96,6 +96,9 @@ export const endpointSoftware=sqliteTable('endpoint_software',{
 export const endpointVulnerabilities=sqliteTable('endpoint_vulnerabilities',{
  agentId:text('agent_id').primaryKey().references(()=>scanAgents.id,{onDelete:'cascade'}),fingerprint:text('fingerprint').notNull(),checkedAt:integer('checked_at').notNull(),resultCipher:text('result_cipher').notNull()
 });
+export const endpointIgnoreRules=sqliteTable('endpoint_ignore_rules',{
+ id:text('id').primaryKey(),agentId:text('agent_id').notNull(),fingerprint:text('fingerprint').notNull(),labelCipher:text('label_cipher').notNull(),createdBy:text('created_by').notNull(),createdAt:integer('created_at').notNull()
+},table=>[uniqueIndex('endpoint_ignore_rules_unique').on(table.agentId,table.fingerprint)]);
 export const endpointPolicies=sqliteTable('endpoint_policies',{
  agentId:text('agent_id').primaryKey().references(()=>scanAgents.id,{onDelete:'cascade'}),revision:integer('revision').notNull(),policyCipher:text('policy_cipher').notNull(),updatedBy:text('updated_by').notNull(),updatedAt:integer('updated_at').notNull()
 });
