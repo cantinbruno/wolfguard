@@ -12739,7 +12739,7 @@ window.WolfGuardAgentProtection=(()=>{
         else if(manage())html+='<div class="agent-protection-actions">'+(!av.installed?button('av-install','Réessayer l’installation',working||queued)+(working?button('av-pause','Annuler l’opération',pauseQueued):''):button('av-scan','Analyser les disques',working||queued)+button('av-update','Actualiser les signatures',working||queued)+button(av.enabled?'av-pause':'av-resume',av.enabled?'Suspendre la surveillance':'Activer la surveillance',av.enabled?pauseQueued:working||queued||row?.policy.mode==='observe'))+button('refresh','Forcer la synchronisation',queued)+(model.agent.capabilities?.includes('agent-logs-v1')?button('collect-logs','Récupérer le journal',queued):'')+'</div>';
         html+='<p class="agent-record-caption">Analyse progressive des fichiers nouveaux ou modifiés, sans blocage avant ouverture. Les protections du système restent actives. Les signatures sont vérifiées chaque heure. Le poste contacte WolfGuard toutes les 15 minutes : une action ou une synchronisation forcée est prise en compte à son prochain contact (15 minutes au plus), puis le poste passe en rythme rapide le temps de la tâche.</p></section>';
         const policy=draft||row?.policy||{mode:'protect',realtime:true,firewall:true},disabled=!manage()||!known||busy||!model.agent.capabilities?.includes('endpoint-protection-v1');
-        html+='<section class="agent-record-card agent-protection-policy"><header><h3>'+settingsIcon('sliders-horizontal')+'Politique du poste</h3></header><form data-protection-policy><fieldset '+(disabled?'disabled':'')+'><label>Mode de protection<select data-protection-field="mode"><option value="protect" '+(policy.mode==='protect'?'selected':'')+'>Protéger</option><option value="observe" '+(policy.mode==='observe'?'selected':'')+'>Observer</option></select></label><label class="agent-protection-checkbox"><input type="checkbox" data-protection-field="realtime" '+(policy.realtime?'checked':'')+'>Maintenir la surveillance WolfGuard</label><label class="agent-protection-checkbox"><input type="checkbox" data-protection-field="firewall" '+(policy.firewall?'checked':'')+'>Maintenir le pare-feu activé</label><p class="agent-record-caption">Observer suspend les analyses automatiques WolfGuard et conserve les protections du système.</p><div class="agent-protection-actions"><button type="submit" class="settings-btn primary" '+(!draft?'disabled':'')+'>Enregistrer la politique</button>'+(draft?'<button type="button" class="settings-btn" data-discard-protection>Annuler les modifications</button>':'')+'</div></fieldset></form>'+(draft&&row?.revision!==draftRevision?'<p class="agent-record-notice">La politique a changé sur le serveur. Annulez les modifications pour recharger sa nouvelle version.</p>':'')+'</section>';
+        html+='<section class="agent-record-card agent-protection-policy"><header><h3>'+settingsIcon('sliders-horizontal')+'Politique de sécurité</h3></header><form data-protection-policy><fieldset '+(disabled?'disabled':'')+'><label>Mode de protection<select data-protection-field="mode"><option value="protect" '+(policy.mode==='protect'?'selected':'')+'>Protéger</option><option value="observe" '+(policy.mode==='observe'?'selected':'')+'>Observer</option></select></label><label class="agent-protection-checkbox"><input type="checkbox" data-protection-field="realtime" '+(policy.realtime?'checked':'')+'>Maintenir la surveillance WolfGuard</label><label class="agent-protection-checkbox"><input type="checkbox" data-protection-field="firewall" '+(policy.firewall?'checked':'')+'>Maintenir le pare-feu activé</label><p class="agent-record-caption"><b>Cette politique est la même pour tous les postes</b> : la modifier la change partout.</p><p class="agent-record-caption">Observer suspend les analyses automatiques WolfGuard et conserve les protections du système.</p><div class="agent-protection-actions"><button type="submit" class="settings-btn primary" '+(!draft?'disabled':'')+'>Enregistrer la politique</button>'+(draft?'<button type="button" class="settings-btn" data-discard-protection>Annuler les modifications</button>':'')+'</div></fieldset></form>'+(draft&&row?.revision!==draftRevision?'<p class="agent-record-notice">La politique a changé sur le serveur. Annulez les modifications pour recharger sa nouvelle version.</p>':'')+'</section>';
         const monitor=row?.snapshot?.systemMonitor;
         if(monitor)html+='<details class="agent-record-disclosure" data-protection-disclosure="system" '+(opened.has('system')?'open':'')+'><summary>Surveillance système</summary><dl>'+[['Processus',monitor.processes],['Services',monitor.services],['Connexions',monitor.connections],['Éléments au démarrage',monitor.startupEntries],['Journaux accessibles',(monitor.eventLogs||[]).join(', ')||'Aucun confirmé']].map(([name,value])=>'<div><dt>'+name+'</dt><dd>'+esc(String(value))+'</dd></div>').join('')+'</dl>'+(monitor.limitations||[]).map(value=>'<p class="agent-record-caption">'+esc(value)+'</p>').join('')+'</details>';
         if(commands.length)html+='<section class="agent-protection-history"><h4>Dernières actions</h4>'+commands.map(command=>'<div><span><strong>'+esc(actionName(command.action))+'</strong><small>'+esc(command.result?.message||time(command.createdAt))+'</small></span>'+(command.action==='collect-logs'&&command.status==='completed'&&command.result?.hasLogs?'<button type="button" class="settings-btn" data-protection-logs="'+esc(command.id)+'">Voir le journal</button>':'')+'<span class="agent-protection-state" data-state="'+esc(command.status)+'">'+esc(states[command.status]||command.status)+'</span></div>').join('')+'</section>';
@@ -13492,21 +13492,25 @@ const agentsWorkspace = (() => {
       const boot=inventory?.bootTime&&Number.isFinite(Date.parse(inventory.bootTime))?Date.parse(inventory.bootTime):0,days=boot?Math.floor((Date.now()-boot)/86400000):null;
       return '<div class="agent-resources-block"><div class="agent-resource-line"><span>Mémoire</span><b>'+(inventory?.memoryBytes?GIB(inventory.memoryBytes):'Non renseignée')+'</b></div><div class="agent-resource-line"><span>Allumé depuis</span><b>'+(days===null?'Non renseigné':days<1?'aujourd’hui':days+' jour'+(days>1?'s':''))+'</b></div>'+drives+'</div>';
     }
-    function detailCards(agent,snapshot,endpoint,fields){
-      const inv=snapshot?.inventory,posture=snapshot?.posture,monitor=snapshot?.systemMonitor,known=value=>value>=0?value:null;
-      const card=(title,body)=>'<section class="agent-record-card agent-detail-card"><header><h3>'+title+'</h3></header>'+body+'</section>';
-      const boot=inv?.bootTime&&Number.isFinite(Date.parse(inv.bootTime))?timestamp(Date.parse(inv.bootTime)):null;
-      return '<div class="agent-details-grid">'
-        +card('Système',fields([['Système',inv?.os||workspaceAgents.platformName(agent.platform)],['Version',inv?.osVersion],['Architecture',inv?.architecture],['Dernier démarrage',boot],['Domaine',inv?.domain?inv.domain+(inv.domainJoined?' (domaine)':' (groupe de travail)'):null],['Session ouverte',inv?.username||'Aucune session interactive']]))
+    // Poste information only: identity, network, hardware, agent. No security content here.
+    function infoCards(agent,snapshot,endpoint,fields){
+      const inv=snapshot?.inventory,boot=inv?.bootTime&&Number.isFinite(Date.parse(inv.bootTime))?timestamp(Date.parse(inv.bootTime)):null;
+      const card=(title,body,extra='')=>'<section class="agent-record-card agent-info-card'+extra+'"><header><h3>'+title+'</h3></header>'+body+'</section>';
+      const adapters=(inv?.adapters||[]).map(row=>[row.name||'Carte réseau',[row.mac,row.speed].filter(Boolean).join(' · ')||null]);
+      return '<div class="agent-info-grid">'
+        +card('Identité',fields([['Nom du poste',inv?.hostname||agent.name],['Système',[inv?.os||workspaceAgents.platformName(agent.platform),inv?.osVersion].filter(Boolean).join(' · ')],['Architecture',inv?.architecture],['Utilisateur connecté',inv?.username||'Aucune session interactive'],['Domaine',inv?.domain?inv.domain+(inv.domainJoined?' (domaine)':' (groupe de travail)'):null],['Section',groups.name(groups.groupOf(agent.id))],['Dernier démarrage',boot]]),' agent-record-general')
+        +card('Réseau',fields([['Adresse IP publique',snapshot?.publicIp||null],['Adresses IP privées',(inv?.addresses||[]).join(' · ')||null],['Passerelle',inv?.gateway||null],['Serveurs DNS',(inv?.dnsServers||[]).join(' · ')||null],...adapters]))
         +card('Matériel',fields([['Fabricant / modèle',[inv?.manufacturer,inv?.model].filter(Boolean).join(' ')],['Processeur',inv?.cpu],['Cœurs logiques',inv?.logicalProcessors||null]])+resourcesHTML(inv))
-        +card('Réseau',fields([['Adresses IP',(inv?.addresses||[]).join(' · ')||null],['Ports en écoute',posture?known(posture.listeningPorts):null],['Connexions établies',monitor?monitor.connections:null]]))
-        +card('Activité du système',fields([['Processus',monitor?monitor.processes:null],['Services',monitor?monitor.services:null],['Éléments au démarrage',monitor?monitor.startupEntries:null],['Administrateurs locaux',posture?known(posture.localAdmins):null]]))
-        +card('Agent',fields([['Version installée',agent.version?agent.version.slice(0,12):null,'version'],['Mises à jour',agent.capabilities?.includes('auto-update-v1')?'Automatiques':'Manuelles'],['Dernier contact',timestamp(agent.lastSeen)],['Dernier relevé',timestamp(endpoint?.collectedAt)],['Identifiant',agent.id.slice(0,12)+'…']]))
+        +card('Agent',fields([['Version installée',agent.version?agent.version.slice(0,12):null,'version'],['Mises à jour',agent.capabilities?.includes('auto-update-v1')?'Automatiques':'Manuelles'],['Dernier contact',timestamp(agent.lastSeen)],['Dernier relevé',timestamp(endpoint?.collectedAt)],['Identifiant',agent.id.slice(0,12)+'…']])+updateHTML(agent,{record:true}),' agent-record-maintenance')
         +'</div>';
+    }
+    function systemActivityCard(snapshot,fields){
+      const posture=snapshot?.posture,monitor=snapshot?.systemMonitor,known=value=>value>=0?value:null;
+      return '<section class="agent-record-card agent-info-card agent-details-single"><header><h3>Activité du système</h3></header>'+fields([['Processus',monitor?monitor.processes:null],['Services',monitor?monitor.services:null],['Éléments au démarrage',monitor?monitor.startupEntries:null],['Connexions établies',monitor?monitor.connections:null],['Ports en écoute',posture?known(posture.listeningPorts):null],['Administrateurs locaux',posture?known(posture.localAdmins):null]])+'</section>';
     }
     // Compliance tab: score, then each check with its explanation and the advice to fix it.
     const CHECK_ICON={pass:'✓',warn:'!',fail:'✕',unknown:'?'},GRADE_LABEL={good:'Conforme',fair:'À améliorer',poor:'Non conforme',unknown:'Non évaluable'};
-    function complianceHTML(compliance,agent,snapshot,edrAllowed){
+    function complianceHTML(compliance,agent,snapshot,edrAllowed,extra=''){
       const inventory=snapshot?.inventory,gib=value=>(value/1073741824).toFixed(value>=10737418240?0:1)+' Go';
       const groupsHTML=COMPLIANCE_GROUPS.map(([id,label])=>{
         const rows=compliance.checks.filter(check=>check.group===id);if(!rows.length)return '';
@@ -13517,7 +13521,7 @@ const agentsWorkspace = (() => {
       const collected=protections.get(agent.id)?.collectedAt;
       return '<div class="agent-record-page-heading"><h3>Conformité du poste</h3><span class="agent-record-report-time">'+settingsIcon('clock')+'<span>'+esc(snapshot&&collected?'Relevé du '+timestamp(collected):'Aucun relevé récent')+'</span></span></div>'
         +'<section class="agent-compliance-summary" data-grade="'+compliance.grade+'"><div class="agent-compliance-ring" style="--score:'+(compliance.score??0)+'%" role="img" aria-label="Score de conformité '+(compliance.score===null?'indisponible':compliance.score+' sur 100')+'"><strong>'+(compliance.score===null?'—':compliance.score)+'</strong><small>/ 100</small></div><div class="agent-compliance-verdict"><strong>'+GRADE_LABEL[compliance.grade]+'</strong><p>'+(compliance.score===null?'Le poste n’a remonté aucune information exploitable pour le moment.':compliance.checked+' contrôle'+(compliance.checked>1?'s':'')+' évalué'+(compliance.checked>1?'s':'')+' sur '+compliance.total+(compliance.counts.unknown?' · '+compliance.counts.unknown+' non confirmé'+(compliance.counts.unknown>1?'s':'')+' par l’agent':'')+'.')+'</p><div class="agent-compliance-counts"><span data-status="pass">'+compliance.counts.pass+' conforme'+(compliance.counts.pass>1?'s':'')+'</span><span data-status="warn">'+compliance.counts.warn+' à surveiller</span><span data-status="fail">'+compliance.counts.fail+' non conforme'+(compliance.counts.fail>1?'s':'')+'</span></div></div>'+'</section>'
-        +'<div class="agent-compliance-groups">'+groupsHTML+'</div>';
+        +extra+'<div class="agent-compliance-groups">'+groupsHTML+'</div>';
     }
     // Software tab: loaded on demand (the list is stored apart from the protection report) and filtered locally.
     let softwareView={id:null,loading:false,error:'',data:null,query:'',at:0};
@@ -13589,23 +13593,15 @@ const agentsWorkspace = (() => {
         <div class="agent-record-content">
           ${stale||!agent.online?'<p class="agent-record-notice">'+(stale?'Le service est indisponible. Les états restent à confirmer.':'Poste hors ligne. Les protections actuelles ne sont pas confirmées.')+'</p>':''}
           <section ${panel('overview')}>
-          <section class="agent-record-hero agent-summary" data-connection="${stale?'unknown':agent.online?'online':'offline'}" data-health="${status.health}">
-            <div class="agent-summary-line">
-              <span class="agent-chip" data-tone="${stale?'neutral':agent.online?'good':'bad'}">${connected}</span><span class="agent-chip" data-tone="${status.health==='protected'?'good':status.health==='attention'?'bad':'neutral'}">${esc(status.label)}</span><span class="agent-chip">${esc(workspaceAgents.platformName(agent.platform))}</span><span class="agent-chip">${esc(groups.name(groups.groupOf(agent.id)))}</span>${agent.version?'<span class="agent-chip">Agent '+esc(agent.version.slice(0,8))+'</span>':''}
-              <span class="agent-summary-meta">Dernier contact ${esc(timestamp(agent.lastSeen))}</span>
-            </div>
-            <div class="agent-summary-kpis">
-              <div class="agent-record-posture" style="--score:${compliance.score??0}%" data-score="${compliance.score??0}" data-grade="${compliance.grade}" role="img" aria-label="Conformité ${compliance.score===null?'indisponible':compliance.score+' sur 100'}"><strong>${compliance.score===null?'—':compliance.score}</strong><small>conformité</small></div>
-              <div class="agent-record-counters">
+            <div class="agent-summary-line agent-overview-line"><span class="agent-chip" data-tone="${stale?'neutral':agent.online?'good':'bad'}">${connected}</span><span class="agent-chip">${esc(workspaceAgents.platformName(agent.platform))}</span><span class="agent-chip">${esc(groups.name(groups.groupOf(agent.id)))}</span>${agent.version?'<span class="agent-chip">Agent '+esc(agent.version.slice(0,8))+'</span>':''}<span class="agent-summary-meta">Dernier contact ${esc(timestamp(agent.lastSeen))}</span></div>
+            ${infoCards(agent,snapshot,endpoint,fields)}
+            ${(snapshot?.warnings||[]).map(message=>'<p class="agent-record-notice">'+esc(message)+'</p>').join('')}
+          </section>
+          <section ${panel('compliance')}>${complianceHTML(compliance,agent,snapshot,edrAllowed,`<div class="agent-summary agent-summary-figures"><div class="agent-summary-kpis"><div class="agent-record-counters">
                 <div data-metric="alerts" data-alert="${status.alerts>0}" data-known="${Number.isSafeInteger(status.alerts)&&status.alerts>=0}"><strong>${metric(status.alerts)}</strong><span>${settingsIcon('circle-alert')}Alertes ouvertes</span></div>
                 <div data-metric="blocks" data-known="${Number.isSafeInteger(endpoint?.blocks)&&endpoint.blocks>=0}"><strong>${metric(endpoint?.blocks)}</strong><span>${settingsIcon('lock')}Blocages · 24 h</span></div>
                 <div data-metric="threats" data-alert="${snapshot?.activeThreats>0}" data-known="${Number.isSafeInteger(snapshot?.activeThreats)&&snapshot.activeThreats>=0}"><strong>${metric(snapshot?.activeThreats)}</strong><span>${settingsIcon('shield-alert')}Menaces actives</span></div>
-              </div>
-            </div>
-          </section>
-            ${prioritiesHTML(compliance,agent,snapshot)}
-            <div class="agent-record-overview">
-              <section class="agent-record-card agent-record-protection">
+              </div></div></div>${prioritiesHTML(compliance,agent,snapshot)}<div class="agent-record-overview agent-record-overview-single">              <section class="agent-record-card agent-record-protection">
                 ${sectionHeading('shield-check','Protection du poste')}
                 <div class="agent-record-section-label"><h4>Protection du système</h4><span>${esc(snapshot?.provider||'Fournisseur non confirmé')}</span></div>
                 <div class="agent-record-checks">
@@ -13616,17 +13612,7 @@ const agentsWorkspace = (() => {
                   <div class="agent-record-antivirus-state" data-av-state="${ownState}"><span aria-hidden="true">${settingsIcon('shield')}</span><strong>${esc(ownLabel)}</strong></div>
                   ${fields([['Moteur',own?.installed?own.engineVersion||'Version non renseignée':own?'Non installé':'Non confirmé'],['Dernière analyse',own?.lastScanAt?timestamp(own.lastScanAt):'Non renseignée'],['Quarantaine',own?count(own.quarantineTotal||own.quarantine?.length||0)+' fichier(s)':'Non confirmée'],['Signatures mises à jour',own?.signatureAt?timestamp(own.signatureAt):'Non renseignées']])}
                 </section>
-              </section>
-              <section class="agent-record-card agent-record-general agent-record-maintenance">
-                ${sectionHeading('monitor','Poste et agent')}
-                ${fields([['Nom du poste',snapshot?.inventory?.hostname||agent.name],['Utilisateur connecté',snapshot?.inventory?.username||'Aucune session interactive remontée'],['Domaine',snapshot?.inventory?.domain],['Adresse IP',(snapshot?.inventory?.addresses||[])[0]],['Système',snapshot?.inventory?.os||workspaceAgents.platformName(agent.platform),'info'],['Version',agent.version?.slice(0,12)||'Non remontée','version'],['Mises à jour',agent.capabilities?.includes('auto-update-v1')?'Automatiques (5 min)':'Manuelles'],['Politique configurée',policy?policy.mode==='protect'?'Protection':'Observation':edrAllowed?'Non renseignée':'Accès non accordé',policy?'info':null],['Dernier contact',timestamp(agent.lastSeen)]])}
-                ${resourcesHTML(snapshot?.inventory)}
-                ${updateHTML(agent,{record:true})}
-              </section>
-            </div>
-            ${(snapshot?.warnings||[]).map(message=>'<p class="agent-record-notice">'+esc(message)+'</p>').join('')}
-          </section>
-          <section ${panel('compliance')}>${complianceHTML(compliance,agent,snapshot,edrAllowed)}</section>
+              </section></div>`)}</section>
           ${edrAllowed&&!agent.local?'<section '+panel('vulns')+'><div class="agent-record-page-heading"><h3>Vulnérabilités des logiciels</h3></div><div data-agent-vulns></div></section><section '+panel('timeline')+'><div class="agent-record-page-heading"><h3>Chronologie du poste</h3></div><div data-agent-timeline></div></section>':''}
           ${edrAllowed&&!agent.local?'<section '+panel('software')+'><div class="agent-record-page-heading"><h3>Logiciels installés</h3></div><div data-agent-software></div></section>':''}
           ${edrAllowed&&!agent.local?'<section '+panel('protection')+'><div class="agent-record-page-heading"><h3>Protection du poste</h3></div><div data-agent-protection></div></section><section '+panel('quarantine')+'><div class="agent-record-page-heading"><h3>Quarantaine</h3></div><div data-agent-quarantine></div></section><section '+panel('journal')+'><div class="agent-record-page-heading"><h3>Journal de l’agent</h3></div><div data-agent-journal></div></section>':''}
@@ -13637,11 +13623,11 @@ const agentsWorkspace = (() => {
             <section class="agent-record-card">${sectionHeading('scan','Analyse et protection')}<div class="agent-details-actions">${actions.filter(a=>!a.mode&&a.id!=='edr').map(tool).join('')}</div></section>
           </section>
           <section ${panel('details')} class="agent-record-details">
-            <div class="agent-record-page-heading"><h3>Le poste en détail</h3></div>
-            ${detailCards(agent,snapshot,endpoint,fields)}
+            <div class="agent-record-page-heading"><h3>Détails techniques</h3></div>
+            ${systemActivityCard(snapshot,fields)}
             <h4 class="agent-details-advanced">Avancé</h4>
             <details id="agentDetailsPolicy" class="agent-record-disclosure" ${policyOpen?'open':''}>
-              <summary>Politique EDR configurée</summary>
+              <summary>Politique de sécurité (commune à tous les postes)</summary>
               ${fields([['Mode demandé',policy?policy.mode==='protect'?'Protéger et maintenir les protections':'Observer les protections existantes':edrAllowed?'Non renseigné':'Accès non accordé'],['Surveillance WolfGuard',policy?policy.realtime?'Demandé':'Non demandé':'Non renseigné'],['Maintien du pare-feu',policy?policy.firewall?'Demandé':'Non demandé':'Non renseigné'],['Révision demandée',count(endpoint?.revision)],['Révision appliquée confirmée',count(snapshot?.appliedRevision)]])}
               <p class="agent-record-caption">Les réglages demandés ne prouvent pas leur application par l’agent.</p>
             </details>
