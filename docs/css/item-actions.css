@@ -175,3 +175,18 @@
   .reader-tools .reader-item-actions .item-action-label, .detail-actions .item-action-label { display: none; }
   .reader-tools .reader-item-actions .item-delete-btn, .detail-actions .item-delete-btn { margin-left: 0; }
 }
+/* Row actions share one look: the main action is tinted like the others instead of a solid block. */
+.workspace-item-actions .item-action-button.primary {
+  background: color-mix(in srgb, var(--section-accent, var(--accent)) 16%, #141a21);
+  border: 1px solid color-mix(in srgb, var(--section-accent, var(--accent)) 55%, transparent);
+  color: var(--section-accent, var(--accent))
+}
+
+.workspace-item-actions .item-action-button.primary:hover:enabled {
+  background: color-mix(in srgb, var(--section-accent, var(--accent)) 28%, #141a21);
+  border-color: var(--section-accent, var(--accent))
+}
+
+.workspace-item-actions .item-action-button.secondary:not(.item-delete-btn) {
+  border: 1px solid #333e49
+}
