@@ -1,7 +1,7 @@
 {
   "format": "wolfguard-agent-build",
   "version": 2,
-  "sourceSha256": "cfe8f8863d5d6bb9f78a9fdb422940c857ddc5ae4fbdf1c70523fd09b251af1e",
-  "exeSha256": "d845bc6e4b070601a49e6ddf4756e82d7a083215e8f2c6626b408158666dc4d4",
-  "payloadSha256": "d6ae8be09c5e090b1ed77f12bfcc944d51da752bb51e7c7bca070d6d036ecde0"
+  "sourceSha256": "e24ab9c67a4decaec39091568d95c13cd186e22bee4e569e984ebaa9ffc5ef2f",
+  "exeSha256": "3217f9e5c2c9124b895fc8b84524e491d43b942f2e8c3084834054575e892049",
+  "payloadSha256": "691591ab62b6e93d577531e6a29756e33facc79414aa3add61866713c21aefad"
 }

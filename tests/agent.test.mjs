@@ -11,6 +11,7 @@ import {fileURLToPath} from 'node:url';
 import {PassThrough} from 'node:stream';
 import {desktopAgent,runAgent} from '../agent/agent.mjs';
 import {selfUninstall} from '../agent/self-uninstall.mjs';
+import {pollIntervalSeconds} from '../server/lib/wolfguard/presence.mjs';
 import {mkdtempSync,readdirSync as listDirectory,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {evaluateSecurity} from '../agent/security-rules.mjs';
@@ -301,6 +302,23 @@ test('the agent removes itself once when the server says it was retired, from ei
     protectionRunner:async()=>{},retiredHandler:async({client:received})=>{handled++;assert.equal(received,client);return {done:true};}});
   assert.equal(handled,1,'one removal even though several loops may learn it');
   assert.ok(statuses.includes('stopped'));
+});
+
+test('the server tells agents how often to come back: near-live for a small fleet, within the free budget for a large one',async()=>{
+  assert.equal(pollIntervalSeconds(0),30);
+  assert.equal(pollIntervalSeconds(2),30,'two postes are polled every thirty seconds');
+  assert.equal(pollIntervalSeconds(20),90);
+  assert.equal(pollIntervalSeconds(100),450);
+  assert.equal(pollIntervalSeconds(200),900,'the largest fleet keeps the historic fifteen minutes');
+  assert.equal(pollIntervalSeconds(5000),900,'never slower than fifteen minutes');
+  // Whatever the interval, a day of polling must stay under the free daily write budget (about three writes per cycle).
+  for(const agents of [1,2,10,50,200])assert.ok(agents*86400/pollIntervalSeconds(agents)*3<=100000*0.7,agents+' agents stay within the free tier');
+  const s=await setup();try{
+    const agent=await s.pair('Poste rapide','linux');
+    const answer=await (await s.api('agent/poll',{capabilities:['network-scan-v3']},agent.auth)).json();
+    assert.equal(answer.nextPollSeconds,30);
+    assert.equal(answer.job,null);
+  }finally{s.env.DB.db.close();}
 });
 
 test('agent pairing is one-use, scoped, encrypted, revocable and separate from vault sessions',async()=>{
