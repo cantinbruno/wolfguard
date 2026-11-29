@@ -791,7 +791,7 @@ const agentsWorkspace = (() => {
                 ${fields([['Nom du poste',snapshot?.inventory?.hostname||agent.name],['Utilisateur connecté',snapshot?.inventory?.username||'Aucune session interactive remontée'],['Compte de l’agent',snapshot?.inventory?.agentUser],['Domaine',snapshot?.inventory?.domain],['Système',snapshot?.inventory?.os||workspaceAgents.platformName(agent.platform),'info'],['Version',agent.version?.slice(0,12)||'Non remontée','version'],['Mises à jour',agent.capabilities?.includes('auto-update-v1')?'Automatiques (5 min)':'Manuelles'],['Politique configurée',policy?policy.mode==='protect'?'Protection':'Observation':edrAllowed?'Non renseignée':'Accès non accordé',policy?'info':null],['Dernier contact',timestamp(agent.lastSeen)]])}
                 ${updateHTML(agent,{record:true})}
               </section>
-            </div>
+            </div>
             ${(snapshot?.warnings||[]).map(message=>'<p class="agent-record-notice">'+esc(message)+'</p>').join('')}
           </section>
           <section ${panel('compliance')}>${complianceHTML(compliance,agent,snapshot,edrAllowed)}</section>
