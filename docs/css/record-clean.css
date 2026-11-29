@@ -1,0 +1,60 @@
+/* Vue d'ensemble : une ligne d'état, une bande de chiffres, des listes simples. Rien de décoratif. */
+.agent-record-hero.agent-summary{display:grid;grid-template-columns:minmax(0,1fr);grid-template-areas:none;gap:14px;margin:0 0 18px;padding:0;border:0;border-radius:0;background:none;box-shadow:none}
+.agent-summary-line{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.agent-summary-meta{margin-left:6px;font-size:.8125rem;color:var(--ui-muted,#8793a8)}
+.agent-chip{padding:3px 11px;font-size:.75rem;font-weight:600;border-radius:999px}
+.agent-summary-kpis{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:stretch;border:1px solid var(--agents-line,#2c4056);border-radius:12px;background:var(--ui-sidebar,#101c2b);overflow:hidden}
+.agent-summary .agent-record-posture{grid-area:auto;display:grid;place-content:center;justify-items:center;width:112px;height:auto;min-height:108px;border-radius:0;border-right:1px solid var(--agents-line,#2c4056);background:none;position:relative}
+.agent-summary .agent-record-posture::before{content:"";position:absolute;inset:42% auto auto 50%;width:64px;height:64px;transform:translate(-50%,-50%);border-radius:50%;background:radial-gradient(closest-side,var(--ui-sidebar,#101c2b) 76%,transparent 78%),conic-gradient(#3ecf8e var(--score),rgba(127,127,127,.25) 0)}
+.agent-summary .agent-record-posture[data-grade=fair]::before{background:radial-gradient(closest-side,var(--ui-sidebar,#101c2b) 76%,transparent 78%),conic-gradient(#f2c14e var(--score),rgba(127,127,127,.25) 0)}
+.agent-summary .agent-record-posture[data-grade=poor]::before{background:radial-gradient(closest-side,var(--ui-sidebar,#101c2b) 76%,transparent 78%),conic-gradient(#ff6b7a var(--score),rgba(127,127,127,.25) 0)}
+.agent-summary .agent-record-posture strong{position:relative;margin-top:-10px;font-size:1.25rem;line-height:1}
+.agent-summary .agent-record-posture small{position:absolute;bottom:8px;font-size:.6875rem;color:var(--ui-muted,#8793a8)}
+.agent-summary .agent-record-counters{grid-area:auto;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:0;padding:0;border:0;gap:0}
+.agent-summary .agent-record-counters>div,.agent-summary .agent-record-counters>button{display:grid;align-content:center;justify-items:start;gap:4px;padding:16px 22px;border:0;border-left:1px solid var(--agents-line,#2c4056);border-radius:0;background:none;text-align:left;color:inherit;font:inherit}
+.agent-summary .agent-record-counters>:first-child{border-left:0}
+.agent-summary .agent-record-counters strong{font-size:1.625rem;font-weight:600;line-height:1}
+.agent-summary .agent-record-counters span{display:flex;align-items:center;gap:6px;font-size:.8125rem;color:var(--ui-muted,#8793a8)}
+.agent-summary .agent-record-counters button{cursor:pointer}
+.agent-summary .agent-record-counters button:hover{background:color-mix(in srgb,var(--ui-text,#e6edf6) 5%,transparent)}
+.agent-summary .agent-record-hero-actions{display:flex;flex-wrap:wrap;gap:8px}
+.agent-summary .agent-record-hero-actions button{padding:6px 14px;border:1px solid var(--agents-line,#2c4056);border-radius:8px;background:none;color:var(--ui-text,#e6edf6);font:inherit;font-size:.8125rem;font-weight:500;cursor:pointer}
+.agent-summary .agent-record-hero-actions button:hover:not(:disabled){background:color-mix(in srgb,var(--ui-text,#e6edf6) 6%,transparent)}
+.agent-summary .agent-record-hero-actions button:disabled{opacity:.4;cursor:default}
+
+/* Priorités : une liste, sans titre décoré */
+.agent-priorities{border-radius:12px;margin:0 0 18px}
+.agent-priorities>header{min-height:44px}
+.agent-priorities>header h3>span{display:none}
+.agent-priorities ul{padding:2px 6px 6px}
+.agent-priorities li{padding:10px 10px}
+.agent-priorities[data-state=clean]{background:color-mix(in srgb,#3ecf8e 6%,var(--ui-sidebar,#101c2b))}
+.agent-priorities[data-state=clean]>header{display:none}
+.agent-priorities-empty{padding:14px 16px;font-size:.875rem}
+
+/* Protection : des lignes, pas des tuiles */
+.agent-record-overview{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px;align-items:start}
+.agent-record-card>header h3>span{display:none}
+.agent-record-checks{display:block;padding:4px 16px 8px}
+.agent-record-checks>div{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 0;border:0;border-bottom:1px solid color-mix(in srgb,var(--agents-line,#2c4056) 60%,transparent);border-radius:0;background:none}
+.agent-record-checks>div:last-child{border-bottom:0}
+.agent-record-checks>div>span{font-size:.875rem;color:var(--ui-text,#e6edf6)}
+.agent-record-checks>div strong{width:auto;padding:0;border:0;background:none;font-size:.875rem;font-weight:600;border-radius:0}
+.agent-record-checks>[data-check=enabled] strong{color:#7fe0b0}
+.agent-record-checks>[data-check=disabled] strong{color:#ff9aa4;background:none;border:0}
+.agent-record-checks>[data-check=passive] strong{color:#f3dc78}
+.agent-record-checks>[data-check=unknown] strong,.agent-record-checks>[data-check=unsupported] strong{color:var(--ui-muted,#8793a8)}
+.agent-record-section-label{padding:10px 16px 4px}
+.agent-record-section-label h4{font-size:.6875rem;letter-spacing:.1em}
+.agent-record-antivirus{border-top:1px solid color-mix(in srgb,var(--agents-line,#2c4056) 60%,transparent);padding-bottom:12px}
+.agent-record-antivirus-state{padding:2px 16px 8px}
+.agent-protection-shortcuts{padding:0 16px 6px}
+.agent-record-card dl>div{padding:10px 0}
+@media(max-width:1000px){.agent-record-overview{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:700px){
+  .agent-summary-kpis{grid-template-columns:minmax(0,1fr)}
+  .agent-summary .agent-record-posture{width:auto;min-height:84px;border-right:0;border-bottom:1px solid var(--agents-line,#2c4056)}
+  .agent-summary .agent-record-counters{grid-template-columns:minmax(0,1fr)}
+  .agent-summary .agent-record-counters>div,.agent-summary .agent-record-counters>button{border-left:0;border-top:1px solid var(--agents-line,#2c4056);grid-template-columns:auto 1fr;align-items:center;gap:12px;padding:12px 16px}
+  .agent-summary .agent-record-counters>:first-child{border-top:0}
+}
