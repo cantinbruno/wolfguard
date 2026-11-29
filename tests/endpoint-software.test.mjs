@@ -180,3 +180,19 @@ test('installed software is matched against CERT-FR bulletins, cached per softwa
     assert.equal((await s.api('edr/vulnerabilities?id=' + agent.id, undefined, null)).status, 401);
   } finally { await s.close?.(); }
 });
+
+test('a single failed logon reported by an older agent is information, not an alert', () => {
+  const now = Date.now();
+  const event = (id, title, status) => ({id, occurredAt: now - 1000, provider: 'WolfGuard · journal Security', title, detail: '', resource: '', status, severity: 'medium'});
+  const snapshot = endpointSnapshot({collectedAt: now, platform: 'win32', events: [
+    event('a', 'Échec de connexion au système', 'alert'),
+    event('b', 'Tentatives de connexion répétées depuis une même adresse', 'alert'),
+    event('c', 'Journal de sécurité effacé', 'alert')
+  ]}, now);
+  const by = id => snapshot.events.find(row => row.id === id);
+  assert.equal(by('a').status, 'info');
+  assert.equal(by('a').severity, 'low');
+  assert.equal(by('b').status, 'alert', 'a burst from one address stays an alert');
+  assert.equal(by('c').status, 'alert', 'a cleared log stays an alert');
+  assert.equal(snapshot.activeThreats, 2, 'only the relevant alerts count as active threats');
+});

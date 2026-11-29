@@ -93,13 +93,15 @@ try{
     if($shell -and ($office -or $encoded) -and $process.ParentProcessId -ne $byId[$PID].ParentProcessId){
       # Exclude our own fixed inventory shell; its command uses -File, never -EncodedCommand.
       $when=if($process.CreationDate){$process.CreationDate.ToUniversalTime().ToString('o')}else{(Get-Date).ToUniversalTime().ToString('o')}
-      $report.events+=@{id='wolfguard-process:'+([string]$process.ProcessId)+':'+$when;occurredAt=$when;provider='WolfGuard · surveillance système';title=if($office){'Interpréteur lancé par une application Office'}else{'Commande PowerShell encodée à vérifier'};resource=[string]$process.ExecutablePath;detail='Observation comportementale à examiner, sans verdict de malveillance. Processus : '+$process.Name+' ; parent : '+$parent.Name;status='alert';severity='medium'}
+      $report.events+=@{id='wolfguard-process:'+([string]$process.ProcessId)+':'+$when;occurredAt=$when;provider='WolfGuard · surveillance système';title=if($office){'Interpréteur lancé par une application Office'}else{'Commande PowerShell encodée à vérifier'};resource=[string]$process.ExecutablePath;detail='Observation comportementale à examiner, sans verdict de malveillance. Processus : '+$process.Name+' ; parent : '+$parent.Name;status=if($office){'alert'}else{'info'};severity=if($office){'medium'}else{'low'}}
     }
   }
 }catch{$report.systemMonitor.limitations+='Inventaire des processus indisponible.'}
 try{$report.systemMonitor.services=@(Get-CimInstance Win32_Service -Property Name,State).Count}catch{$report.systemMonitor.limitations+='Inventaire des services indisponible.'}
 try{$report.systemMonitor.connections=@(Get-NetTCPConnection -State Established -ErrorAction Stop).Count}catch{$report.systemMonitor.limitations+='Inventaire des connexions indisponible.'}
 try{$report.systemMonitor.startupEntries=@(Get-CimInstance Win32_StartupCommand).Count}catch{$report.systemMonitor.limitations+='Inventaire du démarrage indisponible.'}
+# Only relevant alerts: failed logons are grouped by source and reported once, when a network source keeps failing (see below).
+$failures=@()
 foreach($log in @(@{Name='System';Ids=@(7045,7040,104)},@{Name='Security';Ids=@(1102,4720,4732,4625)})){
   try{
     $logErrors=@()
@@ -107,11 +109,23 @@ foreach($log in @(@{Name='System';Ids=@(7045,7040,104)},@{Name='Security';Ids=@(
     if(@($logErrors|Where-Object{$_.FullyQualifiedErrorId -notlike 'NoMatchingEventsFound*'}).Count){throw 'LOG_UNAVAILABLE'}
     $report.systemMonitor.eventLogs+= $log.Name
     foreach($row in $rows){
+      if($row.Id -eq 4625){$failures+=$row;continue}
       $title=switch($row.Id){7045{'Nouveau service système installé'}7040{'Mode de démarrage du service modifié'}104{'Journal système effacé'}1102{'Journal de sécurité effacé'}4720{'Compte utilisateur créé'}4732{'Membre ajouté à un groupe local'}4625{'Échec de connexion au système'}default{'Événement système'}}
       $important=$row.Id -in @(104,1102,4625)
       $report.events+=@{id='wolfguard-log:'+$log.Name+':'+$row.RecordId+':'+$row.TimeCreated.ToUniversalTime().ToString('o');occurredAt=$row.TimeCreated.ToUniversalTime().ToString('o');provider='WolfGuard · journal '+$log.Name;title=$title;resource='';detail=([string]$row.Message).Substring(0,[Math]::Min(1600,([string]$row.Message).Length));status=if($important){'alert'}else{'info'};severity=if($important){'medium'}else{'info'}}
     }
   }catch{$report.systemMonitor.limitations+='Journal '+$log.Name+' inaccessible avec les droits du compte de service.'}
 }
+try{
+  # Failed logons are routine on any Windows machine (lock screen, mistyped passwords). A burst of at least five network
+  # or remote-desktop failures from one address within the observed window is the pattern worth an alert.
+  $bursts=@($failures|Where-Object{[int]$_.Properties[10].Value -in 3,10}|Group-Object{[string]$_.Properties[19].Value})
+  foreach($burst in $bursts){
+    if($burst.Count -ge 5 -and $burst.Name -and $burst.Name -notin @('-','::1','127.0.0.1')){
+      $bucket=[math]::Floor([DateTimeOffset]::UtcNow.ToUnixTimeSeconds()/600)
+      $report.events+=@{id='wolfguard-bruteforce:'+$burst.Name+':'+$bucket;occurredAt=(Get-Date).ToUniversalTime().ToString('o');provider='WolfGuard · journal Security';title='Tentatives de connexion répétées depuis une même adresse';resource=[string]$burst.Name;detail=[string]$burst.Count+' échecs de connexion réseau en moins de 2 minutes depuis '+$burst.Name+'. Possible tentative de deviner un mot de passe.';status='alert';severity='high'}
+    }
+  }
+}catch{}
 $report.events=@($report.events|Select-Object -First 100)
 $report|ConvertTo-Json -Depth 8 -Compress
