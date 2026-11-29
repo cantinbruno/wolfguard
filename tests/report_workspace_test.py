@@ -38,10 +38,7 @@ def run():
         page.locator('#newAccessCode').fill('12345678')
         page.locator('#webCancelPassword').click()
         expect(page.locator('#personalCodeForm')).to_have_count(0)
-        page.locator('#settings-tab-rights').click();page.locator('[data-rights-pane=advanced]').click()
-        expect(page.locator('#wgGroupsList')).to_contain_text('GG_Acces_Donnees_des_espaces_lecture')
-        page.locator('#wgGroupCategory').select_option('admin')
-        expect(page.locator('[data-access-group]')).to_have_count(1)
+        page.locator('#settings-tab-rights').click();expect(page.locator('#wgRightsNewGroup')).to_be_visible()
         for width in [1440, 850, 390, 320]:
             page.set_viewport_size({'width': width, 'height': 950})
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), width

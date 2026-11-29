@@ -1,113 +1,26 @@
 /* js/ui/workspace-groups.js */
 'use strict';
 
+// Shared loader of the access-group state (the screens live in workspace-rights.js and workspace-users.js).
 const workspaceGroups=(()=>{
-  let controller=null,leave=async()=>true;
   const request=(path='',value,signal)=>WolfGuardCloud.agentRequest('users/groups'+path,value,{signal});
   async function ensure(signal){
     await WolfGuardFleetGroups.create().load();
     let state=await request('',undefined,signal);
     if(!state.initialized&&WolfGuardCloud.isAdmin())state=await request('/bootstrap',{},signal);
     if(state.initialized&&!state.prepared&&WolfGuardCloud.isAdmin())state=await request('/prepare',{revision:state.revision},signal);
-    if(!state.initialized)throw new Error('Le propriétaire doit ouvrir les paramètres Groupes pour initialiser les autorisations.');
+    if(!state.initialized)throw new Error('Le propriétaire doit ouvrir les paramètres Droits pour initialiser les autorisations.');
     return state;
   }
-  function unmount(){controller?.abort();controller=null;leave=async()=>true;}
-  async function mount(root){
-    unmount();controller=new AbortController();const signal=controller.signal;
-    let state=null,users=[],selected=null,busy=false;
-    const live=()=>!signal.aborted&&root.isConnected,find=selector=>root.querySelector(selector),editor=()=>window.WolfGuardPermissionEditor;
-    root.classList.add('users-manager','groups-manager');
-    root.innerHTML=`<header class="settings-panel-head"><div><div class="settings-heading">${settingsIcon('users')}<h3>Groupes</h3></div><p>Quelques groupes métier suffisent : ajoute les membres et règle leurs autorisations. Les droits automatiques restent dans les catégories avancées.</p></div><div class="actions"><button type="button" class="settings-btn" id="wgGroupsAudit">Journal des droits</button><button type="button" class="settings-btn" id="wgGroupsRefresh">Actualiser</button><button type="button" class="settings-btn primary" id="wgGroupCreate">Nouveau groupe</button></div></header><p id="wgGroupsMessage" role="status"></p><div class="users-management-layout access-groups-workspace"><aside class="users-directory"><label>Rechercher un groupe<input type="search" id="wgGroupsSearch" placeholder="Nom du groupe"></label><label>Catégorie<select id="wgGroupCategory"><option value="custom">Groupes métier</option><optgroup label="Avancé · Groupes automatiques"><option value="admin">Administrateurs</option><option value="section">Droits par section</option><option value="fleet">Droits des postes</option><option value="action">Droits par action</option><option value="all">Tous les groupes</option></optgroup></select></label><p id="wgGroupsCount" class="access-feedback"></p><div id="wgGroupsList" class="users-account-list"></div></aside><section class="users-detail" id="wgAccessGroupDetail"><header class="access-group-heading"><h4 id="wgGroupName"></h4><div class="actions"><button type="button" class="settings-btn" id="wgGroupRename">Renommer</button><button type="button" class="settings-btn" id="wgGroupDuplicate">Dupliquer</button><button type="button" class="settings-btn" id="wgGroupRemove">Supprimer</button></div></header><div id="wgGroupOverview" class="group-overview"></div><nav class="group-pane-tabs" role="tablist" aria-label="Gestion du groupe"><button type="button" role="tab" data-group-pane="members" aria-controls="wgGroupMembers">Membres</button><button type="button" role="tab" data-group-pane="links" aria-controls="wgGroupNesting">Groupes liés</button><button type="button" role="tab" data-group-pane="permissions" aria-controls="wgGroupPermissionHost">Autorisations</button><button type="button" role="tab" data-group-pane="effective" aria-controls="wgGroupEffective">Vérifier un accès</button></nav><details class="access-group-members" id="wgGroupMembers"><summary>Membres du groupe</summary><p>Un utilisateur peut appartenir à plusieurs groupes. Chaque changement déconnecte ses sessions.</p><div id="wgGroupMemberList"></div><div class="actions"><select id="wgGroupAddMember" aria-label="Ajouter un membre"></select><button type="button" class="settings-btn" id="wgGroupAssign">Ajouter au groupe</button></div></details><details class="access-group-members" id="wgGroupNesting"><summary>Groupes membres et appartenance</summary><p>Les membres d’un groupe inclus reçoivent les autorisations du groupe qui le contient.</p><h5>Groupes membres</h5><div id="wgGroupNestedList"></div><div class="actions"><select id="wgGroupAddNested" aria-label="Inclure un groupe"></select><button type="button" class="settings-btn" id="wgGroupNest">Inclure</button></div><h5>Membre de</h5><div id="wgGroupParentList"></div><div class="actions"><select id="wgGroupAddParent" aria-label="Ajouter à un groupe d’accès"></select><button type="button" class="settings-btn" id="wgGroupJoin">Ajouter à ce groupe</button></div></details><details class="access-group-members" id="wgGroupEffective"><summary>Accès effectifs d’un utilisateur</summary><div class="actions"><select id="wgGroupEffectiveUser" aria-label="Utilisateur à vérifier"></select><button type="button" class="settings-btn" id="wgGroupCheckEffective">Vérifier les accès</button></div><div id="wgGroupEffectiveResult" aria-live="polite"></div></details><div id="wgGroupPermissionHost" data-permission-host></div></section></div>`;
-    let pane='members',category='custom';
-    const panels={members:'wgGroupMembers',links:'wgGroupNesting',permissions:'wgGroupPermissionHost',effective:'wgGroupEffective'};
-    function showPane(value){
-      pane=value;
-      for(const [name,id]of Object.entries(panels)){const panel=find('#'+id);panel.hidden=name!==pane;panel.setAttribute('role','tabpanel');if(panel.tagName==='DETAILS')panel.open=true;}
-      root.querySelectorAll('[data-group-pane]').forEach(button=>{const active=button.dataset.groupPane===pane;button.setAttribute('aria-selected',String(active));button.tabIndex=active?0:-1;});
-    }
-    find('.group-pane-tabs').onclick=event=>{const button=event.target.closest('[data-group-pane]');if(button)showPane(button.dataset.groupPane);};
-    find('.group-pane-tabs').onkeydown=event=>{const tabs=[...root.querySelectorAll('[data-group-pane]')],index=tabs.indexOf(event.target);if(index<0)return;const next=event.key==='ArrowRight'?(index+1)%tabs.length:event.key==='ArrowLeft'?(index+tabs.length-1)%tabs.length:event.key==='Home'?0:event.key==='End'?tabs.length-1:null;if(next!==null){event.preventDefault();showPane(tabs[next].dataset.groupPane);tabs[next].focus();}};
-    for(const [id,label]of [['wgGroupAddMember','Rechercher un utilisateur'],['wgGroupAddNested','Rechercher un groupe à inclure'],['wgGroupAddParent','Rechercher un groupe d’accès'],['wgGroupEffectiveUser','Rechercher le compte à vérifier']]){
-      const select=find('#'+id),input=document.createElement('input');input.type='search';input.placeholder=label;input.setAttribute('aria-label',label);input.className='group-selector-search';select.before(input);
-      input.oninput=()=>{const query=input.value.trim().toLocaleLowerCase();for(const option of select.options)option.hidden=!!option.value&&!option.textContent.toLocaleLowerCase().includes(query);select.value=[...select.options].find(option=>option.value&&!option.hidden)?.value||'';};
-    }
-    showPane(pane);
-    const message=(value,error=false)=>{if(live()){find('#wgGroupsMessage').textContent=value;find('#wgGroupsMessage').className=error?'access-error':'access-feedback';}};
-    leave=async()=>{if(busy||editor()?.isSaving(root))return false;return !editor()?.isDirty(root)||await appConfirm('Quitter les modifications non enregistrées du groupe ?', {title:'Modifications en cours',confirmLabel:'Quitter sans enregistrer'});};
-    const visibleGroups=()=>state.groups.filter(group=>(find('#wgGroupCategory').value==='all'||(group.presetKind||'custom')===find('#wgGroupCategory').value)&&group.name.toLocaleLowerCase().includes(find('#wgGroupsSearch').value.trim().toLocaleLowerCase()));
-    function list(){
-      const custom=state.groups.filter(group=>!group.preset).length;find('#wgGroupsCount').textContent=custom+' groupe(s) métier · '+(state.groups.length-custom)+' automatique(s) en vue avancée';
-      find('#wgGroupsList').innerHTML=visibleGroups().map(group=>'<button type="button" class="user-card users-account-row" data-access-group="'+esc(group.id)+'" aria-pressed="'+(selected===group.id)+'"><span class="users-account-copy"><strong>'+esc(group.name)+'</strong><small>'+group.memberIds.length+' membre(s) direct(s) · '+(group.effectiveMemberIds||group.memberIds).length+' effectif(s)</small></span></button>').join('')||'<p class="access-empty">Aucun groupe métier ici. Crée un groupe pour ton équipe ou choisis une catégorie avancée.</p>';
-    }
-    async function select(id){
-      if(!live()||busy||!await leave()||!live())return;
-      const group=state.groups.find(group=>group.id===id);if(!group)return;
-      selected=id;find('#wgAccessGroupDetail').hidden=false;editor().reset(root);list();find('#wgGroupName').textContent=group.name;find('#wgAccessGroupDetail').scrollTop=0;requestAnimationFrame(()=>{if(live())root.style.setProperty('--group-heading-height',find('.access-group-heading').offsetHeight+'px');});
-      find('#wgGroupOverview').innerHTML='<span class="group-kind">'+(group.preset?'Groupe d’accès automatique':'Groupe métier')+'</span><span><b>'+group.memberIds.length+'</b> membre(s) direct(s)</span><span><b>'+(group.effectiveMemberIds||group.memberIds).length+'</b> membre(s) effectif(s)</span>';
-      root.querySelectorAll('.group-selector-search').forEach(input=>{input.value='';});showPane(pane);
-      for(const name of ['Rename','Remove'])find('#wgGroup'+name).disabled=!!group.preset;
-      find('#wgGroupMemberList').innerHTML=users.filter(user=>group.memberIds.includes(user.id)).map(user=>'<div class="access-group-member"><span>'+esc(user.username)+'</span><button type="button" class="settings-btn" data-remove-group-member="'+esc(user.id)+'">Retirer</button></div>').join('')||'<p>Aucun membre.</p>';
-      find('#wgGroupAddMember').innerHTML='<option value="">Choisir un utilisateur…</option>'+users.filter(user=>user.role!=='admin'&&!group.memberIds.includes(user.id)).map(user=>'<option value="'+esc(user.id)+'">'+esc(user.username)+'</option>').join('');
-      find('#wgGroupAssign').disabled=find('#wgGroupAddMember').options.length<2;
-      const names=ids=>state.groups.filter(row=>ids.includes(row.id));
-      find('#wgGroupNestedList').innerHTML=names(group.includedGroupIds||[]).map(row=>'<div class="access-group-member"><span>'+esc(row.name)+'</span><button type="button" class="settings-btn" data-remove-nested="'+esc(row.id)+'">Retirer</button></div>').join('')||'<p>Aucun groupe inclus.</p>';
-      find('#wgGroupParentList').innerHTML=names(group.parentGroupIds||[]).map(row=>'<div class="access-group-member"><span>'+esc(row.name)+'</span><button type="button" class="settings-btn" data-remove-parent="'+esc(row.id)+'">Retirer l’appartenance</button></div>').join('')||'<p>Aucune appartenance.</p>';
-      function options(selector,ids){find(selector).innerHTML='<option value="">Choisir un groupe…</option>'+state.groups.filter(row=>row.id!==group.id&&!ids.includes(row.id)).map(row=>'<option value="'+esc(row.id)+'">'+esc(row.name)+'</option>').join('');}
-      options('#wgGroupAddNested',group.includedGroupIds||[]);options('#wgGroupAddParent',group.parentGroupIds||[]);
-      find('#wgGroupEffectiveUser').innerHTML='<option value="">Choisir un utilisateur…</option>'+users.map(user=>'<option value="'+esc(user.id)+'">'+esc(user.username)+'</option>').join('');
-      find('#wgGroupEffectiveResult')?.replaceChildren();
-      const inherited=users.filter(user=>(group.effectiveMemberIds||[]).includes(user.id)&&!group.memberIds.includes(user.id));
-      if(inherited.length)find('#wgGroupMemberList').insertAdjacentHTML('beforeend','<h5>Membres par imbrication</h5>'+inherited.map(user=>'<p>'+esc(user.username)+' <small>· hérité des groupes membres</small></p>').join(''));
-
-      if(group.preset){find('#wgGroupPermissionHost').innerHTML='<section class="access-group-preset"><h5>Groupe automatique</h5><p>'+(group.presetKind==='admin'?'Accès administrateur complet à l’application.':group.presetKind==='action'?'Autorisation : '+esc(group.actionLabel)+'. La consultation de la section est incluse.':group.presetKind==='fleet'?'Accès '+(group.level==='write'?'en écriture':'en lecture')+' à la section de postes correspondante.':'Accès '+(group.level==='write'?'en écriture':'en lecture')+' à cette section de l’application.')+'</p><small>Son nom et ses droits suivent automatiquement la section. Gère ses membres et ses groupes inclus.</small></section>';return;}
-      await editor().open(root,{id:group.id,username:group.name,role:'member',permissions:group.policy,permission_revision:state.revision},{signal,group:true,onSaved:async result=>{state=result;list();message('Droits du groupe enregistrés pour tous ses membres.');}});
-    }
-    async function refresh(){
-      if(busy||!await leave())return;
-      try{const values=await Promise.all([ensure(signal),WolfGuardCloud.agentRequest('users',undefined,{signal})]);if(!live())return;state=values[0];users=values[1].users;editor().reset(root);const rows=visibleGroups(),id=rows.some(group=>group.id===selected)?selected:rows[0]?.id;if(id)await select(id);else{selected=null;find('#wgAccessGroupDetail').hidden=true;list();}message('');}catch(error){message(error.message,true);}
-    }
-    async function change(operation,value,success){
-      if(busy||!state||!await leave())return;busy=true;const controls=new Map([...root.querySelectorAll('button,input,select')].map(element=>[element,element.disabled]));for(const element of controls.keys())element.disabled=true;find('#wgAccessGroupDetail').setAttribute('aria-busy','true');
-      try{const result=await request('/'+operation,{...value,revision:state.revision},signal);if(!live())return;if(result.reconnect){await lockApplication();return;}if(['create','duplicate'].includes(operation)){find('#wgGroupCategory').value='custom';selected=result.groups.find(group=>!state.groups.some(old=>old.id===group.id))?.id||selected;}state=result;editor().reset(root);busy=false;const next=visibleGroups().find(group=>group.id===selected)||visibleGroups()[0];if(next)await select(next.id);else{selected=null;find('#wgAccessGroupDetail').hidden=true;list();}message(success);}catch(error){message(error.message,true);}finally{busy=false;for(const [element,disabled]of controls)if(element.isConnected)element.disabled=disabled;if(live())find('#wgAccessGroupDetail').removeAttribute('aria-busy');}
-    }
-    find('#wgGroupNest').onclick=()=>{const id=find('#wgGroupAddNested').value;if(id)change('nest',{id:selected,groupIds:[id]},'Groupe inclus. Les membres héritent des autorisations.');};
-    find('#wgGroupJoin').onclick=()=>{const id=find('#wgGroupAddParent').value;if(id)change('nest',{id,groupIds:[selected]},'Appartenance ajoutée au groupe d’accès.');};
-    find('#wgGroupNestedList').onclick=event=>{const button=event.target.closest('[data-remove-nested]');if(button)change('unnest',{id:selected,groupIds:[button.dataset.removeNested]},'Groupe retiré.');};
-    find('#wgGroupParentList').onclick=event=>{const button=event.target.closest('[data-remove-parent]');if(button)change('unnest',{id:button.dataset.removeParent,groupIds:[selected]},'Appartenance retirée.');};
-    find('#wgGroupCheckEffective').onclick=async()=>{
-      const userId=find('#wgGroupEffectiveUser').value;if(!userId||busy)return;const button=find('#wgGroupCheckEffective');button.disabled=true;
-      try{const result=await request('/effective?userId='+encodeURIComponent(userId),undefined,signal);if(!live()||find('#wgGroupEffectiveUser').value!==userId)return;
-        find('#wgGroupEffectiveResult').innerHTML=(result.owner?'<p>Propriétaire protégé · tous les droits.</p>':'<p>'+result.groups.map(group=>esc(group.name)+' <small>('+(group.expired?'expiré':group.direct?'direct':'hérité')+')</small>').join(', ')+'</p>')+'<div class="permission-action-list">'+result.actions.map(action=>'<div class="permission-action-row" data-effective-action="'+esc(action.key)+'" data-allowed="'+action.allowed+'"><span><strong>'+esc(action.sectionLabel)+' · '+esc(action.label)+'</strong><small>'+esc(action.sources.map(source=>source.name+(source.effect==='deny'?' (refus)':'')).join(', ')||'Aucun groupe autorisant cette action')+'</small></span><strong>'+(result.owner?'Autorisé':action.denied?'Refus explicite':action.allowed?'Autorisé':'Non accordé')+'</strong></div>').join('')+'</div><h5>Périmètre des postes</h5>'+result.fleet.map(section=>'<p>'+esc(section.name)+' : '+esc(({read:'Lecture',write:'Écriture',deny:'Aucun accès'})[section.level])+'</p>').join('');
-      }catch(error){message(error.message,true);}finally{if(button.isConnected)button.disabled=false;}
-    };
-    find('#wgGroupCategory').onchange=async()=>{if(!state)return;if(!await leave()){find('#wgGroupCategory').value=category;return;}category=find('#wgGroupCategory').value;editor().reset(root);const next=visibleGroups()[0];if(next)await select(next.id);else{find('#wgAccessGroupDetail').hidden=true;list();}};
-    find('#wgGroupsSearch').oninput=()=>{if(state)list();};
-    find('#wgGroupsList').onclick=event=>{const button=event.target.closest('[data-access-group]');if(button)select(button.dataset.accessGroup);};
-    find('#wgGroupsRefresh').onclick=refresh;
-    find('#wgGroupsAudit').onclick=async()=>{
-      if(!await leave())return;
-      const previousPane=pane;editor().reset(root);find('#wgAccessGroupDetail').hidden=false;showPane('permissions');
-      await editor().audit(root,{signal,onClose:()=>{showPane(previousPane);if(selected)select(selected);else find('#wgAccessGroupDetail').hidden=true;}});
-    };
-    find('#wgGroupCreate').onclick=async()=>{const name=await appPrompt('Nom du groupe','',{title:'Nouveau groupe',confirmLabel:'Créer'});if(name!==null)await change('create',{name},'Groupe métier créé sans droits. Ajoute ses utilisateurs, puis rends-le membre des groupes d’accès nécessaires.');};
-    find('#wgGroupRename').onclick=async()=>{const group=state.groups.find(group=>group.id===selected),name=await appPrompt('Nom du groupe',group.name,{title:'Renommer',confirmLabel:'Enregistrer'});if(name!==null)await change('rename',{id:selected,name},'Groupe renommé.');};
-    find('#wgGroupDuplicate').onclick=async()=>{const group=state.groups.find(group=>group.id===selected),name=await appPrompt('Nom de la copie',group.name+' (copie)',{title:'Dupliquer le groupe',confirmLabel:'Créer'});if(name!==null)await change('duplicate',{id:selected,name},'Groupe dupliqué avec ses droits, sans membres.');};
-    find('#wgGroupRemove').onclick=async()=>{if(await appConfirm('Supprimer ce groupe vide ?',{title:'Supprimer le groupe',confirmLabel:'Supprimer'}))await change('remove',{id:selected},'Groupe supprimé.');};
-    find('#wgGroupAssign').onclick=()=>{const id=find('#wgGroupAddMember').value;if(id)change('assign',{id:selected,userIds:[id]},'Membre ajouté. Ses droits sont hérités du groupe.');};
-    find('#wgGroupMemberList').onclick=event=>{const button=event.target.closest('[data-remove-group-member]');if(button)change('unassign',{id:selected,userIds:[button.dataset.removeGroupMember]},'Membre retiré de ce groupe. Ses autres groupes restent actifs.');};
-    await refresh();
-  }
-  return {mount,unmount,ensure,beforeLeave:()=>leave()};
+  return {ensure,mount(){},unmount(){},beforeLeave:async()=>true};
 })();
 
 ;
 /* js/ui/workspace-rights.js */
 'use strict';
 
-// "Droits" screen: one matrix of business groups x sections, and one grid of users x groups.
-// A group carries the rights; a user only receives groups. Everything is saved with one button.
-// The server model (groups, policies, memberships, audit journal) is unchanged.
+// "Droits" screen: pick one group, set what it can do in each section. Nothing else.
+// People receive their (single) group in the "Comptes" tab. The server model is unchanged.
 const workspaceRights = (() => {
   let controller = null;
   let canLeave = async () => true;
@@ -115,7 +28,6 @@ const workspaceRights = (() => {
   const SECURITY = ['agents', 'scan.passive', 'scan.active', 'scan.map', 'scan.vulnerability', 'edr', 'remote'];
 
   function unmount() {
-    workspaceGroups.unmount();
     controller?.abort();
     controller = null;
     canLeave = async () => true;
@@ -130,22 +42,24 @@ const workspaceRights = (() => {
     const model = () => WolfGuardPermissions;
     const request = (path, value) => WolfGuardCloud.agentRequest(path, value, { signal });
     root.classList.add('users-manager', 'rights-manager');
-    root.innerHTML = `<header class="settings-panel-head users-manager-heading"><div><div class="settings-heading">${settingsIcon('shield-check')}<h3>Droits et groupes</h3></div><p>Un groupe porte des droits ; une personne reçoit des groupes. Ce qui n’est pas accordé reste invisible.</p></div><div class="actions"><button type="button" class="settings-btn" id="wgRightsTemplates">Groupes types</button><button type="button" class="settings-btn primary" id="wgRightsNewGroup">${settingsIcon('plus')}Nouveau groupe</button></div></header>
-      <nav class="rights-steps" role="tablist" aria-label="Droits et groupes"><button type="button" role="tab" data-rights-pane="matrix" aria-selected="true"><b>1</b><span>Droits des groupes<small id="wgRightsCountGroups"></small></span></button><button type="button" role="tab" data-rights-pane="users" aria-selected="false"><b>2</b><span>Personnes et groupes<small id="wgRightsCountUsers"></small></span></button><button type="button" role="tab" data-rights-pane="advanced" aria-selected="false"><b>⚙</b><span>Options avancées<small>Imbrication, refus, durée</small></span></button></nav>
+    root.innerHTML = `<header class="settings-panel-head users-manager-heading"><div><div class="settings-heading">${settingsIcon('shield-check')}<h3>Droits</h3></div><p>Choisis un groupe, puis règle ce qu’il peut faire dans chaque section. Chaque personne reçoit un seul groupe, dans l’onglet Comptes.</p></div><div class="actions"><button type="button" class="settings-btn primary" id="wgRightsNewGroup">${settingsIcon('plus')}Nouveau groupe</button></div></header>
       <p id="wgRightsMessage" role="status" class="access-feedback"></p>
-      <section class="rights-block" data-rights-view="matrix" aria-label="Droits des groupes"><div class="rights-legend" aria-hidden="true"><span data-level="deny">Invisible : la section n’apparaît pas</span><span data-level="read">Lecture : consulter seulement</span><span data-level="write">Écriture : tout faire</span></div><div class="rights-scroll" id="wgRightsMatrix" tabindex="0" role="region" aria-label="Matrice des droits par groupe"><p>Chargement…</p></div></section>
-      <section class="rights-block" data-rights-view="users" aria-label="Personnes et groupes" hidden><label class="users-search rights-user-search">${settingsIcon('search')}<input type="search" id="wgRightsUserSearch" placeholder="Rechercher une personne" aria-label="Rechercher une personne"></label><div class="rights-scroll" id="wgRightsUsers" tabindex="0" role="region" aria-label="Groupes de chaque utilisateur"></div><section class="rights-block rights-effective-panel" id="wgRightsEffective" aria-live="polite" hidden></section></section>
-      <section class="rights-block" data-rights-view="advanced" id="wgRightsAdvanced" aria-label="Options avancées" hidden></section>
-      <div class="rights-save-bar" id="wgRightsSaveBar" hidden><div><strong id="wgRightsDraft" role="status"></strong><p>Les personnes concernées devront se reconnecter.</p></div><div class="actions"><button type="button" class="settings-btn" id="wgRightsCancel">Annuler</button><button type="button" class="settings-btn primary" id="wgRightsSave">Enregistrer</button></div></div>`;
+      <div class="rights-layout"><aside class="rights-groups" aria-label="Groupes"><div id="wgRightsList" class="rights-group-list"><p>Chargement…</p></div></aside>
+      <section class="rights-detail" id="wgRightsDetail" aria-label="Droits du groupe" hidden>
+        <header class="rights-detail-head"><div><span class="users-eyebrow">GROUPE</span><h4 id="wgRightsName"></h4><p id="wgRightsMembers" class="access-help"></p></div><div class="actions"><button type="button" class="settings-btn" data-rights-op="rename">Renommer</button><button type="button" class="settings-btn" data-rights-op="duplicate">Dupliquer</button><button type="button" class="settings-btn access-danger" data-rights-op="remove">Supprimer</button></div></header>
+        <div class="rights-legend" aria-hidden="true"><span data-level="deny">Invisible : la section n’apparaît pas</span><span data-level="read">Lecture : consulter seulement</span><span data-level="write">Écriture : tout faire</span></div>
+        <label class="rights-bulk">Appliquer à toutes les sections<select id="wgRightsAll" aria-label="Appliquer un niveau à toutes les sections"><option value="">Choisir…</option>${LEVELS.map(([value, label]) => `<option value="${value}">${label}</option>`).join('')}</select></label>
+        <div id="wgRightsRows" class="rights-rows"></div>
+        <div class="rights-save-bar" id="wgRightsSaveBar" hidden><div><strong>Modifications en attente</strong><p>Les membres du groupe devront se reconnecter.</p></div><div class="actions"><button type="button" class="settings-btn" id="wgRightsCancel">Annuler</button><button type="button" class="settings-btn primary" id="wgRightsSave">Enregistrer</button></div></div>
+      </section></div>`;
 
     let groupsState = null;
     let users = [];
     let catalog = null;
     let fleet = null;
-    let drafts = new Map();     // group id -> edited policy
-    let originals = new Map();  // group id -> normalized JSON of the saved policy
-    let members = new Map();    // user id -> Set of group ids (edited)
-    let savedMembers = new Map();
+    let selected = null;
+    let draft = null;
+    let original = '';
     let busy = false;
 
     const message = (text, error = false) => {
@@ -156,108 +70,78 @@ const workspaceRights = (() => {
     };
     const normalized = policy => JSON.stringify(model().normalizePolicy(policy));
     const businessGroups = () => groupsState.groups.filter(group => !group.preset);
-    const adminGroup = () => groupsState.groups.find(group => group.presetKind === 'admin');
-    const memberColumns = () => [...(adminGroup() ? [adminGroup()] : []), ...businessGroups()];
-    const editableUsers = () => users.filter(user => user.role !== 'admin');
-    const sameSet = (a, b) => a.size === b.size && [...a].every(value => b.has(value));
-    const changedGroups = () => [...drafts.entries()].filter(([id, policy]) => normalized(policy) !== originals.get(id)).map(([id]) => id);
-    const changedUsers = () => [...members.entries()].filter(([id, set]) => !sameSet(set, savedMembers.get(id) || new Set())).map(([id]) => id);
-    const isDirty = () => changedGroups().length > 0 || changedUsers().length > 0;
+    const current = () => groupsState.groups.find(group => group.id === selected);
+    const isDirty = () => !!draft && normalized(draft) !== original;
 
     canLeave = async () => {
       if (busy) return false;
-      if (!await workspaceGroups.beforeLeave()) return false;
       if (!isDirty()) return true;
-      return appConfirm('Quitter sans enregistrer les modifications de droits ?', { title: 'Modifications en cours', confirmLabel: 'Quitter sans enregistrer' });
+      return appConfirm('Quitter sans enregistrer les modifications de ce groupe ?', { title: 'Modifications en cours', confirmLabel: 'Quitter sans enregistrer' });
     };
-
-    function levelOf(policy, row) {
-      if (row.fleet) return policy.groupLevels?.[row.id] ?? 'deny';
-      return policy.sections?.[row.id] ?? 'deny';
-    }
-
-    function setLevel(policy, row, level) {
-      if (row.fleet) {
-        policy.groupLevels = { ...(policy.groupLevels || {}), [row.id]: level };
-      } else {
-        policy.sections = { ...(policy.sections || {}), [row.id]: level };
-        // Keep unrelated legacy grants, replace the ones of this section.
-        if (policy.legacyGrants) {
-          policy.legacyGrants = [
-            ...policy.legacyGrants.filter(key => !key.startsWith(row.id + '.')),
-            ...(model().LEVEL_ACTIONS[level]?.[row.id] || [])
-          ];
-        }
-      }
-      policy.admin = false;
-      policy.profile = 'custom';
-    }
 
     const rows = () => [
       ...catalog.sections.map(([id, name]) => ({ id, name, fleet: false, security: SECURITY.includes(id) })),
       ...fleet.groups.map(section => ({ id: section.id, name: section.name || 'Sans section', fleet: true, count: Object.values(fleet.assignments).filter(id => id === section.id).length }))
     ];
+    const levelOf = row => (row.fleet ? draft.groupLevels?.[row.id] : draft.sections?.[row.id]) ?? 'deny';
 
-    function renderMatrix() {
-      const groups = businessGroups();
-      if (!groups.length) {
-        find('#wgRightsMatrix').innerHTML = '<p class="access-empty">Aucun groupe. Crée un groupe (ou utilise « Groupes types ») pour commencer.</p>';
-        return;
+    function setLevel(row, level) {
+      if (row.fleet) {
+        draft.groupLevels = { ...(draft.groupLevels || {}), [row.id]: level };
+      } else {
+        draft.sections = { ...(draft.sections || {}), [row.id]: level };
+        // Keep unrelated legacy grants, replace the ones of this section.
+        if (draft.legacyGrants) {
+          draft.legacyGrants = [
+            ...draft.legacyGrants.filter(key => !key.startsWith(row.id + '.')),
+            ...(model().LEVEL_ACTIONS[level]?.[row.id] || [])
+          ];
+        }
       }
-      const head = '<tr><th scope="col" class="rights-corner">Section</th>' + groups.map(group => {
-        const count = groupsState.groups.find(row => row.id === group.id).memberIds.length;
-        return `<th scope="col" data-rights-group="${esc(group.id)}"><div class="rights-group-head"><strong title="${esc(group.name)}">${esc(group.name)}</strong><small>${count} membre(s)</small><select class="rights-all" data-rights-all="${esc(group.id)}" aria-label="Appliquer un niveau à toutes les sections du groupe ${esc(group.name)}"><option value="">Tout régler…</option>${LEVELS.map(([value, label]) => `<option value="${value}">${label}</option>`).join('')}</select><details class="rights-group-menu"><summary aria-label="Gérer le groupe ${esc(group.name)}">⋯</summary><div><button type="button" class="settings-btn" data-rights-op="rename" data-rights-id="${esc(group.id)}">Renommer</button><button type="button" class="settings-btn" data-rights-op="duplicate" data-rights-id="${esc(group.id)}">Dupliquer</button><button type="button" class="settings-btn access-danger" data-rights-op="remove" data-rights-id="${esc(group.id)}">Supprimer</button></div></details></div></th>`;
-      }).join('') + '</tr>';
-      let previous = null;
-      const body = rows().map(row => {
-        const kind = row.fleet ? 'Postes' : row.security ? 'Sécurité' : 'Application';
-        const band = kind !== previous ? `<tr class="rights-band" data-kind="${kind}"><th colspan="${groups.length + 1}" scope="colgroup">${kind === 'Postes' ? 'Sections de postes (ce que le groupe voit de la flotte)' : kind === 'Sécurité' ? 'Outils de sécurité' : 'Application'}</th></tr>` : '';
-        previous = kind;
-        return band + `<tr data-rights-row="${esc(row.id)}"><th scope="row">${esc(row.name)}${row.fleet ? `<small>${row.count} poste(s)</small>` : ''}</th>` + groups.map(group => {
-          const level = levelOf(drafts.get(group.id), row);
-          return `<td><select class="rights-level" data-rights-cell data-rights-group-id="${esc(group.id)}" data-rights-row-id="${esc(row.id)}" data-rights-fleet="${row.fleet}" data-level="${level}" aria-label="${esc(row.name)} pour ${esc(group.name)}">${LEVELS.map(([value, label]) => `<option value="${value}" ${value === level ? 'selected' : ''}>${label}</option>`).join('')}</select></td>`;
-        }).join('') + '</tr>';
-      }).join('');
-      find('#wgRightsMatrix').innerHTML = `<table class="rights-table"><thead>${head}</thead><tbody>${body}</tbody></table>`;
+      draft.admin = false;
+      draft.profile = 'custom';
     }
 
-    function renderUsers() {
-      const columns = memberColumns();
-      const list = editableUsers().filter(user => !userQuery || user.username.toLocaleLowerCase().includes(userQuery));
-      if (!list.length) {
-        find('#wgRightsUsers').innerHTML = '<p class="access-empty">Aucun compte à affecter. Crée des comptes dans l’onglet Comptes.</p>';
-        return;
-      }
-      const head = '<tr><th scope="col" class="rights-corner">Utilisateur</th>' + columns.map(group => `<th scope="col"><div class="rights-group-head"><strong title="${esc(group.name)}">${esc(group.presetKind === 'admin' ? 'Administrateur' : group.name)}</strong></div></th>`).join('') + '<th scope="col">Détail</th></tr>';
-      const body = list.map(user => `<tr data-rights-user="${esc(user.id)}"><th scope="row"><span class="rights-user-name">${esc(user.username)}</span>${user.disabled ? '<small>Désactivé</small>' : user.credentialPending ? '<small>À activer</small>' : ''}</th>` + columns.map(group => `<td><input type="checkbox" class="rights-member" data-rights-member data-rights-user-id="${esc(user.id)}" data-rights-group-id="${esc(group.id)}" aria-label="${esc(user.username)} dans ${esc(group.presetKind === 'admin' ? 'Administrateur' : group.name)}" ${members.get(user.id)?.has(group.id) ? 'checked' : ''}></td>`).join('') + `<td><button type="button" class="settings-btn" data-rights-effective="${esc(user.id)}">Droits effectifs</button></td></tr>`).join('');
-      find('#wgRightsUsers').innerHTML = `<table class="rights-table rights-users-table"><thead>${head}</thead><tbody>${body}</tbody></table><p class="access-help">Les droits d’une personne s’additionnent entre ses groupes. Le propriétaire a toujours tous les droits.</p>`;
+    function renderList() {
+      const groups = businessGroups();
+      find('#wgRightsList').innerHTML = groups.map(group => `<button type="button" class="rights-group-row" data-rights-group="${esc(group.id)}" aria-pressed="${group.id === selected}"><strong>${esc(group.name)}</strong><small>${group.memberIds.length} membre(s)</small></button>`).join('') || '<p class="access-empty">Aucun groupe. Crée-en un pour commencer.</p>';
+    }
+
+    function renderRows() {
+      let previous = null;
+      find('#wgRightsRows').innerHTML = rows().map(row => {
+        const kind = row.fleet ? 'Postes' : row.security ? 'Sécurité' : 'Application';
+        const band = kind !== previous ? `<h5 class="rights-band" data-kind="${kind}">${kind === 'Postes' ? 'Sections de postes · ce que le groupe voit de la flotte' : kind === 'Sécurité' ? 'Outils de sécurité' : 'Application'}</h5>` : '';
+        previous = kind;
+        const level = levelOf(row);
+        return band + `<div class="rights-row" data-rights-row="${esc(row.id)}" data-kind="${kind}"><span class="rights-row-name">${esc(row.name)}${row.fleet ? `<small>${row.count} poste(s)</small>` : ''}</span><div class="rights-levels" role="group" aria-label="Niveau pour ${esc(row.name)}">${LEVELS.map(([value, label]) => `<button type="button" data-rights-row-id="${esc(row.id)}" data-rights-fleet="${row.fleet}" data-level="${value}" aria-pressed="${value === level}">${label}</button>`).join('')}</div></div>`;
+      }).join('');
     }
 
     function refreshDirty() {
-      const groupCount = changedGroups().length, userCount = changedUsers().length;
-      find('#wgRightsSaveBar').hidden = !(groupCount || userCount);
-      find('#wgRightsCountGroups').textContent = businessGroups().length + ' groupe(s)' + (groupCount ? ' · ' + groupCount + ' modifié(s)' : '');
-      find('#wgRightsCountUsers').textContent = editableUsers().length + ' personne(s)' + (userCount ? ' · ' + userCount + ' modifiée(s)' : '');
-      find('#wgRightsDraft').textContent = [groupCount ? groupCount + ' groupe(s) modifié(s)' : '', userCount ? userCount + ' utilisateur(s) modifié(s)' : ''].filter(Boolean).join(' · ');
-      root.querySelectorAll('[data-rights-group]').forEach(cell => cell.classList.toggle('rights-changed', changedGroups().includes(cell.dataset.rightsGroup)));
-      root.querySelectorAll('[data-rights-user]').forEach(row => row.classList.toggle('rights-changed', changedUsers().includes(row.dataset.rightsUser)));
+      find('#wgRightsSaveBar').hidden = !isDirty();
     }
 
-    function adopt(state) {
+    function select(id) {
+      selected = id;
+      const group = current();
+      renderList();
+      find('#wgRightsDetail').hidden = !group;
+      if (!group) { draft = null; original = ''; return; }
+      draft = structuredClone(group.policy);
+      original = normalized(group.policy);
+      find('#wgRightsName').textContent = group.name;
+      const names = users.filter(user => group.memberIds.includes(user.id)).map(user => user.username);
+      find('#wgRightsMembers').textContent = names.length ? 'Membres : ' + names.join(', ') : 'Aucun membre. Attribue ce groupe à une personne dans l’onglet Comptes.';
+      find('#wgRightsAll').value = '';
+      renderRows();
+      refreshDirty();
+    }
+
+    function adopt(state, keep = selected) {
       groupsState = state;
-      drafts = new Map();
-      originals = new Map();
-      for (const group of businessGroups()) {
-        drafts.set(group.id, structuredClone(group.policy));
-        originals.set(group.id, normalized(group.policy));
-      }
-      members = new Map();
-      savedMembers = new Map();
-      for (const user of editableUsers()) {
-        const ids = new Set(state.groups.filter(group => group.memberIds.includes(user.id)).map(group => group.id));
-        members.set(user.id, new Set(ids));
-        savedMembers.set(user.id, new Set(ids));
-      }
+      const groups = businessGroups();
+      select(groups.some(group => group.id === keep) ? keep : groups[0]?.id || null);
     }
 
     async function load() {
@@ -273,56 +157,48 @@ const workspaceRights = (() => {
         catalog = permissionCatalog;
         fleet = sections;
         adopt(state);
-        renderMatrix();
-        renderUsers();
-        refreshDirty();
         message('');
       } catch (error) {
         message(error.message, true);
-        find('#wgRightsMatrix').textContent = '';
+        find('#wgRightsList').textContent = '';
       }
     }
 
-    // Matrix edits stay local until "Enregistrer".
-    find('#wgRightsMatrix').addEventListener('change', event => {
-      const all = event.target.closest('[data-rights-all]');
-      if (all) {
-        if (!all.value) return;
-        const policy = drafts.get(all.dataset.rightsAll);
-        for (const row of rows()) setLevel(policy, row, all.value);
-        renderMatrix();
-        refreshDirty();
-        return;
-      }
-      const cell = event.target.closest('[data-rights-cell]');
-      if (!cell) return;
-      const policy = drafts.get(cell.dataset.rightsGroupId);
-      setLevel(policy, { id: cell.dataset.rightsRowId, fleet: cell.dataset.rightsFleet === 'true' }, cell.value);
-      cell.dataset.level = cell.value;
-      refreshDirty();
+    find('#wgRightsList').addEventListener('click', async event => {
+      const button = event.target.closest('[data-rights-group]');
+      if (!button || button.dataset.rightsGroup === selected || busy) return;
+      if (!await canLeave() || !live()) return;
+      select(button.dataset.rightsGroup);
     }, { signal });
 
-    find('#wgRightsUsers').addEventListener('change', event => {
-      const box = event.target.closest('[data-rights-member]');
-      if (!box) return;
-      const set = members.get(box.dataset.rightsUserId);
-      if (box.checked) set.add(box.dataset.rightsGroupId);
-      else set.delete(box.dataset.rightsGroupId);
+    find('#wgRightsRows').addEventListener('click', event => {
+      const button = event.target.closest('[data-rights-row-id]');
+      if (!button || !draft) return;
+      setLevel({ id: button.dataset.rightsRowId, fleet: button.dataset.rightsFleet === 'true' }, button.dataset.level);
+      renderRows();
       refreshDirty();
+      find(`[data-rights-row-id="${CSS.escape(button.dataset.rightsRowId)}"][data-level="${button.dataset.level}"]`)?.focus({ preventScroll: true });
     }, { signal });
 
-    async function structural(operation, value, success) {
+    find('#wgRightsAll').onchange = event => {
+      if (!event.target.value || !draft) return;
+      for (const row of rows()) setLevel(row, event.target.value);
+      renderRows();
+      refreshDirty();
+      event.target.value = '';
+    };
+
+    async function structural(operation, value, success, keep) {
       if (busy || !groupsState) return;
-      if (isDirty()) { message('Enregistre ou annule les modifications en cours avant de gérer les groupes.', true); return; }
+      if (!await canLeave() || !live()) return;
       busy = true;
       try {
+        const before = new Set(groupsState.groups.map(group => group.id));
         const result = await request('users/groups/' + operation, { ...value, revision: groupsState.revision });
         if (!live()) return;
         if (result.reconnect) { await lockApplication(); return; }
-        adopt(result);
-        renderMatrix();
-        renderUsers();
-        refreshDirty();
+        const created = result.groups.find(group => !before.has(group.id));
+        adopt(result, created?.id || keep);
         message(success);
       } catch (error) {
         message(error.message, true);
@@ -333,87 +209,29 @@ const workspaceRights = (() => {
 
     find('#wgRightsNewGroup').onclick = async () => {
       const name = await appPrompt('Nom du groupe', '', { title: 'Nouveau groupe', confirmLabel: 'Créer' });
-      if (name !== null) await structural('create', { name }, 'Groupe créé sans droits. Règle ses niveaux dans la matrice.');
+      if (name !== null) await structural('create', { name }, 'Groupe créé sans droits : règle ses niveaux ci-contre.');
     };
 
-    // Ready-made groups: reader and editor over every section; rights stay editable afterwards.
-    find('#wgRightsTemplates').onclick = async () => {
-      if (busy || !groupsState) return;
-      if (isDirty()) { message('Enregistre ou annule les modifications en cours avant de créer des groupes.', true); return; }
-      const templates = [['Lecteurs', 'read'], ['Éditeurs', 'write']].filter(([name]) => !businessGroups().some(group => group.name.toLocaleLowerCase() === name.toLocaleLowerCase()));
-      if (!templates.length) { message('Les groupes « Lecteurs » et « Éditeurs » existent déjà.'); return; }
-      busy = true;
-      try {
-        let state = groupsState;
-        for (const [name, level] of templates) {
-          const before = new Set(state.groups.map(group => group.id));
-          state = await request('users/groups/create', { name, revision: state.revision });
-          const created = state.groups.find(group => !before.has(group.id));
-          const policy = structuredClone(created.policy);
-          for (const row of rows()) setLevel(policy, row, level === 'write' && row.id === 'users' ? 'read' : level);
-          state = await request('users/groups/policy', { id: created.id, revision: state.revision, policy: model().normalizePolicy(policy), reason: 'Groupe type ' + name });
-        }
-        if (!live()) return;
-        adopt(state);
-        renderMatrix();
-        renderUsers();
-        refreshDirty();
-        message('Groupes types créés : ajuste leurs niveaux si besoin, puis place les personnes dedans.');
-      } catch (error) {
-        message(error.message, true);
-      } finally {
-        busy = false;
-      }
-    };
-
-    find('#wgRightsMatrix').addEventListener('click', async event => {
+    find('#wgRightsDetail').addEventListener('click', async event => {
       const button = event.target.closest('[data-rights-op]');
-      if (!button) return;
-      const id = button.dataset.rightsId, group = groupsState.groups.find(row => row.id === id), op = button.dataset.rightsOp;
+      const group = current();
+      if (!button || !group) return;
+      const op = button.dataset.rightsOp;
       if (op === 'rename') {
         const name = await appPrompt('Nom du groupe', group.name, { title: 'Renommer', confirmLabel: 'Enregistrer' });
-        if (name !== null) await structural('rename', { id, name }, 'Groupe renommé.');
+        if (name !== null) await structural('rename', { id: group.id, name }, 'Groupe renommé.', group.id);
       } else if (op === 'duplicate') {
         const name = await appPrompt('Nom de la copie', group.name + ' (copie)', { title: 'Dupliquer le groupe', confirmLabel: 'Créer' });
-        if (name !== null) await structural('duplicate', { id, name }, 'Groupe dupliqué avec ses droits, sans membres.');
+        if (name !== null) await structural('duplicate', { id: group.id, name }, 'Groupe dupliqué avec ses droits, sans membres.');
       } else if (op === 'remove') {
-        if (await appConfirm('Supprimer le groupe « ' + group.name + ' » ? Il doit être vide.', { title: 'Supprimer le groupe', confirmLabel: 'Supprimer', danger: true })) await structural('remove', { id }, 'Groupe supprimé.');
-      }
-    }, { signal });
-
-    find('#wgRightsUsers').addEventListener('click', async event => {
-      const button = event.target.closest('[data-rights-effective]');
-      if (!button) return;
-      const user = users.find(row => row.id === button.dataset.rightsEffective);
-      button.disabled = true;
-      try {
-        const result = await request('users/groups/effective?userId=' + encodeURIComponent(user.id));
-        if (!live()) return;
-        const sections = [...new Set(result.actions.map(action => action.section))];
-        const summary = sections.map(section => {
-          const actions = result.actions.filter(action => action.section === section);
-          const allowed = actions.filter(action => action.allowed).length;
-          const level = allowed === 0 ? 'Invisible' : allowed === actions.length ? 'Écriture' : 'Lecture / partiel';
-          return `<div class="effective-right" data-allowed="${allowed > 0}"><span>${esc(actions[0].sectionLabel)}<small>${esc([...new Set(actions.flatMap(action => action.sources.map(source => source.name)))].join(', ') || 'Aucun groupe')}</small></span><b>${level}</b></div>`;
-        }).join('');
-        const panel = find('#wgRightsEffective');
-        panel.innerHTML = `<header><h4>Droits effectifs · ${esc(user.username)}</h4><button type="button" class="settings-btn" id="wgRightsEffectiveClose">Fermer</button></header><p class="access-help">Enregistré sur le serveur, groupes hérités compris.</p><div class="rights-effective">${summary}</div>`;
-        panel.hidden = false;
-        find('#wgRightsEffectiveClose').onclick = () => { panel.hidden = true; panel.replaceChildren(); button.focus(); };
-        panel.scrollIntoView({ block: 'nearest' });
-      } catch (error) {
-        message(error.message, true);
-      } finally {
-        button.disabled = false;
+        if (group.memberIds.length) { message('Ce groupe a encore des membres : change d’abord leur groupe dans l’onglet Comptes.', true); return; }
+        if (await appConfirm('Supprimer le groupe « ' + group.name + ' » ?', { title: 'Supprimer le groupe', confirmLabel: 'Supprimer', danger: true })) await structural('remove', { id: group.id }, 'Groupe supprimé.');
       }
     }, { signal });
 
     find('#wgRightsCancel').onclick = () => {
       if (busy) return;
-      adopt(groupsState);
-      renderMatrix();
-      renderUsers();
-      refreshDirty();
+      select(selected);
       message('Modifications annulées.');
     };
 
@@ -422,57 +240,19 @@ const workspaceRights = (() => {
       busy = true;
       find('#wgRightsSave').disabled = true;
       try {
-        let state = groupsState, reconnect = false;
-        for (const id of changedGroups()) {
-          state = await request('users/groups/policy', { id, revision: state.revision, policy: model().normalizePolicy(drafts.get(id)), reason: '' });
-          reconnect = reconnect || state.reconnect;
-        }
-        for (const id of changedUsers()) {
-          const original = savedMembers.get(id);
-          // Automatic groups that are not shown in the grid keep their current membership.
-          const shown = new Set(memberColumns().map(group => group.id));
-          const hidden = [...original].filter(groupId => !shown.has(groupId));
-          state = await request('users/groups/memberships', { userId: id, groupIds: [...hidden, ...members.get(id)], revision: state.revision });
-          reconnect = reconnect || state.reconnect;
-        }
+        const result = await request('users/groups/policy', { id: selected, revision: groupsState.revision, policy: model().normalizePolicy(draft), reason: '' });
         if (!live()) return;
-        if (reconnect) { await lockApplication(); return; }
-        adopt(state);
-        renderMatrix();
-        renderUsers();
-        refreshDirty();
-        message('Droits enregistrés. Les personnes concernées ont été déconnectées et devront se reconnecter.');
+        if (result.reconnect) { await lockApplication(); return; }
+        adopt(result);
+        message('Droits enregistrés. Les membres du groupe devront se reconnecter.');
       } catch (error) {
-        message(error.message + ' Rien d’autre n’a été appliqué ; recharge puis réessaie.', true);
-        await load();
+        message(error.message, true);
       } finally {
         busy = false;
         if (live()) find('#wgRightsSave').disabled = false;
       }
     };
 
-    let pane = 'matrix', userQuery = '';
-    async function showPane(next) {
-      if (next === pane) return;
-      if (pane === 'advanced') {
-        if (!await workspaceGroups.beforeLeave() || !live()) return;
-        workspaceGroups.unmount();
-        find('#wgRightsAdvanced').replaceChildren();
-      }
-      pane = next;
-      root.querySelectorAll('[data-rights-pane]').forEach(button => button.setAttribute('aria-selected', String(button.dataset.rightsPane === pane)));
-      root.querySelectorAll('[data-rights-view]').forEach(view => { view.hidden = view.dataset.rightsView !== pane; });
-      find('#wgRightsTemplates').hidden = find('#wgRightsNewGroup').hidden = pane === 'advanced';
-      if (pane === 'advanced') {
-        if (isDirty()) message('Enregistre ou annule tes modifications avant d’ouvrir les options avancées.', true);
-        await workspaceGroups.mount(find('#wgRightsAdvanced'));
-      } else if (!isDirty()) await load();
-    }
-    find('.rights-steps').addEventListener('click', event => {
-      const button = event.target.closest('[data-rights-pane]');
-      if (button) showPane(button.dataset.rightsPane);
-    }, { signal });
-    find('#wgRightsUserSearch').oninput = event => { userQuery = event.target.value.trim().toLocaleLowerCase(); renderUsers(); };
     await load();
   }
 
