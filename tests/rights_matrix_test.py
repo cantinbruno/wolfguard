@@ -25,23 +25,34 @@ def run():
         # A second group, so the single-group choice is visible.
         owner.locator('#wgRightsNewGroup').click();owner.locator('.app-dialog-input').fill('Autre');owner.locator('.app-dialog-submit').click()
         expect(owner.locator('#wgRightsName')).to_have_text('Autre')
-        owner.locator('#wgRightsAll').select_option('read');expect(owner.locator('[data-rights-row-id=tools][data-level=read]')).to_have_attribute('aria-pressed','true')
+        owner.locator('[data-rights-row-id=tools][data-level=read]').click();expect(owner.locator('[data-rights-row-id=tools][data-level=read]')).to_have_attribute('aria-pressed','true')
         owner.locator('#wgRightsSave').click();expect(owner.locator('#wgRightsMessage')).to_contain_text('Droits enregistrés',timeout=20000)
         # Comptes: exactly one group per person, no effective-rights block.
-        owner.locator('#settings-tab-users').click();owner.locator('[data-select-user]').filter(has_text='matrix-member@example.test').click()
-        expect(owner.locator('input[name=wgUserGroup]')).to_have_count(3)
-        assert owner.locator('input[name=wgUserGroup]:checked').count()==0
+        owner.locator('#settings-tab-users').click()
+        row=owner.locator('[data-user-row]').filter(has_text='matrix-member@example.test');select=row.locator('select.accounts-group-select')
+        expect(select.locator('option')).to_have_count(4)  # no group yet, administrator, Support, Autre
+        assert select.input_value()==''
         expect(owner.locator('#settings-users')).not_to_contain_text('Droits effectifs')
-        owner.locator('label',has_text='Support').locator('input').check();owner.locator('#wgUserApplyGroup').click()
+        select.select_option(label='Support');owner.locator('.app-dialog-submit').click()
         expect(owner.locator('#wgUsersStatus')).to_contain_text('Groupe enregistré',timeout=20000)
         viewer.evaluate('async()=>{try{await WolfGuardCloud.touch()}catch{}}');expect(viewer.locator('#keypad button').first).to_be_enabled(timeout=15000)
         viewer.locator('#lock').focus();viewer.keyboard.type('12345678');expect(viewer.locator('#app')).to_be_visible(timeout=20000);viewer.wait_for_function('()=>!document.querySelector("#app").inert')
         assert viewer.evaluate("WolfGuardCloud.can('library.edit')&&WolfGuardCloud.can('vault.read')&&!WolfGuardCloud.can('vault.edit')&&!WolfGuardCloud.can('agents.read')")
-        # Choosing another group replaces the first one.
-        owner.locator('label',has_text='Autre').locator('input').check();owner.locator('#wgUserApplyGroup').click();expect(owner.locator('#wgUsersStatus')).to_contain_text('Groupe enregistré',timeout=20000)
-        assert owner.evaluate("async()=>{const s=await WolfGuardCloud.agentRequest('users/groups');const u=(await WolfGuardCloud.agentRequest('users')).users.find(x=>x.username==='matrix-member@example.test');return s.groups.filter(g=>g.memberIds.includes(u.id)).map(g=>g.name).join()}")=='Autre'
-        for width in [1440,850,390,320]:
-            owner.set_viewport_size({'width':width,'height':900});owner.locator('#settings-tab-rights').click();expect(owner.locator('#wgRightsDetail')).to_be_visible()
+        # Choosing another group replaces the first one; cancelling the confirmation changes nothing.
+        select=owner.locator('[data-user-row]').filter(has_text='matrix-member@example.test').locator('select.accounts-group-select')
+        select.select_option(label='Autre');owner.locator('.app-dialog-cancel').click();expect(select.locator('option:checked')).to_have_text('Support')
+        select.select_option(label='Autre');owner.locator('.app-dialog-submit').click();expect(owner.locator('#wgUsersStatus')).to_contain_text('Groupe enregistré',timeout=20000)
+        def member_groups():return owner.evaluate("async()=>{const s=await WolfGuardCloud.agentRequest('users/groups');const u=(await WolfGuardCloud.agentRequest('users')).users.find(x=>x.username==='matrix-member@example.test');return s.groups.filter(g=>g.memberIds.includes(u.id)).map(g=>g.name).join()}")
+        for _ in range(40):
+            if member_groups()=='Autre':break
+            owner.wait_for_timeout(500)
+        assert member_groups()=='Autre',member_groups()
+        owner.locator('[data-filter=pending]').click();expect(owner.locator('#wgUsersList')).to_contain_text('Aucun compte ne correspond');owner.locator('[data-filter=all]').click()
+        owner.set_viewport_size({'width':1440,'height':1000});owner.screenshot(path=str(ROOT/'.cache/accounts-desktop.png'),animations='disabled')
+        for tab in ['users','rights']:
+          owner.locator('#settings-tab-'+tab).click()
+          for width in [1440,850,390,320]:
+            owner.set_viewport_size({'width':width,'height':900})
             assert owner.locator('.settings-modal').evaluate('el=>el.scrollWidth<=el.clientWidth+1'),width;assert owner.evaluate('document.documentElement.scrollWidth<=innerWidth'),width
         owner.set_viewport_size({'width':1440,'height':1000});owner.screenshot(path=str(ROOT/'.cache/rights-matrix-desktop.png'),animations='disabled')
         assert not errors,errors
