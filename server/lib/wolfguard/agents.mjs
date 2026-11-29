@@ -1,4 +1,5 @@
 import { retainRecentLogs } from './retention.mjs';
+import { addressContext } from './access.mjs';
 import { fleetGroupAPI, fleetState } from './fleet-groups.mjs';
 import { accessibleAgent, administrator } from './agent-access.mjs';
 import { handleEndpointAPI } from './endpoints.mjs';
@@ -12,7 +13,8 @@ import { REACHABLE_MS, WAKE_MS } from './presence.mjs';
 const encode = new TextEncoder();
 const MAX_RESULT = 1024 * 1024,
   LEASE_MS = 30000,
-  PAIRING_TTL_MS = 60 * 60 * 1000;
+  PAIRING_TTL_MS = 60 * 60 * 1000,
+  ENROLL_REQUEST_TTL_MS = 15 * 60 * 1000;
 export async function handleAgentAPI(request, env, now, h) {
   const { fail, json, random, digest, authorize, storageKey } = h,
     path = new URL(request.url).pathname;
@@ -122,6 +124,54 @@ export async function handleAgentAPI(request, env, now, h) {
       ...(history ? { target: spec.target || '' } : {}),
       ...(includeResult ? { report: await open(row.result_cipher, row.id + ':result'), spec } : {})
     };
+  }
+  // Enrollment by approval: the poste asks to join without any code, the owner approves it in the Agents page.
+  // Nothing is usable until an authorised account approves; the request expires after 15 minutes.
+  if (path === '/api/agent/enroll/request' && request.method === 'POST') {
+    const { name, platform } = await body(2000);
+    if (typeof name !== 'string' || !name.trim() || name.length > 100 || !['win32', 'linux', 'darwin'].includes(platform))
+      fail(400, 'Demande invalide.');
+    const vault = await env.DB.prepare('SELECT generation FROM vault WHERE id=1').first();
+    if (!vault) fail(409, 'Service non initialisé.');
+    const address = await addressContext(request, env);
+    await env.DB.prepare('DELETE FROM scan_enroll_requests WHERE expires_at<=?').bind(now).run();
+    const waiting = await env.DB.prepare(
+      'SELECT COUNT(*) AS total, COALESCE(SUM(ip IS ?),0) AS mine FROM scan_enroll_requests WHERE generation=?'
+    )
+      .bind(address.ip ?? null, vault.generation)
+      .first();
+    if (waiting.total >= 5 || (address.ip && waiting.mine >= 2))
+      fail(429, 'Trop de demandes en attente. Réessaie dans quelques minutes.');
+    const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789',
+      picks = crypto.getRandomValues(new Uint8Array(8)),
+      userCode = [...picks]
+        .map(value => alphabet[value % alphabet.length])
+        .join('')
+        .replace(/^(.{4})/, '$1-'),
+      requestId = random(16),
+      pollToken = random(32),
+      expiresAt = now + ENROLL_REQUEST_TTL_MS;
+    await env.DB.prepare(
+      "INSERT INTO scan_enroll_requests (id,poll_hash,user_code,name,platform,ip,generation,status,created_at,expires_at) VALUES (?,?,?,?,?,?,?,'pending',?,?)"
+    )
+      .bind(requestId, await digest(pollToken), userCode, name.trim(), platform, address.ip ?? null, vault.generation, now, expiresAt)
+      .run();
+    return json({ requestId, pollToken, userCode, expiresAt, pollSeconds: 3 }, 201);
+  }
+  if (path === '/api/agent/enroll/poll' && request.method === 'POST') {
+    const { requestId, pollToken } = await body(2000);
+    if (!validId(requestId) || typeof pollToken !== 'string' || !/^[a-f0-9]{64}$/.test(pollToken))
+      fail(400, 'Demande invalide.');
+    const row = await env.DB.prepare('SELECT * FROM scan_enroll_requests WHERE id=? AND poll_hash=?')
+      .bind(requestId, await digest(pollToken))
+      .first();
+    if (!row || row.expires_at <= now) return json({ status: 'expired' });
+    if (row.status === 'pending') return json({ status: 'pending' });
+    // Approved or refused: the answer is given once, then the request disappears.
+    await env.DB.prepare('DELETE FROM scan_enroll_requests WHERE id=?').bind(row.id).run();
+    if (row.status !== 'approved' || !row.token_cipher) return json({ status: 'denied' });
+    const { token } = await open(row.token_cipher, row.id + ':enroll');
+    return json({ status: 'approved', id: row.agent_id, token, pollSeconds: 4 });
   }
   if (path === '/api/agent/enroll' && request.method === 'POST') {
     const { code, name, platform } = await body();
@@ -346,6 +396,62 @@ export async function handleAgentAPI(request, env, now, h) {
       });
     }
     return json({ agents });
+  }
+  if (path === '/api/agents/pending' && request.method === 'GET') {
+    requirePermission(session.user, 'agents.pair', fail, now);
+    await env.DB.prepare('DELETE FROM scan_enroll_requests WHERE expires_at<=?').bind(now).run();
+    const rows = await env.DB.prepare(
+      "SELECT id,user_code,name,platform,ip,created_at,expires_at FROM scan_enroll_requests WHERE generation=? AND status='pending' ORDER BY created_at"
+    )
+      .bind(session.generation)
+      .all();
+    return json({
+      requests: rows.results.map(row => ({
+        id: row.id,
+        userCode: row.user_code,
+        name: row.name,
+        platform: row.platform,
+        ip: row.ip,
+        createdAt: row.created_at,
+        expiresAt: row.expires_at
+      }))
+    });
+  }
+  if (['/api/agents/pending/approve', '/api/agents/pending/deny'].includes(path) && request.method === 'POST') {
+    requirePermission(session.user, 'agents.pair', fail, now);
+    const { id } = await body();
+    if (!validId(id)) fail(400, 'Demande invalide.');
+    const approve = path.endsWith('/approve');
+    const claimed = await env.DB.prepare(
+      "UPDATE scan_enroll_requests SET status=? WHERE id=? AND generation=? AND status='pending' AND expires_at>? RETURNING *"
+    )
+      .bind(approve ? 'approved' : 'denied', id, session.generation, now)
+      .first();
+    if (!claimed) fail(404, 'Cette demande a expiré ou a déjà été traitée.');
+    if (!approve) return json({ ok: true });
+    const agentId = random(16),
+      token = random(32);
+    const inserted = await env.DB.prepare(
+      'INSERT INTO scan_agents (id,name_cipher,token_hash,generation,created_at,last_seen) SELECT ?,?,?,?,?,? WHERE (SELECT COUNT(*) FROM scan_agents WHERE generation=? AND revoked_at IS NULL)<200 RETURNING id'
+    )
+      .bind(
+        agentId,
+        await seal({ name: claimed.name, platform: claimed.platform }, agentId + ':name'),
+        await digest(token),
+        claimed.generation,
+        now,
+        now,
+        claimed.generation
+      )
+      .first();
+    if (!inserted) {
+      await env.DB.prepare("UPDATE scan_enroll_requests SET status='denied' WHERE id=?").bind(id).run();
+      fail(409, 'Maximum 200 postes associés. Retire un ancien agent depuis le site.');
+    }
+    await env.DB.prepare('UPDATE scan_enroll_requests SET agent_id=?,token_cipher=? WHERE id=?')
+      .bind(agentId, await seal({ token }, id + ':enroll'), id)
+      .run();
+    return json({ ok: true, agentId });
   }
   if (path === '/api/agents/pair' && request.method === 'POST') {
     requirePermission(session.user, 'agents.pair', fail, now);

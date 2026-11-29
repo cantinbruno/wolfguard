@@ -4,7 +4,7 @@ import {fileURLToPath} from 'node:url';
 import {createInterface} from 'node:readline/promises';
 import {spawn} from 'node:child_process';
 import {homedir,hostname} from 'node:os';
-import {AgentClient,agentDirectory,diskCredentialStore,API,LEGACY_APIS} from './agent.mjs';
+import {AgentClient,agentDirectory,diskCredentialStore,requestEnrollment,API,LEGACY_APIS} from './agent.mjs';
 import {fixedProcess} from './network.mjs';
 import {AGENT_VERSION} from './version.mjs';
 
@@ -71,10 +71,21 @@ async function main(){
   if(args[0]==='--install-protection'){await installProtection(args[1]||'',Number(args[2]));return;}
   if(process.getuid?.()===0)throw new Error('Installe d’abord l’agent dans la session utilisateur. Utilise --install-protection uniquement pour son composant système.');
   const directory=agentDirectory(),store=diskCredentialStore(directory);let credential=await store.load();
-  if(!credential||args.includes('--pair')||args.includes('--pair-code')){
+  if(!credential||args.includes('--pair')||args.includes('--pair-code')||args.includes('--request')){
+    if(!args.includes('--pair')&&!args.includes('--pair-code')){
+      // Default: no code. The poste asks to join and the owner approves it in WolfGuard > Agents.
+      const client=new AgentClient();
+      const enrolled=await requestEnrollment(client,{name:hostname(),onCode:request=>{
+        console.log('\nDemande envoyée à WolfGuard. Ouvre Sécurité > Agents et approuve ce poste.');
+        console.log('Code de vérification affiché dans le site : '+request.userCode+' (valable 15 minutes)');
+        console.log('En attente de ton approbation…');
+      }});
+      credential={api:client.origin,...enrolled};await store.save(credential);console.log('Poste approuvé.');
+    } else {
     let code=args.includes('--pair-code')?args[args.indexOf('--pair-code')+1]:null;if(!code){const prompt=createInterface({input:process.stdin,output:process.stdout});try{code=(await prompt.question('Code temporaire WolfGuard > Agents : ')).trim().toLowerCase();}finally{prompt.close();}}
     if(!/^[a-f0-9]{32}$/.test(code))throw new Error('Code temporaire invalide.');
     const client=new AgentClient();credential={api:client.origin,...await client.post('enroll',{code,name:hostname(),platform:process.platform})};await store.save(credential);
+    }
   }
   const runtime=await copyPayload(path.join(directory,'background-app',AGENT_VERSION.slice(0,16)),false);await launchUser(directory,runtime,args.includes('--update'));
   console.log('WolfGuard fonctionne en arrière-plan. La gestion se fait depuis le site.');

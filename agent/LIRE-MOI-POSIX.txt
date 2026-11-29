@@ -10,16 +10,19 @@ d’échec, la prochaine tentative a lieu après quinze minutes.
 1. Extraire l’archive dans un dossier personnel.
 2. Linux : ouvrir un terminal dans ce dossier et exécuter sh Start-Agent.sh
    macOS : ouvrir Start-Agent.command (ou exécuter sh Start-Agent.sh).
-3. Dans WolfGuard, ouvrir Agents et générer un code temporaire.
-4. Coller ce code dans le terminal. Le service utilisateur prend le relais en arrière-plan. Fermer le terminal ensuite.
+3. Le lanceur envoie une demande à WolfGuard et affiche un code de vérification. Aucun code à saisir.
+4. Dans WolfGuard, ouvrir Sécurité > Agents : le poste apparaît en attente. Vérifier que le code correspond, puis Approuver.
+   Le service utilisateur prend alors le relais en arrière-plan. Fermer le terminal ensuite.
 5. Choisir ce poste dans Agents : toutes les sections l’utilisent.
+
+Variante avec un code temporaire généré dans Agents : sh Start-Agent.sh --pair-code CODE_DE_32_CARACTÈRES
 
 Node.js 22+ est utilisé s’il est installé. Sinon, le lanceur prépare un moteur
 officiel vérifié par SHA-256 dans le dossier personnel, sans installation système.
 Architectures prévues : x64 et ARM64 ; Linux avec glibc, macOS Intel et Apple Silicon.
 Sur une autre distribution, installer un Node.js 22+ compatible au préalable.
 
-Pour l’associer de nouveau : sh Start-Agent.sh --pair
+Pour l’associer de nouveau : sh Start-Agent.sh --request (approbation) ou sh Start-Agent.sh --pair (code temporaire)
 Pour retirer son accès : Agents > Révoquer.
 L’agent ne demande jamais le code d’accès WolfGuard.
 

@@ -177,6 +177,54 @@ test('download pairing links last one hour and expire exactly at the boundary',a
   }finally{s.env.DB.db.close();}
 });
 
+test('a poste can ask to join without a code and only an authorised approval gives it a credential',async()=>{
+  const s=await setup();try{
+    const asked=await s.api('agent/enroll/request',{name:'Serveur api',platform:'linux'});
+    assert.equal(asked.status,201);
+    const request=await asked.json();
+    assert.match(request.userCode,/^[A-Z2-9]{4}-[A-Z2-9]{4}$/);
+    assert.match(request.pollToken,/^[a-f0-9]{64}$/);
+    assert.equal((await s.api('agent/enroll/request',{name:'x',platform:'freebsd'})).status,400,'unknown systems are refused');
+    // Until approval the poste only learns that it must wait: no credential, no agent row.
+    const waiting=await (await s.api('agent/enroll/poll',{requestId:request.requestId,pollToken:request.pollToken})).json();
+    assert.deepEqual(waiting,{status:'pending'});
+    assert.equal((await s.api('agent/enroll/poll',{requestId:request.requestId,pollToken:'0'.repeat(64)})).status,200);
+    assert.equal((await (await s.api('agent/enroll/poll',{requestId:request.requestId,pollToken:'0'.repeat(64)})).json()).status,'expired','a wrong poll token learns nothing');
+    assert.equal(s.env.DB.db.prepare('SELECT COUNT(*) AS n FROM scan_agents').get().n,0);
+    // Anonymous callers can neither list nor approve.
+    assert.notEqual((await s.api('agents/pending')).status,200);
+    assert.notEqual((await s.api('agents/pending/approve',{id:request.requestId})).status,200);
+    const listed=await (await s.api('agents/pending',undefined,s.user)).json();
+    assert.equal(listed.requests.length,1);
+    assert.equal(listed.requests[0].name,'Serveur api');
+    assert.equal(listed.requests[0].userCode,request.userCode);
+    assert.equal((await s.api('agents/pending/approve',{id:request.requestId},s.user)).status,200);
+    assert.equal((await s.api('agents/pending/approve',{id:request.requestId},s.user)).status,404,'a request is approved once');
+    const approved=await (await s.api('agent/enroll/poll',{requestId:request.requestId,pollToken:request.pollToken})).json();
+    assert.equal(approved.status,'approved');assert.match(approved.token,/^[a-f0-9]{64}$/);
+    const again=await (await s.api('agent/enroll/poll',{requestId:request.requestId,pollToken:request.pollToken})).json();
+    assert.equal(again.status,'expired','the credential is delivered once');
+    assert.equal((await s.api('agent/poll',{capabilities:['network-scan-v3']},'Agent '+approved.token)).status,200,'the approved credential works');
+    assert.equal(s.env.DB.db.prepare('SELECT COUNT(*) AS n FROM scan_enroll_requests').get().n,0);
+  }finally{s.env.DB.db.close();}
+});
+
+test('a refused or expired enrollment request never produces a credential and requests are rate limited',async()=>{
+  const s=await setup();try{
+    const first=await (await s.api('agent/enroll/request',{name:'Refusé',platform:'linux'})).json();
+    assert.equal((await s.api('agents/pending/deny',{id:first.requestId},s.user)).status,200);
+    assert.equal((await (await s.api('agent/enroll/poll',{requestId:first.requestId,pollToken:first.pollToken})).json()).status,'denied');
+    assert.equal(s.env.DB.db.prepare('SELECT COUNT(*) AS n FROM scan_agents').get().n,0);
+    const slow=await (await s.api('agent/enroll/request',{name:'Trop lent',platform:'darwin'})).json();
+    s.advance(15*60*1000);
+    assert.equal((await (await s.api('agent/enroll/poll',{requestId:slow.requestId,pollToken:slow.pollToken})).json()).status,'expired');
+    assert.equal((await s.api('agents/pending/approve',{id:slow.requestId},s.user)).status,404,'an expired request cannot be approved');
+    let refused=0;
+    for(let index=0;index<8;index++)if((await s.api('agent/enroll/request',{name:'Poste '+index,platform:'linux'})).status===429)refused++;
+    assert.ok(refused>0,'too many waiting requests are refused');
+  }finally{s.env.DB.db.close();}
+});
+
 test('agent pairing is one-use, scoped, encrypted, revocable and separate from vault sessions',async()=>{
   const s=await setup();assert.equal((await s.api('agents')).status,401);
   const a=await s.pair('Poste confidentiel');assert.equal((await s.api('agent/enroll',{code:a.code,name:'Replay',platform:'win32'})).status,403);

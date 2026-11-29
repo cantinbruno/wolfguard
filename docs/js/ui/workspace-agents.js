@@ -6,8 +6,8 @@ const workspaceAgents = (() => {
   const platformNames = {win32:'Windows',linux:'Linux',darwin:'macOS'};
   const downloads = {
     win32:{name:'Windows',file:'WolfGuard-Agent-Windows.exe',help:'Windows 10 / 11 · x64',instruction:'Ouvre le fichier téléchargé. L’agent démarre et s’associe automatiquement à ton espace, puis se lance au démarrage de Windows. Aucun code à saisir.'},
-    linux:{name:'Linux',file:'WolfGuard-Agent-Linux.zip',help:'x64 / ARM64 · glibc',instruction:'Extrais l’archive et lance sh Start-Agent.sh : l’agent s’associe automatiquement à ton espace et démarre en arrière-plan.'},
-    darwin:{name:'macOS',file:'WolfGuard-Agent-macOS.zip',help:'Intel / Apple Silicon',instruction:'Extrais l’archive et ouvre Start-Agent.command : l’agent s’associe automatiquement à ton espace et démarre en arrière-plan.'}
+    linux:{name:'Linux',file:'WolfGuard-Agent-Linux.zip',help:'x64 / ARM64 · glibc',instruction:'Extrais l’archive et lance sh Start-Agent.sh : aucun code à saisir. Le poste apparaît ici en attente : vérifie son code et clique sur Approuver.'},
+    darwin:{name:'macOS',file:'WolfGuard-Agent-macOS.zip',help:'Intel / Apple Silicon',instruction:'Extrais l’archive et ouvre Start-Agent.command : aucun code à saisir. Le poste apparaît ici en attente : vérifie son code et clique sur Approuver.'}
   };
   const platformIcon = value => value==='win32'?'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m3 5 8-1v7H3Zm10-1 8-1v8h-8ZM3 13h8v7l-8-1Zm10 0h8v8l-8-1Z"/></svg>':value==='darwin'?'<span aria-hidden="true">⌘</span>':value==='linux'?'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="m7 9 3 3-3 3m6 0h4"/></svg>':settingsIcon('monitor');
   let timer=0,generation=0;

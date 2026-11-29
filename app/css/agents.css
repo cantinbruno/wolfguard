@@ -595,3 +595,13 @@ html:has(.agents-tool-panel[open]) {overflow: hidden}
 #agentsRefresh{background:color-mix(in srgb,#3ecf8e 16%,var(--ui-page));border-color:color-mix(in srgb,#3ecf8e 50%,transparent);color:#a6f0cb}
 #agentsClearFilters{background:color-mix(in srgb,#f2c14e 14%,var(--ui-page));border-color:color-mix(in srgb,#f2c14e 45%,transparent);color:#f6d98f}
 .agent-software-subtitle{margin:14px 0 8px;font-size:.875rem;font-weight:600;color:var(--ui-muted)}
+
+/* Postes waiting for approval (installed without a code). */
+.agents-pending{margin:0 0 12px;padding:12px 14px;border:1px solid color-mix(in srgb,#f2c14e 45%,transparent);border-left:5px solid #f2c14e;border-radius:12px;background:color-mix(in srgb,#f2c14e 8%,var(--ui-sidebar))}
+.agents-pending-title{display:flex;align-items:center;gap:8px;margin:0 0 10px;color:#f6d98f;font-size:.875rem}.agents-pending-title svg{width:16px;height:16px}
+.agents-pending-item{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 0;border-top:1px solid var(--agents-line)}
+.agents-pending-icon{display:grid;place-items:center;width:36px;height:36px;border-radius:10px;background:var(--ui-surface);color:#f2c14e}.agents-pending-icon svg{width:18px;height:18px}
+.agents-pending-copy{flex:1;min-width:200px}.agents-pending-copy strong{display:block}.agents-pending-copy small{color:var(--ui-muted)}
+.agents-pending-actions{display:flex;gap:8px}.agents-pending-actions button{min-height:34px;padding:7px 14px;border:1px solid var(--agents-line);border-radius:8px;background:var(--ui-surface);color:var(--ui-text);font:inherit;font-size:.8125rem;cursor:pointer}
+.agents-pending-actions .agents-pending-approve{background:#6cb2f0;border-color:#6cb2f0;color:#06223a;font-weight:700}.agents-pending-actions button:disabled{opacity:.5}
+.agents-pending[hidden]{display:none}
