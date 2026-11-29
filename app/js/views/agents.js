@@ -579,7 +579,7 @@ const agentsWorkspace = (() => {
       const agent=agents.find(row=>row.id===detailAgentId);
       if(!agent||agent.local||!can('edr.read',agent)||!workspaceModules.allows('edr'))return;
       if(vulnView.id!==agent.id)vulnView={id:agent.id,loading:false,error:'',data:null,at:0,cachedAt:0};
-      const onTab=detailTab==='vulns';
+      const onTab=detailTab==='software';
       if(vulnView.loading)return;
       // Everywhere else only the cache is read (cheap), so the score can include vulnerabilities once an analysis exists.
       if(!onTab){if(Date.now()-vulnView.cachedAt<300000)return;}
@@ -764,7 +764,6 @@ const agentsWorkspace = (() => {
       const tabs=[['overview','Vue d’ensemble','layout-dashboard'],['history','Historique','history'],['tools','Outils','wrench'],['details','Détails','sliders-horizontal']];
       if(edrAllowed&&!agent.local)tabs.splice(1,0,['protection','Protection','shield-check'],['quarantine','Quarantaine','lock'],['journal','Journal','list']);else protectionControls.close();
       tabs.splice(1,0,['compliance','Conformité','shield-check']);
-      if(edrAllowed&&!agent.local)tabs.splice(2,0,['vulns','Vulnérabilités','shield-alert']);
       if(edrAllowed&&!agent.local)tabs.splice(tabs.findIndex(([id])=>id==='history'),0,['software','Logiciels','package'],['timeline','Chronologie','history']);
       const TAB_META={overview:['Poste','layout-dashboard'],compliance:['Sécurité','check-square'],vulns:['Sécurité','shield-alert'],protection:['Sécurité','shield-check'],quarantine:['Sécurité','lock'],timeline:['Activité','clock'],journal:['Activité','list'],history:['Activité','history'],software:['Inventaire','package'],tools:['Gestion','wrench'],details:['Gestion','sliders-horizontal']};
       const GROUP_ORDER=['Poste','Sécurité','Activité','Inventaire','Gestion'],TAB_ORDER=Object.keys(TAB_META);
@@ -803,8 +802,8 @@ const agentsWorkspace = (() => {
                   ${fields([['Moteur',own?.installed?own.engineVersion||'Version non renseignée':own?'Non installé':'Non confirmé'],['Dernière analyse',own?.lastScanAt?timestamp(own.lastScanAt):'Non renseignée'],['Quarantaine',own?count(own.quarantineTotal||own.quarantine?.length||0)+' fichier(s)':'Non confirmée'],['Signatures mises à jour',own?.signatureAt?timestamp(own.signatureAt):'Non renseignées']])}
                 </section>
               </section></div>`)}</section>
-          ${edrAllowed&&!agent.local?'<section '+panel('vulns')+'><div class="agent-record-page-heading"><h3>Vulnérabilités des logiciels</h3></div><div data-agent-vulns></div></section><section '+panel('timeline')+'><div class="agent-record-page-heading"><h3>Chronologie du poste</h3></div><div data-agent-timeline></div></section>':''}
-          ${edrAllowed&&!agent.local?'<section '+panel('software')+'><div class="agent-record-page-heading"><h3>Logiciels installés</h3></div><div data-agent-software></div></section>':''}
+          ${edrAllowed&&!agent.local?'<section '+panel('timeline')+'><div class="agent-record-page-heading"><h3>Chronologie du poste</h3></div><div data-agent-timeline></div></section>':''}
+          ${edrAllowed&&!agent.local?'<section '+panel('software')+'><div class="agent-record-page-heading"><h3>Logiciels installés</h3></div><h4 class="agent-vuln-title">Vulnérabilités des logiciels</h4><div data-agent-vulns></div><h4 class="agent-vuln-title">Inventaire</h4><div data-agent-software></div></section>':''}
           ${edrAllowed&&!agent.local?'<section '+panel('protection')+'><div class="agent-record-page-heading"><h3>Protection du poste</h3></div><div data-agent-protection></div></section><section '+panel('quarantine')+'><div class="agent-record-page-heading"><h3>Quarantaine</h3></div><div data-agent-quarantine></div></section><section '+panel('journal')+'><div class="agent-record-page-heading"><h3>Journal de l’agent</h3></div><div data-agent-journal></div></section>':''}
           <section ${panel('history')}><div data-agent-history></div></section>
           <section ${panel('tools')} class="agent-record-tools">
