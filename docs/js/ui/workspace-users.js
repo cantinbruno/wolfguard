@@ -89,7 +89,7 @@ const workspaceUsers=(()=>{
           find('#wgUserGroupCount').textContent=count+' groupe(s) attribué(s) · '+visible+' résultat(s)';find('#wgUserGroupEmpty').hidden=visible>0;
         };
         find('#wgUserGroupSearch').oninput=filterGroups;find('#wgUserAssignedOnly').onchange=filterGroups;filterGroups();
-        find('#wgUserManageGroups').onclick=()=>setSettingsTab('groups',true);
+        find('#wgUserManageGroups').onclick=()=>setSettingsTab('rights',true);
         const syncRole=()=>{const ids=[...root.querySelectorAll('[data-user-access-group]:checked')].map(input=>input.dataset.userAccessGroup),role=detectUserRole(ids,groups.groups);root.querySelectorAll('[data-user-role]').forEach(input=>{input.checked=input.dataset.userRole===role;});root.querySelector('.user-advanced-groups').open=role==='custom'||root.querySelector('.user-advanced-groups').open;};
         syncRole();
         root.querySelectorAll('[data-user-role]').forEach(input=>input.addEventListener('change',()=>{if(!input.checked||input.dataset.userRole==='custom')return;const ids=applyUserRole(input.dataset.userRole,[...root.querySelectorAll('[data-user-access-group]:checked')].map(box=>box.dataset.userAccessGroup),groups.groups);root.querySelectorAll('[data-user-access-group]').forEach(box=>{box.checked=ids.includes(box.dataset.userAccessGroup);});find('#wgPermissionHost').dispatchEvent(new Event('change'));}));

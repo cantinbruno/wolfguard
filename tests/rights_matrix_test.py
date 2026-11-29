@@ -19,9 +19,10 @@ def run():
         expect(owner.locator('[data-rights-group] strong',has_text='Support')).to_be_visible()
         owner.locator('select[data-rights-row-id=library][aria-label$="Support"]').select_option('write')
         owner.locator('select[data-rights-row-id=vault][aria-label$="Support"]').select_option('read')
-        owner.locator('[data-rights-member][data-rights-user-id]').first.wait_for()
+        owner.locator('[data-rights-pane=users]').click();owner.locator('[data-rights-member][data-rights-user-id]').first.wait_for()
         owner.locator('input[aria-label="matrix-member@example.test dans Support"]').check()
         expect(owner.locator('#wgRightsSaveBar')).to_be_visible();expect(owner.locator('#wgRightsDraft')).to_contain_text('1 groupe(s) modifié(s) · 1 utilisateur(s) modifié(s)')
+        owner.locator('[data-rights-pane=matrix]').click()
         owner.locator('#wgRightsNewGroup').click();owner.locator('.app-dialog-input').fill('Autre');owner.locator('.app-dialog-submit').click()
         expect(owner.locator('#wgRightsMessage')).to_contain_text('Enregistre ou annule')
         owner.locator('#wgRightsSave').click();expect(owner.locator('#wgRightsMessage')).to_contain_text('Droits enregistrés',timeout=20000);expect(owner.locator('#wgRightsSaveBar')).to_be_hidden()
@@ -33,7 +34,8 @@ def run():
         owner.locator('select[data-rights-row-id=library][aria-label$="Support"]').select_option('deny');expect(owner.locator('#wgRightsSaveBar')).to_be_visible()
         owner.locator('#wgRightsCancel').click();expect(owner.locator('#wgRightsSaveBar')).to_be_hidden()
         assert owner.locator('select[data-rights-row-id=library][aria-label$="Support"]').input_value()=='write'
-        owner.locator('[data-rights-effective]').first.click();expect(owner.locator('.rights-effective')).to_contain_text('Support');owner.locator('#wgRightsEffectiveClose').click();expect(owner.locator('#wgRightsEffective')).to_be_hidden()
+        owner.locator('#wgRightsCancel').click() if owner.locator('#wgRightsSaveBar').is_visible() else None
+        owner.locator('[data-rights-pane=users]').click();owner.locator('[data-rights-effective]').first.click();expect(owner.locator('.rights-effective')).to_contain_text('Support');owner.locator('#wgRightsEffectiveClose').click();expect(owner.locator('#wgRightsEffective')).to_be_hidden()
         for width in [1440,850,390,320]:
             owner.set_viewport_size({'width':width,'height':900});assert owner.locator('.settings-modal').evaluate('el=>el.scrollWidth<=el.clientWidth+1'),width;assert owner.evaluate('document.documentElement.scrollWidth<=innerWidth'),width
         owner.set_viewport_size({'width':1440,'height':1000});owner.screenshot(path=str(ROOT/'.cache/rights-matrix-desktop.png'),animations='disabled')

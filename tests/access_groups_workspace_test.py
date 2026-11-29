@@ -6,7 +6,7 @@ from account_ui_fixture import account_ui,invite,activate,ROOT
 def run():
     with account_ui() as (owner,context,origin,errors):
         invitation=invite(owner,'team-member@example.test');viewer=context().new_page();activate(viewer,invitation,'team-member@example.test')
-        owner.locator('#wgUserInvitationClose').click();owner.locator('#settings-tab-groups').click()
+        owner.locator('#wgUserInvitationClose').click();owner.locator('#settings-tab-rights').click();owner.locator('[data-rights-pane=advanced]').click()
         expect(owner.locator('#wgGroupCategory')).to_have_value('custom')
         expect(owner.locator('#wgGroupsCount')).to_contain_text('automatique')
         expect(owner.locator('#wgGroupsList')).not_to_contain_text('GG_Acces_Application_administrateur')
@@ -45,7 +45,7 @@ def run():
         ticket=owner.evaluate("WolfGuardCloud.agentRequest('agents/pair',{})");response=owner.request.post(context.backend+'/api/agent/enroll',data={'code':ticket['code'],'name':'Poste test','platform':'win32'});assert response.status==200
         from site_fixture import open_security
         open_security(owner);owner.locator('[data-fleet-agent]').first.click();expect(owner.locator('#agentDetailsPanel')).to_be_visible();box=owner.locator('#agentDetailsPanel').bounding_box();assert box['width']<=1281 and box['height']<=821,box
-        owner.locator('#agentDetailsClose').click();owner.locator('#settingsBtn').click();owner.locator('#settings-tab-groups').click()
+        owner.locator('#agentDetailsClose').click();owner.locator('#settingsBtn').click();owner.locator('#settings-tab-rights').click();owner.locator('[data-rights-pane=advanced]').click()
         for width in [1440,850,390,320]:
             owner.set_viewport_size({'width':width,'height':900});assert owner.evaluate('document.documentElement.scrollWidth<=innerWidth'),width;assert owner.locator('.settings-modal').evaluate('el=>el.scrollWidth<=el.clientWidth+1'),width
         owner.screenshot(path=str(ROOT/'.cache/access-groups-mobile.png'),animations='disabled');assert not errors,errors

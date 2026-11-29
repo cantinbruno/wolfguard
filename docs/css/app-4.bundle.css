@@ -23604,6 +23604,22 @@ tr.rights-changed th[scope=row]{box-shadow:inset 3px 0 #f2c14e}
 @media(max-width:640px){.rights-table th[scope=row],.rights-corner{min-width:130px}.rights-table thead th{min-width:130px}}
 .rights-effective-panel header{display:flex;justify-content:space-between;align-items:center;gap:12px}
 .rights-effective-panel[hidden]{display:none}
+/* Étapes : droits des groupes, personnes, options avancées. */
+.rights-steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:0 0 16px}
+.rights-steps button{display:flex;align-items:center;gap:12px;text-align:left;padding:12px 14px;border:1px solid var(--rights-line);border-radius:12px;background:var(--ui-sidebar,#101c2b);color:var(--ui-text,#e6edf6);cursor:pointer;font:inherit;min-width:0}
+.rights-steps button b{display:grid;place-items:center;flex:none;width:28px;height:28px;border-radius:50%;background:var(--ui-surface,#162538);color:var(--users-accent,#adc8e8);font-size:.8125rem}
+.rights-steps button span{display:grid;gap:2px;font-weight:600;font-size:.8125rem;min-width:0}
+.rights-steps button small{font-weight:400;color:var(--ui-muted,#8793a8);font-size:.75rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rights-steps button[aria-selected=true]{border-color:var(--users-accent,#adc8e8);background:color-mix(in srgb,var(--users-accent,#adc8e8) 10%,var(--ui-sidebar,#101c2b))}
+.rights-steps button[aria-selected=true] b{background:var(--users-accent,#adc8e8);color:#0d1724}
+.rights-steps button:focus-visible{outline:2px solid var(--users-accent,#adc8e8);outline-offset:2px}
+.rights-legend{display:flex;flex-wrap:wrap;gap:8px 16px;margin:0 0 10px;font-size:.75rem;color:var(--ui-muted,#8793a8)}
+.rights-legend span::before{content:'';display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;background:#6b7a90}
+.rights-legend [data-level=read]::before{background:#5f87b3}.rights-legend [data-level=write]::before{background:#3ecf8e}
+.rights-user-search{margin:0 0 10px;max-width:360px}
+.rights-block[data-rights-view][hidden]{display:none}
+#wgRightsAdvanced .users-manager-heading{margin-top:0}
+@media(max-width:700px){.rights-steps{grid-template-columns:1fr}}
 
 /* css/security-ui.css */
 /* Shared rhythm for the security workspace, its tools and agent management. */
