@@ -50,6 +50,9 @@ const workspaceRights = (() => {
     };
     const normalized = policy => JSON.stringify(model().normalizePolicy(policy));
     const businessGroups = () => groupsState.groups.filter(group => !group.preset);
+    const builtIn = () => ['admin', 'default'].map(kind => groupsState.groups.find(group => group.presetKind === kind)).filter(Boolean);
+    const label = group => group.presetKind === 'admin' ? 'Administrateur' : group.presetKind === 'default' ? 'Par défaut' : group.name;
+    const frozen = group => !!group?.preset && group.presetKind !== 'admin';
     const current = () => groupsState.groups.find(group => group.id === selected);
     const isDirty = () => !!draft && normalized(draft) !== original;
 
@@ -83,9 +86,8 @@ const workspaceRights = (() => {
     }
 
     function renderList() {
-      const admin = groupsState.groups.find(group => group.presetKind === 'admin');
-      const groups = [...(admin ? [admin] : []), ...businessGroups()];
-      find('#wgRightsList').innerHTML = groups.map(group => `<button type="button" class="rights-group-row" data-rights-group="${esc(group.id)}" aria-pressed="${group.id === selected}"><strong>${esc(group.presetKind === 'admin' ? 'Administrateur' : group.name)}</strong><small>${group.memberIds.length} membre(s)</small></button>`).join('') || '<p class="access-empty">Aucun groupe. Crée-en un pour commencer.</p>';
+      const groups = [...builtIn(), ...businessGroups()];
+      find('#wgRightsList').innerHTML = groups.map(group => `<button type="button" class="rights-group-row" data-rights-group="${esc(group.id)}" aria-pressed="${group.id === selected}"><strong>${esc(label(group))}</strong><small>${group.memberIds.length} membre(s)</small></button>`).join('') || '<p class="access-empty">Aucun groupe. Crée-en un pour commencer.</p>';
     }
 
     function renderRows() {
@@ -111,10 +113,11 @@ const workspaceRights = (() => {
       if (!group) { draft = null; original = ''; return; }
       draft = structuredClone(group.policy);
       original = normalized(group.policy);
-      const locked = !!group.preset;
+      const locked = frozen(group);
       find('#wgRightsDetail').dataset.locked = String(locked);
-      for (const button of find('#wgRightsDetail').querySelectorAll('[data-rights-op]')) button.hidden = locked;
-      find('#wgRightsName').textContent = group.presetKind === 'admin' ? 'Administrateur' : group.name;
+      find('#wgRightsDetail').dataset.kind = group.presetKind || 'custom';
+      for (const button of find('#wgRightsDetail').querySelectorAll('[data-rights-op]')) button.hidden = !!group.preset && button.dataset.rightsOp !== 'duplicate';
+      find('#wgRightsName').textContent = label(group);
       const names = users.filter(user => group.memberIds.includes(user.id)).map(user => user.username);
       find('#wgRightsMembers').textContent = names.length ? 'Membres : ' + names.join(', ') : 'Aucun membre. Attribue ce groupe à une personne dans l’onglet Comptes.';
       renderRows();
@@ -156,7 +159,7 @@ const workspaceRights = (() => {
 
     find('#wgRightsRows').addEventListener('click', event => {
       const button = event.target.closest('[data-rights-row-id]');
-      if (!button || !draft || current()?.preset) return;
+      if (!button || !draft || frozen(current())) return;
       setLevel({ id: button.dataset.rightsRowId, fleet: button.dataset.rightsFleet === 'true' }, button.dataset.level);
       renderRows();
       refreshDirty();

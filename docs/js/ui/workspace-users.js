@@ -40,9 +40,10 @@ const workspaceUsers=(()=>{
       find('#wgUserInvitationEmail').hidden=!username;find('#wgUserInvitation').dataset.invitationId=invitation.id||'';find('#wgUserInvitation').hidden=false;find('#wgUserInvitation').scrollIntoView({block:'nearest'});find('#wgUserInvitationCopy').focus();
     }
     // Group choices: the automatic administrator group, then the groups created in the Droits tab.
-    const choices=()=>{if(!groups)return [];const admin=groups.groups.find(group=>group.presetKind==='admin');return [...(admin?[admin]:[]),...groups.groups.filter(group=>!group.preset)];};
+    const choices=()=>{if(!groups)return [];return [...['admin','default'].map(kind=>groups.groups.find(group=>group.presetKind===kind)).filter(Boolean),...groups.groups.filter(group=>!group.preset)];}
+    const presetLabel=group=>group.presetKind==='admin'?'Administrateur':group.presetKind==='default'?'Par défaut':group.name;;
     const groupOf=user=>choices().find(group=>group.memberIds.includes(user.id));
-    const groupName=user=>{const group=groupOf(user);return group?(group.presetKind==='admin'?'Administrateur':group.name):(user.permissions?.accessGroup?.names||[])[0]||'';};
+    const groupName=user=>{const group=groupOf(user);return group?presetLabel(group):(user.permissions?.accessGroup?.names||[])[0]||'';};
     function groupCell(user){
       if(protectedAdmin(user))return '<span class="accounts-badge" data-tone="owner">Propriétaire · accès complet</span>';
       if(!rights()||!groups)return '<span class="accounts-muted">'+esc(groupName(user)||'Aucun groupe')+'</span>';
@@ -137,7 +138,7 @@ const workspaceUsers=(()=>{
       const select=event.target.closest('[data-user-group]');if(!select||busy||stale||!groups)return;
       const user=users.find(row=>row.id===select.dataset.userGroup);if(!user||!select.value)return;
       const target=choices().find(group=>group.id===select.value);
-      if(!await appConfirm('Attribuer le groupe « '+(target.presetKind==='admin'?'Administrateur':target.name)+' » à '+user.username+' ? Ses sessions seront déconnectées.',{title:'Changer de groupe',confirmLabel:'Attribuer'})||!live()){render();return;}
+      if(!await appConfirm('Attribuer le groupe « '+presetLabel(target)+' » à '+user.username+' ? Ses sessions seront déconnectées.',{title:'Changer de groupe',confirmLabel:'Attribuer'})||!live()){render();return;}
       busy=true;render();feedback('');feedback('',true);
       try{const result=await cloud().agentRequest('users/groups/memberships',{userId:user.id,groupIds:[select.value],revision:groups.revision},{signal});if(!live())return;if(result.reconnect){await lockApplication();return;}groups=result;groupsAt=Date.now();feedback('Groupe enregistré pour '+user.username+'. Ses sessions ont été déconnectées.');}
       catch(error){feedback(error.message,true);await loadGroups();}
