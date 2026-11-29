@@ -13633,10 +13633,9 @@ const agentsWorkspace = (() => {
       const ownLabel = !snapshot ? 'État non confirmé' : !own ? 'Agent à mettre à jour' : !own.installed ? 'Moteur à installer' : !own.enabled ? 'Surveillance suspendue' : ({ready:'Surveillance réactive',scanning:'Analyse en cours',updating:'Signatures en cours',installing:'Installation en cours',error:'Intervention nécessaire'})[own.state]||'État à confirmer';
       const connected = stale ? 'À confirmer' : agent.online ? 'Connecté' : 'Hors ligne';
       const compliance = evaluateCompliance(snapshot, Date.now(), {lastSeen: agent.lastSeen, vulnerabilities: vulnView.id===agent.id?vulnView.data:null});
-      const detailsOpen = find('#agentDetailsTechnical')?.open, policyOpen = find('#agentDetailsPolicy')?.open;
       find('#agentDetailsTarget').textContent = agent.name;
       find('#agentDetailsTitle').textContent = agent.name;
-      const tabs=[['overview','Vue d’ensemble','layout-dashboard'],['history','Historique','history'],['tools','Outils','wrench'],['details','Détails','sliders-horizontal']];
+      const tabs=[['overview','Vue d’ensemble','layout-dashboard'],['history','Historique','history'],['tools','Outils','wrench']];
       if(edrAllowed&&!agent.local)tabs.splice(1,0,['protection','Protection et conformité','shield-check'],['quarantine','Quarantaine','lock'],['journal','Journal','list']);else protectionControls.close();
       const mergedProtection=edrAllowed&&!agent.local;
       if(!mergedProtection)tabs.splice(1,0,['compliance','Conformité','shield-check']);
@@ -13687,21 +13686,6 @@ const agentsWorkspace = (() => {
             <div class="agent-record-page-heading"><h3>Outils et diagnostics</h3></div>
             <section class="agent-record-card">${sectionHeading('monitor','Accès à distance')}<div class="agent-details-actions">${actions.filter(a=>a.mode).map(tool).join('')}</div></section>
             <section class="agent-record-card">${sectionHeading('scan','Analyse et protection')}<div class="agent-details-actions">${actions.filter(a=>!a.mode&&a.id!=='edr').map(tool).join('')}</div></section>
-          </section>
-          <section ${panel('details')} class="agent-record-details">
-            <div class="agent-record-page-heading"><h3>Détails techniques</h3></div>
-            ${systemActivityCard(snapshot,fields)}
-            <h4 class="agent-details-advanced">Avancé</h4>
-            <details id="agentDetailsPolicy" class="agent-record-disclosure" ${policyOpen?'open':''}>
-              <summary>Politique de sécurité (commune à tous les postes)</summary>
-              ${fields([['Mode demandé',policy?policy.mode==='protect'?'Protéger et maintenir les protections':'Observer les protections existantes':edrAllowed?'Non renseigné':'Accès non accordé'],['Surveillance WolfGuard',policy?policy.realtime?'Demandé':'Non demandé':'Non renseigné'],['Maintien du pare-feu',policy?policy.firewall?'Demandé':'Non demandé':'Non renseigné'],['Révision demandée',count(endpoint?.revision)],['Révision appliquée confirmée',count(snapshot?.appliedRevision)]])}
-              <p class="agent-record-caption">Les réglages demandés ne prouvent pas leur application par l’agent.</p>
-            </details>
-            <details id="agentDetailsTechnical" class="agent-record-disclosure" ${detailsOpen?'open':''}>
-              <summary>Informations techniques et identifiants</summary>
-              ${fields([['Identifiant du poste',agent.id],['Version installée',agent.version||'Non remontée'],['Version publiée',!releaseStale?publishedRelease?.version||'Indisponible':'Indisponible'],['Version des signatures',snapshot?.signatureVersion||'Non confirmée'],['Réception du relevé',timestamp(endpoint?.receivedAt)],['Actions sur les protections',snapshot?snapshot.canEnforce?'Prises en charge par le composant système':'Privilèges système nécessaires':'Non confirmées']])}
-              ${fields([['Fabricant / modèle',[snapshot?.inventory?.manufacturer,snapshot?.inventory?.model].filter(Boolean).join(' ')],['Processeur',snapshot?.inventory?.cpu],['Processeurs logiques',snapshot?.inventory?.logicalProcessors],['Mémoire',snapshot?.inventory?.memoryBytes?(snapshot.inventory.memoryBytes/1073741824).toFixed(1)+' Go':null],['Version système',snapshot?.inventory?.osVersion],['Architecture',snapshot?.inventory?.architecture],['Adresses IP',snapshot?.inventory?.addresses?.join(' · ')],['Dernier démarrage',snapshot?.inventory?.bootTime?timestamp(snapshot.inventory.bootTime):null]])}
-            </details>
             ${!agent.local&&can('agents.revoke',agent)?'<section class="agent-record-removal"><div><h3>Retirer ce poste</h3><p>Révoquer son accès arrête ses scans et ses partages en cours. Une nouvelle association sera nécessaire pour le reconnecter.</p></div><div class="agent-record-removal-actions"><button type="button" class="settings-btn" data-record-uninstall="'+esc(agent.id)+'">Désinstaller l’agent</button><button type="button" data-record-revoke="'+esc(agent.id)+'" '+(busy||stale||revoking?'disabled':'')+'>'+esc(revoking?'Révocation…':'Révoquer l’accès')+'</button></div>'+(revokeError?.id===agent.id?'<p class="access-error" role="alert">'+esc(revokeError.message)+'</p>':'')+'</section>':''}
           </section>
         </div>
