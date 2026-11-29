@@ -11919,6 +11919,21 @@ body::after {
 .catalog-vault .vault-catalog-copy:hover:enabled{color:var(--section-accent);background:var(--ui-raised);border-color:var(--ui-border)}
 .catalog-vault .is-list .workspace-catalog-item{padding-block:12px}
 
+/* Copy icons beside the name, identifier and address: same size, same alignment, always readable. */
+.catalog-vault-name .vault-copy-icon, .vault-catalog-value .vault-copy-icon {
+  width: 26px; height: 26px; flex: none; align-self: center; margin: 0;
+  opacity: 1; border: 1px solid color-mix(in srgb, var(--section-accent, #6fe0a6) 40%, transparent);
+  border-radius: 6px; background: color-mix(in srgb, var(--section-accent, #6fe0a6) 14%, transparent);
+  color: var(--section-accent, #6fe0a6)
+}
+.catalog-vault-name .vault-copy-icon svg, .vault-catalog-value .vault-copy-icon svg { width: 15px; height: 15px }
+.catalog-vault-name .vault-copy-icon:hover:enabled, .vault-catalog-value .vault-copy-icon:hover:enabled { background: color-mix(in srgb, var(--section-accent, #6fe0a6) 28%, transparent) }
+.catalog-vault-name .vault-copy-icon:disabled, .vault-catalog-value .vault-copy-icon:disabled { opacity: .35 }
+.catalog-vault-name .vault-copy-icon[data-state=done], .vault-catalog-value .vault-copy-icon[data-state=done] { color: #6fe0a6; border-color: #6fe0a6 }
+.catalog-vault-name .vault-copy-icon[data-state=failed], .vault-catalog-value .vault-copy-icon[data-state=failed] { color: #ff9aa4; border-color: #ff9aa4 }
+.vault-catalog-values { gap: 6px; margin-top: 8px }
+.vault-catalog-value { min-height: 26px }
+
 /* css/desktop.css */
 .desktop-client {
   --section-distance: 20px
