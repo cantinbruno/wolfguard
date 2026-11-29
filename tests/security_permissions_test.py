@@ -10,7 +10,7 @@ def run():
             response=owner.request.post(context.backend+'/api/agent/enroll',data={'code':ticket['code'],'name':name,'platform':'win32'});assert response.status==200;agents.append(response.json()['id'])
         invitation=invite(owner,'security-group@example.test');viewer=context().new_page();activate(viewer,invitation,'security-group@example.test');owner.locator('#wgUserInvitationClose').click()
         machine_group=owner.evaluate("""async id=>{let s=await WolfGuardCloud.agentRequest('agents/groups');s=await WolfGuardCloud.agentRequest('agents/groups/create',{name:'Atelier',ids:[id],revision:s.revision});return s.assignments[id]}""",agents[0])
-        owner.locator('#settings-tab-groups').click();owner.locator('#wgGroupCreate').click();owner.locator('.app-dialog-input').fill('Techniciens');owner.locator('.app-dialog-submit').click()
+        owner.locator('#settings-tab-rights').click();owner.locator('[data-rights-pane=advanced]').click();owner.locator('#wgGroupCreate').click();owner.locator('.app-dialog-input').fill('Techniciens');owner.locator('.app-dialog-submit').click()
         expect(owner.locator('#wgGroupName')).to_have_text('Techniciens');owner.locator('[data-permission-profile=editor]').click()
         owner.locator(f'[data-group-right-id="{machine_group}"][data-group-level=read]').click();owner.locator('#wgPermissionSave').click();expect(owner.locator('[data-permission-save-notice]')).to_contain_text('Droits enregistrés')
         owner.locator('#wgGroupMembers > summary').click();owner.locator('#wgGroupAddMember').select_option(label='security-group@example.test');owner.locator('#wgGroupAssign').click();expect(owner.locator('#wgGroupMemberList')).to_contain_text('security-group@example.test')

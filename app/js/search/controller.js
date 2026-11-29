@@ -35,7 +35,7 @@ window.workspaceSearch = new WorkspaceSearch({
       {tab: 'interface', title: 'Interface', keywords: 'interface ambiance thème couleurs densité taille du texte animations'},
       {tab: 'modules', title: 'Sections', keywords: 'sections modules'},
       can('users.read') && {tab: 'users', title: 'Utilisateurs', keywords: 'utilisateurs comptes invitations droits effectifs'},
-      can('users.permissions') && {tab: 'groups', title: 'Groupes', keywords: 'groupes droits autorisations permissions accès'},
+      can('users.permissions') && {tab: 'rights', title: 'Droits et groupes', keywords: 'groupes droits autorisations permissions accès'},
       can('access.read') && {tab: 'access', title: 'Connexions', keywords: 'connexions sessions appareils adresses ip'},
       can('access.read') && {tab: 'blocking', title: 'Blocage', keywords: 'blocage adresses ip spamhaus réputation'},
       admin && {tab: 'journal', title: 'Journal', keywords: 'journal logs événements erreurs connexions échecs'},

@@ -38,7 +38,7 @@ def run():
         page.locator('#newAccessCode').fill('12345678')
         page.locator('#webCancelPassword').click()
         expect(page.locator('#personalCodeForm')).to_have_count(0)
-        page.locator('#settings-tab-groups').click()
+        page.locator('#settings-tab-rights').click();page.locator('[data-rights-pane=advanced]').click()
         expect(page.locator('#wgGroupsList')).to_contain_text('GG_Acces_Donnees_des_espaces_lecture')
         page.locator('#wgGroupCategory').select_option('admin')
         expect(page.locator('[data-access-group]')).to_have_count(1)

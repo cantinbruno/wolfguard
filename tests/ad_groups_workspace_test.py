@@ -8,7 +8,7 @@ def run():
         owner.evaluate("()=>{window.groupRuntimeErrors=[];const notify=appNotify;appNotify=(message,options)=>{if(/Cannot read|is not defined/.test(message))groupRuntimeErrors.push(message);return notify(message,options);};}")
         invitation=invite(owner,'ad-team@example.test')
         member=context().new_page();activate(member,invitation,'ad-team@example.test')
-        owner.locator('#wgUserInvitationClose').click();owner.locator('#settings-tab-groups').click()
+        owner.locator('#wgUserInvitationClose').click();owner.locator('#settings-tab-rights').click();owner.locator('[data-rights-pane=advanced]').click()
         owner.locator('#wgGroupCreate').click();owner.locator('.app-dialog-input').fill('GG_Equipe_Support');owner.locator('.app-dialog-submit').click()
         expect(owner.locator('#wgGroupName')).to_have_text('GG_Equipe_Support')
         owner.locator('#wgGroupAddMember').select_option(label='ad-team@example.test');owner.locator('#wgGroupAssign').click()

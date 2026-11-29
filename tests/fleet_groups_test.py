@@ -54,12 +54,12 @@ def run():
         page.set_viewport_size({'width':1440,'height':1000})
         expect(page.locator('#agentsGroupsRights')).to_have_count(0)
         expect(page.locator('[data-section-rights]')).to_have_count(0)
-        page.locator('#settingsBtn').click();page.locator('#settings-tab-groups').click()
+        page.locator('#settingsBtn').click();page.locator('#settings-tab-rights').click();page.locator('[data-rights-pane=advanced]').click()
         expect(page.locator('#settings-groups')).to_be_visible()
-        expect(page.locator('#settings-groups .settings-panel-head')).to_contain_text('groupes métier')
+        expect(page.locator('#wgRightsAdvanced .settings-panel-head')).to_contain_text('groupes métier')
         url=invite(page,'group-ui@example.test');guest=context().new_page();activate(guest,url,'group-ui@example.test')
         page.locator('#wgUserInvitationClose').click();page.locator('#wgUsersRefresh').click()
-        page.locator('#settings-tab-groups').click()
+        page.locator('#settings-tab-rights').click();page.locator('[data-rights-pane=advanced]').click()
         for name in ['GG_Acces_Application_administrateur','GG_Acces_Atelier_lecture','GG_Acces_Atelier_ecriture','GG_Acces_Serveurs_lecture','GG_Acces_Serveurs_ecriture']:
             expect(page.locator('#wgGroupsList')).to_contain_text(name)
         for name in ['GG_Acces_Memo_lecture','GG_Acces_Serveurs_ecriture']:
@@ -74,7 +74,7 @@ def run():
         expect(page.locator('[data-agent-group=ungrouped]')).to_contain_text('Sans section')
         expect(page.locator('#agentsGroupsRights')).to_have_count(0)
         expect(page.locator('[data-section-rights]')).to_have_count(0)
-        page.locator('#settingsBtn').click();page.locator('#settings-tab-groups').click()
+        page.locator('#settingsBtn').click();page.locator('#settings-tab-rights').click();page.locator('[data-rights-pane=advanced]').click()
         assert page.evaluate("""async()=>{
           const groups=(await WolfGuardCloud.agentRequest('users/groups')).groups;
           const catalogue=await WolfGuardCloud.agentRequest('users/permissions');
