@@ -50,7 +50,7 @@ export async function pruneOldVersions(directory,current,{keep=2}={}){
 // service's main process (left over by an earlier install) are asked to stop: two copies reporting with the same
 // credential overwrite each other's reports.
 export async function stopStrayAgents(directory,keepPids,{proc='/proc',kill=process.kill.bind(process),uid=process.getuid?.()}={}){
-  const base=path.join(directory,'background-app')+path.sep,stopped=[];
+  const base=path.posix.join(directory,'background-app')+'/',stopped=[];
   let names;try{names=await readdir(proc);}catch{return stopped;}
   for(const name of names){
     if(!/^\d+$/.test(name))continue;
