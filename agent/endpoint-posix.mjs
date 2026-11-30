@@ -118,7 +118,8 @@ export async function collectPosixEndpoint({platform=process.platform,run,read=r
   result.posture=await collectPosixPosture({platform,run,read,metadata,signal});
   // The inventory changes slowly: read it at most every ten minutes, not at every report.
   if(!inventoryCache||inventoryCache.platform!==platform||Date.now()-inventoryCache.at>10*60000){
-    try{inventoryCache={platform,at:Date.now(),value:await collectPosixInventory({platform,run,read,metadata,signal})};}catch{/* the report is still sent without it */}
+    try{inventoryCache={platform,at:Date.now(),value:await collectPosixInventory({platform,run,read,metadata,signal})};}
+    catch(error){if(signal?.aborted)throw error;result.warnings.push('Inventaire du poste indisponible : '+String(error?.message||error).slice(0,150));}
   }
   if(inventoryCache?.platform===platform)result.inventory=inventoryCache.value;
   try{const info=await metadata(new URL('./endpoint-posix.mjs',import.meta.url));result.canEnforce=process.getuid?.()===0&&info.uid===0&&(info.mode&0o022)===0;}catch{}
