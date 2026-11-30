@@ -65,7 +65,9 @@ def run():
             assert page.evaluate("async()=>(await (await import('./browser/storage.js')).read()).version")==3
             csp=page.locator('meta[http-equiv=Content-Security-Policy]').get_attribute('content')
             assert "script-src-attr 'none'" in csp and "'unsafe-eval'" not in csp
-            assert 'api.github.com' not in csp
+            # Only the website console talks to GitHub (api.github.com, connect-src only); the old vault sync stays removed.
+            connect=[part for part in csp.split(';') if part.strip().startswith('connect-src')][0]
+            assert 'https://api.github.com' in connect and csp.count('github.com')==1
             expect(page.locator('script[src*="github-sync"]')).to_have_count(0)
             assert page.locator('script[src]:not([integrity]),link[rel=stylesheet]:not([integrity])').count()==0
             clean=page.evaluate('html=>documentHTML(html)', """<p id="globalSearch" data-wg-click="deleteItem('secret')">Texte</p><img src=x onerror="window.pwned=true"><a href="javascript:alert(1)">Lien</a><a target="_blank" href="https://example.invalid">Source</a>""")
