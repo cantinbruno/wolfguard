@@ -2,6 +2,7 @@ import {readFile,stat,readdir} from 'node:fs/promises';
 import {homedir} from 'node:os';
 import {join} from 'node:path';
 import {createHash} from 'node:crypto';
+import {collectPosixInventory} from './inventory-posix.mjs';
 const signalState=value=>value===true?'enabled':value===false?'disabled':'unknown';
 async function command(run,file,args,signal){try{return {ok:true,output:await run(file,args,{signal,timeout:10000,maxBytes:200000})};}catch{return {ok:false,output:''};}}
 
@@ -58,6 +59,7 @@ export async function collectPosixSoftware({platform=process.platform,run,signal
   return {collectedAt:Date.now(),total:items.length,items};
 }
 
+let inventoryCache=null;
 export async function collectPosixEndpoint({platform=process.platform,run,read=readFile,metadata=stat,signal}={}){
   const result={collectedAt:Date.now(),platform,supported:true,provider:'Antivirus non confirmé',antivirus:'unknown',realtime:'unknown',firewall:'unknown',signatures:'unknown',canEnforce:false,events:[],warnings:[]};
   const executable=platform==='darwin'?'/usr/local/bin/mdatp':'/usr/bin/mdatp';
@@ -114,6 +116,11 @@ export async function collectPosixEndpoint({platform=process.platform,run,read=r
     else{const firewalld=await command(run,'/usr/bin/firewall-cmd',['--state'],signal);if(firewalld.ok&&firewalld.output.trim()==='running')result.firewall='enabled';}
   }
   result.posture=await collectPosixPosture({platform,run,read,metadata,signal});
+  // The inventory changes slowly: read it at most every ten minutes, not at every report.
+  if(!inventoryCache||inventoryCache.platform!==platform||Date.now()-inventoryCache.at>10*60000){
+    try{inventoryCache={platform,at:Date.now(),value:await collectPosixInventory({platform,run,read,metadata,signal})};}catch{/* the report is still sent without it */}
+  }
+  if(inventoryCache?.platform===platform)result.inventory=inventoryCache.value;
   try{const info=await metadata(new URL('./endpoint-posix.mjs',import.meta.url));result.canEnforce=process.getuid?.()===0&&info.uid===0&&(info.mode&0o022)===0;}catch{}
   result.events=result.events.slice(0,100);return result;
 }
