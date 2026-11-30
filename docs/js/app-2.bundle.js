@@ -5438,6 +5438,7 @@ globalThis.WolfGuardAgentUpdates=(()=>{
     try{
       const target=await release(true);value.version=target.version;
       if(agent.version===target.version){change('completed','Agent déjà à jour.');return;}
+      if(agent.capabilities?.includes('auto-update-v1')){change('completed','Cet agent se met à jour tout seul, sans accord sur le poste : la nouvelle version s’installe à son prochain passage au repos.');return;}
       const script=command(agent.platform,target);if(script.length>8000)throw new Error('Installateur distant trop volumineux.');
       change('preparing','En attente de l’accord de l’utilisateur sur le poste…');session=await request('remote/start',{agentId:agent.id,mode:'terminal'});
       let ready=false;
@@ -5485,7 +5486,7 @@ globalThis.WolfGuardAgentUpdates=(()=>{
         if(globalThis.WolfGuardAccess?.canAgent&&!['agents.write','remote.terminal'].every(right=>WolfGuardAccess.canAgent(agent.id,right)))continue;
         const last=attempts.get(agent.id);
         // Linux and macOS agents update themselves and nobody sits at those postes to accept a prompt: never from the site.
-        if(agent.platform!=='win32')continue;
+        if(agent.platform!=='win32'||agent.capabilities?.includes('auto-update-v1'))continue;
         if(agent.local||!agent.online||agent.version===target.version||!Object.hasOwn(WolfGuardUpdateCommand.UPDATE_FILES,agent.platform)||!agent.capabilities?.includes('remote-consent-v1')||!agent.capabilities?.includes('remote-terminal-v1')||agent.capabilities.includes('auto-update-v1')||states.get(agent.id)?.running||last?.version===target.version&&Date.now()-last.at<15*60000)continue;
         attempts.set(agent.id,{version:target.version,at:Date.now()});
         await start(agent,{onChange});
