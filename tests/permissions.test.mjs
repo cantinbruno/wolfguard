@@ -297,3 +297,17 @@ test('deleting a user reports the personal vault home to purge',async()=>{
     assert.equal(result.purgeVaultHome,vaultHomeId(doomed.user.id));
   }finally{s.env.DB.db.close();}
 });
+
+test('the website section is denied by default for older policies and follows the levels',()=>{
+  const old={version:2,admin:false,sections:{library:'write'},expiresAt:null};
+  const sections=Object.fromEntries(PERMISSION_SECTIONS.map(([id])=>[id,'deny']));sections.library='write';
+  const policy=normalizePolicy({...old,sections});
+  assert.equal(policy.sections.website,'deny');
+  const user=value=>({id:'a'.repeat(32),role:'user',permissions:value});
+  assert.equal(can(user(policy),'website.read'),false);
+  const reader=normalizePolicy({...old,sections:{...sections,website:'read'}});
+  assert.equal(can(user(reader),'website.read'),true);assert.equal(can(user(reader),'website.edit'),false);assert.equal(can(user(reader),'website.publish'),false);
+  const writer=normalizePolicy({...old,sections:{...sections,website:'write'}});
+  assert.equal(can(user(writer),'website.edit'),true);assert.equal(can(user(writer),'website.publish'),true);
+  assert.equal(can(user(profilePolicy('admin')),'website.publish'),true);
+});

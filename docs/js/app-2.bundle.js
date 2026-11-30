@@ -14137,7 +14137,8 @@ const websiteWorkspace = (() => {
     : code === 404 ? 'Introuvable : vérifie le nom du dépôt et que le jeton a accès à ce dépôt.'
     : code === 409 || code === 422 ? 'GitHub refuse ce changement : ' + (message || 'conflit.') + ' Actualise puis réessaie.'
     : 'GitHub : ' + (message || 'erreur ' + code);
-  const readOnly = () => !!st.config?.readOnly;
+  const allowed = key => !window.WolfGuardAccess || WolfGuardAccess.can(key);
+  const readOnly = () => !!st.config?.readOnly || !allowed('website.publish');
   const branch = () => st.config.branch || st.info?.default_branch || 'main';
   const repoRoute = () => '/repos/' + st.config.repo;
   const live = () => !!$('#websiteRoot');
@@ -14241,6 +14242,7 @@ const websiteWorkspace = (() => {
 
   // ---------- drafts: what is waiting to go online ----------
   function setDraft(path, value, label) {
+    if (readOnlyEditing()) return;
     st.drafts.set(path, {...value, label: label || st.drafts.get(path)?.label || ''});
     updateBar();
   }
@@ -14402,7 +14404,7 @@ const websiteWorkspace = (() => {
     d.addEventListener('keydown', event => { if (event.key === 'Enter' && event.target.closest('[contenteditable=true]')) { event.preventDefault(); d.execCommand('insertLineBreak'); } });
     d.addEventListener('paste', event => { if (!event.target.closest('[contenteditable=true]')) return; event.preventDefault(); d.execCommand('insertText', false, event.clipboardData.getData('text/plain')); });
   }
-  const readOnlyEditing = () => false;
+  const readOnlyEditing = () => !allowed('website.edit');
 
   // ---------- texts, settings, images of the open page ----------
   const plain = node => [...node.childNodes].map(child => child.nodeType === 3 ? child.textContent : child.nodeName === 'BR' ? '\n' : child.textContent).join('').replace(/[ \t]+/g, ' ').trim();
@@ -14715,7 +14717,7 @@ const websiteWorkspace = (() => {
       <button type="button" class="wb-btn" data-act="connect">${ic('plug')}${readOnly() ? 'Ajouter le jeton' : 'Connexion'}</button></div></header>
       <div id="websiteBar" class="wb-pendbar" data-pending="false"><span data-bar-count></span><span class="wb-muted wb-pendhint">Les modifications restent ici tant que tu ne publies pas.</span><button type="button" class="wb-btn" data-view="publish">Voir</button><button type="button" class="wb-btn wb-primary" data-bar-publish data-act="publish">${ic('rocket')}Publier</button></div>
       <div class="wb-body"><nav class="wb-rail" aria-label="Sections du site">${NAV.map(([id, label, icon]) => `<button type="button" data-view="${id}" aria-current="${(st.view === id) || (id === 'pages' && st.view === 'editor')}">${ic(icon)}<span>${label}</span>${id === 'publish' ? '<b class="wb-badge" id="websitePublishBadge" hidden></b>' : ''}</button>`).join('')}</nav>
-      <main class="wb-main" id="websiteMain" data-view="${st.view}">${readOnly() ? `<p class="wb-banner">${ic('plug')}Lecture seule : tu peux tout modifier et voir le résultat, mais il faut <a href="${esc(tokenLink())}" target="_blank" rel="noopener noreferrer">un jeton</a> pour publier.</p>` : ''}
+      <main class="wb-main" id="websiteMain" data-view="${st.view}">${readOnlyEditing() ? `<p class="wb-banner">${ic('plug')}Lecture seule : ton compte peut consulter le site mais pas le modifier.</p>` : !allowed('website.publish') ? `<p class="wb-banner">${ic('plug')}Tu peux préparer des modifications, mais ton compte n’a pas le droit de publier.</p>` : readOnly() ? `<p class="wb-banner">${ic('plug')}Lecture seule : tu peux tout modifier et voir le résultat, mais il faut <a href="${esc(tokenLink())}" target="_blank" rel="noopener noreferrer">un jeton</a> pour publier.</p>` : ''}
       ${st.status ? `<p class="wb-ok" role="status">${esc(st.status)}</p>` : ''}${st.failure ? `<p class="wb-error" role="alert">${esc(st.failure)}</p>` : ''}${st.busy ? `<div class="wb-progress" aria-hidden="true"></div><p class="wb-muted" role="status">${esc(st.busy)}</p>` : ''}${body}</main></div></div>`;
   }
 
