@@ -1,4 +1,4 @@
-import {mkdir,copyFile,writeFile,readFile,lstat,chmod,rename,unlink} from 'node:fs/promises';
+import {mkdir,copyFile,writeFile,readFile,lstat,chmod,rename,unlink,readdir,rm} from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createInterface} from 'node:readline/promises';
@@ -23,6 +23,29 @@ async function safeDirectory(directory,rootOnly=false){
 }
 // Replace a file without writing into it: a running executable (the agent's own node) cannot be overwritten
 // (ETXTBSY) but can be replaced by renaming a complete copy over it; the running process keeps the old file.
+// Every update installs a new version folder next to the previous ones. Keep the current one and the most recent
+// other (the process that was running during the update), remove the rest. Only folders named like a version, never
+// links, never anything outside background-app.
+export async function pruneOldVersions(directory,current,{keep=2}={}){
+  const base=path.join(directory,'background-app');
+  let entries;try{entries=await readdir(base,{withFileTypes:true});}catch{return [];}
+  const rows=[];
+  for(const entry of entries){
+    if(!entry.isDirectory()||!/^[a-f0-9]{16}$/.test(entry.name))continue;
+    const info=await lstat(path.join(base,entry.name));
+    if(info.isSymbolicLink()||!info.isDirectory())continue;
+    rows.push({name:entry.name,at:info.mtimeMs});
+  }
+  rows.sort((a,b)=>b.at-a.at);
+  const kept=new Set([current]);
+  for(const row of rows){if(kept.size>=keep)break;kept.add(row.name);}
+  const removed=[];
+  for(const row of rows){
+    if(kept.has(row.name))continue;
+    try{await rm(path.join(base,row.name),{recursive:true,force:true});removed.push(row.name);}catch{/* retried at the next update */}
+  }
+  return removed;
+}
 export async function copyReplacing(source,target,mode=0o644){
   try{const old=await lstat(target);if(old.isSymbolicLink()||!old.isFile())throw new Error('Fichier d’installation non sûr.');}catch(error){if(error.code!=='ENOENT')throw error;}
   const staging=target+'.wolfguard-new';
@@ -97,6 +120,7 @@ async function main(){
     }
   }
   const runtime=await copyPayload(path.join(directory,'background-app',AGENT_VERSION.slice(0,16)),false);await launchUser(directory,runtime,args.includes('--update'));
+  await pruneOldVersions(directory,AGENT_VERSION.slice(0,16));
   console.log('WolfGuard fonctionne en arrière-plan. La gestion se fait depuis le site.');
   console.log('Pour administrer les protections natives avec un composant système : sudo sh Start-Agent.sh --install-protection '+JSON.stringify(directory)+' '+process.getuid());
 }

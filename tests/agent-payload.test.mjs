@@ -49,3 +49,23 @@ test('reinstalling replaces files by renaming a complete copy, so a running exec
     assert.equal(readFileSync(path.join(directory,'created'),'utf8'),'new binary','a missing target is created');
   }finally{rmSync(directory,{recursive:true,force:true});}
 });
+
+test('old agent versions are pruned: the current and the most recent other one are kept',async()=>{
+  const {pruneOldVersions}=await import('../agent/install-service.mjs');
+  const {mkdtempSync,mkdirSync,writeFileSync,existsSync,utimesSync,rmSync}=await import('node:fs');
+  const {tmpdir}=await import('node:os');
+  const directory=mkdtempSync(path.join(tmpdir(),'wg-prune-'));
+  try{
+    const base=path.join(directory,'background-app');mkdirSync(base);
+    const names=['1111111111111111','2222222222222222','3333333333333333','4444444444444444','5555555555555555'];
+    names.forEach((name,index)=>{mkdirSync(path.join(base,name));writeFileSync(path.join(base,name,'node'),'x');utimesSync(path.join(base,name),new Date(2026,0,index+1),new Date(2026,0,index+1));});
+    mkdirSync(path.join(base,'not-a-version'));
+    const removed=await pruneOldVersions(directory,'5555555555555555');
+    assert.deepEqual(removed.sort(),['1111111111111111','2222222222222222','3333333333333333']);
+    assert.equal(existsSync(path.join(base,'5555555555555555')),true,'the current version stays');
+    assert.equal(existsSync(path.join(base,'4444444444444444')),true,'the previous one stays: its process may still be running');
+    assert.equal(existsSync(path.join(base,'not-a-version')),true,'anything that is not a version folder is left alone');
+    assert.deepEqual(await pruneOldVersions(directory,'5555555555555555'),[],'nothing more to remove');
+    assert.deepEqual(await pruneOldVersions(path.join(directory,'absent'),'5555555555555555'),[]);
+  }finally{rmSync(directory,{recursive:true,force:true});}
+});
