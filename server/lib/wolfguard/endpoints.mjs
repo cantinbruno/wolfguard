@@ -4,6 +4,7 @@ import { userPolicy } from './permission-store.mjs';
 import { REACHABLE_MS, REPORT_FRESH_MS, WAKE_MS } from './presence.mjs';
 import {
   endpointSnapshot,
+  endpointInventory,
   softwareInventory,
   endpointPolicy,
   endpointHealth,
@@ -168,6 +169,23 @@ export async function handleEndpointAPI(request, env, now, h) {
         .run();
       return json({ accepted: !!written.meta?.changes });
     }
+    // Inventory sent by the user's agent while the administrator component reports the protection: it is merged into
+    // the stored snapshot without touching what the other component reported.
+    if (path === '/api/agent/edr/inventory') {
+      const data = await body(64000);
+      const inventory = endpointInventory(data?.inventory);
+      if (!inventory) fail(400, 'Inventaire invalide.');
+      const stored = await env.DB.prepare('SELECT snapshot_cipher FROM endpoint_states WHERE agent_id=? AND generation=?')
+        .bind(agent.id, agent.generation)
+        .first();
+      if (!stored?.snapshot_cipher) return json({ accepted: false });
+      const previous = await open(stored.snapshot_cipher, agent.id + ':endpoint-state');
+      const cipher = await seal({ ...previous, inventory }, agent.id + ':endpoint-state');
+      const written = await env.DB.prepare('UPDATE endpoint_states SET snapshot_cipher=? WHERE agent_id=? AND generation=?')
+        .bind(cipher, agent.id, agent.generation)
+        .run();
+      return json({ accepted: !!written.meta?.changes });
+    }
     if (path !== '/api/agent/edr/report') fail(404, 'Adresse de protection inconnue.');
     let snapshot;
     try {
@@ -186,6 +204,16 @@ export async function handleEndpointAPI(request, env, now, h) {
         } else kept.push(event);
       }
       snapshot = { ...snapshot, events: kept, activeThreats: Math.max(0, snapshot.activeThreats - droppedAlerts) };
+    }
+    // A report without inventory (older component) never erases the inventory already known for this poste.
+    if (!snapshot.inventory) {
+      const stored = await env.DB.prepare('SELECT snapshot_cipher FROM endpoint_states WHERE agent_id=? AND generation=?')
+        .bind(agent.id, agent.generation)
+        .first();
+      if (stored?.snapshot_cipher) {
+        const previous = await open(stored.snapshot_cipher, agent.id + ':endpoint-state');
+        if (previous.inventory) snapshot = { ...snapshot, inventory: previous.inventory };
+      }
     }
     const cipher = await seal({ ...snapshot, events: [], publicIp }, agent.id + ':endpoint-state');
     const statements = [
