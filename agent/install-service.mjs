@@ -1,4 +1,4 @@
-import {mkdir,copyFile,writeFile,readFile,lstat,chmod} from 'node:fs/promises';
+import {mkdir,copyFile,writeFile,readFile,lstat,chmod,rename,unlink} from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createInterface} from 'node:readline/promises';
@@ -21,9 +21,18 @@ async function safeDirectory(directory,rootOnly=false){
   }
   return absolute;
 }
+// Replace a file without writing into it: a running executable (the agent's own node) cannot be overwritten
+// (ETXTBSY) but can be replaced by renaming a complete copy over it; the running process keeps the old file.
+export async function copyReplacing(source,target,mode=0o644){
+  try{const old=await lstat(target);if(old.isSymbolicLink()||!old.isFile())throw new Error('Fichier d’installation non sûr.');}catch(error){if(error.code!=='ENOENT')throw error;}
+  const staging=target+'.wolfguard-new';
+  await unlink(staging).catch(()=>{});
+  try{await copyFile(source,staging);await chmod(staging,mode);await rename(staging,target);}
+  catch(error){await unlink(staging).catch(()=>{});throw error;}
+}
 async function copyPayload(destination,rootOnly){
   await safeDirectory(destination,rootOnly);await safeDirectory(path.join(destination,'agent'),rootOnly);await safeDirectory(path.join(destination,'server','lib','wolfguard'),rootOnly);
-  async function copy(source,target,mode=0o644){try{const old=await lstat(target);if(old.isSymbolicLink()||!old.isFile())throw new Error('Fichier d’installation non sûr.');}catch(error){if(error.code!=='ENOENT')throw error;}await copyFile(source,target);await chmod(target,mode);}
+  const copy=copyReplacing;
   for(const name of FILES)await copy(new URL('./'+name,import.meta.url),path.join(destination,'agent',name));
   for(const name of SPECS)await copy(new URL('../server/lib/wolfguard/'+name,import.meta.url),path.join(destination,'server','lib','wolfguard',name));
   await copy(process.execPath,path.join(destination,'node'),0o755);
