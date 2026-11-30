@@ -1,8 +1,29 @@
 import {spawn,execFile} from 'node:child_process';
-import {access} from 'node:fs/promises';
+import {access,lstat,readFile} from 'node:fs/promises';
+import {homedir} from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-export async function requestRemoteConsent({mode='desktop',signal,platform=process.platform,run=nativeCommand,find=executable}={}){
+// A server with no screen has nobody to click "Autoriser". The person who installed the agent on it can allow
+// Terminal and Files sessions in advance with a small file in the agent's own folder (the installer does it for a
+// machine without any graphical session). The desktop is never concerned, and a poste that can show the prompt
+// always shows it. The file must belong to the agent's user and not be writable by anyone else.
+const UNATTENDED_MODES=new Set(['terminal','files']);
+export function unattendedFile({platform=process.platform,env=process.env,home=homedir()}={}){
+  if(env.WOLFGUARD_AGENT_HOME&&path.isAbsolute(env.WOLFGUARD_AGENT_HOME))return path.join(env.WOLFGUARD_AGENT_HOME,'unattended-remote.json');
+  return platform==='darwin'?path.join(home,'Library','Application Support','WolfGuardAgent','unattended-remote.json'):path.join(env.XDG_CONFIG_HOME&&path.isAbsolute(env.XDG_CONFIG_HOME)?env.XDG_CONFIG_HOME:path.join(home,'.config'),'WolfGuardAgent','unattended-remote.json');
+}
+export async function unattendedAllows(mode,{file=unattendedFile(),uid=process.getuid?.()}={}){
+  if(!UNATTENDED_MODES.has(mode))return false;
+  try{
+    const info=await lstat(file);
+    if(info.isSymbolicLink()||!info.isFile()||info.size>2000)return false;
+    // Ownership and permissions only exist on POSIX systems, the only ones this applies to.
+    if(uid!==undefined&&(info.uid!==uid||(info.mode&0o022)!==0))return false;
+    const value=JSON.parse(await readFile(file,'utf8'));
+    return value?.version===1&&Array.isArray(value.modes)&&value.modes.includes(mode);
+  }catch{return false;}
+}
+export async function requestRemoteConsent({mode='desktop',signal,platform=process.platform,run=nativeCommand,find=executable,unattended=unattendedAllows}={}){
   const descriptions={desktop:'afficher tous les écrans et contrôler la souris et le clavier',terminal:'exécuter des commandes sur ce poste avec les droits de ton compte',files:'consulter les dossiers et transférer des fichiers sur ce poste'};
   if(!descriptions[mode])throw denied();
   signal?.throwIfAborted();
@@ -14,6 +35,7 @@ export async function requestRemoteConsent({mode='desktop',signal,platform=proce
       if(!result.includes('button returned:Autoriser')||result.includes('gave up:true'))throw denied();
     }else if(platform==='linux'){
       const zenity=await find('zenity'),kdialog=await find('kdialog'),xmessage=await find('xmessage');
+      if(!zenity&&!kdialog&&!xmessage&&await unattended(mode))return true;
       if(zenity)await run(zenity,['--question','--title=WolfGuard · Accord obligatoire','--text='+prompt,'--ok-label=Autoriser','--cancel-label=Refuser','--default-cancel','--timeout=60'],{signal});
       else if(kdialog){if((await run(kdialog,['--title','WolfGuard · Accord obligatoire','--default','Refuser','--menu',prompt,'Refuser','Refuser','Autoriser','Autoriser cette session'],{signal})).trim()!=='Autoriser')throw denied();}
       else if(xmessage){if((await run(xmessage,['-center','-print','-buttons','Refuser:1,Autoriser:0','-default','Refuser','-timeout','60',prompt],{signal})).trim()!=='Autoriser')throw denied();}
