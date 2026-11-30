@@ -28,6 +28,19 @@ fi
 unzip -q "$stage/agent.zip" -d "$stage/app"
 # The launcher sends the join request, waits for your approval, then installs the background service.
 sh "$stage/app/Start-Agent.sh" "$@"
+# A server with no screen cannot show the consent prompt of a remote session. Its administrator (you, running this
+# installer) allows Terminal and Files sessions in advance; the desktop is never covered, and a poste that can show a
+# prompt keeps asking. Remove the file to forbid it again.
+case "$(uname -s)" in
+  Linux) remote_dir="${XDG_CONFIG_HOME:-$HOME/.config}/WolfGuardAgent" ;;
+  Darwin) remote_dir="$HOME/Library/Application Support/WolfGuardAgent" ;;
+esac
+if [ "${WOLFGUARD_NO_UNATTENDED:-0}" != "1" ] && [ "$(uname -s)" = "Linux" ] && [ -d "$remote_dir" ] \
+   && ! command -v zenity >/dev/null 2>&1 && ! command -v kdialog >/dev/null 2>&1 && ! command -v xmessage >/dev/null 2>&1; then
+  printf '{"version":1,"modes":["terminal","files"]}\n' > "$remote_dir/unattended-remote.json"
+  chmod 600 "$remote_dir/unattended-remote.json"
+  echo "Serveur sans écran : la prise en main Terminal et Fichiers est autorisée sans fenêtre de confirmation. Pour l'interdire : rm '$remote_dir/unattended-remote.json'"
+fi
 # Antivirus for Debian and Ubuntu servers: ClamAV with its update service, and on-access protection of /home.
 # Everything is idempotent; the previous clamd.conf is saved next to the original.
 install_antivirus() {
