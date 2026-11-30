@@ -69,3 +69,24 @@ test('old agent versions are pruned: the current and the most recent other one a
     assert.deepEqual(await pruneOldVersions(path.join(directory,'absent'),'5555555555555555'),[]);
   }finally{rmSync(directory,{recursive:true,force:true});}
 });
+
+test('a reinstall stops leftover agent processes of this user and never the service itself',async()=>{
+  const {stopStrayAgents}=await import('../agent/install-service.mjs');
+  const {mkdtempSync,mkdirSync,writeFileSync,rmSync}=await import('node:fs');
+  const {tmpdir}=await import('node:os');
+  const root=mkdtempSync(path.join(tmpdir(),'wg-proc-'));
+  try{
+    const home='/home/api/.config/WolfGuardAgent';
+    const process_=(pid,argv)=>{mkdirSync(path.join(root,String(pid)));writeFileSync(path.join(root,String(pid),'cmdline'),argv.join('\0')+'\0');};
+    process_(100,[home+'/background-app/aaaaaaaaaaaaaaaa/node',home+'/background-app/aaaaaaaaaaaaaaaa/agent/agent.mjs']);
+    process_(101,[home+'/background-app/bbbbbbbbbbbbbbbb/node',home+'/background-app/bbbbbbbbbbbbbbbb/agent/agent.mjs']);
+    process_(102,['/usr/bin/node','/srv/app/agent/agent.mjs']);
+    process_(103,['/usr/sbin/sshd','-D']);
+    mkdirSync(path.join(root,'self'));
+    const killed=[];
+    const stopped=await stopStrayAgents(home,[101],{proc:root,kill:(pid,signal)=>killed.push([pid,signal]),uid:undefined});
+    assert.deepEqual(stopped,[100],'only the leftover agent of this installation');
+    assert.deepEqual(killed,[[100,'SIGTERM']]);
+    assert.deepEqual(await stopStrayAgents(home,[],{proc:path.join(root,'absent'),kill:()=>{throw new Error('nothing to kill');},uid:undefined}),[]);
+  }finally{rmSync(root,{recursive:true,force:true});}
+});

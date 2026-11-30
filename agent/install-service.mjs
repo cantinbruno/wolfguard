@@ -46,6 +46,25 @@ export async function pruneOldVersions(directory,current,{keep=2}={}){
   }
   return removed;
 }
+// A reinstall must leave exactly one agent running, on the new files. Processes of this user's agent that are not the
+// service's main process (left over by an earlier install) are asked to stop: two copies reporting with the same
+// credential overwrite each other's reports.
+export async function stopStrayAgents(directory,keepPids,{proc='/proc',kill=process.kill.bind(process),uid=process.getuid?.()}={}){
+  const base=path.join(directory,'background-app')+path.sep,stopped=[];
+  let names;try{names=await readdir(proc);}catch{return stopped;}
+  for(const name of names){
+    if(!/^\d+$/.test(name))continue;
+    const pid=Number(name);
+    if(pid===process.pid||keepPids.includes(pid))continue;
+    try{
+      const worker=(await readFile(path.join(proc,name,'cmdline'),'utf8')).split('\0').find(value=>value.endsWith('/agent/agent.mjs')&&value.startsWith(base));
+      if(!worker)continue;
+      if(uid!==undefined&&(await lstat(path.join(proc,name))).uid!==uid)continue;
+      kill(pid,'SIGTERM');stopped.push(pid);
+    }catch{/* gone already, or not ours */}
+  }
+  return stopped;
+}
 export async function copyReplacing(source,target,mode=0o644){
   try{const old=await lstat(target);if(old.isSymbolicLink()||!old.isFile())throw new Error('Fichier d’installation non sûr.');}catch(error){if(error.code!=='ENOENT')throw error;}
   const staging=target+'.wolfguard-new';
@@ -66,7 +85,12 @@ async function launchUser(directory,runtime,restart=false){
   if(process.platform==='linux'){
     const units=path.join(homedir(),'.config','systemd','user');await safeDirectory(units);
     await writeFile(path.join(units,'wolfguard-agent.service'),'[Unit]\nDescription=WolfGuard agent en arrière-plan\nAfter=network-online.target\n[Service]\nType=simple\nExecStart='+systemd(runtime.node)+' '+systemd(runtime.worker)+'\nEnvironment='+systemd('WOLFGUARD_AGENT_HOME='+directory)+' "NODE_OPTIONS=" "NODE_PATH="\nRestart=on-failure\nRestartSec=5\nUMask=0077\n[Install]\nWantedBy=default.target\n',{mode:0o600});
-    try{await fixedProcess('/usr/bin/systemctl',['--user','daemon-reload']);await fixedProcess('/usr/bin/systemctl',['--user','enable','--now','wolfguard-agent.service']);if(restart)await fixedProcess('/usr/bin/systemctl',['--user','restart','wolfguard-agent.service']);return;}catch{}
+    try{await fixedProcess('/usr/bin/systemctl',['--user','daemon-reload']);await fixedProcess('/usr/bin/systemctl',['--user','enable','--now','wolfguard-agent.service']);
+      // Always restart: the running process would otherwise keep the previous files after a reinstall.
+      await fixedProcess('/usr/bin/systemctl',['--user','restart','wolfguard-agent.service']);
+      const main=Number((await fixedProcess('/usr/bin/systemctl',['--user','show','wolfguard-agent.service','-p','MainPID','--value']).catch(()=>'0')).trim())||0;
+      if(main>1)await stopStrayAgents(directory,[main]);
+      return;}catch{}
     const pidFile=path.join(directory,'background.pid');
     try{const pid=Number(await readFile(pidFile,'utf8'));if(Number.isSafeInteger(pid)&&pid>1){const command=await readFile('/proc/'+pid+'/cmdline','utf8'),worker=command.split('\0').find(value=>value.endsWith('/agent/agent.mjs'));if(worker&&worker.startsWith(path.join(directory,'background-app')+path.sep)){process.kill(pid,0);if(restart)process.kill(pid,'SIGTERM');else{console.log('Agent déjà actif en arrière-plan.');return;}}}}catch{}
     const child=spawn(runtime.node,[runtime.worker],{detached:true,stdio:'ignore',env:{...process.env,...env}});child.unref();if(child.pid)await writeFile(pidFile,String(child.pid),{mode:0o600});
