@@ -5349,6 +5349,14 @@ function validateRelease(value){
   if(!/^[a-f0-9]{64}$/.test(value?.version||'')||!Object.values(UPDATE_FILES).every(name=>/^[a-f0-9]{64}$/.test(value.files?.[name]||'')))throw new Error('Version de l’agent invalide.');
   return value;
 }
+// The administrator component updates itself too: it downloads the published release, checks its SHA-256, and runs the
+// refresh of its own runtime from that verified copy. Nothing is ever executed from a folder the user can write to.
+function protectionUpdateCommand(platform,version,uid,baseURL=UPDATE_ORIGIN){
+  if(!['linux','darwin'].includes(platform)||!/^[a-f0-9]{64}$/.test(version?.version||'')||!Number.isSafeInteger(uid)||uid<1)throw new Error('Système, version ou compte non pris en charge.');
+  const file=UPDATE_FILES[platform],hash=version.files?.[file];if(!/^[a-f0-9]{64}$/.test(hash||''))throw new Error('Empreinte de mise à jour invalide.');
+  const url=new URL('downloads/'+file,baseURL);url.searchParams.set('v',hash);
+  return 'set -eu\numask 077\nstage=$(mktemp -d "${TMPDIR:-/tmp}/WolfGuard-protection.XXXXXXXX")\ntrap \'rm -rf -- "$stage"\' EXIT\ncurl --fail --location --proto \'=https\' --connect-timeout 10 --max-time 60 '+quote(url.href)+' -o "$stage/agent.zip"\nif command -v sha256sum >/dev/null 2>&1;then actual=$(sha256sum "$stage/agent.zip"|cut -d \' \' -f1);else actual=$(shasum -a 256 "$stage/agent.zip"|cut -d \' \' -f1);fi\n[ "$actual" = '+quote(hash)+' ] || { echo "Empreinte de mise a jour invalide" >&2;exit 1; }\nunzip -q "$stage/agent.zip" -d "$stage/app"\nsh "$stage/app/Start-Agent.sh" --refresh-protection '+uid+'\necho WOLFGUARD_PROTECTION_UPDATED\n';
+}
 function updateCommand(platform,version,baseURL=UPDATE_ORIGIN){
     if(!Object.hasOwn(UPDATE_FILES,platform)||!/^[a-f0-9]{64}$/.test(version?.version||''))throw new Error('Système ou version non pris en charge.');
     const file=UPDATE_FILES[platform],hash=version.files?.[file];if(!/^[a-f0-9]{64}$/.test(hash||''))throw new Error('Empreinte de mise à jour invalide.');

@@ -114,6 +114,8 @@ async function installProtection(sourceDirectory,uid){
     const unit='wolfguard-protection-'+uid+'.service',file=path.join('/etc/systemd/system',unit);
     await writeFile(file,'[Unit]\nDescription=WolfGuard protection du poste\nAfter=network-online.target\n[Service]\nType=simple\nExecStart='+systemd(runtime.node)+' '+systemd(runtime.worker)+' --protection-only\nEnvironment='+systemd('WOLFGUARD_AGENT_HOME='+directory)+' '+systemd('WOLFGUARD_PROTECTION_MARKER='+marker)+' "NODE_OPTIONS=" "NODE_PATH=" "PATH=/usr/sbin:/usr/bin:/sbin:/bin"\nRestart=on-failure\nRestartSec=10\nUMask=0077\n[Install]\nWantedBy=multi-user.target\n',{mode:0o644});
     await fixedProcess('/usr/bin/systemctl',['daemon-reload']);await fixedProcess('/usr/bin/systemctl',['enable','--now',unit]);
+    // Restart so a reinstall runs the new files instead of the copy already in memory.
+    await fixedProcess('/usr/bin/systemctl',['restart',unit]);
   }else{
     const label='fr.wavetools.wolfguard.protection.'+uid,plist='/Library/LaunchDaemons/'+label+'.plist';
     await writeFile(plist,'<?xml version="1.0"?><plist version="1.0"><dict><key>Label</key><string>'+label+'</string><key>ProgramArguments</key><array><string>'+xml(runtime.node)+'</string><string>'+xml(runtime.worker)+'</string><string>--protection-only</string></array><key>RunAtLoad</key><true/><key>KeepAlive</key><true/><key>EnvironmentVariables</key><dict><key>WOLFGUARD_AGENT_HOME</key><string>'+xml(directory)+'</string><key>WOLFGUARD_PROTECTION_MARKER</key><string>'+xml(marker)+'</string><key>NODE_OPTIONS</key><string></string><key>NODE_PATH</key><string></string></dict></dict></plist>',{mode:0o644});
@@ -121,10 +123,20 @@ async function installProtection(sourceDirectory,uid){
   }
   console.log('Composant de protection installé. La prise en main reste dans la session utilisateur, sans privilèges root.');
 }
+// Refresh the administrator component's own runtime from a verified release (run as root by the component itself).
+async function refreshProtection(uid){
+  if(process.getuid?.()!==0||!Number.isSafeInteger(uid)||uid<1)throw new Error('Actualisation réservée au composant de protection.');
+  const base=process.platform==='darwin'?'/Library/Application Support/WolfGuardAgent':'/var/lib/wolfguard-agent';
+  const directory=await safeDirectory(path.join(base,String(uid)),true),credential=await lstat(path.join(directory,'credential.json'));
+  if(credential.isSymbolicLink()||!credential.isFile()||credential.uid!==0)throw new Error('Installe d’abord le composant de protection.');
+  await copyPayload(path.join(directory,'runtime'),true);
+  console.log('Composant de protection actualisé.');
+}
 async function main(){
   if(!['linux','darwin'].includes(process.platform))throw new Error('Utilise le lanceur Windows sur ce système.');
   const args=process.argv.slice(2);
   if(args[0]==='--install-protection'){await installProtection(args[1]||'',Number(args[2]));return;}
+  if(args[0]==='--refresh-protection'){await refreshProtection(Number(args[1]));return;}
   if(process.getuid?.()===0)throw new Error('Installe d’abord l’agent dans la session utilisateur. Utilise --install-protection uniquement pour son composant système.');
   const directory=agentDirectory(),store=diskCredentialStore(directory);let credential=await store.load();
   if(!credential||args.includes('--pair')||args.includes('--pair-code')||args.includes('--request')){
