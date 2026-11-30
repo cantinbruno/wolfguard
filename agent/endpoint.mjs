@@ -7,6 +7,7 @@ import {setTimeout as delay} from 'node:timers/promises';
 import {fixedProcess} from './network.mjs';
 import {endpointPolicy,endpointSnapshot,softwareInventory,DEFAULT_ENDPOINT_POLICY,ENDPOINT_COMMANDS,ENDPOINT_FIXES} from '../server/lib/wolfguard/endpoint-spec.mjs';
 import {antivirusCommand} from '../server/lib/wolfguard/antivirus-spec.mjs';
+import {collectPosixInventory} from './inventory-posix.mjs';
 import {getAntivirusManager} from './antivirus.mjs';
 import {hostname,userInfo,homedir} from 'node:os';
 import {collectAgentLogs} from './recent-log.mjs';
@@ -143,7 +144,7 @@ async function writeRunState(file,clean){
   try{await mkdir(path.dirname(file),{recursive:true});await writeFile(file,JSON.stringify({lastAt:Date.now(),clean}),{mode:0o600});}catch{}
 }
 export async function runEndpointProtection(client,{signal,onStatus=()=>{},collect=collectEndpoint,execute=executeEndpointAction,intervalMs=30000,onReport=()=>{},antivirus=process.platform==='win32'&&collect===collectEndpoint&&execute===executeEndpointAction?getAntivirusManager():null,software=collect===collectEndpoint?collectSoftware:null,stateFile=collect===collectEndpoint?runStatePath():null}={}){
-  let softwareAt=0,softwareDigest='',softwareSentAt=0;
+  let softwareAt=0,softwareDigest='',softwareSentAt=0,inventorySentAt=0;
   let policy={...DEFAULT_ENDPOINT_POLICY},revision=0,appliedRevision=0,lastAttempt=0;const sent=new Map();
   const alerts=protectionAlertQueue();
   if(stateFile){const event=await interruptionEvent(stateFile);if(event)alerts.push(event);await writeRunState(stateFile,false);}
@@ -153,7 +154,10 @@ export async function runEndpointProtection(client,{signal,onStatus=()=>{},colle
     try{
       if(!process.env.WOLFGUARD_PROTECTION_MARKER&&process.platform!=='win32'&&client.agentId&&process.getuid?.()>0){
         const base=process.platform==='darwin'?'/Library/Application Support/WolfGuardAgent':'/var/lib/wolfguard-agent',directory=base+'/'+process.getuid(),marker=directory+'/protection-heartbeat.json';
-        try{const [parent,folder,file]=await Promise.all([lstat(base),lstat(directory),lstat(marker)]);if(parent.uid===0&&!(parent.mode&0o022)&&!parent.isSymbolicLink()&&folder.uid===0&&!(folder.mode&0o022)&&file.uid===0&&!(file.mode&0o022)&&!folder.isSymbolicLink()&&!file.isSymbolicLink()){const heartbeat=JSON.parse(await readFile(marker,'utf8'));if(heartbeat.agentId===client.agentId&&Date.now()-heartbeat.at<120000){await delay(intervalMs,undefined,{signal}).catch(()=>{});continue;}}}catch{}
+        try{const [parent,folder,file]=await Promise.all([lstat(base),lstat(directory),lstat(marker)]);if(parent.uid===0&&!(parent.mode&0o022)&&!parent.isSymbolicLink()&&folder.uid===0&&!(folder.mode&0o022)&&file.uid===0&&!(file.mode&0o022)&&!folder.isSymbolicLink()&&!file.isSymbolicLink()){const heartbeat=JSON.parse(await readFile(marker,'utf8'));if(heartbeat.agentId===client.agentId&&Date.now()-heartbeat.at<120000){
+            // The administrator component reports the protection; this agent still sends the inventory, which it can read.
+            if(Date.now()-inventorySentAt>10*60000){inventorySentAt=Date.now();try{await client.post('edr/inventory',{inventory:await collectPosixInventory({platform:process.platform,run:fixedProcess,signal})},{signal});}catch(error){if(signal?.aborted)break;}}
+            await delay(intervalMs,undefined,{signal}).catch(()=>{});continue;}}}catch{}
       }
       if(stateFile)await writeRunState(stateFile,false);
       let snapshot=await collect({signal,antivirus});

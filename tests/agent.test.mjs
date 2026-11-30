@@ -321,6 +321,32 @@ test('the server tells agents how often to come back: near-live for a small flee
   }finally{s.env.DB.db.close();}
 });
 
+test('the inventory survives reports from a component that does not send it, and the user agent can supply it',async()=>{
+  const s=await setup();try{
+    const agent=await s.pair('Serveur','linux');
+    const base={collectedAt:1800000000000,platform:'linux',supported:true,events:[],warnings:[],antivirus:'enabled',realtime:'enabled',firewall:'enabled',signatures:'enabled'};
+    const read=async()=>(await (await s.api('edr',undefined,s.user)).json()).endpoints.find(row=>row.id===agent.id)?.snapshot;
+    // The administrator component reports the protection without any inventory.
+    assert.equal((await s.api('agent/edr/report',base,agent.auth)).status,200);
+    assert.equal((await read()).inventory,null);
+    // Nothing to merge into yet is refused politely; once a report exists the user agent adds its inventory.
+    const inventory={hostname:'api',os:'Ubuntu 22.04',cpu:'Xeon',logicalProcessors:4,memoryBytes:8*1073741824,addresses:['192.168.1.15'],drives:[{name:'/',size:100,free:50}]};
+    const merged=await s.api('agent/edr/inventory',{inventory},agent.auth);
+    assert.equal(merged.status,200);assert.equal((await merged.json()).accepted,true);
+    const afterMerge=await read();
+    assert.equal(afterMerge.inventory.os,'Ubuntu 22.04');
+    assert.equal(afterMerge.firewall,'enabled','the protection reported by the other component is untouched');
+    // The next report without inventory does not erase it.
+    s.advance(60000);
+    assert.equal((await s.api('agent/edr/report',{...base,collectedAt:1800000060000,firewall:'disabled'},agent.auth)).status,200);
+    const afterReport=await read();
+    assert.equal(afterReport.inventory.os,'Ubuntu 22.04','the known inventory is carried over');
+    assert.equal(afterReport.firewall,'disabled','the new protection state is the one stored');
+    assert.equal((await s.api('agent/edr/inventory',{inventory:'nonsense'},agent.auth)).status,400);
+    assert.notEqual((await s.api('agent/edr/inventory',{inventory},'Agent '+'0'.repeat(64))).status,200,'only the agent itself can send it');
+  }finally{s.env.DB.db.close();}
+});
+
 test('agent pairing is one-use, scoped, encrypted, revocable and separate from vault sessions',async()=>{
   const s=await setup();assert.equal((await s.api('agents')).status,401);
   const a=await s.pair('Poste confidentiel');assert.equal((await s.api('agent/enroll',{code:a.code,name:'Replay',platform:'win32'})).status,403);
