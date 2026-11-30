@@ -10,7 +10,7 @@ import {randomBytes} from 'node:crypto';
 import {createInterface} from 'node:readline/promises';
 import {runNetworkScan,fixedProcess} from './network.mjs';
 import {AGENT_VERSION} from './version.mjs';
-import {createAutoUpdater} from './auto-update.mjs';
+import {createAutoUpdater,installProtectionUpdate} from './auto-update.mjs';
 import {selfUninstall} from './self-uninstall.mjs';
 import {rememberStatus} from './recent-log.mjs';
 
@@ -174,7 +174,17 @@ async function main(){
   }
   client.token=credential.token;client.agentId=credential.id;
   const cancel=new AbortController();process.once('SIGINT',()=>cancel.abort());process.once('SIGTERM',()=>cancel.abort());
-  if(process.argv.includes('--protection-only')){await runEndpointProtection(client,{signal:cancel.signal,onReport:async()=>{const marker=process.env.WOLFGUARD_PROTECTION_MARKER;if(marker&&path.isAbsolute(marker)){await writeFile(marker,JSON.stringify({agentId:credential.id,at:Date.now()}),{mode:0o644});await chmod(marker,0o644);}}});return;}
+  if(process.argv.includes('--protection-only')){
+    // The administrator component keeps itself up to date (it cannot be updated by the user's agent): after a verified
+    // refresh of its own files it stops with a failure code and the service manager starts it again on the new code.
+    const updater=client.origin===API&&process.getuid?.()===0?createAutoUpdater({install:installProtectionUpdate}):null;let refreshed=false;
+    await runEndpointProtection(client,{signal:cancel.signal,onReport:async()=>{
+      const marker=process.env.WOLFGUARD_PROTECTION_MARKER;if(marker&&path.isAbsolute(marker)){await writeFile(marker,JSON.stringify({agentId:credential.id,at:Date.now()}),{mode:0o644});await chmod(marker,0o644);}
+      if(updater&&!refreshed&&await updater({signal:cancel.signal,onStatus:message=>console.log(message)})){refreshed=true;cancel.abort();}
+    }});
+    if(refreshed)process.exitCode=75;
+    return;
+  }
   await runAgent(client,{signal:cancel.signal,onStatus:message=>console.log(new Date().toLocaleTimeString('fr-FR')+' · '+message)});
 }
 if(process.argv[1]&&fileURLToPath(import.meta.url)===path.resolve(process.argv[1]))main().catch(error=>{console.error(error.status===401?'Cet agent a été révoqué ou ton code a changé. Associe-le de nouveau.':error.message);process.exitCode=1;});

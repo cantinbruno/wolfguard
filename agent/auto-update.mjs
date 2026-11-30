@@ -1,6 +1,6 @@
 import {fixedProcess} from './network.mjs';
 import {AGENT_VERSION} from './version.mjs';
-import {UPDATE_ORIGIN,UPDATE_FILES,validateRelease,updateCommand} from './update-command.mjs';
+import {UPDATE_ORIGIN,UPDATE_FILES,validateRelease,updateCommand,protectionUpdateCommand} from './update-command.mjs';
 
 export const UPDATE_INTERVAL=5*60000, UPDATE_RETRY=15*60000;
 async function publishedRelease(signal){
@@ -16,6 +16,10 @@ export async function installUpdate(platform,release,{signal,run=fixedProcess}={
     ? await run('powershell.exe',['-NoLogo','-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-EncodedCommand',Buffer.from(script,'utf16le').toString('base64')],{signal,timeout:60000,maxBytes:16000})
     : await run('/bin/sh',['-s'],{input:script,signal,timeout:60000,maxBytes:16000});
   if(!output.includes('WOLFGUARD_UPDATE_READY'))throw new Error('Installation automatique non confirmée.');
+}
+export async function installProtectionUpdate(platform,release,{signal,run=fixedProcess,uid=process.getuid?.()}={}){
+  const output=await run('/bin/sh',['-s'],{input:protectionUpdateCommand(platform,validateRelease(release),uid),signal,timeout:120000,maxBytes:16000});
+  if(!output.includes('WOLFGUARD_PROTECTION_UPDATED'))throw new Error('Mise à jour du composant de protection non confirmée.');
 }
 // Called only after an authenticated, idle poll: never interrupts a scan,
 // remote session or AI task. Installation uses the existing association.
