@@ -875,7 +875,9 @@ const agentsWorkspace = (() => {
       pendingBusy = false; await loadPending(); if (approve && live()) refresh();
     }, {signal});
     async function refresh() {
-      if (!live() || busy || selecting || revoking || bulkBusy || groupsBusy || dragged.length) return;
+      if (!live()) return;
+      // A skipped tick must not end the automatic refresh: look again in ten seconds.
+      if (busy || selecting || revoking || bulkBusy || groupsBusy || dragged.length) { clearTimeout(timer); timer = setTimeout(refresh, 10000); return; }
       loadPending();
       busy = true; find('#agentsRefresh').disabled = true; find('#agentDetailsRefresh').disabled = true;
       root.dataset.refreshing = 'true';
