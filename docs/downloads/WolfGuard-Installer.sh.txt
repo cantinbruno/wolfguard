@@ -45,6 +45,9 @@ systemctl stop clamav-freshclam.service 2>/dev/null || true
 freshclam --quiet || echo "Première mise à jour des signatures impossible pour le moment : elle sera refaite automatiquement."
 systemctl enable --now clamav-freshclam.service
 systemctl enable --now clamav-daemon.service
+# Wait until the daemon answers, so the first report already sees the fresh signatures.
+i=0
+while [ "$i" -lt 30 ]; do systemctl is-active --quiet clamav-daemon.service && break; i=$((i+1)); sleep 2; done
 conf=/etc/clamav/clamd.conf
 if [ -x /usr/sbin/clamonacc ] && [ -f "$conf" ] && ! grep -q 'WolfGuard on-access' "$conf"; then
   cp -p "$conf" "$conf.wolfguard.bak"

@@ -117,6 +117,29 @@ export async function collectPosixEndpoint({platform=process.platform,run,read=r
   try{const info=await metadata(new URL('./endpoint-posix.mjs',import.meta.url));result.canEnforce=process.getuid?.()===0&&info.uid===0&&(info.mode&0o022)===0;}catch{}
   result.events=result.events.slice(0,100);return result;
 }
+// ClamAV signatures older than a day are refreshed by the administrator component itself (freshclam, then a reload of
+// the daemon), at most every two hours so the update servers are never hammered. Fixed commands, no input.
+let lastSignatureRefresh=0;
+export async function refreshClamSignatures({run,signal,now=Date.now}={}){
+  if(now()-lastSignatureRefresh<2*3600000)return false;
+  const version=await command(run,'/usr/bin/clamdscan',['--version'],signal);
+  if(!version.ok)return false;
+  const built=Date.parse(version.output.trim().split('/').at(-1));
+  if(Number.isFinite(built)&&now()-built<24*3600000)return false;
+  lastSignatureRefresh=now();
+  await command(run,'/usr/bin/systemctl',['stop','clamav-freshclam.service'],signal);
+  await command(run,'/usr/bin/freshclam',['--quiet'],signal);
+  await command(run,'/usr/bin/systemctl',['start','clamav-freshclam.service'],signal);
+  await command(run,'/usr/bin/systemctl',['reload-or-restart','clamav-daemon.service'],signal);
+  return true;
+}
+// Never switch a firewall on in a way that cuts the administrator's own SSH session: the ports sshd listens on are
+// allowed first. Without a readable port list the firewall is left as it is.
+export async function sshPorts({run,signal}={}){
+  const config=await command(run,'/usr/sbin/sshd',['-T'],signal);
+  if(!config.ok)return [];
+  return [...new Set([...config.output.matchAll(/^port\s+(\d{1,5})\s*$/gmi)].map(match=>Number(match[1])).filter(port=>port>0&&port<65536))];
+}
 export async function executePosixEndpoint(action,policy,{platform=process.platform,run,signal}={}){
   const own=await stat(new URL('./endpoint-posix.mjs',import.meta.url));
   if(process.getuid?.()!==0||own.uid!==0||(own.mode&0o022)!==0)return {ok:false,code:'ADMIN_REQUIRED',message:'Installe le composant de protection système avec des droits administrateur dans un dossier protégé.'};
@@ -131,12 +154,23 @@ export async function executePosixEndpoint(action,policy,{platform=process.platf
       else if(platform==='linux'){
         let config='';for(const file of ['/etc/clamav/clamd.conf','/etc/clamd.d/scan.conf'])try{config+=await readFile(file,'utf8');}catch{}
         if(!/^\s*OnAccessPrevention\s+yes\s*$/mi.test(config)||!/^\s*OnAccessIncludePath\s+\S+/mi.test(config)||!/^\s*OnAccessExcludeU(?:name|ID)\s+\S+/mi.test(config))return {ok:false,code:'CONFIGURATION_REQUIRED',message:'Configure ClamOnAcc avec ses chemins surveillés et exclusions de boucle avant son activation.'};
+        await refreshClamSignatures({run:(file,args,options)=>run(file,args,{...options,timeout:300000}),signal});
         await run('/usr/bin/systemctl',['start','clamav-daemon.service','clamav-clamonacc.service'],{signal,timeout:30000,maxBytes:16000});
       }else return {ok:false,code:'APPLE_MANAGED',message:'Gatekeeper et XProtect sont gérés par macOS. Aucun réglage système de sécurité n’a été réduit.'};
     }
     if(policy.firewall){
       if(platform==='darwin')await run('/usr/libexec/ApplicationFirewall/socketfilterfw',['--setglobalstate','on'],{signal,timeout:15000,maxBytes:16000});
-      else{const ufw=await command(run,'/usr/sbin/ufw',['status'],signal);if(ufw.ok)await run('/usr/sbin/ufw',['--force','enable'],{signal,timeout:20000,maxBytes:16000});else await run('/usr/bin/systemctl',['start','firewalld.service'],{signal,timeout:20000,maxBytes:16000});}
+      else{
+        const ufw=await command(run,'/usr/sbin/ufw',['status'],signal);
+        if(ufw.ok){
+          const ports=await sshPorts({run,signal});
+          // sshd running but its port unknown: do not risk locking the administrator out.
+          const sshActive=await command(run,'/usr/bin/systemctl',['is-active','ssh.service'],signal),sshdActive=await command(run,'/usr/bin/systemctl',['is-active','sshd.service'],signal);
+          if(!ports.length&&(sshActive.ok||sshdActive.ok))return {ok:false,code:'SSH_PORT_UNKNOWN',message:'Pare-feu non activé : le port SSH n’a pas pu être déterminé, pour ne pas couper l’accès à distance.'};
+          for(const port of ports)await run('/usr/sbin/ufw',['allow',port+'/tcp'],{signal,timeout:20000,maxBytes:16000});
+          await run('/usr/sbin/ufw',['--force','enable'],{signal,timeout:20000,maxBytes:16000});
+        }else await run('/usr/bin/systemctl',['start','firewalld.service'],{signal,timeout:20000,maxBytes:16000});
+      }
     }
     return {ok:true,message:'Activation des protections demandée au système. Le prochain relevé confirmera leur état.'};
   }catch{return {ok:false,code:'ACTION_FAILED',message:'Le système n’a pas confirmé l’action de protection.'};}
