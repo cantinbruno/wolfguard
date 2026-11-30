@@ -33,3 +33,19 @@ test('the installed Linux and macOS agent carries every module and asset the age
   visit('agent/install-service.mjs');
   assert.deepEqual([...missing],[],'files imported by the agent but not copied by the installer');
 });
+
+test('reinstalling replaces files by renaming a complete copy, so a running executable never blocks it',async()=>{
+  const {copyReplacing}=await import('../agent/install-service.mjs');
+  const {mkdtempSync,writeFileSync,readFileSync,readdirSync,rmSync}=await import('node:fs');
+  const {tmpdir}=await import('node:os');
+  const directory=mkdtempSync(path.join(tmpdir(),'wg-copy-'));
+  try{
+    const source=path.join(directory,'new'),target=path.join(directory,'node');
+    writeFileSync(source,'new binary');writeFileSync(target,'old binary');
+    await copyReplacing(source,target,0o755);
+    assert.equal(readFileSync(target,'utf8'),'new binary');
+    assert.deepEqual(readdirSync(directory).sort(),['new','node'],'no staging file is left behind');
+    await copyReplacing(source,path.join(directory,'created'));
+    assert.equal(readFileSync(path.join(directory,'created'),'utf8'),'new binary','a missing target is created');
+  }finally{rmSync(directory,{recursive:true,force:true});}
+});
