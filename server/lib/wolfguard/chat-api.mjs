@@ -51,7 +51,7 @@ async function upstream(env, key, messages, signal, stream = true) {
       reasoning_effort: 'low',
       include_reasoning: false
     }),
-    redirect: 'error',
+    redirect: 'manual',
     signal
   });
 }

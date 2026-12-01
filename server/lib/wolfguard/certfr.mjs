@@ -282,7 +282,7 @@ async function fetchJSON(env, url, limit, deadline) {
   try {
     const response = await fetcher(url, {
       headers: { Accept: 'application/json' },
-      redirect: 'error',
+      redirect: 'manual',
       signal: controller.signal,
       credentials: 'omit',
       referrerPolicy: 'no-referrer'

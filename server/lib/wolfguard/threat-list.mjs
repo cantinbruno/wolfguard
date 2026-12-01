@@ -75,7 +75,7 @@ async function download(env, now) {
     urls.map(async url => {
       const response = await (env.THREAT_FEED_FETCH || fetch)(url, {
         signal: AbortSignal.timeout(5000),
-        redirect: 'error',
+        redirect: 'manual',
         headers: { Accept: 'application/json' }
       });
       if (!response.ok || Number(response.headers.get('Content-Length')) > 2 * 1024 * 1024)
