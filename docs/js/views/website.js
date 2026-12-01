@@ -17,7 +17,7 @@ const websiteWorkspace = (() => {
   let controller = null, session = 0, pollTimer = null, st = null, saveTimer = 0, frameDoc = null;
   const fresh = () => ({
     config: null, token: '', setup: false, info: null, pages: null, builds: [], head: null, tree: new Map(), versions: [],
-    cache: new Map(), docs: new Map(), drafts: new Map(), view: 'pages', page: '', panel: 'settings', filter: '',
+    cache: new Map(), docs: new Map(), drafts: new Map(), view: 'home', find: '', replace: '', newPage: false, device: 'desktop', page: '', panel: 'settings', filter: '',
     busy: '', status: '', failure: '', loading: 0, note: '', watchUntil: 0, previewKey: 0, seoLoaded: false, showSource: false
   });
 
@@ -195,6 +195,7 @@ const websiteWorkspace = (() => {
     if (st.docs.has(path)) return st.docs.get(path);
     const doc = new DOMParser().parseFromString(await readText(path), 'text/html');
     st.docs.set(path, doc);
+    pushHistory(path, serialize(doc));
     return doc;
   }
   const serialize = doc => '<!DOCTYPE html>\n' + doc.documentElement.outerHTML + '\n';
@@ -230,6 +231,7 @@ const websiteWorkspace = (() => {
     const doc = st.docs.get(path);
     if (!doc) return;
     const text = serialize(doc);
+    pushHistory(path, text); refreshHistoryButtons();
     // Nothing really changed: forget the draft instead of publishing a rewrite.
     const original = st.tree.get(path);
     setDraft(path, {kind: 'text', text}, label);
@@ -303,6 +305,7 @@ const websiteWorkspace = (() => {
     const clean = html => html.replace(/ data-wt="\d+"/g, '').replace(/ contenteditable="[^"]*"/g, '').replace(/ data-wt-editing="1"/g, '').replace(/ style=""/g, '');
     d.addEventListener('click', event => {
       if (event.target.closest('a,button')) event.preventDefault();
+      if (event.target.closest('img') && !event.target.closest('[data-wt]')) { st.panel = 'images'; refreshPanel(); return; }
       const node = event.target.closest('[data-wt]');
       if (!node || readOnlyEditing()) return;
       if (d.querySelector('[contenteditable=true]') && d.querySelector('[contenteditable=true]') !== node) d.querySelector('[contenteditable=true]').contentEditable = 'false';
@@ -478,7 +481,12 @@ const websiteWorkspace = (() => {
     st.status = 'Plan du site préparé : ' + rows.length + ' pages. Pense à publier.'; paint();
   }
 
-  async function duplicatePage(path, name) {
+  function refreshHistoryButtons() {
+    const undo = $('[data-act=undo-page]'), redo = $('[data-act=redo-page]');
+    if (undo) undo.disabled = !canUndo();
+    if (redo) redo.disabled = !canRedo();
+  }
+  async function duplicatePage(path, name, opts = {}) {
     const clean = name.trim().toLowerCase().replace(/\.html$/, '').replace(/[^\w/-]+/g, '-').replace(/^-+|-+$/g, '');
     if (!clean) { st.failure = 'Indique un nom de page (lettres, chiffres et tirets).'; paint(); return; }
     const target = dirName(path) ? dirName(path) + '/' + clean + '.html' : clean + '.html';
@@ -487,11 +495,182 @@ const websiteWorkspace = (() => {
     const canonical = doc.querySelector('link[rel=canonical]');
     if (canonical) canonical.setAttribute('href', canonical.getAttribute('href').replace(/[^/]*$/, '') + baseName(target));
     for (const selector of ['meta[property="og:url"]']) doc.querySelector(selector)?.setAttribute('content', canonical?.getAttribute('href') || '');
-    setFacts(doc, {title: 'Nouvelle page', description: ''});
+    setFacts(doc, {title: opts.title || 'Nouvelle page', description: ''});
+    if (opts.blank) { const main = doc.querySelector('main') || doc.querySelector('#content, .content, article'); if (main) main.innerHTML = '<h1>' + escapeHtml(opts.title || 'Nouvelle page') + '</h1>\n<p>Écris ici le contenu de ta page.</p>'; }
     st.docs.set(target, doc);
+    pushHistory(target, serialize(doc));
     setDraft(target, {kind: 'text', text: serialize(doc)}, '');
-    st.page = target; st.view = 'editor'; st.panel = 'settings'; st.status = 'Page créée à partir de « ' + baseName(path) + ' ». Modifie-la puis publie.';
+    st.page = target; st.view = 'editor'; st.panel = 'settings'; st.status = opts.blank ? 'Page créée. Clique sur un texte pour l’écrire, puis publie. Pense à « Mettre à jour le plan du site » pour Google.' : 'Page créée à partir de « ' + baseName(path) + ' ». Modifie-la puis publie.';
     paint();
+  }
+
+  // ---------- history (undo / redo of page edits) ----------
+  const history = new Map();
+  function pushHistory(path, text) {
+    let entry = history.get(path);
+    if (!entry) { history.set(path, {list: [text], i: 0}); return; }
+    if (entry.list[entry.i] === text) return;
+    entry.list = entry.list.slice(0, entry.i + 1); entry.list.push(text);
+    if (entry.list.length > 40) entry.list.shift();
+    entry.i = entry.list.length - 1;
+  }
+  const canUndo = () => { const entry = history.get(st.page); return !!entry && entry.i > 0; };
+  const canRedo = () => { const entry = history.get(st.page); return !!entry && entry.i < entry.list.length - 1; };
+  function stepHistory(direction) {
+    const entry = history.get(st.page);
+    if (!entry || readOnlyEditing()) return;
+    const next = entry.i + direction;
+    if (next < 0 || next >= entry.list.length) return;
+    clearTimeout(saveTimer);
+    entry.i = next;
+    const text = entry.list[next];
+    st.docs.set(st.page, new DOMParser().parseFromString(text, 'text/html'));
+    setDraft(st.page, {kind: 'text', text}, '');
+    const original = st.tree.get(st.page);
+    if (original && st.cache.has(original.sha)) st.cache.get(original.sha).then(source => { if (source.replace(/\s+/g, '') === text.replace(/\s+/g, '') && st.drafts.get(st.page)?.text === text) { discardDraft(st.page); updateBar(); } });
+    st.previewKey++; $('#websiteFrame')?.removeAttribute('srcdoc'); paint();
+  }
+
+  // ---------- site analysis (links, images, search settings) ----------
+  const textNodes = doc => {
+    const walker = doc.createTreeWalker(doc.body, 4), nodes = [];
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) if (!node.parentElement?.closest('script,style,noscript') && node.nodeValue.trim()) nodes.push(node);
+    return nodes;
+  };
+  function resolveLink(from, href) {
+    const value = (href || '').trim();
+    if (!value || /^(#|mailto:|tel:|sms:|javascript:|data:|blob:)/i.test(value) || /^[a-z][a-z0-9+.-]*:/i.test(value) || value.startsWith('//')) return null;
+    try {
+      const base = from.startsWith('includes/') ? '' : dirName(from);
+      const url = new URL(value, 'https://site.invalid/' + base + (base ? '/' : ''));
+      return decodeURIComponent(url.pathname.slice(1));
+    } catch { return null; }
+  }
+  function linkExists(path, known) {
+    if (!path) return true;
+    const clean = path.replace(/\/+$/, '');
+    return [path, clean, clean + '.html', (clean ? clean + '/' : '') + 'index.html'].some(candidate => known.has(candidate));
+  }
+  function analyse() {
+    const known = new Set(allPaths()), broken = [], noAlt = [], seo = [];
+    const sources = [...pagePaths(), 'includes/header.html', 'includes/footer.html'];
+    for (const path of sources) {
+      const doc = st.docs.get(path);
+      if (!doc) continue;
+      const seen = new Set();
+      for (const node of doc.querySelectorAll('a[href],img[src],link[href],script[src],source[src]')) {
+        const href = node.getAttribute(node.hasAttribute('href') ? 'href' : 'src'), target = resolveLink(path, href);
+        if (target === null || seen.has(href)) continue;
+        seen.add(href);
+        if (!linkExists(target, known)) broken.push({path, href, kind: node.tagName === 'A' ? 'lien' : 'fichier'});
+      }
+      if (path.startsWith('includes/')) continue;
+      const missing = [...doc.querySelectorAll('img')].filter(image => !(image.getAttribute('alt') || '').trim()).length;
+      if (missing) noAlt.push({path, count: missing});
+      const facts = pageFacts(doc), problems = [!facts.title && 'sans titre', facts.title.length > 60 && 'titre trop long', !facts.description && 'sans description', facts.description.length > 160 && 'description trop longue', !facts.h1 && 'sans titre principal'].filter(Boolean);
+      if (problems.length && !/noindex/i.test(facts.robots)) seo.push({path, problems});
+    }
+    const heavy = [...st.tree].filter(([path, entry]) => IMAGE_EXT.has(ext(path)) && (entry.size || 0) > 500 * 1024 && exists(path)).map(([path, entry]) => ({path, size: entry.size})).sort((a, b) => b.size - a.size);
+    const total = [...st.tree].filter(([path]) => IMAGE_EXT.has(ext(path)) && exists(path)).reduce((sum, [, entry]) => sum + (entry.size || 0), 0);
+    return {broken, noAlt, seo, heavy, total, count: sources.length};
+  }
+  async function loadForAnalysis() {
+    if (st.loading) return;
+    st.loading = 1;
+    try {
+      if (!st.seoLoaded) await loadAllPages((done, total) => { const label = $('#websiteAnalysisProgress'); if (label) label.textContent = 'Analyse des pages… ' + done + ' / ' + total; });
+      await Promise.all([sharedDoc('header.html'), sharedDoc('footer.html')]).catch(() => {});
+    } finally { st.loading = 0; }
+    if (live() && ['home', 'health', 'search'].includes(st.view)) paintKeep();
+  }
+  const analysisReady = () => st.seoLoaded && st.docs.has('includes/header.html');
+
+  // ---------- new page ----------
+  function newPageHTML() {
+    const folders = GROUPS.filter(([folder]) => pagePaths().some(path => (folder ? group(path) === folder : !path.includes('/'))));
+    return `<form id="websiteNewPage" class="wb-card wb-newpage"><header><h3>Nouvelle page</h3></header>
+      <p class="wb-muted">La page reprend le style, le menu et le pied de page d’une page du même dossier. Tu écris ensuite directement dans l’aperçu.</p>
+      <div class="wb-grid2"><label>Titre de la page<input id="websiteNewTitle" required maxlength="120" placeholder="Ex. Nos tarifs"></label>
+      <label>Adresse <small>(lettres, chiffres, tirets)</small><input id="websiteNewName" required maxlength="60" placeholder="nos-tarifs"></label></div>
+      <label>Où la ranger ?<select id="websiteNewFolder">${folders.map(([folder, label]) => `<option value="${esc(folder)}">${esc(label)}</option>`).join('')}</select></label>
+      <div class="wb-row"><button type="submit" class="wb-btn wb-primary">${ic('plus')}Créer la page</button><button type="button" class="wb-btn" data-act="cancel-new">Annuler</button></div></form>`;
+  }
+  async function createPage(event) {
+    event.preventDefault();
+    const title = $('#websiteNewTitle').value.trim(), name = $('#websiteNewName').value, folder = $('#websiteNewFolder').value;
+    const inFolder = pagePaths().filter(path => (folder ? group(path) === folder : !path.includes('/')));
+    const template = inFolder.find(path => !/(^|\/)index\.html$/.test(path)) || inFolder[0];
+    if (!template || !title) return;
+    st.newPage = false;
+    await duplicatePage(template, name, {title, blank: true});
+  }
+
+  // ---------- search and replace across the whole site ----------
+  const escapeRegex = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  function findMatches(query) {
+    if (!query) return [];
+    const expression = new RegExp(escapeRegex(query), 'gi'), found = [];
+    for (const path of pagePaths()) {
+      const doc = st.docs.get(path);
+      if (!doc) continue;
+      let count = 0, sample = '';
+      for (const node of textNodes(doc)) {
+        const matches = node.nodeValue.match(expression);
+        if (matches) { count += matches.length; if (!sample) sample = node.nodeValue.trim().replace(/\s+/g, ' ').slice(0, 140); }
+      }
+      if (count) found.push({path, count, sample});
+    }
+    return found;
+  }
+  async function replaceEverywhere() {
+    const query = st.find, value = st.replace;
+    if (!query || readOnlyEditing()) return;
+    const found = findMatches(query), total = found.reduce((sum, row) => sum + row.count, 0);
+    if (!found.length) return;
+    if (!await appConfirm('Remplacer « ' + query + ' » par « ' + value + ' » : ' + total + ' endroit' + (total > 1 ? 's' : '') + ' dans ' + found.length + ' page' + (found.length > 1 ? 's' : '') + ' ? Rien n’est publié tant que tu ne publies pas, et tu peux tout annuler.', {title: 'Remplacer partout', confirmLabel: 'Remplacer'})) return;
+    const expression = new RegExp(escapeRegex(query), 'gi');
+    for (const row of found) {
+      const doc = st.docs.get(row.path);
+      for (const node of textNodes(doc)) node.nodeValue = node.nodeValue.replace(expression, () => value);
+      pushHistory(row.path, serialize(doc));
+      commitDoc(row.path, 'Remplacement de « ' + query + ' »');
+    }
+    st.find = ''; st.status = total + ' remplacement' + (total > 1 ? 's' : '') + ' préparé' + (total > 1 ? 's' : '') + ' dans ' + found.length + ' page' + (found.length > 1 ? 's' : '') + '. Vérifie puis publie.';
+    paint();
+  }
+
+  // ---------- views: home, search, health ----------
+  function homeHTML() {
+    const report = analysisReady() ? analyse() : null, last = st.versions[0], pending = draftCount();
+    const problems = report ? report.broken.length + report.noAlt.length + report.seo.length + report.heavy.length : 0;
+    const card = (view, icon, value, label, tone) => `<button type="button" class="wb-stat" data-view="${view}" data-tone="${tone || ''}"><span class="wb-pageicon">${ic(icon)}</span><strong>${value}</strong><small>${label}</small></button>`;
+    return `<div class="wb-home"><section class="wb-hero"><div><h2>${esc(st.pages?.cname || st.config.repo)}</h2><p class="wb-muted">${last ? 'Dernière mise en ligne : ' + esc(ago(last.commit.author?.date)) + ' — ' + esc(last.commit.message.split('\n')[0]) : 'Bienvenue dans la gestion de ton site.'}</p></div>
+      <div class="wb-row">${readOnlyEditing() ? '' : `<button type="button" class="wb-btn wb-primary" data-act="new-page">${ic('plus')}Nouvelle page</button>`}<button type="button" class="wb-btn" data-view="pages">${ic('page')}Modifier une page</button>${pending ? `<button type="button" class="wb-btn wb-primary" data-view="publish">${ic('rocket')}Publier (${pending})</button>` : ''}</div></section>
+      <div class="wb-stats">${card('pages', 'page', pagePaths().length, 'pages')}${card('images', 'image', report ? kb(report.total) : '…', 'd’images', report?.heavy.length ? 'warn' : '')}${card('publish', 'rocket', pending, pending > 1 ? 'modifications en attente' : 'modification en attente', pending ? 'warn' : 'good')}${card('health', 'check', report ? (problems ? problems : 'OK') : '…', report ? (problems ? 'points à corriger' : 'aucun problème') : 'analyse en cours', report ? (problems ? 'warn' : 'good') : '')}</div>
+      ${report ? '' : `<p class="wb-muted" id="websiteAnalysisProgress">Analyse du site en cours…</p>`}
+      <div class="wb-grid2"><section class="wb-card"><header><h3>À faire</h3></header>${report && problems ? `<ul class="wb-todo">${report.broken.length ? `<li><b>${report.broken.length}</b> lien${report.broken.length > 1 ? 's' : ''} cassé${report.broken.length > 1 ? 's' : ''} <button type="button" class="wb-btn wb-small" data-view="health">Voir</button></li>` : ''}${report.noAlt.length ? `<li><b>${report.noAlt.reduce((sum, row) => sum + row.count, 0)}</b> image${report.noAlt.length > 1 ? 's' : ''} sans description <button type="button" class="wb-btn wb-small" data-view="health">Voir</button></li>` : ''}${report.seo.length ? `<li><b>${report.seo.length}</b> page${report.seo.length > 1 ? 's' : ''} à améliorer pour Google <button type="button" class="wb-btn wb-small" data-view="seo">Voir</button></li>` : ''}${report.heavy.length ? `<li><b>${report.heavy.length}</b> image${report.heavy.length > 1 ? 's' : ''} trop lourde${report.heavy.length > 1 ? 's' : ''} <button type="button" class="wb-btn wb-small" data-view="images">Optimiser</button></li>` : ''}</ul>` : `<p class="wb-muted">${report ? 'Rien à signaler : le site est en bonne santé.' : 'Calcul en cours…'}</p>`}</section>
+      <section class="wb-card"><header><h3>Dernières mises en ligne</h3><button type="button" class="wb-btn wb-small" data-view="versions">Tout voir</button></header><ul class="wb-recent">${st.versions.slice(0, 5).map(version => `<li><strong>${esc(version.commit.message.split('\n')[0])}</strong><small>${esc(ago(version.commit.author?.date))}</small></li>`).join('') || '<li class="wb-muted">Aucune version chargée.</li>'}</ul></section></div>
+      <section class="wb-card"><header><h3>Outils</h3></header><div class="wb-row"><button type="button" class="wb-btn" data-view="search">${ic('seo')}Rechercher et remplacer partout</button><button type="button" class="wb-btn" data-view="health">${ic('check')}Contrôler le site</button><button type="button" class="wb-btn" data-view="menu">${ic('menu')}Menu et pied de page</button>${readOnly() ? '' : `<button type="button" class="wb-btn" data-act="sitemap">${ic('refresh')}Mettre à jour le plan du site</button>`}</div></section></div>`;
+  }
+  function searchHTML() {
+    if (!analysisReady()) return '<p class="wb-muted wb-pad" id="websiteAnalysisProgress">Lecture de toutes les pages…</p>';
+    const rows = findMatches(st.find), total = rows.reduce((sum, row) => sum + row.count, 0);
+    return `<div class="wb-card"><header><h3>Rechercher et remplacer dans tout le site</h3></header>
+      <div class="wb-grid2"><label>Texte à chercher<input id="websiteFind" value="${esc(st.find)}" placeholder="Ex. ancienne adresse, ancien nom…" autocomplete="off"></label>
+      <label>Remplacer par<input id="websiteReplace" value="${esc(st.replace)}" ${readOnlyEditing() ? 'disabled' : ''} autocomplete="off"></label></div>
+      <div class="wb-row"><span class="wb-pill" data-tone="${rows.length ? 'warn' : ''}">${st.find ? (rows.length ? total + ' résultat' + (total > 1 ? 's' : '') + ' dans ' + rows.length + ' page' + (rows.length > 1 ? 's' : '') : 'Aucun résultat') : 'Tape un texte pour chercher'}</span>${rows.length && !readOnlyEditing() ? `<button type="button" class="wb-btn wb-primary" data-act="replace-all">${ic('refresh')}Remplacer partout</button>` : ''}</div>
+      <p class="wb-muted">Seuls les textes visibles des pages sont concernés (pas le code, ni le menu).</p></div>
+      ${rows.length ? `<ul class="wb-results">${rows.map(row => `<li><div><strong>${esc(pageTitle(row.path))}</strong> <small>/${esc(row.path.replace(/index\.html$/, ''))}</small><p>${esc(row.sample)}</p></div><span class="wb-tag">${row.count}</span><button type="button" class="wb-btn wb-small" data-page="${esc(row.path)}">Ouvrir</button></li>`).join('')}</ul>` : ''}`;
+  }
+  function healthHTML() {
+    if (!analysisReady()) return '<p class="wb-muted wb-pad" id="websiteAnalysisProgress">Analyse du site…</p>';
+    const report = analyse(), nothing = '<p class="wb-muted">Rien à signaler.</p>';
+    const section = (title, count, body) => `<section class="wb-card"><header><h3>${title}</h3><span class="wb-pill" data-tone="${count ? 'warn' : 'good'}">${count ? count : 'OK'}</span></header>${count ? body : nothing}</section>`;
+    return `<div class="wb-health"><div class="wb-toolbar"><span class="wb-muted">${report.count} pages et modèles analysés — ${kb(report.total)} d’images</span><button type="button" class="wb-btn wb-small" data-act="reanalyse">${ic('refresh')}Relancer l’analyse</button></div>
+      ${section('Liens et fichiers introuvables', report.broken.length, `<ul class="wb-results">${report.broken.slice(0, 80).map(row => `<li><div><strong>${esc(row.href)}</strong><p>${esc(row.kind)} dans /${esc(row.path.replace(/index\.html$/, ''))}</p></div>${row.path.startsWith('includes/') ? `<button type="button" class="wb-btn wb-small" data-view="menu">Menu</button>` : `<button type="button" class="wb-btn wb-small" data-page="${esc(row.path)}">Ouvrir la page</button>`}</li>`).join('')}</ul>`)}
+      ${section('Images sans description', report.noAlt.length, `<ul class="wb-results">${report.noAlt.map(row => `<li><div><strong>${esc(pageTitle(row.path))}</strong><p>${row.count} image${row.count > 1 ? 's' : ''} sans texte alternatif</p></div><button type="button" class="wb-btn wb-small" data-page-images="${esc(row.path)}">Compléter</button></li>`).join('')}</ul>`)}
+      ${section('Images trop lourdes (plus de 500 Ko)', report.heavy.length, `<ul class="wb-results">${report.heavy.map(row => `<li><div><strong>${esc(row.path)}</strong><p>${kb(row.size)}</p></div>${readOnly() || !['png', 'jpg', 'jpeg'].includes(ext(row.path)) ? '' : `<button type="button" class="wb-btn wb-small wb-primary" data-optimize="${esc(row.path)}">Optimiser</button>`}</li>`).join('')}</ul>`)}
+      ${section('Pages à améliorer pour Google', report.seo.length, `<ul class="wb-results">${report.seo.map(row => `<li><div><strong>${esc(pageTitle(row.path))}</strong><p>${esc(row.problems.join(', '))}</p></div><button type="button" class="wb-btn wb-small" data-page="${esc(row.path)}">Ouvrir</button></li>`).join('')}</ul>`)}</div>`;
   }
 
   // ---------- views ----------
@@ -520,7 +699,7 @@ const websiteWorkspace = (() => {
       }).join('')}</div></section>`;
     }).join('');
     return `<div class="wb-toolbar"><div class="wb-search">${ic('seo')}<input id="websiteFilter" type="search" placeholder="Chercher une page…" value="${esc(st.filter)}" aria-label="Chercher une page"></div>
-      <span class="wb-muted">${pagePaths().length} pages</span></div>${sections || '<p class="wb-muted wb-pad">Aucune page ne correspond.</p>'}`;
+      <span class="wb-muted">${pagePaths().length} pages</span>${readOnlyEditing() ? '' : `<button type="button" class="wb-btn wb-primary wb-small" data-act="new-page">${ic('plus')}Nouvelle page</button>`}</div>${st.newPage ? newPageHTML() : ''}${sections || '<p class="wb-muted wb-pad">Aucune page ne correspond.</p>'}`;
   }
 
   function editorHTML() {
@@ -528,8 +707,10 @@ const websiteWorkspace = (() => {
     const tabs = [['settings', 'Réglages', 'seo'], ['texts', 'Textes', 'type'], ['images', 'Images', 'image'], ['code', 'Code', 'code']];
     return `<div class="wb-editor2"><div class="wb-edithead"><button type="button" class="wb-btn wb-small" data-act="back-pages">${ic('back')}Pages</button>
       <div class="wb-edittitle"><strong>${esc(facts.title || baseName(path))}</strong><small>/${esc(path.replace(/index\.html$/, ''))}</small></div>
-      <span class="wb-hint">Clique sur un texte de l’aperçu pour le modifier directement</span></div>
-      <div class="wb-split"><section class="wb-previewpane"><p id="websitePreviewState" class="wb-previewstate">Préparation de l’aperçu…</p><iframe id="websiteFrame" title="Aperçu de la page" referrerpolicy="no-referrer"></iframe></section>
+      <span class="wb-hint">Clique sur un texte de l’aperçu pour le modifier directement</span>
+      <div class="wb-tools"><button type="button" class="wb-btn wb-small wb-icon" data-act="undo-page" title="Annuler la dernière modification" aria-label="Annuler" ${canUndo() && !readOnlyEditing() ? '' : 'disabled'}>${ic('undo')}</button><button type="button" class="wb-btn wb-small wb-icon wb-flip" data-act="redo-page" title="Rétablir" aria-label="Rétablir" ${canRedo() && !readOnlyEditing() ? '' : 'disabled'}>${ic('undo')}</button>
+      <span class="wb-devices" role="group" aria-label="Taille de l’aperçu">${[['desktop', 'Ordinateur'], ['tablet', 'Tablette'], ['mobile', 'Mobile']].map(([id, label]) => `<button type="button" class="wb-btn wb-small" data-device="${id}" aria-pressed="${st.device === id}">${label}</button>`).join('')}</span></div></div>
+      <div class="wb-split"><section class="wb-previewpane" data-device="${st.device}"><p id="websitePreviewState" class="wb-previewstate">Préparation de l’aperçu…</p><iframe id="websiteFrame" title="Aperçu de la page" referrerpolicy="no-referrer"></iframe></section>
       <aside class="wb-sidepanel"><nav class="wb-paneltabs">${tabs.map(([id, label, icon]) => `<button type="button" data-panel="${id}" aria-pressed="${st.panel === id}">${ic(icon)}${label}</button>`).join('')}</nav><div class="wb-panelbody" id="websitePanel">${panelHTML(doc)}</div></aside></div></div>`;
   }
 
@@ -622,11 +803,11 @@ const websiteWorkspace = (() => {
       <ol class="wb-versions">${st.versions.map((version, index) => `<li><span class="wb-avatar">${index === 0 ? ic('check') : esc((version.commit.author?.name || '?').slice(0, 1).toUpperCase())}</span><div><strong>${esc(version.commit.message.split('\n')[0])}</strong><small>${esc(date(version.commit.author?.date))} · ${esc(ago(version.commit.author?.date))}</small></div>${index === 0 ? '<span class="wb-tag" data-tone="good">en ligne</span>' : readOnly() ? '' : `<button type="button" class="wb-btn wb-small" data-restore="${esc(version.sha)}" data-when="${esc(date(version.commit.author?.date))}">${ic('undo')}Revenir ici</button>`}</li>`).join('')}</ol></section>`;
   }
 
-  const NAV = [['pages', 'Pages', 'page'], ['menu', 'Menu et pied de page', 'menu'], ['images', 'Images', 'image'], ['seo', 'Google', 'seo'], ['publish', 'Publier', 'rocket'], ['versions', 'Versions', 'clock']];
+  const NAV = [['home', 'Accueil', 'rocket'], ['pages', 'Pages', 'page'], ['menu', 'Menu et pied de page', 'menu'], ['images', 'Images', 'image'], ['seo', 'Google', 'seo'], ['search', 'Rechercher', 'type'], ['health', 'Contrôle', 'check'], ['publish', 'Publier', 'rocket'], ['versions', 'Versions', 'clock']];
   function html() {
     if (!st.config || st.setup) return setupHTML();
     const status = st.pages?.status, tone = status === 'built' ? 'good' : status === 'errored' ? 'bad' : 'warn';
-    const body = st.view === 'editor' ? editorHTML() : st.view === 'menu' ? menuHTML() : st.view === 'images' ? imagesHTML() : st.view === 'seo' ? seoHTML() : st.view === 'publish' ? publishHTML() : st.view === 'versions' ? versionsHTML() : pagesHTML();
+    const body = st.view === 'editor' ? editorHTML() : st.view === 'menu' ? menuHTML() : st.view === 'images' ? imagesHTML() : st.view === 'seo' ? seoHTML() : st.view === 'publish' ? publishHTML() : st.view === 'versions' ? versionsHTML() : st.view === 'search' ? searchHTML() : st.view === 'health' ? healthHTML() : st.view === 'home' ? homeHTML() : pagesHTML();
     return `<div class="wb"><header class="wb-top"><div class="wb-brand"><span class="wb-logo">${workspaceSectionIcon('website')}</span><div><span class="wb-eyebrow">SITE WEB</span><h1>${esc(st.pages?.cname || st.config.repo)}</h1></div></div>
       <div class="wb-top-actions"><span class="wb-pill" data-tone="${tone}">${esc(status ? ({built: 'En ligne', building: 'Mise en ligne…', errored: 'Erreur'})[status] || '—' : 'État inconnu')}</span>
       ${st.pages?.html_url ? `<a class="wb-btn" href="${esc(st.pages.html_url)}" target="_blank" rel="noopener noreferrer">${ic('external')}Ouvrir le site</a>` : ''}
@@ -667,6 +848,8 @@ const websiteWorkspace = (() => {
     } else if (st.view === 'seo' && !st.seoLoaded) {
       await loadAllPages((done, total) => { const label = $('#websiteSeoProgress'); if (label) label.textContent = 'Analyse des pages… ' + done + ' / ' + total; });
       if (live() && st.view === 'seo') paintKeep();
+    } else if (['home', 'search', 'health'].includes(st.view) && !analysisReady() && !st.loading && st.tree.size && (st.view !== 'home' || !st.config.readOnly)) {
+      loadForAnalysis();
     } else if (st.view === 'images') loadImageThumbs();
   }
   function paintKeep() { const main = $('#websiteMain'), top = main?.scrollTop || 0, focus = document.activeElement?.id; const root = $('#websiteRoot'); root.innerHTML = html(); const next = $('#websiteMain'); if (next) next.scrollTop = top; updateBar(); if (focus) $('#' + focus)?.focus(); afterPaint(); }
@@ -706,6 +889,8 @@ const websiteWorkspace = (() => {
       if (data.view) { st.status = ''; st.failure = ''; st.view = data.view; paint(); return; }
       if (data.page) { st.page = data.page; st.view = 'editor'; st.panel = 'settings'; st.status = ''; st.failure = ''; paint(); return; }
       if (data.panel) { st.panel = data.panel; refreshPanel(); return; }
+      if (data.device) { st.device = data.device; const pane = $('.wb-previewpane'); if (pane) pane.dataset.device = data.device; for (const button of document.querySelectorAll('[data-device]')) button.setAttribute('aria-pressed', String(button.dataset.device === data.device)); return; }
+      if (data.pageImages) { st.page = data.pageImages; st.view = 'editor'; st.panel = 'images'; paint(); return; }
       if (data.show) { attachThumb(target.closest('[data-load]'), data.show); return; }
       if (data.optimize) { optimizeImage(data.optimize); return; }
       if (data.deleteImage) {
@@ -722,7 +907,13 @@ const websiteWorkspace = (() => {
       else if (act === 'publish') { if (draftCount() && !st.busy) await publish(); }
       else if (act === 'discard-all') { if (await appConfirm('Annuler toutes les modifications en attente ? Le site publié ne change pas.', {title: 'Tout annuler', confirmLabel: 'Tout annuler', danger: true})) { st.drafts.clear(); st.docs.clear(); paint(); } }
       else if (act === 'sitemap') regenerateSitemap();
-      else if (act === 'apply-source') { const text = $('#websiteSource').value; st.docs.set(st.page, new DOMParser().parseFromString(text, 'text/html')); setDraft(st.page, {kind: 'text', text}, ''); st.previewKey++; $('#websiteFrame').removeAttribute('srcdoc'); paint(); }
+      else if (act === 'new-page') { st.view = 'pages'; st.newPage = true; paint(); $('#websiteNewTitle')?.focus(); }
+      else if (act === 'cancel-new') { st.newPage = false; paint(); }
+      else if (act === 'undo-page') stepHistory(-1);
+      else if (act === 'redo-page') stepHistory(1);
+      else if (act === 'replace-all') replaceEverywhere();
+      else if (act === 'reanalyse') { st.seoLoaded = false; st.docs.clear(); st.cache.clear(); loadForAnalysis(); paint(); }
+      else if (act === 'apply-source') { const text = $('#websiteSource').value; st.docs.set(st.page, new DOMParser().parseFromString(text, 'text/html')); pushHistory(st.page, text); setDraft(st.page, {kind: 'text', text}, ''); st.previewKey++; $('#websiteFrame').removeAttribute('srcdoc'); paint(); }
       else if (act === 'delete-page') {
         if (!await appConfirm('Supprimer la page « ' + baseName(st.page) + ' » ? Elle disparaîtra du site à la publication (tu peux annuler avant).', {title: 'Supprimer la page', confirmLabel: 'Supprimer', danger: true})) return;
         setDraft(st.page, {kind: 'delete'}, ''); st.view = 'pages'; paint();
@@ -734,6 +925,9 @@ const websiteWorkspace = (() => {
       const field = event.target, id = field.id;
       if (id === 'websiteFilter') { st.filter = field.value.trim(); const caret = field.selectionStart; paintKeep(); const box = $('#websiteFilter'); box?.setSelectionRange(caret, caret); return; }
       if (id === 'websiteNote') { st.note = field.value; return; }
+      if (id === 'websiteFind' || id === 'websiteReplace') { if (id === 'websiteFind') st.find = field.value; else st.replace = field.value; const caret = field.selectionStart; paintKeep(); const box = $('#' + id); box?.focus(); box?.setSelectionRange(caret, caret); return; }
+      if (id === 'websiteNewName') { field.value = field.value.toLowerCase().replace(/[^\w-]+/g, '-'); return; }
+      if (id === 'websiteNewTitle') { const name = $('#websiteNewName'); if (name && !name.dataset.touched) name.value = field.value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60); return; }
       if (id === 'websiteTitle' || id === 'websiteDescription' || id === 'websiteIndex') { pageSettings(); return; }
       if (field.dataset.textField !== undefined) { editText(Number(field.dataset.textField), field.value); return; }
       if (field.dataset.alt !== undefined) { altText(Number(field.dataset.alt), field.value); return; }
@@ -749,6 +943,7 @@ const websiteWorkspace = (() => {
     root.addEventListener('submit', event => {
       event.preventDefault();
       if (event.target.id === 'websiteForm') saveConnection(event);
+      else if (event.target.id === 'websiteNewPage') createPage(event);
       else if (event.target.id === 'websiteDuplicate') duplicatePage(st.page, $('#websiteDuplicateName').value);
     });
   }
