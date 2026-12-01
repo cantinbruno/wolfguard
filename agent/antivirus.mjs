@@ -1,5 +1,5 @@
 import {readFile,writeFile,rename,lstat,readdir,opendir,mkdir,unlink,stat} from 'node:fs/promises';
-import {watch} from 'node:fs';
+import {watch,existsSync} from 'node:fs';
 import {homedir,tmpdir} from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -8,6 +8,17 @@ import {ClamEngine,antivirusProcess} from './antivirus-engine.mjs';
 import {AntivirusStore,privateDirectory,safeAncestors,snapshotFile,within,MAX_FILE_BYTES} from './antivirus-store.mjs';
 import {antivirusCommand,antivirusSnapshot} from '../server/lib/wolfguard/antivirus-spec.mjs';
 const provider='WolfGuard Antivirus / ClamAV';
+// The whole machine is covered: every drive on Windows, the system folders where files live elsewhere.
+function defaultScope({platform,home,temporary}){
+  if(platform==='win32')return [path.parse(home).root];
+  const own=[path.join(home,'Downloads'),path.join(home,'Desktop'),path.join(home,'Documents'),temporary];
+  const system=platform==='darwin'?['/Users','/Applications','/Volumes','/private/tmp','/usr/local']:['/home','/root','/tmp','/var/tmp','/opt','/srv','/mnt','/media','/var/www','/usr/local'];
+  return process.getuid?.()===0||platform==='darwin'?system.filter(dir=>existsSync(dir)):own;
+}
+// Noise that is never worth a scan: system logs and indexes, caches, our own data, partial files.
+const SKIPPED_PATH=/[\\/](?:winsxs|\$recycle\.bin|system volume information|winevt|wer|inetcache|cache|code cache|gpucache|cache2|node_modules|\.git|windows defender|windows defender advanced threat protection|sru|prefetch|servicing|logs|catroot2|softwaredistribution[\\/]download)[\\/]/i;
+const SKIPPED_EXTENSION=new Set(['.log','.etl','.evtx','.pf','.ldb','.lock','.swp','.db-wal','.db-shm','.sqlite-wal','.sqlite-shm','.crdownload','.part','.partial','.download','.tmp','.mui']);
+const RISKY_EXTENSION=new Set(['.exe','.dll','.sys','.scr','.com','.bat','.cmd','.ps1','.psm1','.vbs','.vbe','.js','.jse','.wsf','.hta','.jar','.msi','.msp','.lnk','.docm','.xlsm','.pptm','.doc','.xls','.ppt','.docx','.xlsx','.pptx','.pdf','.zip','.rar','.7z','.iso','.img','.apk','.sh','.py','.pl','.rb','.php','.so','.dylib','.pkg','.dmg','.app','.deb','.rpm']);
 const text=error=>String(error?.message||error||'Action antivirus non confirmée.').slice(0,650);
 export function antivirusDirectory({platform=process.platform,env=process.env,home=homedir()}={}){
   const agent=env.WOLFGUARD_AGENT_HOME&&path.isAbsolute(env.WOLFGUARD_AGENT_HOME)?env.WOLFGUARD_AGENT_HOME:platform==='win32'?path.join(env.LOCALAPPDATA||path.join(home,'AppData','Local'),'WolfGuardAgent'):platform==='darwin'?path.join(home,'Library','Application Support','WolfGuardAgent'):path.join(env.XDG_CONFIG_HOME&&path.isAbsolute(env.XDG_CONFIG_HOME)?env.XDG_CONFIG_HOME:path.join(home,'.config'),'WolfGuardAgent');
@@ -15,9 +26,9 @@ export function antivirusDirectory({platform=process.platform,env=process.env,ho
 }
 export class AntivirusManager{
   constructor({directory=antivirusDirectory(),platform=process.platform,arch=process.arch,home=homedir(),temporary=tmpdir(),engine,store,run=antivirusProcess,scope,clock=Date.now}={}){
-    this.directory=path.resolve(directory);this.platform=platform;this.arch=arch;this.clock=clock;this.run=run;this.home=home;this.temporary=temporary;this.hot=new Map();this.watchers=[];this.hotBusy=false;this.hotTimer=null;
+    this.directory=path.resolve(directory);this.platform=platform;this.arch=arch;this.clock=clock;this.run=run;this.home=home;this.temporary=temporary;this.hot=new Map();this.churn=new Map();this.watchers=[];this.hotBusy=false;this.hotTimer=null;
     this.scopeConfigured=!!scope;this.scopeDiscovered=false;this.walkCursor=null;this.completedPasses=0;this.skippedFiles=0;
-    this.scope=[...new Set((scope||(platform==='win32'?[path.parse(home).root]:[path.join(home,'Downloads'),path.join(home,'Desktop'),path.join(home,'Documents'),temporary])).map(p=>path.resolve(p)))].filter(p=>!within(p,this.directory)&&p!==this.directory).slice(0,26);
+    this.scope=[...new Set((scope||defaultScope({platform,home,temporary})).map(p=>path.resolve(p)))].filter(p=>!within(p,this.directory)&&p!==this.directory).slice(0,26);
     this.engine=engine||new ClamEngine(path.join(this.directory,'runtime'),{platform,arch,run});this.store=store||new AntivirusStore(path.join(this.directory,'quarantine'),{platform,run});
     this.state={version:1,capable:true,installed:false,enabled:false,state:'missing',engineVersion:'',signatureVersion:'',signatureAt:0,lastScanAt:0,lastUpdateAt:0,scannedFiles:0,pendingFiles:0,errors:0,message:'Le moteur WolfGuard Antivirus n’est pas encore installé.',scope:this.scope,quarantine:[]};
     this.enabled=false;this.paused=false;this.policyConfirmed=false;this.monitorAllowed=true;this.loaded=false;this.loadFailed=false;this.busy=false;this.scanAbort=null;this.operationAbort=null;this.cache=new Map();this.events=new Map();this.timer=null;this.lastUpdateAttempt=0;this.lastInstallAttempt=0;
@@ -111,13 +122,13 @@ export class AntivirusManager{
     try{
       if(!await this.engine.paths())throw new Error('Le moteur WolfGuard n’est pas installé.');
       if(!this.scope.length)throw new Error('Aucun disque ou dossier à surveiller.');
-      const {files,incomplete}=await this.candidates({signal,limit:automatic?100:2000});this.state.pendingFiles=files.length;
+      const {files,incomplete}=await this.candidates({signal,limit:automatic?1500:4000});this.state.pendingFiles=files.length;
       for(let start=0;start<files.length;){
         if(signal?.aborted)throw signal.reason;const batch=[];let bytes=0;
-        while(start<files.length&&batch.length<20){
+        while(start<files.length&&batch.length<100){
           const item=files[start];let snapshot;
           try{snapshot=await snapshotFile(item.file,this.scope);}catch{this.state.errors++;start++;this.state.pendingFiles--;continue;}
-          if(batch.length&&bytes+snapshot.size>64*1024*1024)break;
+          if(batch.length&&bytes+snapshot.size>128*1024*1024)break;
           batch.push({...snapshot,fingerprint:item.fingerprint});bytes+=snapshot.size;start++;
         }
         if(!batch.length)continue;
@@ -176,9 +187,10 @@ export class AntivirusManager{
     const roots=this.scope.map(item=>path.resolve(item));
     return [...new Set(candidates.map(item=>path.resolve(item)))].filter(zone=>roots.some(rootDir=>within(zone,rootDir)));
   }
+  // Every drive / system folder of the scope is watched; the priority folders are watched with the rest.
   startRealtime({signal}={}){
     if(this.watchers.length)return;
-    for(const zone of this.hotZones()){
+    for(const zone of [...new Set(this.scope.map(item=>path.resolve(item)))]){
       try{
         const watcher=watch(zone,{recursive:true,persistent:false},(_event,name)=>{if(name)this.queueHot(path.join(zone,String(name)));});
         watcher.on('error',()=>{});this.watchers.push(watcher);
@@ -191,8 +203,13 @@ export class AntivirusManager{
   queueHot(file){
     if(!this.enabled||!this.monitorAllowed||file===this.directory||within(file,this.directory))return;
     // A download in progress has a temporary name; the final rename raises its own event.
-    if(['.crdownload','.part','.partial','.download','.tmp'].includes(path.extname(file).toLowerCase()))return;
-    this.hot.set(file,this.clock());while(this.hot.size>2000)this.hot.delete(this.hot.keys().next().value);
+    if(SKIPPED_EXTENSION.has(path.extname(file).toLowerCase())||SKIPPED_PATH.test(file))return;
+    // A file that keeps changing (a database, a log) is looked at again only once it is quiet.
+    const now=this.clock(),churn=this.churn.get(file)||{count:0,since:now};
+    if(now-churn.since>60000){churn.count=0;churn.since=now;}
+    churn.count++;this.churn.set(file,churn);while(this.churn.size>5000)this.churn.delete(this.churn.keys().next().value);
+    if(churn.count>6)return;
+    this.hot.set(file,now);while(this.hot.size>20000)this.hot.delete(this.hot.keys().next().value);
     clearTimeout(this.hotTimer);this.hotTimer=setTimeout(()=>{this.flushHot().catch(()=>{});},1500);
     this.hotTimer.unref?.();
   }
@@ -233,8 +250,10 @@ export class AntivirusManager{
     this.hotBusy=true;
     try{
       if(!await this.engine.paths())return;
-      const files=[...this.hot.keys()].slice(0,200);for(const file of files)this.hot.delete(file);
-      const outcome=await this.scanFiles(files,{signal:signal||AbortSignal.timeout(300000)});
+      // Programs, scripts, documents and archives first: they are what an attack is made of.
+      const rank=file=>(RISKY_EXTENSION.has(path.extname(file).toLowerCase())?0:1);
+      const files=[...this.hot.keys()].sort((a,b)=>rank(a)-rank(b)).slice(0,500);for(const file of files)this.hot.delete(file);
+      const outcome=await this.scanFiles(files,{signal:signal||AbortSignal.timeout(540000),perBatch:100});
       if(outcome.scanned)this.state.lastScanAt=this.clock();
     }catch(error){this.state.errors++;}
     finally{this.hotBusy=false;if(this.hot.size){clearTimeout(this.hotTimer);this.hotTimer=setTimeout(()=>{this.flushHot().catch(()=>{});},1500);this.hotTimer.unref?.();}}
@@ -264,7 +283,8 @@ export class AntivirusManager{
     await this.load();
     if(!await this.engine.paths())return {ok:false,message:'Le moteur WolfGuard n’est pas installé.'};
     if(!this.enabled||!this.monitorAllowed)return {ok:false,message:'La surveillance WolfGuard est suspendue : le test ne peut pas être concluant.'};
-    const zone=this.hotZones()[0];if(!zone)return {ok:false,message:'Aucune zone surveillée pour le test.'};
+    const zone=[path.join(this.home,'Downloads'),path.join(this.home,'Desktop'),this.temporary,...this.hotZones()].map(item=>path.resolve(item)).find(item=>this.scope.some(rootDir=>within(item,path.resolve(rootDir))));
+    if(!zone)return {ok:false,message:'Aucune zone surveillée pour le test.'};
     const eicar='X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*';
     const file=path.join(zone,'wolfguard-test-eicar-'+randomBytes(4).toString('hex')+'.txt');
     const known=new Set((await this.store.list()).map(row=>row.id)),started=this.clock();
