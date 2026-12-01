@@ -47,7 +47,7 @@ export async function createFileAccess({root=homedir()}={}){
       const full=await safe(command.path),entries=[];
       for(const entry of (await readdir(full,{withFileTypes:true})).slice(0,2000)){
         if(entry.isSymbolicLink()||!entry.isDirectory()&&!entry.isFile())continue;
-        try{const stat=await lstat(path.join(full,entry.name));entries.push({name:entry.name,kind:stat.isDirectory()?'directory':'file',size:stat.size});}catch{}
+        try{const stat=await lstat(path.join(full,entry.name));entries.push({name:entry.name,kind:stat.isDirectory()?'directory':'file',size:stat.size,modified:Math.round(stat.mtimeMs)});}catch{}
       }
       return {ok:true,path:full,root,parent:full===root?null:path.dirname(full),entries:entries.sort((a,b)=>Number(b.kind==='directory')-Number(a.kind==='directory')||a.name.localeCompare(b.name))};
     }

@@ -28,7 +28,7 @@ const remoteDesktopWorkspace=(()=>{
     terminal.innerHTML='<header><div><strong id="wgTerminalShell">Terminal distant</strong><span id="wgTerminalCwd"></span></div><span>Session de l’agent · Sans élévation</span></header><div id="wgTerminalOutput" class="remote-terminal-output" tabindex="0" aria-label="Résultats des commandes"><p class="remote-terminal-empty">Le terminal attend la connexion du poste.</p></div><form id="wgTerminalForm"><label for="wgTerminalCommand">Commande</label><div><textarea id="wgTerminalCommand" rows="2" maxlength="8000" spellcheck="false" autocomplete="off" placeholder="Saisir une commande…" disabled></textarea><div><button id="wgTerminalRun" class="remote-primary" type="submit" disabled>Exécuter</button><button id="wgTerminalCancel" type="button" disabled>Interrompre</button></div></div><p>Entrée pour exécuter · Maj + Entrée pour une nouvelle ligne · ↑ ↓ pour l’historique.</p></form>';
     find('#wgRemoteSession').insertBefore(terminal,find('#wgRemoteViewport'));
     const filesPane=document.createElement('section');filesPane.className='remote-files';filesPane.id='wgRemoteFiles';filesPane.hidden=true;
-    filesPane.innerHTML='<header><div><strong>Fichiers du poste</strong><span id="wgFilesPath">—</span></div><button type="button" class="settings-btn" id="wgFilesRefresh">Actualiser</button></header><div id="wgFilesList" class="remote-files-list" aria-label="Contenu du dossier"><p class="remote-terminal-empty">Le dossier attend la connexion du poste.</p></div><form id="wgFilesUploadForm"><label for="wgFilesUpload">Envoyer un fichier au poste</label><div><input id="wgFilesUpload" type="file" multiple disabled><button id="wgFilesUploadSend" class="remote-primary" type="submit" disabled>Envoyer</button></div></form><p id="wgFilesStatus" role="status"></p>';
+    filesPane.classList.add('xp');filesPane.innerHTML="<div class=\"xp-toolbar\"><button type=\"button\" class=\"xp-btn\" id=\"wgFilesBack\" title=\"Précédent\" aria-label=\"Précédent\">‹</button><button type=\"button\" class=\"xp-btn\" id=\"wgFilesForward\" title=\"Suivant\" aria-label=\"Suivant\">›</button><button type=\"button\" class=\"xp-btn\" id=\"wgFilesUp\" title=\"Dossier parent\" aria-label=\"Dossier parent\">↑</button><nav id=\"wgFilesCrumbs\" class=\"xp-crumbs\" aria-label=\"Chemin\"></nav><span id=\"wgFilesPath\" hidden>—</span><label class=\"xp-search\"><input id=\"wgFilesSearch\" type=\"search\" placeholder=\"Rechercher dans ce dossier\" aria-label=\"Rechercher dans ce dossier\"></label><button type=\"button\" class=\"xp-btn\" id=\"wgFilesRefresh\" title=\"Actualiser\" aria-label=\"Actualiser\">⟳</button></div><div class=\"xp-actions\"><button type=\"button\" class=\"xp-btn xp-text\" id=\"wgFilesDownload\" disabled>⭳ Télécharger</button><label class=\"xp-btn xp-text\" id=\"wgFilesUploadButton\">⭱ Envoyer…<input type=\"file\" id=\"wgFilesQuickUpload\" multiple hidden></label></div><div class=\"xp-body\"><aside id=\"wgFilesNav\" class=\"xp-nav\" aria-label=\"Accès rapide\"></aside><div class=\"xp-main\" id=\"wgFilesMain\"><div class=\"xp-head\" role=\"row\"><button type=\"button\" data-sort=\"name\">Nom</button><button type=\"button\" data-sort=\"modified\">Modifié le</button><button type=\"button\" data-sort=\"type\">Type</button><button type=\"button\" data-sort=\"size\">Taille</button></div><div id=\"wgFilesList\" class=\"xp-list\" role=\"listbox\" aria-multiselectable=\"true\" aria-label=\"Contenu du dossier\"><p class=\"remote-terminal-empty\">Le dossier attend la connexion du poste.</p></div></div></div><div class=\"xp-status\"><span id=\"wgFilesCount\"></span><span id=\"wgFilesSelection\"></span></div><form id=\"wgFilesUploadForm\"><label for=\"wgFilesUpload\">Envoyer un fichier au poste (ou glisse-le dans la liste)</label><div><input id=\"wgFilesUpload\" type=\"file\" multiple disabled><button id=\"wgFilesUploadSend\" class=\"remote-primary\" type=\"submit\" disabled>Envoyer</button></div></form><p id=\"wgFilesStatus\" role=\"status\"></p>";
     find('#wgRemoteSession').insertBefore(filesPane,find('#wgRemoteViewport'));
     function terminalMode(){return selectedMode==='terminal';}
     function filesMode(){return selectedMode==='files';}
@@ -37,17 +37,50 @@ const remoteDesktopWorkspace=(()=>{
       for(const selector of ['#wgRemoteViewport','.remote-session-footer','#wgRemoteControl','#wgRemoteScale','#wgRemoteFullscreen'])find(selector).hidden=active||files;
       for(const mode of ['Desktop','Terminal','Files']){const button=find('#wgRemoteMode'+mode),capability={Desktop:'remote-desktop-v1',Terminal:'remote-terminal-v1',Files:'remote-files-v1'}[mode];button.setAttribute('aria-pressed',String((mode==='Terminal'?terminalMode():mode==='Files'?filesMode():!terminalMode()&&!filesMode())));button.disabled=!!session||starting||!!agent&&!agent.capabilities?.includes(capability)||!!window.WolfGuardAccess&&(!WolfGuardAccess.can('remote.'+mode.toLowerCase())||!!agent&&!!WolfGuardAccess.canAgent&&!WolfGuardAccess.canAgent(agent.id,'remote.'+mode.toLowerCase()));}
     }
-    let filesPath='',filesEntries=[],fileBusy=false,filesInitialized=false,parentPath=null;
+    let filesPath='',filesEntries=[],fileBusy=false,filesInitialized=false,parentPath=null,filesRoot='',navBack=[],navForward=[],sortKey='name',sortDir=1,filesQuery='',quickFolders=[];const filesSelected=new Set();
     const fileJoin=(base,name)=>base.replace(/[\\/]$/,'')+'/'+name;
-    function fileControls(){for(const control of filesPane.querySelectorAll('button,input'))control.disabled=fileBusy||!session||root.dataset.phase!=='active';}
-    function drawFiles(view){
-      filesEntries=view.entries||[];filesPath=view.path;parentPath=view.parent;find('#wgFilesPath').textContent=filesPath;
-      find('#wgFilesList').innerHTML=(parentPath?'<button type="button" data-file-parent>↑ Dossier parent</button>':'')+filesEntries.map((entry,index)=>'<div class="remote-file-row"><button type="button" data-file-open="'+index+'"><span>'+settingsIcon(entry.kind==='directory'?'folder-open':'file')+'</span><strong>'+esc(entry.name)+'</strong><small>'+(entry.kind==='directory'?'Dossier':Math.round(entry.size/1024)+' Ko')+'</small></button><button type="button" data-file-download="'+index+'" aria-label="Télécharger '+esc(entry.name)+'">'+settingsIcon('download')+'</button></div>').join('');
-      find('[data-file-parent]')?.addEventListener('click',()=>listFiles(parentPath));
-      for(const button of filesPane.querySelectorAll('[data-file-open]'))button.onclick=()=>{const entry=filesEntries[button.dataset.fileOpen];if(entry.kind==='directory')listFiles(fileJoin(filesPath,entry.name));else downloadFile(fileJoin(filesPath,entry.name));};
-      for(const button of filesPane.querySelectorAll('[data-file-download]'))button.onclick=()=>downloadFile(fileJoin(filesPath,filesEntries[button.dataset.fileDownload].name));
-      fileControls();
+    const TYPE_NAMES={txt:'Document texte',md:'Document Markdown',pdf:'Document PDF',doc:'Document Word',docx:'Document Word',xls:'Feuille Excel',xlsx:'Feuille Excel',ppt:'Présentation PowerPoint',pptx:'Présentation PowerPoint',csv:'Fichier CSV',json:'Fichier JSON',xml:'Fichier XML',html:'Page web',css:'Feuille de style',js:'Fichier JavaScript',exe:'Application',msi:'Package Windows Installer',dll:'Extension de l’application',bat:'Fichier de commandes',cmd:'Fichier de commandes',ps1:'Script PowerShell',sh:'Script shell',zip:'Archive ZIP',rar:'Archive RAR','7z':'Archive 7-Zip',iso:'Image disque',png:'Image PNG',jpg:'Image JPEG',jpeg:'Image JPEG',gif:'Image GIF',webp:'Image WebP',svg:'Image SVG',bmp:'Image BMP',mp3:'Fichier audio MP3',wav:'Fichier audio WAV',mp4:'Vidéo MP4',mkv:'Vidéo MKV',avi:'Vidéo AVI',log:'Journal',ini:'Paramètres de configuration',lnk:'Raccourci'};
+    const extensionOf=name=>{const dot=name.lastIndexOf('.');return dot>0&&dot<name.length-1?name.slice(dot+1).toLowerCase():'';};
+    const typeOf=entry=>entry.kind==='directory'?'Dossier de fichiers':TYPE_NAMES[extensionOf(entry.name)]||(extensionOf(entry.name)?'Fichier '+extensionOf(entry.name).toUpperCase():'Fichier');
+    const sizeText=entry=>{if(entry.kind==='directory')return '';const kb=Math.max(1,Math.ceil(entry.size/1024));return kb<1024?kb.toLocaleString('fr-FR')+' Ko':kb<1048576?(kb/1024).toLocaleString('fr-FR',{maximumFractionDigits:1})+' Mo':(kb/1048576).toLocaleString('fr-FR',{maximumFractionDigits:1})+' Go';};
+    const dateText=entry=>entry.modified?new Date(entry.modified).toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'}):'—';
+    const iconHue=ext=>({pdf:'#f87171',doc:'#60a5fa',docx:'#60a5fa',xls:'#4ade80',xlsx:'#4ade80',ppt:'#fb923c',pptx:'#fb923c',zip:'#fbbf24',rar:'#fbbf24','7z':'#fbbf24',exe:'#a78bfa',msi:'#a78bfa',png:'#34d399',jpg:'#34d399',jpeg:'#34d399',gif:'#34d399',webp:'#34d399',svg:'#34d399',mp3:'#f472b6',mp4:'#f472b6',mkv:'#f472b6'})[ext]||'#94a3b8';
+    const fileIcon=entry=>entry.kind==='directory'?'<span class="xp-icon xp-folder" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5h4.1c.4 0 .8.2 1.1.5L11 7h8.5A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5Z"/></svg></span>':'<span class="xp-icon xp-file" style="--hue:'+iconHue(extensionOf(entry.name))+'" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 3h8l5 5v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z"/><path d="M14 3v5h5" class="xp-fold"/></svg></span>';
+    const shownEntries=()=>filesEntries.map((entry,index)=>({entry,index})).filter(({entry})=>!filesQuery||entry.name.toLocaleLowerCase().includes(filesQuery)).sort((a,b)=>{
+      const folders=Number(b.entry.kind==='directory')-Number(a.entry.kind==='directory');if(folders)return folders;
+      const value=row=>sortKey==='modified'?row.entry.modified||0:sortKey==='size'?row.entry.size||0:sortKey==='type'?typeOf(row.entry):row.entry.name.toLocaleLowerCase();
+      const left=value(a),right=value(b),order=(typeof left==='number'?left-right:String(left).localeCompare(String(right),'fr',{numeric:true}))*sortDir;
+      return order||a.entry.name.localeCompare(b.entry.name,'fr',{numeric:true});
+    });
+    function fileControls(){
+      const usable=!fileBusy&&!!session&&root.dataset.phase==='active';
+      for(const control of filesPane.querySelectorAll('button,input'))control.disabled=!usable;
+      if(usable){find('#wgFilesBack').disabled=!navBack.length;find('#wgFilesForward').disabled=!navForward.length;find('#wgFilesUp').disabled=!parentPath;find('#wgFilesDownload').disabled=!filesSelected.size;find('#wgFilesUploadSend').disabled=!find('#wgFilesUpload').files.length;}
     }
+    function drawCrumbs(){
+      const separator=filesPath.includes('\\')?'\\':'/',base=filesRoot||filesPath,relative=filesPath.slice(base.length).split(/[\\/]/).filter(Boolean);
+      const parts=[{label:'Accueil',path:base},...relative.map((name,index)=>({label:name,path:base.replace(/[\\/]$/,'')+separator+relative.slice(0,index+1).join(separator)}))];
+      find('#wgFilesCrumbs').innerHTML=parts.map((part,index)=>(index?'<i aria-hidden="true">›</i>':'')+'<button type="button" data-crumb="'+esc(part.path)+'"'+(index===parts.length-1?' aria-current="location"':'')+'>'+esc(part.label)+'</button>').join('');
+    }
+    function drawNav(){
+      const items=[{label:'Accueil',path:filesRoot||filesPath},...quickFolders.map(name=>({label:({Desktop:'Bureau',Downloads:'Téléchargements',Pictures:'Images',Music:'Musique',Videos:'Vidéos'})[name]||name,path:fileJoin(filesRoot,name)}))];
+      find('#wgFilesNav').innerHTML=items.map(item=>'<button type="button" data-crumb="'+esc(item.path)+'"'+(item.path===filesPath?' aria-current="location"':'')+'>'+esc(item.label)+'</button>').join('');
+    }
+    function drawFiles(view){
+      filesEntries=view.entries||[];filesPath=view.path;parentPath=view.parent;filesRoot=view.root||filesRoot;filesSelected.clear();find('#wgFilesPath').textContent=filesPath;
+      if(filesPath===filesRoot){const wanted=['Desktop','Bureau','Downloads','Téléchargements','Documents','Pictures','Images','Music','Musique','Videos','Vidéos'];quickFolders=filesEntries.filter(entry=>entry.kind==='directory'&&wanted.includes(entry.name)).map(entry=>entry.name);}
+      drawCrumbs();drawNav();drawList();fileControls();
+    }
+    function drawList(){
+      const rows=shownEntries();
+      find('#wgFilesList').innerHTML=rows.length?rows.map(({entry,index})=>'<div class="xp-row'+(filesSelected.has(index)?' selected':'')+'" role="option" tabindex="0" aria-selected="'+filesSelected.has(index)+'" data-file-row="'+index+'"><span class="xp-name">'+fileIcon(entry)+'<strong>'+esc(entry.name)+'</strong></span><span>'+esc(dateText(entry))+'</span><span>'+esc(typeOf(entry))+'</span><span class="xp-size">'+esc(sizeText(entry))+'</span></div>').join(''):'<p class="remote-terminal-empty">'+(filesQuery?'Aucun élément ne correspond à la recherche.':'Ce dossier est vide.')+'</p>';
+      for(const button of filesPane.querySelectorAll('[data-sort]')){const active=button.dataset.sort===sortKey;button.setAttribute('aria-sort',active?(sortDir>0?'ascending':'descending'):'none');button.dataset.arrow=active?(sortDir>0?'▲':'▼'):'';}
+      find('#wgFilesCount').textContent=rows.length+' élément'+(rows.length>1?'s':'');
+      find('#wgFilesSelection').textContent=filesSelected.size?filesSelected.size+' sélectionné'+(filesSelected.size>1?'s':''):'';
+      find('#wgFilesDownload').disabled=fileBusy||!session||!filesSelected.size;
+    }
+    function openEntry(index){const entry=filesEntries[index];if(!entry||fileBusy)return;if(entry.kind==='directory')openFolder(fileJoin(filesPath,entry.name));else downloadFile(fileJoin(filesPath,entry.name));}
+    async function downloadSelected(){for(const index of [...filesSelected].sort((a,b)=>a-b)){const entry=filesEntries[index];if(entry)await downloadFile(fileJoin(filesPath,entry.name));}}
     async function fileCommand(command){
       const current=session?.id;if(!current)throw new Error('Session fermée.');
       const queued=await request('remote/files/command',{id:current,command},{signal}),until=Date.now()+65000;
@@ -62,7 +95,9 @@ const remoteDesktopWorkspace=(()=>{
       if(fileBusy||!session)return;fileBusy=true;fileControls();
       try{await action();}catch(error){if(live())find('#wgFilesStatus').textContent=error.message;}finally{fileBusy=false;if(live())fileControls();}
     }
-    async function listFiles(path=filesPath){await fileOperation(async()=>{drawFiles(await fileCommand({action:'list',path}));});}
+    // Opening a folder records the previous one for the back / forward buttons; refreshing does not.
+    async function openFolder(target,{record=true}={}){const previous=filesPath;await fileOperation(async()=>{const view=await fileCommand({action:'list',path:target});if(record&&previous&&previous!==view.path){navBack.push(previous);navForward.length=0;}drawFiles(view);});}
+    const listFiles=(path=filesPath)=>openFolder(path,{record:false});
     async function downloadFile(path){await fileOperation(async()=>{
       const resource=await fileCommand({action:'download',path}),parts=[];let offset=0;
       try{while(offset<resource.total){const chunk=await fileCommand({action:'read',handle:resource.handle,offset}),bytes=Uint8Array.from(atob(chunk.data),c=>c.charCodeAt(0));if(!bytes.length||offset+bytes.length>resource.total)throw new Error('Transfert incomplet.');parts.push(bytes);offset+=bytes.length;find('#wgFilesStatus').textContent='Réception : '+Math.round(offset/Math.max(1,resource.total)*100)+' %';}
@@ -81,6 +116,35 @@ const remoteDesktopWorkspace=(()=>{
       drawFiles(await fileCommand({action:'list',path:filesPath}));find('#wgFilesStatus').textContent=files.length+' fichier(s) envoyé(s).';
     });}
     find('#wgFilesRefresh').onclick=()=>listFiles();
+    find('#wgFilesBack').onclick=()=>{const target=navBack.pop();if(!target)return;navForward.push(filesPath);openFolder(target,{record:false});};
+    find('#wgFilesForward').onclick=()=>{const target=navForward.pop();if(!target)return;navBack.push(filesPath);openFolder(target,{record:false});};
+    find('#wgFilesUp').onclick=()=>{if(parentPath)openFolder(parentPath);};
+    find('#wgFilesDownload').onclick=()=>downloadSelected();
+    find('#wgFilesSearch').oninput=event=>{filesQuery=event.target.value.trim().toLocaleLowerCase();drawList();};
+    find('#wgFilesQuickUpload').onchange=event=>{uploadFiles([...event.target.files]);event.target.value='';};
+    filesPane.addEventListener('click',event=>{
+      const crumb=event.target.closest('[data-crumb]');if(crumb){if(!fileBusy)openFolder(crumb.dataset.crumb);return;}
+      const sort=event.target.closest('[data-sort]');if(sort){if(sortKey===sort.dataset.sort)sortDir=-sortDir;else{sortKey=sort.dataset.sort;sortDir=1;}drawList();return;}
+      const row=event.target.closest('[data-file-row]');
+      if(!row){if(event.target.closest('#wgFilesList')){filesSelected.clear();drawList();}return;}
+      const index=Number(row.dataset.fileRow);
+      if(event.ctrlKey||event.metaKey){if(filesSelected.has(index))filesSelected.delete(index);else filesSelected.add(index);}
+      else if(event.shiftKey&&filesSelected.size){const order=shownEntries().map(item=>item.index),last=[...filesSelected].pop(),from=order.indexOf(last),to=order.indexOf(index);for(const item of order.slice(Math.min(from,to),Math.max(from,to)+1))filesSelected.add(item);}
+      else{filesSelected.clear();filesSelected.add(index);}
+      drawList();
+    });
+    filesPane.addEventListener('dblclick',event=>{const row=event.target.closest('[data-file-row]');if(row)openEntry(Number(row.dataset.fileRow));});
+    filesPane.addEventListener('keydown',event=>{
+      const row=event.target.closest('[data-file-row]'),typing=!!event.target.closest('input');
+      if(event.key==='Enter'&&row){openEntry(Number(row.dataset.fileRow));return;}
+      if(event.key==='Backspace'&&!typing&&parentPath){event.preventDefault();openFolder(parentPath);return;}
+      if(event.key==='a'&&(event.ctrlKey||event.metaKey)&&!typing){event.preventDefault();for(const item of shownEntries())filesSelected.add(item.index);drawList();return;}
+      if((event.key==='ArrowDown'||event.key==='ArrowUp')&&row){event.preventDefault();const order=shownEntries().map(item=>item.index),position=order.indexOf(Number(row.dataset.fileRow))+(event.key==='ArrowDown'?1:-1);if(order[position]!==undefined){filesSelected.clear();filesSelected.add(order[position]);drawList();filesPane.querySelector('[data-file-row="'+order[position]+'"]')?.focus();}}
+    });
+    const dropZone=find('#wgFilesMain');
+    dropZone.addEventListener('dragover',event=>{if(fileBusy||!session)return;event.preventDefault();dropZone.classList.add('dropping');});
+    dropZone.addEventListener('dragleave',()=>dropZone.classList.remove('dropping'));
+    dropZone.addEventListener('drop',event=>{event.preventDefault();dropZone.classList.remove('dropping');if(fileBusy||!session)return;const dropped=[...(event.dataTransfer?.files||[])];if(dropped.length)uploadFiles(dropped);});
     find('#wgFilesUploadForm').onsubmit=event=>{event.preventDefault();uploadFiles([...find('#wgFilesUpload').files]);};
     const folderLabel=document.createElement('label');folderLabel.textContent='Envoyer un dossier';const folderInput=document.createElement('input');folderInput.type='file';folderInput.webkitdirectory=true;folderInput.multiple=true;folderInput.onchange=()=>uploadFiles([...folderInput.files]);folderLabel.append(folderInput);filesPane.append(folderLabel);
     function terminalControls(connected){
