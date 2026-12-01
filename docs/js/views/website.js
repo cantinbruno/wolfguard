@@ -18,7 +18,7 @@ const websiteWorkspace = (() => {
   let controller = null, session = 0, pollTimer = null, st = null, saveTimer = 0;
   const fresh = () => ({
     config: null, token: '', setup: false, info: null, pages: null, builds: [], head: null, tree: new Map(), versions: [],
-    cache: new Map(), docs: new Map(), drafts: new Map(), view: 'studio', versionNames: {}, sel: -1, scrollY: 0, focusText: false, closed: new Set(['Alignement', 'Ajouter après', 'Ajouter à la fin de la page', 'Images de la page', 'Code HTML']), find: '', replace: '', newPage: false, device: 'desktop', page: '', panel: 'element', filter: '',
+    cache: new Map(), docs: new Map(), drafts: new Map(), view: 'studio', versionNames: {}, tokenProblem: false, sel: -1, scrollY: 0, focusText: false, closed: new Set(['Alignement', 'Ajouter après', 'Ajouter à la fin de la page', 'Images de la page', 'Code HTML']), find: '', replace: '', newPage: false, device: 'desktop', page: '', panel: 'element', filter: '',
     busy: '', status: '', failure: '', loading: 0, note: '', watchUntil: 0, previewKey: 0, seoLoaded: false, showSource: false
   });
 
@@ -51,7 +51,7 @@ const websiteWorkspace = (() => {
     return match ? match[1] + '/' + match[2] : null;
   };
   const explain = (code, message) => code === 401 ? 'Jeton refusé ou expiré. Crée-en un nouveau.'
-    : code === 403 ? 'Accès refusé : vérifie les droits du jeton (contenu et Pages en écriture) ou attends un peu (limite GitHub).'
+    : code === 403 ? 'Accès refusé : vérifie que le jeton a le droit « Contents » en écriture sur ce dépôt.'
     : code === 404 ? 'Introuvable : vérifie le nom du dépôt et que le jeton a accès à ce dépôt.'
     : code === 409 || code === 422 ? 'GitHub refuse ce changement : ' + (message || 'conflit.') + ' Actualise puis réessaie.'
     : 'GitHub : ' + (message || 'erreur ' + code);
@@ -60,7 +60,7 @@ const websiteWorkspace = (() => {
   const branch = () => st.config.branch || st.info?.default_branch || 'main';
   const repoRoute = () => '/repos/' + st.config.repo;
   const live = () => !!$('#websiteRoot');
-  const tokenLink = () => 'https://github.com/settings/personal-access-tokens/new?name=' + encodeURIComponent('WolfGuard Site web') + '&description=' + encodeURIComponent('Gestion du site depuis WolfGuard') + '&target_name=' + encodeURIComponent((st.config?.repo || DEFAULT_REPO).split('/')[0]) + '&expires_in=365&contents=write&pages=write&metadata=read';
+  const tokenLink = () => 'https://github.com/settings/personal-access-tokens/new?name=' + encodeURIComponent('WolfGuard Site web') + '&description=' + encodeURIComponent('Gestion du site depuis WolfGuard') + '&target_name=' + encodeURIComponent((st.config?.repo || DEFAULT_REPO).split('/')[0]) + '&expires_in=365&contents=write&pages=read&metadata=read';
 
   const ICONS = {
     pencil: '<path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16Z"/><path d="m13.5 6.5 4 4"/>',
@@ -92,8 +92,15 @@ const websiteWorkspace = (() => {
     }
     if (!response.ok) {
       const detail = await response.json().catch(() => ({}));
-      const error = new Error(explain(response.status, detail.message));
+      const limited = response.status === 403 && response.headers.get('x-ratelimit-remaining') === '0';
+      const missingRight = response.status === 403 && !limited && /not accessible|permission|forbidden|resource/i.test(String(detail.message || ''));
+      const reset = Number(response.headers.get('x-ratelimit-reset')) * 1000;
+      const error = new Error(limited ? 'GitHub limite temporairement les requêtes' + (reset ? ' : réessaie vers ' + new Date(reset).toLocaleTimeString('fr-FR', {hour: '2-digit', minute: '2-digit'}) : '.') + '.'
+        : missingRight ? 'Le jeton GitHub n’a pas le droit de modifier ce site : il lui faut « Contents » (contenu) en lecture et écriture sur le dépôt ' + st.config.repo + '. Crée un jeton avec les bons droits, puis colle-le.'
+        : explain(response.status, detail.message));
       error.status = response.status;
+      error.tokenProblem = response.status === 401 || missingRight;
+      st.tokenProblem = error.tokenProblem;
       throw error;
     }
     return response.status === 204 ? null : response.json();
@@ -1148,7 +1155,7 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
       <button type="button" class="wb-btn wb-primary" data-view="publish" data-pub-btn>${ic('rocket')}Publier <b class="wb-badge" data-pub-count hidden></b></button></div></header>
       <div class="wb-body wb-slimrail"><nav class="wb-rail wb-rail-slim" aria-label="Sections du site">${RAIL.map(([id, label, icon]) => `<button type="button" data-view="${id}" title="${label}" aria-label="${label}" aria-current="${st.view === id}">${ic(icon)}<span>${label.split(' ')[0]}</span></button>`).join('')}${st.config.readOnly ? `<button type="button" data-act="connect" title="Connecter GitHub" aria-label="Connecter GitHub" class="wb-rail-end">${ic('plug')}<span>Jeton</span></button>` : ''}</nav>
       <main class="wb-main" id="websiteMain" data-view="${st.view}">${banner}
-      ${st.status ? `<p class="wb-ok" role="status">${esc(st.status)}</p>` : ''}${st.failure ? `<p class="wb-error" role="alert">${esc(st.failure)}</p>` : ''}${st.busy ? `<div class="wb-progress" aria-hidden="true"></div><p class="wb-muted" role="status">${esc(st.busy)}</p>` : ''}${body}</main></div></div>`;
+      ${st.status ? `<p class="wb-ok" role="status">${esc(st.status)}</p>` : ''}${st.failure ? `<p class="wb-error" role="alert">${esc(st.failure)}</p>` : ''}${st.failure && st.tokenProblem ? `<div class="wb-row"><a class="wb-btn wb-primary" href="${esc(tokenLink())}" target="_blank" rel="noopener noreferrer">${ic('external')}1. Créer un jeton avec les bons droits</a><button type="button" class="wb-btn" data-act="connect">${ic('plug')}2. Coller le nouveau jeton</button></div>` : ''}${st.busy ? `<div class="wb-progress" aria-hidden="true"></div><p class="wb-muted" role="status">${esc(st.busy)}</p>` : ''}${body}</main></div></div>`;
   }
 
   // ---------- painting ----------
