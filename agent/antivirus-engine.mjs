@@ -99,7 +99,7 @@ export class ClamEngine{
     const stage=path.join(this.directory,'scan-input');await privateDirectory(stage);const files=[];
     try{
       for(const snapshot of snapshots){const filename=path.join(stage,randomBytes(16).toString('hex')+'.sample');await writeFile(filename,snapshot.bytes,{flag:'wx',mode:0o600});files.push({filename,snapshot});}
-      const args=['--database='+path.join(this.directory,'database'),'--no-summary','--follow-dir-symlinks=0','--follow-file-symlinks=0','--bytecode-unsigned=no','--alert-exceeds-max=yes','--max-filesize=64M','--max-scansize=128M','--max-recursion=16','--max-files=5000','--max-scantime=30000','--',...files.map(f=>f.filename)];
+      const args=['--database='+path.join(this.directory,'database'),'--no-summary','--follow-dir-symlinks=0','--follow-file-symlinks=0','--bytecode-unsigned=no','--heuristic-alerts=yes','--detect-pua=yes','--exclude-pua=Packed','--exclude-pua=Tool','--alert-exceeds-max=yes','--max-filesize=64M','--max-scansize=128M','--max-recursion=16','--max-files=5000','--max-scantime=30000','--',...files.map(f=>f.filename)];
       let output;
       try{output=await this.run(engine.scanner,args,{signal,timeout:180000,maxBytes:256000});}catch(error){if(error.code!==1)throw new Error('Analyse antivirus interrompue ou en erreur.');output=error.stdout;}
       const lines=String(output||'').split(/\r?\n/),results=[];

@@ -62,8 +62,9 @@ export async function collectEndpoint({platform=process.platform,run=fixedProces
 }
 export async function executeEndpointAction(action,policy=DEFAULT_ENDPOINT_POLICY,{platform=process.platform,run=fixedProcess,signal,antivirus}={}){
   if(antivirusCommand(action)){
-    if(platform!=='win32')return {ok:false,code:'ANTIVIRUS_PLATFORM_UNSUPPORTED',message:'Le moteur WolfGuard intégré nécessite actuellement Windows x64.'};
-    return (antivirus||getAntivirusManager()).execute(action,{signal});
+    const manager=antivirus||getAntivirusManager();
+    if(platform!=='win32'&&!await manager.engine.paths().catch(()=>null))return {ok:false,code:'ENGINE_REQUIRED',message:'Installe ClamAV sur ce poste (bouton « Configurer la protection complète ») pour activer WolfGuard Antivirus.'};
+    return manager.execute(action,{signal});
   }
   if(!ENDPOINT_COMMANDS.includes(action))throw new Error('Action de protection inconnue.');
   if(action==='harden'){
@@ -90,7 +91,7 @@ export async function executeEndpointAction(action,policy=DEFAULT_ENDPOINT_POLIC
     return JSON.parse(await run('powershell.exe',['-NoLogo','-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',fileURLToPath(new URL('./endpoint.ps1',import.meta.url)),'-Operation','fix','-Fix',action.slice(4)],{signal,timeout:60000,maxBytes:16000}));
   }
   if(action==='collect-logs')return {ok:true,message:'Journal de l’agent envoyé.',logs:await collectAgentLogs({platform,version:AGENT_VERSION})};
-  if(action==='quick-scan'&&platform==='win32')return (antivirus||getAntivirusManager()).execute('av-scan',{signal});
+  if(action==='quick-scan'&&platform==='win32')return (antivirus||getAntivirusManager()).execute('av-quick',{signal});
   if(action==='refresh')return {ok:true,message:'Actualisation de la protection demandée.'};
   if(platform!=='win32')return executePosixEndpoint(action,policy,{platform,run,signal});
   return JSON.parse(await run('powershell.exe',['-NoLogo','-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',fileURLToPath(new URL('./endpoint.ps1',import.meta.url)),'-Operation',action],{input:JSON.stringify(endpointPolicy(policy)),signal,timeout:action==='quick-scan'?180000:30000,maxBytes:16000}));

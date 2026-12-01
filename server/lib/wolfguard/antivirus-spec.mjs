@@ -1,5 +1,5 @@
 const idPattern = /^[a-f0-9]{32}$/;
-export const ANTIVIRUS_COMMANDS = ['av-install', 'av-update', 'av-scan', 'av-pause', 'av-resume'];
+export const ANTIVIRUS_COMMANDS = ['av-install', 'av-update', 'av-scan', 'av-quick', 'av-test', 'av-pause', 'av-resume'];
 export function antivirusCommand(value) {
   if (ANTIVIRUS_COMMANDS.includes(value)) return { action: value };
   if (typeof value !== 'string') return null;
@@ -34,6 +34,7 @@ export function antivirusSnapshot(value) {
     quarantineTotal: Math.max(quarantine.length, Math.min(100, number(value.quarantineTotal))),
     message: text(value.message, 700),
     coverage: 'reactive',
+    realtimeZones: Math.min(20, number(value.realtimeZones)),
     skippedFiles: number(value.skippedFiles),
     completedPasses: number(value.completedPasses),
     scope: Array.isArray(value.scope) ? value.scope.slice(0, 26).map(p => text(p, 700)) : [],

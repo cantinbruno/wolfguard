@@ -1,4 +1,5 @@
-import {readFile,writeFile,rename,lstat,readdir,opendir} from 'node:fs/promises';
+import {readFile,writeFile,rename,lstat,readdir,opendir,mkdir,unlink,stat} from 'node:fs/promises';
+import {watch} from 'node:fs';
 import {homedir,tmpdir} from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -14,7 +15,7 @@ export function antivirusDirectory({platform=process.platform,env=process.env,ho
 }
 export class AntivirusManager{
   constructor({directory=antivirusDirectory(),platform=process.platform,arch=process.arch,home=homedir(),temporary=tmpdir(),engine,store,run=antivirusProcess,scope,clock=Date.now}={}){
-    this.directory=path.resolve(directory);this.platform=platform;this.arch=arch;this.clock=clock;this.run=run;
+    this.directory=path.resolve(directory);this.platform=platform;this.arch=arch;this.clock=clock;this.run=run;this.home=home;this.temporary=temporary;this.hot=new Map();this.watchers=[];this.hotBusy=false;this.hotTimer=null;
     this.scopeConfigured=!!scope;this.scopeDiscovered=false;this.walkCursor=null;this.completedPasses=0;this.skippedFiles=0;
     this.scope=[...new Set((scope||(platform==='win32'?[path.parse(home).root]:[path.join(home,'Downloads'),path.join(home,'Desktop'),path.join(home,'Documents'),temporary])).map(p=>path.resolve(p)))].filter(p=>!within(p,this.directory)&&p!==this.directory).slice(0,26);
     this.engine=engine||new ClamEngine(path.join(this.directory,'runtime'),{platform,arch,run});this.store=store||new AntivirusStore(path.join(this.directory,'quarantine'),{platform,run});
@@ -143,6 +144,8 @@ export class AntivirusManager{
     if(command.action==='av-pause'){this.paused=true;this.enabled=false;this.scanAbort?.abort();this.operationAbort?.abort();await this.prepare();await this.persist();this.state.state='paused';this.state.message='Surveillance WolfGuard suspendue ; les protections natives restent actives.';return {ok:true,message:this.state.message};}
     if(this.busy)throw new Error('Une opération antivirus est déjà en cours.');
     if(command.action==='av-scan')return this.scan({signal});
+    if(command.action==='av-quick')return this.quickScan({signal});
+    if(command.action==='av-test')return this.selfTest({signal});
     this.busy=true;this.operationAbort=new AbortController();signal=AbortSignal.any([...(signal?[signal]:[]),this.operationAbort.signal]);
     try{
       if(command.action==='av-install'){
@@ -163,6 +166,124 @@ export class AntivirusManager{
     }catch(error){this.state.state=this.paused||!this.monitorAllowed?'paused':'error';this.state.message=text(error);if(!signal.aborted&&['av-install','av-update'].includes(command.action))this.maintenanceEvent(command.action==='av-install'?'Installation antivirus non confirmée':'Mise à jour des signatures non confirmée','failed',this.state.message);return {ok:false,code:'ANTIVIRUS_ACTION_FAILED',message:this.state.message};}
     finally{this.busy=false;this.operationAbort=null;}
   }
+  // ---------- real-time protection ----------
+  // New or changed files in the places malware usually lands (downloads, desktop, documents, temporary and startup folders)
+  // are scanned within seconds of appearing. The slow progressive pass over the whole disk continues in the background.
+  hotZones(){
+    const env=process.env,home=this.home,candidates=this.platform==='win32'
+      ?[path.join(home,'Downloads'),path.join(home,'Desktop'),path.join(home,'Documents'),this.temporary,path.join(env.APPDATA||path.join(home,'AppData','Roaming'),'Microsoft','Windows','Start Menu','Programs','Startup'),path.join(env.PUBLIC||'C:\\Users\\Public','Downloads'),path.join(env.ProgramData||'C:\\ProgramData','Microsoft','Windows','Start Menu','Programs','StartUp')]
+      :[path.join(home,'Downloads'),path.join(home,'Desktop'),path.join(home,'Documents'),this.temporary,...(process.getuid?.()===0?['/tmp','/var/tmp']:[])];
+    const roots=this.scope.map(item=>path.resolve(item));
+    return [...new Set(candidates.map(item=>path.resolve(item)))].filter(zone=>roots.some(rootDir=>within(zone,rootDir)));
+  }
+  startRealtime({signal}={}){
+    if(this.watchers.length)return;
+    for(const zone of this.hotZones()){
+      try{
+        const watcher=watch(zone,{recursive:true,persistent:false},(_event,name)=>{if(name)this.queueHot(path.join(zone,String(name)));});
+        watcher.on('error',()=>{});this.watchers.push(watcher);
+      }catch{ /* the folder does not exist or cannot be watched: the periodic pass still covers it */ }
+    }
+    this.state.realtimeZones=this.watchers.length;
+    signal?.addEventListener('abort',()=>this.stopRealtime(),{once:true});
+  }
+  stopRealtime(){for(const watcher of this.watchers)try{watcher.close();}catch{}this.watchers=[];this.state.realtimeZones=0;clearTimeout(this.hotTimer);this.hotTimer=null;}
+  queueHot(file){
+    if(!this.enabled||!this.monitorAllowed||file===this.directory||within(file,this.directory))return;
+    // A download in progress has a temporary name; the final rename raises its own event.
+    if(['.crdownload','.part','.partial','.download','.tmp'].includes(path.extname(file).toLowerCase()))return;
+    this.hot.set(file,this.clock());while(this.hot.size>2000)this.hot.delete(this.hot.keys().next().value);
+    clearTimeout(this.hotTimer);this.hotTimer=setTimeout(()=>{this.flushHot().catch(()=>{});},1500);
+    this.hotTimer.unref?.();
+  }
+  async handleResults(results){
+    for(const result of results){
+      if(result.status==='clean')this.cache.set(result.snapshot.path,result.snapshot.fingerprint);
+      else if(result.status==='infected'){const record=await this.store.quarantine(result.snapshot,result.threat,this.scope);this.event(record);this.cache.set(result.snapshot.path,result.snapshot.fingerprint);if(record.status!=='quarantined')this.state.errors++;}
+      else this.state.errors++;
+    }
+    while(this.cache.size>20000)this.cache.delete(this.cache.keys().next().value);
+  }
+  // Reads, scans and handles a list of files. Files that vanish, are locked or still change are skipped: the next event retries.
+  async scanFiles(files,{signal,perBatch=40}={}){
+    let scanned=0,infected=0;
+    for(let start=0;start<files.length;){
+      signal?.throwIfAborted();
+      const batch=[];let bytes=0;
+      while(start<files.length&&batch.length<perBatch){
+        const file=files[start++];
+        try{
+          const info=await lstat(file);
+          if(!info.isFile()||info.isSymbolicLink()||info.nlink!==1||info.size===0||info.size>MAX_FILE_BYTES)continue;
+          const fingerprint=[info.dev,info.ino,info.size,info.mtimeMs,info.ctimeMs].join(':');
+          if(this.cache.get(file)===fingerprint)continue;
+          if(batch.length&&bytes+info.size>64*1024*1024){start--;break;}
+          batch.push({...await snapshotFile(file,this.scope),fingerprint});bytes+=info.size;
+        }catch{ /* gone, locked or still being written */ }
+      }
+      if(!batch.length)continue;
+      const results=await this.engine.scan(batch,{signal});
+      scanned+=results.length;infected+=results.filter(result=>result.status==='infected').length;
+      await this.handleResults(results);
+    }
+    return {scanned,infected};
+  }
+  async flushHot({signal}={}){
+    if(this.hotBusy||!this.hot.size||!this.enabled||!this.monitorAllowed)return;
+    this.hotBusy=true;
+    try{
+      if(!await this.engine.paths())return;
+      const files=[...this.hot.keys()].slice(0,200);for(const file of files)this.hot.delete(file);
+      const outcome=await this.scanFiles(files,{signal:signal||AbortSignal.timeout(300000)});
+      if(outcome.scanned)this.state.lastScanAt=this.clock();
+    }catch(error){this.state.errors++;}
+    finally{this.hotBusy=false;if(this.hot.size){clearTimeout(this.hotTimer);this.hotTimer=setTimeout(()=>{this.flushHot().catch(()=>{});},1500);this.hotTimer.unref?.();}}
+  }
+  // "Analyse rapide": every file of the risky folders, newest first.
+  async quickScan({signal}={}){
+    await this.load();
+    if(!await this.engine.paths())throw new Error('Le moteur WolfGuard n’est pas installé.');
+    const zones=this.hotZones();if(!zones.length)throw new Error('Aucune zone à risque à analyser sur ce poste.');
+    const found=[];
+    for(const zone of zones){
+      for await(const file of this.walkFiles(zone)){
+        signal?.throwIfAborted();
+        try{const info=await lstat(file);if(info.isFile()&&info.size>0&&info.size<=MAX_FILE_BYTES&&info.nlink===1)found.push({file,time:info.mtimeMs});}catch{}
+        if(found.length>=6000)break;
+      }
+    }
+    found.sort((a,b)=>b.time-a.time);
+    const files=found.slice(0,3000).map(row=>row.file);
+    const outcome=await this.scanFiles(files,{signal:AbortSignal.any([...(signal?[signal]:[]),AbortSignal.timeout(540000)]),perBatch:200});
+    this.state.lastScanAt=this.clock();try{await this.persist();}catch{ /* the state file is only a cache */ }
+    this.state.message='Analyse rapide terminée : '+outcome.scanned+' fichier(s) analysé(s), '+outcome.infected+' menace(s) isolée(s).';
+    return {ok:true,message:this.state.message};
+  }
+  // Drops the standard EICAR test string in a watched folder and checks that WolfGuard isolates it.
+  async selfTest({signal}={}){
+    await this.load();
+    if(!await this.engine.paths())return {ok:false,message:'Le moteur WolfGuard n’est pas installé.'};
+    if(!this.enabled||!this.monitorAllowed)return {ok:false,message:'La surveillance WolfGuard est suspendue : le test ne peut pas être concluant.'};
+    const zone=this.hotZones()[0];if(!zone)return {ok:false,message:'Aucune zone surveillée pour le test.'};
+    const eicar='X5O!P%@AP[4\\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*';
+    const file=path.join(zone,'wolfguard-test-eicar-'+randomBytes(4).toString('hex')+'.txt');
+    const known=new Set((await this.store.list()).map(row=>row.id)),started=this.clock();
+    try{await mkdir(zone,{recursive:true});await writeFile(file,eicar,{flag:'wx',mode:0o600});}
+    catch(error){return {ok:false,message:'Impossible de créer le fichier de test : '+text(error)};}
+    this.queueHot(file);
+    try{
+      const until=Date.now()+90000;let vanished=0;
+      while(Date.now()<until){
+        signal?.throwIfAborted();
+        const row=(await this.store.list()).find(item=>!known.has(item.id)&&path.resolve(item.path)===file);
+        if(row){const seconds=Math.max(1,Math.round((this.clock()-started)/1000));return row.status==='quarantined'?{ok:true,message:'Test réussi : fichier EICAR détecté (' +row.threat+') et mis en quarantaine en '+seconds+' s.'}:{ok:false,message:'Fichier EICAR détecté mais non isolé : '+(row.message||'quarantaine non confirmée')};}
+        const present=await stat(file).then(()=>true,()=>false);
+        if(!present&&++vanished>=8)return {ok:false,message:'Le fichier de test a disparu avant l’analyse WolfGuard : une autre protection (Microsoft Defender) l’a supprimé en premier. Les deux protections sont donc actives.'};
+        await new Promise(resolve=>setTimeout(resolve,1000));
+      }
+      return {ok:false,message:'Fichier EICAR non détecté en 90 s : vérifie que le moteur est installé, les signatures à jour et la surveillance active.'};
+    }finally{await unlink(file).catch(()=>{});}
+  }
   async maintain({signal}={}){
     await this.load();if(this.busy||this.loadFailed||signal?.aborted)return;
     const engine=await this.engine.paths(),now=this.clock();if(this.busy||signal?.aborted)return;
@@ -171,6 +292,8 @@ export class AntivirusManager{
       return this.execute('av-install',{signal,automatic:true});
     }
     if(!engine)return;
+    // Linux and macOS: an installed ClamAV is switched on without a manual step (unless the account paused it).
+    if(this.platform!=='win32'&&!this.enabled&&!this.paused&&this.policyConfirmed&&this.monitorAllowed){this.enabled=true;await this.persist();}
     if(!this.lastUpdateAttempt||now-this.lastUpdateAttempt>=3600000)await this.execute('av-update',{signal});
     if(signal?.aborted)return;
     if(!this.busy&&this.enabled&&this.monitorAllowed)await this.scan({signal,automatic:true});
@@ -182,6 +305,7 @@ export class AntivirusManager{
       try{await this.maintain({signal});}catch(error){if(!signal?.aborted){this.state.state='error';this.state.message=text(error);}}
       if(!signal?.aborted)this.timer=setTimeout(tick,30000);
     };
+    this.startRealtime({signal});
     this.timer=setTimeout(tick,1000);signal?.addEventListener('abort',()=>{clearTimeout(this.timer);this.timer=null;this.scanAbort?.abort();this.operationAbort?.abort();if(!this.busy){this.walkCursor?.return().catch(()=>{});this.walkCursor=null;}},{once:true});
   }
 }
