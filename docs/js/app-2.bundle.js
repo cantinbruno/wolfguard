@@ -14173,7 +14173,7 @@ const websiteWorkspace = (() => {
   let controller = null, session = 0, pollTimer = null, st = null, saveTimer = 0;
   const fresh = () => ({
     config: null, token: '', setup: false, info: null, pages: null, builds: [], head: null, tree: new Map(), versions: [],
-    cache: new Map(), docs: new Map(), drafts: new Map(), view: 'studio', versionNames: {}, clip: '', tokenProblem: false, sel: -1, scrollY: 0, focusText: false, closed: new Set(['Alignement', 'Ajouter après', 'Ajouter à la fin de la page', 'Images de la page', 'Code HTML']), find: '', replace: '', newPage: false, device: 'desktop', page: '', panel: 'element', filter: '',
+    cache: new Map(), docs: new Map(), drafts: new Map(), view: 'studio', versionNames: {}, stats: null, statsLoading: false, clip: '', tokenProblem: false, sel: -1, scrollY: 0, focusText: false, closed: new Set(['Alignement', 'Ajouter après', 'Ajouter à la fin de la page', 'Images de la page', 'Code HTML']), find: '', replace: '', newPage: false, device: 'desktop', page: '', panel: 'element', filter: '',
     busy: '', status: '', failure: '', loading: 0, note: '', watchUntil: 0, previewKey: 0, seoLoaded: false, showSource: false
   });
 
@@ -14594,6 +14594,7 @@ const websiteWorkspace = (() => {
       const commit = await api(repoRoute() + '/git/commits', {method: 'POST', body: {message, tree: tree.sha, parents: [st.head.sha]}});
       await api(repoRoute() + '/git/refs/heads/' + branch().split('/').map(encodeURIComponent).join('/'), {method: 'PATCH', body: {sha: commit.sha}});
       st.drafts.clear(); st.docs.clear(); st.cache.clear(); st.note = '';
+      logSite('publish', st.note.trim() || titles, count);
       st.status = 'Publié ! Le site se met à jour dans une minute environ.'; st.watchUntil = Date.now() + 180000; st.view = 'publish';
       st.busy = '';
       await loadSite({quiet: true});
@@ -14610,6 +14611,7 @@ const websiteWorkspace = (() => {
       const commit = await api(repoRoute() + '/git/commits', {method: 'POST', body: {message: 'Retour à la version du ' + when, tree: target.tree.sha, parents: [st.head.sha]}});
       await api(repoRoute() + '/git/refs/heads/' + branch().split('/').map(encodeURIComponent).join('/'), {method: 'PATCH', body: {sha: commit.sha}});
       st.drafts.clear(); st.docs.clear(); st.cache.clear();
+      logSite('restore', when);
       st.status = 'Le site est revenu à la version du ' + when + '. Il se met à jour dans une minute.'; st.watchUntil = Date.now() + 180000;
       st.busy = '';
       await loadSite({quiet: true});
@@ -14821,6 +14823,57 @@ const websiteWorkspace = (() => {
   }
 
   // ---------- views: home, search ----------
+  // ---------- visit counter (kept by WolfGuard: no cookie, no address) and activity journal ----------
+  const COUNTER_START = '/* wolfguard-counter:start */', COUNTER_END = '/* wolfguard-counter:end */';
+  const cloudOn = () => typeof WolfGuardCloud !== 'undefined' && !!WolfGuardCloud.hasSession?.();
+  const siteOrigin = () => { try { return new URL(st.pages?.html_url || '').origin; } catch { return ''; } };
+  const counterFile = () => ['includes/load.js', 'includes/auto.js'].find(path => st.tree.has(path) || st.drafts.has(path)) || '';
+  function logSite(action, summary = '', pages = 0) {
+    if (!cloudOn()) return;
+    WolfGuardCloud.agentRequest('website/log', {action, summary: String(summary).slice(0, 200), pages}).catch(() => {});
+  }
+  async function loadStats() {
+    if (st.statsLoading || !cloudOn() || !allowed('website.read')) return;
+    st.statsLoading = true;
+    try { st.stats = await WolfGuardCloud.agentRequest('website/stats?days=30'); } catch (error) { st.stats = {error: error.message || 'Statistiques indisponibles.'}; }
+    st.statsLoading = false;
+    if (live() && st.view === 'home') paintKeep();
+  }
+  async function toggleCounter(enable) {
+    if (readOnly() || !cloudOn()) return;
+    const origin = siteOrigin(), path = counterFile();
+    if (!origin) { st.failure = 'Adresse du site inconnue : actualise la page.'; paint(); return; }
+    if (!path) { st.failure = 'Aucun fichier de scripts commun (includes/load.js) pour placer le compteur.'; paint(); return; }
+    try {
+      let text = st.drafts.get(path)?.text ?? await readText(path);
+      text = text.replace(new RegExp('\\n?' + COUNTER_START.replace(/[*/]/g, '\\$&') + '[\\s\\S]*?' + COUNTER_END.replace(/[*/]/g, '\\$&') + '\\n?'), '\n');
+      if (enable) text = text.replace(/\s*$/, '\n') + COUNTER_START + "\n;(function(){try{fetch('" + WolfGuardCloud.API_ORIGIN + "/api/website/hit',{method:'POST',mode:'no-cors',keepalive:true,headers:{'Content-Type':'text/plain'},body:JSON.stringify({p:location.pathname,r:document.referrer})});}catch(e){}})();\n" + COUNTER_END + '\n';
+      await WolfGuardCloud.agentRequest('website/origins', enable ? {origin} : {origin, remove: true});
+      setDraft(path, {kind: 'text', text}, '');
+      st.status = enable ? 'Compteur activé. Publie pour qu’il commence à compter les visites.' : 'Compteur désactivé. Publie pour retirer le script du site.';
+      logSite(enable ? 'counter-on' : 'counter-off', origin);
+      st.stats = null;
+      paint();
+    } catch (error) { st.failure = error.message || 'Compteur non modifié.'; paint(); }
+  }
+  function statsCardHTML() {
+    if (!cloudOn() || !allowed('website.read')) return '';
+    const stats = st.stats;
+    if (!stats) return '<section class="wb-card"><header><h3>Visites</h3></header><p class="wb-muted">Chargement…</p></section>';
+    if (stats.error) return `<section class="wb-card"><header><h3>Visites</h3></header><p class="wb-muted">${esc(stats.error)}</p></section>`;
+    const registered = stats.origins.includes(siteOrigin());
+    if (!registered) return `<section class="wb-card"><header><h3>Visites</h3></header><p class="wb-muted">Compte les visites de ton site sans cookie, sans adresse IP et sans service externe. Les chiffres restent chez toi.</p>${readOnly() ? '' : `<button type="button" class="wb-btn wb-primary" data-act="counter-on">${ic('plus')}Activer le compteur de visites</button>`}</section>`;
+    const byDay = new Map(stats.perDay.map(row => [row.day, row.hits])), bars = [];
+    for (let time = Date.parse(stats.since + 'T00:00:00Z'); time <= Date.now(); time += 86400000) bars.push([new Date(time).toISOString().slice(0, 10), byDay.get(new Date(time).toISOString().slice(0, 10)) || 0]);
+    const max = Math.max(1, ...bars.map(row => row[1]));
+    const names = typeof Intl.DisplayNames === 'function' ? new Intl.DisplayNames(['fr'], {type: 'region'}) : null;
+    const list = (rows, label) => rows.length ? `<div><h4>${label}</h4><ul class="wb-toplist">${rows.map(row => `<li><span>${esc(row.name)}</span><b>${row.hits}</b></li>`).join('')}</ul></div>` : '';
+    return `<section class="wb-card"><header><h3>Visites · 30 jours</h3><span class="wb-pill" data-tone="good">${stats.total.toLocaleString('fr-FR')} vue${stats.total > 1 ? 's' : ''}</span></header>
+      <div class="wb-bars" role="img" aria-label="Visites par jour">${bars.map(([day, hits]) => `<i style="height:${Math.max(3, Math.round(100 * hits / max))}%" title="${esc(new Date(day).toLocaleDateString('fr-FR'))} : ${hits}"></i>`).join('')}</div>
+      <div class="wb-grid3">${list(stats.pages, 'Pages les plus vues')}${list(stats.referrers, 'Provenance')}${list(stats.countries.map(row => ({name: names?.of(row.name) || row.name, hits: row.hits})), 'Pays')}</div>
+      ${stats.total ? '' : '<p class="wb-muted">Aucune visite comptée pour l’instant : le compteur démarre après la prochaine publication.</p>'}
+      ${readOnly() ? '' : `<button type="button" class="wb-btn wb-small" data-act="counter-off">Désactiver le compteur</button>`}</section>`;
+  }
   // Logo and tab icon: the file the pages already use is replaced, so nothing else has to change.
   function identityPaths() {
     const header = st.docs.get('includes/header.html'), index = st.docs.get('index.html');
@@ -14863,6 +14916,7 @@ const websiteWorkspace = (() => {
       ${report ? '' : `<p class="wb-muted" id="websiteAnalysisProgress">Analyse du site en cours…</p>`}
       <div class="wb-grid2"><section class="wb-card"><header><h3>À faire</h3></header>${report && problems ? `<ul class="wb-todo">${report.broken.length ? `<li><b>${report.broken.length}</b> lien${report.broken.length > 1 ? 's' : ''} cassé${report.broken.length > 1 ? 's' : ''} ${report.broken[0].path.startsWith('includes/') ? '<button type="button" class="wb-btn wb-small" data-open-menu>Corriger</button>' : `<button type="button" class="wb-btn wb-small" data-page="${esc(report.broken[0].path)}">Corriger</button>`}</li>` : ''}${report.noAlt.length ? `<li><b>${report.noAlt.reduce((sum, row) => sum + row.count, 0)}</b> image${report.noAlt.length > 1 ? 's' : ''} sans description <button type="button" class="wb-btn wb-small" data-page-images="${esc(report.noAlt[0].path)}">Compléter</button></li>` : ''}${report.seo.length ? `<li><b>${report.seo.length}</b> page${report.seo.length > 1 ? 's' : ''} à améliorer pour Google <button type="button" class="wb-btn wb-small" data-page-seo="${esc(report.seo[0].path)}">Corriger</button></li>` : ''}${report.heavy.length ? `<li><b>${report.heavy.length}</b> image${report.heavy.length > 1 ? 's' : ''} trop lourde${report.heavy.length > 1 ? 's' : ''} <button type="button" class="wb-btn wb-small" data-view="images">Optimiser</button></li>` : ''}</ul>` : `<p class="wb-muted">${report ? 'Rien à signaler : le site est en bonne santé.' : 'Calcul en cours…'}</p>`}</section>
       <section class="wb-card"><header><h3>Dernières mises en ligne</h3><button type="button" class="wb-btn wb-small" data-view="versions">Tout voir</button></header><ul class="wb-recent">${st.versions.slice(0, 5).map(version => `<li><strong>${esc(versionName(version))}</strong><small>${esc(ago(version.commit.author?.date))}</small></li>`).join('') || '<li class="wb-muted">Aucune version chargée.</li>'}</ul></section></div>
+      ${statsCardHTML()}
       ${readOnlyEditing() ? '' : `<section class="wb-card"><header><h3>Identité du site</h3></header><div class="wb-row"><label class="wb-btn">${ic('upload')}Changer le logo<input type="file" accept="image/*" data-identity="logo" hidden></label><label class="wb-btn">${ic('upload')}Changer l’icône de l’onglet<input type="file" accept="image/*" data-identity="icon" hidden></label></div><p class="wb-muted">Le fichier actuel est remplacé : toutes les pages l’utilisent tout de suite après publication. L’icône est recadrée au carré.</p></section>`}
       <section class="wb-card"><header><h3>Outils</h3></header><div class="wb-row"><button type="button" class="wb-btn" data-view="search">${ic('seo')}Rechercher et remplacer partout</button><button type="button" class="wb-btn" data-open-menu>${ic('menu')}Menu et pied de page</button>${readOnly() ? '' : `<button type="button" class="wb-btn" data-act="sitemap">${ic('refresh')}Mettre à jour le plan du site</button>`}</div></section></div>`;
   }
@@ -15520,6 +15574,7 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
     } else if (st.view === 'pages' && st.tree.size && !st.seoLoaded && !st.loading && !readOnly()) {
       st.loading = 1;
       loadAllPages().then(() => { st.loading = 0; if (live() && st.view === 'pages') paintKeep(); });
+    } else if (st.view === 'home' && !st.stats && !st.statsLoading && cloudOn() && (loadStats(), false)) {
     } else if (['home', 'search'].includes(st.view) && !analysisReady() && !st.loading && st.tree.size && (st.view !== 'home' || !st.config.readOnly)) {
       loadForAnalysis();
     } else if (st.view === 'studio') {
@@ -15600,6 +15655,8 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
       else if (act === 'undo-page') stepHistory(-1);
       else if (act === 'redo-page') stepHistory(1);
       else if (act === 'replace-all') replaceEverywhere();
+      else if (act === 'counter-on') toggleCounter(true);
+      else if (act === 'counter-off') toggleCounter(false);
       else if (act === 'reanalyse') { st.seoLoaded = false; st.docs.clear(); st.cache.clear(); loadForAnalysis(); paint(); }
       else if (act === 'apply-source') { const text = $('#websiteSource').value; st.docs.set(st.page, new DOMParser().parseFromString(text, 'text/html')); pushHistory(st.page, text); setDraft(st.page, {kind: 'text', text}, ''); st.sel = -1; st.previewKey++; paint(); }
       else if (act === 'delete-page') {
@@ -17864,7 +17921,7 @@ const workspaceJournal=(()=>{
   const LABELS={
     'login':'Connexion','login-failed':'Code ou OTP incorrect','logout':'Déconnexion',
     'ip-blocked':'Adresse IP bloquée','ip-unblocked':'Adresse IP débloquée',
-    'session-revoked':'Session déconnectée','share-created':'Lien de partage créé','share-opened':'Lien de partage ouvert','error':'Erreur du serveur'
+    'session-revoked':'Session déconnectée','share-created':'Lien de partage créé','share-opened':'Lien de partage ouvert','website':'Site web','error':'Erreur du serveur'
   };
   const LEVELS={info:'Information',warning:'Avertissement',error:'Erreur'};
   let generation=0,controller=null,mountedRoot=null;
@@ -17879,6 +17936,9 @@ const workspaceJournal=(()=>{
     if(Number.isSafeInteger(d.disconnected)&&d.disconnected)parts.push(d.disconnected+' session'+(d.disconnected>1?'s':'')+' fermée'+(d.disconnected>1?'s':''));
     if(d.reference)parts.push('référence '+d.reference);
     if(d.path)parts.push(d.path);
+    if(d.action){const names={publish:'a publié le site',restore:'est revenu à une version précédente',rename:'a renommé une version','counter-on':'a activé le compteur de visites','counter-off':'a désactivé le compteur de visites'};parts.push(names[d.action]||d.action);}
+    if(d.summary)parts.push(d.summary);
+    if(Number.isSafeInteger(d.pages)&&d.pages)parts.push(d.pages+' fichier'+(d.pages>1?'s':''));
     return parts.join(' · ');
   }
   function mount(root){
