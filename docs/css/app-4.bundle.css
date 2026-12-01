@@ -18948,7 +18948,7 @@ html:has(.agents-tool-panel[open]) {overflow: hidden}
 /* ---- inspector (right panel) ---- */
 .wb-studio{grid-template-columns:minmax(0,1fr) 380px}
 .wb-inspector{display:flex;flex-direction:column;min-height:0;border-left:1px solid var(--wb-line);background:linear-gradient(180deg,rgba(255,255,255,.025),transparent 220px),var(--ui-sidebar)}
-.wb-inspector .wb-paneltabs{display:grid;grid-template-columns:repeat(6,1fr);gap:2px;padding:8px;border-bottom:1px solid var(--wb-line);flex-wrap:nowrap}
+.wb-inspector .wb-paneltabs{display:grid;grid-template-columns:repeat(4,1fr);gap:2px;padding:8px;border-bottom:1px solid var(--wb-line);flex-wrap:nowrap}
 .wb-inspector .wb-paneltabs button{display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 2px 7px;border:0;border-radius:10px;background:transparent;color:var(--ui-muted);font:inherit;font-size:.6875rem;font-weight:500;cursor:pointer;min-width:0}
 .wb-inspector .wb-paneltabs button svg{width:18px;height:18px}
 .wb-inspector .wb-paneltabs button:hover{background:rgba(255,255,255,.05);color:var(--ui-text)}
