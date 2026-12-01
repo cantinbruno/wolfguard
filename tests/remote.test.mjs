@@ -282,3 +282,13 @@ test('real HTTP agent polling connects the desktop relay only after consent, del
     await s.api('remote/stop',{id:created.id},s.user);await until(()=>closed===1);assert.equal(s.objects.size,0);
   }finally{allow();cancel.abort();if(work)await work;await new Promise(resolve=>{server.close(resolve);server.closeAllConnections();});s.env.DB.db.close();}
 });
+
+test('a frame can describe where each screen sits in the image; invalid layouts are ignored',()=>{
+  const base={width:1600,height:450,jpeg:'/9j/AAAA'};
+  const two=[{x:0,y:0,w:800,h:450},{x:800,y:0,w:800,h:450}];
+  assert.deepEqual(desktopFrame({...base,screens:two}).screens,two);
+  assert.equal(desktopFrame(base).screens,undefined,'a single screen needs no layout');
+  assert.equal(desktopFrame({...base,screens:[two[0]]}).screens,undefined);
+  assert.equal(desktopFrame({...base,screens:[two[0],{x:900,y:0,w:800,h:450}]}).screens,undefined,'a screen outside the image is refused');
+  assert.equal(desktopFrame({...base,screens:[two[0],{x:'a',y:0,w:1,h:1}]}).screens,undefined);
+});
