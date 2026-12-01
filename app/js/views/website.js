@@ -643,7 +643,7 @@ const websiteWorkspace = (() => {
       <div class="wb-row">${readOnlyEditing() ? '' : `<button type="button" class="wb-btn wb-primary" data-act="new-page">${ic('plus')}Nouvelle page</button>`}<button type="button" class="wb-btn" data-view="studio">${ic('eye')}Aperçu et modification</button><button type="button" class="wb-btn" data-view="pages">${ic('page')}Modifier une page</button>${pending ? `<button type="button" class="wb-btn wb-primary" data-view="publish">${ic('rocket')}Publier (${pending})</button>` : ''}</div></section>
       <div class="wb-stats">${card('pages', 'page', pagePaths().length, 'pages')}${card('images', 'image', report ? kb(report.total) : '…', 'd’images', report?.heavy.length ? 'warn' : '')}${card('publish', 'rocket', pending, pending > 1 ? 'modifications en attente' : 'modification en attente', pending ? 'warn' : 'good')}${card('home', 'check', report ? (problems ? problems : 'OK') : '…', report ? (problems ? 'points à corriger' : 'aucun problème') : 'analyse en cours', report ? (problems ? 'warn' : 'good') : '')}</div>
       ${report ? '' : `<p class="wb-muted" id="websiteAnalysisProgress">Analyse du site en cours…</p>`}
-      <div class="wb-grid2"><section class="wb-card"><header><h3>À faire</h3></header>${report && problems ? `<ul class="wb-todo">${report.broken.length ? `<li><b>${report.broken.length}</b> lien${report.broken.length > 1 ? 's' : ''} cassé${report.broken.length > 1 ? 's' : ''} ${report.broken[0].path.startsWith('includes/') ? '<button type="button" class="wb-btn wb-small" data-view="menu">Corriger</button>' : `<button type="button" class="wb-btn wb-small" data-page="${esc(report.broken[0].path)}">Corriger</button>`}</li>` : ''}${report.noAlt.length ? `<li><b>${report.noAlt.reduce((sum, row) => sum + row.count, 0)}</b> image${report.noAlt.length > 1 ? 's' : ''} sans description <button type="button" class="wb-btn wb-small" data-page-images="${esc(report.noAlt[0].path)}">Compléter</button></li>` : ''}${report.seo.length ? `<li><b>${report.seo.length}</b> page${report.seo.length > 1 ? 's' : ''} à améliorer pour Google <button type="button" class="wb-btn wb-small" data-view="seo">Voir</button></li>` : ''}${report.heavy.length ? `<li><b>${report.heavy.length}</b> image${report.heavy.length > 1 ? 's' : ''} trop lourde${report.heavy.length > 1 ? 's' : ''} <button type="button" class="wb-btn wb-small" data-view="images">Optimiser</button></li>` : ''}</ul>` : `<p class="wb-muted">${report ? 'Rien à signaler : le site est en bonne santé.' : 'Calcul en cours…'}</p>`}</section>
+      <div class="wb-grid2"><section class="wb-card"><header><h3>À faire</h3></header>${report && problems ? `<ul class="wb-todo">${report.broken.length ? `<li><b>${report.broken.length}</b> lien${report.broken.length > 1 ? 's' : ''} cassé${report.broken.length > 1 ? 's' : ''} ${report.broken[0].path.startsWith('includes/') ? '<button type="button" class="wb-btn wb-small" data-view="menu">Corriger</button>' : `<button type="button" class="wb-btn wb-small" data-page="${esc(report.broken[0].path)}">Corriger</button>`}</li>` : ''}${report.noAlt.length ? `<li><b>${report.noAlt.reduce((sum, row) => sum + row.count, 0)}</b> image${report.noAlt.length > 1 ? 's' : ''} sans description <button type="button" class="wb-btn wb-small" data-page-images="${esc(report.noAlt[0].path)}">Compléter</button></li>` : ''}${report.seo.length ? `<li><b>${report.seo.length}</b> page${report.seo.length > 1 ? 's' : ''} à améliorer pour Google <button type="button" class="wb-btn wb-small" data-page-seo="${esc(report.seo[0].path)}">Corriger</button></li>` : ''}${report.heavy.length ? `<li><b>${report.heavy.length}</b> image${report.heavy.length > 1 ? 's' : ''} trop lourde${report.heavy.length > 1 ? 's' : ''} <button type="button" class="wb-btn wb-small" data-view="images">Optimiser</button></li>` : ''}</ul>` : `<p class="wb-muted">${report ? 'Rien à signaler : le site est en bonne santé.' : 'Calcul en cours…'}</p>`}</section>
       <section class="wb-card"><header><h3>Dernières mises en ligne</h3><button type="button" class="wb-btn wb-small" data-view="versions">Tout voir</button></header><ul class="wb-recent">${st.versions.slice(0, 5).map(version => `<li><strong>${esc(versionName(version))}</strong><small>${esc(ago(version.commit.author?.date))}</small></li>`).join('') || '<li class="wb-muted">Aucune version chargée.</li>'}</ul></section></div>
       <section class="wb-card"><header><h3>Outils</h3></header><div class="wb-row"><button type="button" class="wb-btn" data-view="search">${ic('seo')}Rechercher et remplacer partout</button><button type="button" class="wb-btn" data-view="menu">${ic('menu')}Menu et pied de page</button>${readOnly() ? '' : `<button type="button" class="wb-btn" data-act="sitemap">${ic('refresh')}Mettre à jour le plan du site</button>`}</div></section></div>`;
   }
@@ -1091,16 +1091,6 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
       }).join('')}</div>`;
   }
 
-  function seoHTML() {
-    if (!st.seoLoaded) return `<p class="wb-muted wb-pad" id="websiteSeoProgress">Analyse des pages…</p>`;
-    const rows = pagePaths().map(path => ({path, facts: st.docs.get(path) ? pageFacts(st.docs.get(path)) : null})).filter(row => row.facts);
-    const issues = row => [!row.facts.title && 'sans titre', row.facts.title.length > 60 && 'titre trop long', !row.facts.description && 'sans description', row.facts.description && row.facts.description.length > 160 && 'description trop longue', !row.facts.h1 && 'sans titre principal'].filter(Boolean);
-    const bad = rows.filter(row => issues(row).length).length;
-    return `<div class="wb-toolbar"><span class="wb-pill" data-tone="${bad ? 'warn' : 'good'}">${bad ? bad + ' page' + (bad > 1 ? 's' : '') + ' à améliorer' : 'Tout est en ordre'}</span>${readOnly() ? '' : `<button type="button" class="wb-btn wb-small" data-act="sitemap">${ic('refresh')}Mettre à jour le plan du site</button>`}</div>
-      <div class="wb-seotable">${rows.map(row => `<article class="wb-seorow" data-seo="${esc(row.path)}"><header><strong>${esc(row.path)}</strong>${issues(row).map(text => `<span class="wb-tag" data-tone="bad">${esc(text)}</span>`).join('')}<button type="button" class="wb-btn wb-small" data-page="${esc(row.path)}">Ouvrir</button></header>
-        <label><small>Titre · <span data-seo-title-count>${row.facts.title.length}</span>/60</small><input data-seo-title value="${esc(row.facts.title)}"></label>
-        <label><small>Description · <span data-seo-desc-count>${row.facts.description.length}</span>/160</small><textarea data-seo-desc rows="2">${esc(row.facts.description)}</textarea></label></article>`).join('')}</div>`;
-  }
 
   function publishHTML() {
     const entries = [...st.drafts].map(([path, draft]) => ({path, draft, ...describeDraft(path, draft)}));
@@ -1137,12 +1127,12 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
       <ol class="wb-versions">${st.versions.map((version, index) => `<li><span class="wb-avatar">${index === 0 ? ic('check') : esc((version.commit.author?.name || '?').slice(0, 1).toUpperCase())}</span><div><strong>${esc(versionName(version))}</strong><small>${esc(date(version.commit.author?.date))} · ${esc(ago(version.commit.author?.date))}</small></div><button type="button" class="wb-btn wb-small wb-icon" data-rename="${esc(version.sha)}" title="Renommer cette version" aria-label="Renommer cette version">${ic('pencil')}</button>${index === 0 ? '<span class="wb-tag" data-tone="good">en ligne</span>' : readOnly() ? '' : `<button type="button" class="wb-btn wb-small" data-restore="${esc(version.sha)}" data-when="${esc(date(version.commit.author?.date))}">${ic('undo')}Revenir ici</button>`}</li>`).join('')}</ol></section>`;
   }
 
-  const RAIL = [['studio', 'Aperçu', 'eye'], ['pages', 'Pages', 'page'], ['menu', 'Menu et pied de page', 'menu'], ['images', 'Médias du site', 'image'], ['seo', 'Google', 'seo'], ['search', 'Rechercher et remplacer', 'type'], ['versions', 'Versions', 'clock'], ['home', 'Tableau de bord', 'rocket']];
-  const TOOLS = [['home', 'Tableau de bord', 'rocket'], ['pages', 'Toutes les pages', 'page'], ['menu', 'Menu et pied de page', 'menu'], ['images', 'Images', 'image'], ['seo', 'Google', 'seo'], ['search', 'Rechercher et remplacer', 'type'], ['publish', 'Publier', 'rocket'], ['versions', 'Versions', 'clock']];
+  const RAIL = [['studio', 'Aperçu', 'eye'], ['pages', 'Pages', 'page'], ['menu', 'Menu et pied de page', 'menu'], ['images', 'Médias du site', 'image'], ['search', 'Rechercher et remplacer', 'type'], ['versions', 'Versions', 'clock'], ['home', 'Tableau de bord', 'rocket']];
+  const TOOLS = [['home', 'Tableau de bord', 'rocket'], ['pages', 'Toutes les pages', 'page'], ['menu', 'Menu et pied de page', 'menu'], ['images', 'Images', 'image'], ['search', 'Rechercher et remplacer', 'type'], ['publish', 'Publier', 'rocket'], ['versions', 'Versions', 'clock']];
   function html() {
     if (!st.config || st.setup) return setupHTML();
     const status = st.pages?.status, tone = status === 'built' ? 'good' : status === 'errored' ? 'bad' : 'warn';
-    const body = st.view === 'studio' ? studioHTML() : st.view === 'menu' ? menuHTML() : st.view === 'images' ? imagesHTML() : st.view === 'seo' ? seoHTML() : st.view === 'publish' ? publishHTML() : st.view === 'versions' ? versionsHTML() : st.view === 'search' ? searchHTML() : st.view === 'home' ? homeHTML() : pagesHTML();
+    const body = st.view === 'studio' ? studioHTML() : st.view === 'menu' ? menuHTML() : st.view === 'images' ? imagesHTML() : st.view === 'publish' ? publishHTML() : st.view === 'versions' ? versionsHTML() : st.view === 'search' ? searchHTML() : st.view === 'home' ? homeHTML() : pagesHTML();
     const inTools = st.view !== 'studio';
     const banner = readOnlyEditing() ? `<p class="wb-banner">${ic('plug')}Lecture seule : ton compte peut consulter le site mais pas le modifier.</p>` : !allowed('website.publish') ? `<p class="wb-banner">${ic('plug')}Tu peux préparer des modifications, mais ton compte n’a pas le droit de publier.</p>` : readOnly() ? `<p class="wb-banner">${ic('plug')}Il manque le jeton GitHub pour publier : tu peux déjà tout modifier et voir le résultat. <a href="${esc(tokenLink())}" target="_blank" rel="noopener noreferrer">Créer un jeton</a></p>` : '';
     return `<div class="wb" data-view="${st.view}"><header class="wb-top"><div class="wb-brand"><span class="wb-logo">${workspaceSectionIcon('website')}</span><div><span class="wb-eyebrow">SITE WEB</span><h1>${esc(st.pages?.cname || st.config.repo)}</h1></div></div>
@@ -1178,9 +1168,6 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
     } else if (st.view === 'pages' && st.tree.size && !st.seoLoaded && !st.loading && !readOnly()) {
       st.loading = 1;
       loadAllPages().then(() => { st.loading = 0; if (live() && st.view === 'pages') paintKeep(); });
-    } else if (st.view === 'seo' && !st.seoLoaded) {
-      await loadAllPages((done, total) => { const label = $('#websiteSeoProgress'); if (label) label.textContent = 'Analyse des pages… ' + done + ' / ' + total; });
-      if (live() && st.view === 'seo') paintKeep();
     } else if (['home', 'search'].includes(st.view) && !analysisReady() && !st.loading && st.tree.size && (st.view !== 'home' || !st.config.readOnly)) {
       loadForAnalysis();
     } else if (st.view === 'studio') {
@@ -1225,6 +1212,7 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
       if (data.color) { setStyle('color', data.color); return; }
       if (data.panel) { st.panel = data.panel; refreshPanel(true); return; }
       if (data.device) { st.device = data.device; const pane = $('.wb-previewpane'); if (pane) pane.dataset.device = data.device; for (const button of document.querySelectorAll('[data-device]')) button.setAttribute('aria-pressed', String(button.dataset.device === data.device)); return; }
+      if (data.pageSeo) { st.page = data.pageSeo; st.view = 'studio'; st.panel = 'settings'; st.sel = -1; paint(); return; }
       if (data.pageImages) { st.page = data.pageImages; st.view = 'studio'; st.panel = 'settings'; st.closed.delete('Images de la page'); st.sel = -1; paint(); return; }
       if (data.show) { attachThumb(target.closest('[data-load]'), data.show); return; }
       if (data.optimize) { optimizeImage(data.optimize); return; }
@@ -1278,7 +1266,6 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
       if (field.dataset.selAlt !== undefined) { const el = selEl(); if (el && !readOnlyEditing()) { el.setAttribute('alt', field.value); scheduleCommit(st.page); } return; }
       if (field.dataset.textField !== undefined) { editText(Number(field.dataset.textField), field.value); return; }
       if (field.dataset.alt !== undefined) { altText(Number(field.dataset.alt), field.value); return; }
-      if (field.closest('[data-seo]')) { seoEdit(field); return; }
       if (field.closest('.wb-menurow') || id === 'websiteCopy') menuEdit(field);
     });
     root.addEventListener('change', event => {
@@ -1316,13 +1303,6 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
     scheduleCommit(st.page);
   }
   async function altText(index, value) { const doc = await pageDoc(st.page), image = [...doc.body.querySelectorAll('img')][index]; if (image) { image.setAttribute('alt', value); scheduleCommit(st.page); } }
-  async function seoEdit(field) {
-    const row = field.closest('[data-seo]'), path = row.dataset.seo, doc = await pageDoc(path);
-    const title = row.querySelector('[data-seo-title]').value, description = row.querySelector('[data-seo-desc]').value;
-    setFacts(doc, {title, description});
-    row.querySelector('[data-seo-title-count]').textContent = String(title.length); row.querySelector('[data-seo-desc-count]').textContent = String(description.length);
-    clearTimeout(saveTimer); saveTimer = setTimeout(() => commitDoc(path), 500);
-  }
   async function addImage(file) {
     try {
       st.busy = 'Préparation de l’image…'; paint();
