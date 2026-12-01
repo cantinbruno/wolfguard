@@ -19009,6 +19009,8 @@ details.wb-insp-section>.wb-secbody{display:grid;gap:10px;padding:0 14px 14px}
 .wb-inspector .wb-imgcopy{width:100%;gap:10px}
 .wb-inspector .wb-imgcopy .wb-btn{justify-content:center}
 
+.wb-morelist hr{border:0;border-top:1px solid var(--wb-line);margin:4px 0;width:100%}
+
 /* css/agent-journal.css */
 /* A bounded journal: the latest observations stay in the machine's context. */
 #agentRecord-journal{display:flex;flex-direction:column;height:100%;min-height:0}
