@@ -49,6 +49,12 @@ export const scanEnrollRequests = sqliteTable('scan_enroll_requests', {
   platform: text('platform').notNull(), ip: text('ip'), generation: integer('generation').notNull(), status: text('status').notNull(),
   agentId: text('agent_id'), tokenCipher: text('token_cipher'), createdAt: integer('created_at').notNull(), expiresAt: integer('expires_at').notNull()
 });
+export const siteHits = sqliteTable('site_hits', {
+  day: text('day').notNull(), path: text('path').notNull(), ref: text('ref').notNull(), country: text('country').notNull(), hits: integer('hits').notNull()
+}, table => [primaryKey({columns: [table.day, table.path, table.ref, table.country]})]);
+export const siteOrigins = sqliteTable('site_origins', {
+  origin: text('origin').primaryKey(), createdAt: integer('created_at').notNull()
+});
 export const scanIntelligence=sqliteTable('scan_intelligence',{
   jobId:text('job_id').primaryKey(),reportRevision:integer('report_revision').notNull(),resultCipher:text('result_cipher').notNull(),checkedAt:integer('checked_at').notNull()
 });

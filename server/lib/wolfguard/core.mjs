@@ -42,6 +42,7 @@ import { SESSION_MS, SESSION_MAX_MS } from './session-policy.mjs';
 import { retainRecentLogs } from './retention.mjs';
 import { logEvent, listEvents } from './journal.mjs';
 import { handleShareAPI } from './share.mjs';
+import { handleSiteHit, handleWebsiteAPI } from './website.mjs';
 import { administrator } from './agent-access.mjs';
 import { d1ObjectStore } from './object-store.mjs';
 const encoder = new TextEncoder();
@@ -787,8 +788,11 @@ export async function handleAPI(request, env, clock = Date.now) {
     // every route. Session issuance repeats this check around its own writes.
     if (request.method !== 'OPTIONS' && env.DB && env.AUTH_PEPPER)
       await assertAddressAllowed(env, await addressContext(request, env), fail);
-    if (origin && !cors) fail(403, 'Origine non autorisée.');
+    // The visit beacon comes from the owner's own website (another origin); it is checked against the registered origins.
+    const beacon = new URL(request.url).pathname === '/api/website/hit';
+    if (origin && !cors && !beacon) fail(403, 'Origine non autorisée.');
     if (request.method === 'OPTIONS') response = new Response(null, { status: 204 });
+    else if (beacon && env.DB) response = await handleSiteHit(request, env, clock());
     else if (new URL(request.url).pathname === '/api/entry') {
       const token = /^Bearer ([a-f0-9]{64})$/.exec(request.headers.get('Authorization') || '')?.[1];
       if (
@@ -986,6 +990,8 @@ export async function handleAPI(request, env, clock = Date.now) {
             json,
             body: () => smallJSON(request, 80 * 1024)
           });
+        else if (path === '/api/website/stats' || path === '/api/website/origins' || path === '/api/website/log')
+          response = await handleWebsiteAPI(request, env, now, session, { fail, json, body: () => smallJSON(request, 2048) });
         else if (path === '/api/access' || path.startsWith('/api/access/'))
           response = await handleAccessAPI(request, env, now, session, { fail, json, body: () => smallJSON(request) });
         else if (path === '/api/logout' && request.method === 'POST') {
