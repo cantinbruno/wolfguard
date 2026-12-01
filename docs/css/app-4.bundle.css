@@ -24420,6 +24420,25 @@ details.wb-insp-section>.wb-secbody{display:grid;gap:10px;padding:0 14px 14px}
   .agents-kpi-copy strong{font-size:1.125rem}
 }
 
+/* Logiciels et avis de sécurité dans un seul tableau */
+.agent-software-table>div,.agent-software-table>details>summary{grid-template-columns:minmax(160px,2.2fr) minmax(90px,1fr) minmax(120px,1.3fr) minmax(150px,1.1fr)}
+.agent-software-table>details>summary{display:grid;gap:14px;padding:9px 14px;font-size:.8125rem;cursor:pointer;list-style:none;align-items:center}
+.agent-software-table>details>summary::-webkit-details-marker{display:none}
+.agent-software-table>details>summary>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.agent-software-table>details{border-bottom:1px solid color-mix(in srgb,var(--agents-line,#2c4056) 55%,transparent)}
+.agent-software-table>details:last-child{border-bottom:0}
+.agent-software-table>details[data-risk=bad]{background:color-mix(in srgb,#ff6b7a 8%,transparent)}
+.agent-software-table>details[data-risk=bad]>summary{box-shadow:inset 3px 0 0 #ff6b7a}.agent-software-table>details[data-risk=warn]>summary{box-shadow:inset 3px 0 0 #f2c14e}
+.agent-software-table>details>summary:hover{background:rgba(127,127,127,.08)}
+.agent-sw-security{overflow:visible!important;text-overflow:clip!important}.agent-sw-ok{color:var(--ui-muted,#8793a8);font-size:.75rem}
+.agent-vuln-item{padding:12px 18px 14px;border-top:1px solid var(--agents-line,#2c4056)}
+.agent-vuln-itemhead{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:0 0 6px}.agent-vuln-itemhead strong{flex:1 1 280px;font-size:.875rem}
+.agent-chip{padding:6px 12px;border:1px solid var(--agents-line,#2c4056);border-radius:999px;background:none;color:var(--ui-text,#e6edf6);font:inherit;font-size:.8125rem;cursor:pointer}
+.agent-chip[aria-pressed=true]{background:color-mix(in srgb,#ff6b7a 16%,transparent);border-color:#ff6b7a;color:#ff8a96;font-weight:600}
+.agent-sw-orphans{margin-top:14px;border:1px dashed var(--agents-line,#2c4056);border-radius:12px;padding:10px 14px}.agent-sw-orphans summary{cursor:pointer;color:var(--ui-muted,#8793a8);font-size:.8125rem}
+.agent-sw-orphan{margin-top:10px}.agent-sw-orphan>strong{font-size:.8125rem}
+@media(max-width:640px){.agent-software-table>div,.agent-software-table>details>summary{grid-template-columns:minmax(0,1fr) 130px}.agent-software-table>div>span:nth-child(2),.agent-software-table>div>span:nth-child(3),.agent-software-table>details>summary>span:nth-child(2),.agent-software-table>details>summary>span:nth-child(3){display:none}}
+
 /* css/record.css */
 /* ===== Fiche du poste : refonte visuelle ===== */
 .agent-details-panel{width:min(1280px,calc(100vw - 40px));height:min(860px,calc(100dvh - 40px));border-radius:20px;border:1px solid color-mix(in srgb,var(--workspace-edr,#f3dc78) 28%,var(--agents-line,#2c4056));border-top:3px solid var(--workspace-edr,#f3dc78);background:var(--ui-page,#0b1420);box-shadow:0 30px 80px rgba(0,0,0,.6)}

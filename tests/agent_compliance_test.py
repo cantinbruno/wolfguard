@@ -24,9 +24,9 @@ def run():
         open_security(owner)
         owner.locator('[data-fleet-agent]').first.click();expect(owner.locator('#agentDetailsPanel')).to_be_visible()
         owner.wait_for_timeout(1500);owner.screenshot(path=str(ROOT/'.cache/agent-record-overview.png'),animations='disabled')
-        owner.locator('[data-record-tab=details]').click();owner.wait_for_timeout(500);owner.screenshot(path=str(ROOT/'.cache/agent-details.png'),animations='disabled');owner.locator('[data-record-tab=overview]').click()
+        owner.locator('[data-record-tab=overview]').click();owner.wait_for_timeout(500);owner.screenshot(path=str(ROOT/'.cache/agent-details.png'),animations='disabled')
         # Priorities offer one-click fixes: the request is confirmed, queued for the agent, and its outcome appears in the activity.
-        owner.locator('[data-record-tab=compliance]').click()
+        owner.locator('[data-record-tab=protection]').click()
         expect(owner.locator('.agent-priorities')).to_contain_text('Pare-feu')
         expect(owner.locator('.agent-priorities [data-agent-fix=enable-protection]')).to_be_enabled()
         fix=owner.locator('.agent-priorities [data-agent-fix=fix-rdp]');expect(fix).to_be_enabled()
@@ -36,10 +36,10 @@ def run():
         assert reply['command']['action']=='fix-rdp',reply
         assert owner.request.post(context.backend+'/api/agent/edr/result',data={'id':reply['command']['id'],'lease':reply['command']['lease'],'ok':True,'message':'Bureau à distance désactivé.'},headers=headers).status==200
         owner.locator('#agentDetailsRefresh').click()
-        owner.locator('[data-record-tab=timeline]').click();expect(owner.locator('.agent-timeline-list')).to_contain_text('Désactivation du bureau à distance',timeout=20000);owner.locator('[data-record-tab=overview]').click();expect(owner.locator('.agent-activity')).to_have_count(0)
+        owner.locator('[data-record-tab=journal]').click();expect(owner.locator('.agent-timeline-list')).to_contain_text('Désactivation du bureau à distance',timeout=20000);owner.locator('[data-record-tab=overview]').click();expect(owner.locator('.agent-activity')).to_have_count(0)
         # The hero shows the compliance score; the tab lists every check with its advice.
         expect(owner.locator('.agent-compliance-summary')).to_have_attribute('data-grade',__import__('re').compile('good|fair|poor'),timeout=15000)
-        owner.locator('[data-record-tab=compliance]').click()
+        owner.locator('[data-record-tab=protection]').click()
         expect(owner.locator('.agent-compliance-summary')).to_be_visible()
         expect(owner.locator('[data-check-id=firewall]')).to_have_attribute('data-status','fail')
         expect(owner.locator('[data-check-id=diskEncryption]')).to_have_attribute('data-status','fail');expect(owner.locator('[data-check-id=diskEncryption]')).to_contain_text('BitLocker')
@@ -53,7 +53,7 @@ def run():
         expect(owner.locator('#agentRecord-overview')).to_contain_text('AA-BB-CC-DD-EE-FF')
         for text in ['NVIDIA GeForce RTX 4060 Ti','2 × 16 Go · 3200 MHz · 2 / 4 emplacements','NVMe CT1000P3SSD8','en bonne santé','ASUS PRIME B760','SN000001','Poste fixe']:expect(owner.locator('#agentRecord-overview')).to_contain_text(text)
         expect(owner.locator('#agentRecord-overview .agent-priorities, #agentRecord-overview .agent-record-counters, #agentRecord-overview .agent-record-checks')).to_have_count(0)
-        owner.locator('[data-record-tab=compliance]').click()
+        owner.locator('[data-record-tab=protection]').click()
         owner.screenshot(path=str(ROOT/'.cache/agent-compliance.png'),animations='disabled')
         # Software inventory: loaded on demand, searchable.
         owner.locator('[data-record-tab=software]').click()
@@ -64,16 +64,16 @@ def run():
         owner.screenshot(path=str(ROOT/'.cache/agent-software.png'),animations='disabled')
         # Anti-ransomware rules are offered as a fix; unreachable agents are flagged from their last contact.
         expect(owner.locator('[data-check-id=asr]')).to_have_attribute('data-status','warn')
-        owner.locator('[data-record-tab=compliance]').click();expect(owner.locator('[data-check-id=asr] [data-agent-fix=fix-asr-block]')).to_be_enabled()
+        owner.locator('[data-record-tab=protection]').click();expect(owner.locator('[data-check-id=asr] [data-agent-fix=fix-asr-block]')).to_be_enabled()
         expect(owner.locator('[data-check-id=contact]')).to_have_attribute('data-status','pass')
         # Vulnerabilities: installed software matched against the (stubbed) CERT-FR bulletins.
-        owner.locator('[data-record-tab=vulns]').click()
+        owner.locator('[data-record-tab=software]').click();owner.locator('[data-software-search]').fill('')
         expect(owner.locator('.agent-vuln-summary')).to_contain_text('1 avis concernent',timeout=30000)
-        expect(owner.locator('.agent-vuln')).to_contain_text('OpenSSH 9.2p1');owner.locator('.agent-vuln summary').first.click()
+        expect(owner.locator('.agent-sw-risk')).to_contain_text('OpenSSH');expect(owner.locator('.agent-sw-risk')).to_contain_text('9.2p1');owner.locator('.agent-sw-risk summary').first.click()
         expect(owner.locator('.agent-vuln-body')).to_contain_text('CVE-2024-6387');expect(owner.locator('.agent-vuln-body a')).to_have_attribute('href',__import__('re').compile('cert.cyber.gouv.fr'))
-        owner.locator('[data-record-tab=compliance]').click();expect(owner.locator('[data-check-id=vulns]')).to_have_attribute('data-status','warn',timeout=15000)
+        owner.locator('[data-record-tab=protection]').click();expect(owner.locator('[data-check-id=vulns]')).to_have_attribute('data-status','warn',timeout=15000)
         # Timeline: events, actions and filters in one list.
-        owner.locator('[data-record-tab=timeline]').click()
+        owner.locator('[data-record-tab=journal]').click()
         expect(owner.locator('.agent-timeline-list')).to_contain_text('Désactivation du bureau à distance',timeout=15000)
         owner.locator('[data-timeline-filter=fix]').click();expect(owner.locator('.agent-timeline-list li')).to_have_count(1)
         owner.locator('[data-timeline-filter=all]').click()
@@ -81,10 +81,10 @@ def run():
         assert owner.request.post(context.backend+'/api/agent/edr/report',data={**report,'collectedAt':now+2000,'events':[alert]},headers={**headers,'CF-Connecting-IP':'203.0.113.9'}).status==200
         owner.locator('#agentDetailsRefresh').click()
         # The alerts counter leads to the timeline on its alerts; they can be acknowledged in bulk.
-        owner.locator('[data-record-tab=compliance]').click()
+        owner.locator('[data-record-tab=protection]').click()
         expect(owner.locator('[data-metric=alerts] strong')).to_have_text('1')
         assert owner.locator('#agentRecord-overview [data-open-record-pane],#agentRecord-overview [data-hero-action],#agentRecord-overview [data-record-journal]').count()==0,'the overview holds no link to another section'
-        owner.locator('[data-record-tab=timeline]').click();owner.locator('[data-timeline-filter=alert]').click()
+        owner.locator('[data-record-tab=journal]').click();owner.locator('[data-timeline-filter=alert]').click()
         owner.locator('[data-timeline-ack]').click();owner.locator('.app-dialog-submit').click()
         expect(owner.locator('[data-timeline-ack]')).to_have_count(0,timeout=15000)
         expect(owner.locator('.agent-timeline-list')).to_contain_text('Acquittée')
@@ -103,7 +103,7 @@ def run():
         owner.screenshot(path=str(ROOT/'.cache/agent-timeline.png'),animations='disabled')
         for width in [900,390,320]:
             owner.set_viewport_size({'width':width,'height':900});assert owner.locator('#agentDetailsPanel').evaluate('el=>el.scrollWidth<=el.clientWidth+1'),width
-            owner.locator('[data-record-tab=compliance]').click()
+            owner.locator('[data-record-tab=protection]').click()
             assert owner.locator('#agentDetailsPanel').evaluate('el=>el.scrollWidth<=el.clientWidth+1'),width
             owner.locator('[data-record-tab=software]').click()
         assert not errors,errors
