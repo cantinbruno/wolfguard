@@ -14100,7 +14100,7 @@ const websiteWorkspace = (() => {
   let controller = null, session = 0, pollTimer = null, st = null, saveTimer = 0;
   const fresh = () => ({
     config: null, token: '', setup: false, info: null, pages: null, builds: [], head: null, tree: new Map(), versions: [],
-    cache: new Map(), docs: new Map(), drafts: new Map(), view: 'studio', sel: -1, scrollY: 0, focusText: false, find: '', replace: '', newPage: false, device: 'desktop', page: '', panel: 'element', filter: '',
+    cache: new Map(), docs: new Map(), drafts: new Map(), view: 'studio', sel: -1, scrollY: 0, focusText: false, closed: new Set(['Alignement', 'Ajouter après', 'Ajouter à la fin de la page']), find: '', replace: '', newPage: false, device: 'desktop', page: '', panel: 'element', filter: '',
     busy: '', status: '', failure: '', loading: 0, note: '', watchUntil: 0, previewKey: 0, seoLoaded: false, showSource: false
   });
 
@@ -14878,12 +14878,28 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
     if (st.panel === 'plan') return planHTML(doc);
     return panelHTML(doc);
   }
+  function foldSections(host) {
+    for (const section of [...host.querySelectorAll('.wb-insp-section')]) {
+      const title = section.querySelector(':scope > h4');
+      if (!title) continue;
+      const name = title.textContent, details = document.createElement('details'), summary = document.createElement('summary'), body = document.createElement('div');
+      details.className = 'wb-insp-section'; details.dataset.sec = name; details.open = !st.closed.has(name);
+      summary.textContent = name; body.className = 'wb-secbody';
+      title.remove();
+      while (section.firstChild) body.append(section.firstChild);
+      details.append(summary, body);
+      section.replaceWith(details);
+    }
+  }
   function refreshPanel(force = false) {
     const host = $('#websitePanel');
     if (!host || !st.docs.get(st.page)) return;
     const active = document.activeElement;
     if (!force && host.contains(active) && ['TEXTAREA', 'INPUT', 'SELECT'].includes(active.tagName)) return;
+    const scroll = host.scrollTop;
     host.innerHTML = inspectorBody();
+    foldSections(host);
+    host.scrollTop = scroll;
     for (const button of document.querySelectorAll('[data-panel]')) button.setAttribute('aria-pressed', String(button.dataset.panel === st.panel));
     if (st.panel === 'images') loadPageThumbs();
     if (st.focusText) { st.focusText = false; const field = $('[data-sel-text]'); if (field) { field.focus(); field.select(); } }
@@ -14913,7 +14929,7 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
       const sizes = [['', 'Normale'], ['0.8125rem', 'Petite'], ['1.125rem', 'Grande'], ['1.5rem', 'Très grande'], ['2.25rem', 'Énorme']], spaces = [['', 'Habituel'], ['0', 'Aucun'], ['0.5rem', 'Petit'], ['1.5rem', 'Moyen'], ['3rem', 'Grand']];
       parts.push(`<div class="wb-insp-section"><h4>Apparence</h4><div class="wb-seg">${formats.map(([id, name, on]) => `<button type="button" data-fmt="${id}" aria-pressed="${on}">${name}</button>`).join('')}</div>
         <label>Taille du texte<select data-sel-size>${sizes.map(([value, name]) => `<option value="${value}" ${el.style.fontSize === value ? 'selected' : ''}>${name}</option>`).join('')}</select></label>
-        <div class="wb-colorrow"><label>Couleur du texte<input type="color" data-sel-color value="${color || '#ffffff'}"></label>${el.getAttribute('style') ? '<button type="button" class="wb-btn wb-small" data-act="style-reset">Réinitialiser le style</button>' : ''}</div>
+        <div class="wb-field"><span>Couleur du texte</span><div class="wb-swatches">${['#ffffff', '#111111', '#b79cff', '#4ee1ff', '#4ade80', '#fbbf24', '#f87171'].map(value => `<button type="button" class="wb-swatch" style="background:${value}" data-color="${value}" aria-label="Couleur ${value}" aria-pressed="${color.toLowerCase() === value}"></button>`).join('')}<label class="wb-swatch wb-swatch-custom" title="Autre couleur"><input type="color" data-sel-color value="${color || '#ffffff'}"></label></div></div>${el.getAttribute('style') ? '<button type="button" class="wb-btn wb-small wb-wide" data-act="style-reset">Réinitialiser le style</button>' : ''}
         <label>Espace au-dessus et en dessous<select data-sel-space>${spaces.map(([value, name]) => `<option value="${value}" ${el.style.marginTop === value ? 'selected' : ''}>${name}</option>`).join('')}</select></label></div>`);
     }
     if (edit && /^(H[1-6]|P|LI|DIV|SECTION|A|BUTTON|FIGURE|IMG|BLOCKQUOTE)$/.test(tag)) parts.push(`<div class="wb-insp-section"><h4>Alignement</h4><div class="wb-seg">${[['left', 'Gauche'], ['center', 'Centre'], ['right', 'Droite']].map(([value, name]) => `<button type="button" data-align="${value}" aria-pressed="${el.style.textAlign === value}">${name}</button>`).join('')}</div></div>`);
@@ -15259,6 +15275,7 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
 
   // ---------- events ----------
   function bind(root) {
+    root.addEventListener('toggle', event => { const card = event.target; if (card.matches?.('details[data-sec]')) { if (card.open) st.closed.delete(card.dataset.sec); else st.closed.add(card.dataset.sec); } }, true);
     root.addEventListener('click', async event => {
       const target = event.target.closest('button');
       if (!target) return;
@@ -15269,6 +15286,7 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
       if (data.insert) { insertBlock(data.insert); return; }
       if (data.align) { setAlign(data.align); return; }
       if (data.fmt) { toggleFormat(data.fmt); return; }
+      if (data.color) { setStyle('color', data.color); return; }
       if (data.panel) { st.panel = data.panel; refreshPanel(true); return; }
       if (data.device) { st.device = data.device; const pane = $('.wb-previewpane'); if (pane) pane.dataset.device = data.device; for (const button of document.querySelectorAll('[data-device]')) button.setAttribute('aria-pressed', String(button.dataset.device === data.device)); return; }
       if (data.pageImages) { st.page = data.pageImages; st.view = 'studio'; st.panel = 'images'; st.sel = -1; paint(); return; }
