@@ -7,6 +7,7 @@
 const websiteWorkspace = (() => {
   const API = 'https://api.github.com';
   const KEY = 'website.config';
+  const NAMES_KEY = 'website.versionNames';
   const DEFAULT_REPO = 'cantinbruno/wavetools';
   const TEXT_EXT = new Set(['html', 'htm', 'css', 'js', 'mjs', 'json', 'xml', 'txt', 'md', 'svg']);
   const IMAGE_EXT = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'ico', 'avif']);
@@ -17,7 +18,7 @@ const websiteWorkspace = (() => {
   let controller = null, session = 0, pollTimer = null, st = null, saveTimer = 0;
   const fresh = () => ({
     config: null, token: '', setup: false, info: null, pages: null, builds: [], head: null, tree: new Map(), versions: [],
-    cache: new Map(), docs: new Map(), drafts: new Map(), view: 'studio', sel: -1, scrollY: 0, focusText: false, closed: new Set(['Alignement', 'Ajouter après', 'Ajouter à la fin de la page', 'Images de la page', 'Code HTML']), find: '', replace: '', newPage: false, device: 'desktop', page: '', panel: 'element', filter: '',
+    cache: new Map(), docs: new Map(), drafts: new Map(), view: 'studio', versionNames: {}, sel: -1, scrollY: 0, focusText: false, closed: new Set(['Alignement', 'Ajouter après', 'Ajouter à la fin de la page', 'Images de la page', 'Code HTML']), find: '', replace: '', newPage: false, device: 'desktop', page: '', panel: 'element', filter: '',
     busy: '', status: '', failure: '', loading: 0, note: '', watchUntil: 0, previewKey: 0, seoLoaded: false, showSource: false
   });
 
@@ -62,6 +63,7 @@ const websiteWorkspace = (() => {
   const tokenLink = () => 'https://github.com/settings/personal-access-tokens/new?name=' + encodeURIComponent('WolfGuard Site web') + '&description=' + encodeURIComponent('Gestion du site depuis WolfGuard') + '&target_name=' + encodeURIComponent((st.config?.repo || DEFAULT_REPO).split('/')[0]) + '&expires_in=365&contents=write&pages=write&metadata=read';
 
   const ICONS = {
+    pencil: '<path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16Z"/><path d="m13.5 6.5 4 4"/>',
     eye: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
     page: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>',
     menu: '<path d="M4 6h16M4 12h16M4 18h10"/>', image: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-8 8"/>',
@@ -1118,10 +1120,24 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
       <p class="wb-muted">${building ? 'La mise en ligne est en cours…' : st.builds[0]?.status === 'errored' ? 'La dernière mise en ligne a échoué : ' + esc(st.builds[0].error?.message || 'erreur inconnue') : 'Dernière mise en ligne : ' + esc(ago(st.builds[0]?.updated_at || st.builds[0]?.created_at || st.head?.at)) + '.'}</p></section></div>`;
   }
 
+  const versionName = version => st.versionNames[version.sha] || version.commit.message.split('\n')[0];
+  // The name is kept with your settings: the original publication message on GitHub is never rewritten.
+  async function renameVersion(sha) {
+    const version = st.versions.find(item => item.sha === sha);
+    if (!version) return;
+    const answer = await appPrompt('Nom de cette version', versionName(version), {title: 'Renommer la version', confirmLabel: 'Renommer', placeholder: 'Ex. Refonte de la page d’accueil'});
+    if (answer === null || answer === undefined) return;
+    const name = String(answer).trim().slice(0, 120), names = {...st.versionNames};
+    if (name && name !== version.commit.message.split('\n')[0]) names[sha] = name; else delete names[sha];
+    for (const key of Object.keys(names)) if (!st.versions.some(item => item.sha === key) && Object.keys(names).length > 300) delete names[key];
+    st.versionNames = names;
+    try { await put('settings', {key: NAMES_KEY, value: {names}}); } catch { st.failure = 'Le nom n’a pas pu être enregistré.'; }
+    paint();
+  }
   function versionsHTML() {
     if (!st.versions.length) return '<p class="wb-muted wb-pad">Aucune version.</p>';
     return `<section class="wb-card"><header><h3>Versions du site</h3></header><p class="wb-muted">Chaque publication crée une version. Tu peux remettre le site dans l’état d’une version précédente.</p>
-      <ol class="wb-versions">${st.versions.map((version, index) => `<li><span class="wb-avatar">${index === 0 ? ic('check') : esc((version.commit.author?.name || '?').slice(0, 1).toUpperCase())}</span><div><strong>${esc(version.commit.message.split('\n')[0])}</strong><small>${esc(date(version.commit.author?.date))} · ${esc(ago(version.commit.author?.date))}</small></div>${index === 0 ? '<span class="wb-tag" data-tone="good">en ligne</span>' : readOnly() ? '' : `<button type="button" class="wb-btn wb-small" data-restore="${esc(version.sha)}" data-when="${esc(date(version.commit.author?.date))}">${ic('undo')}Revenir ici</button>`}</li>`).join('')}</ol></section>`;
+      <ol class="wb-versions">${st.versions.map((version, index) => `<li><span class="wb-avatar">${index === 0 ? ic('check') : esc((version.commit.author?.name || '?').slice(0, 1).toUpperCase())}</span><div><strong>${esc(versionName(version))}</strong>${st.versionNames[version.sha] ? `<small class="wb-orig">Message d’origine : ${esc(version.commit.message.split('\n')[0])}</small>` : ''}<small>${esc(date(version.commit.author?.date))} · ${esc(ago(version.commit.author?.date))}</small></div><button type="button" class="wb-btn wb-small wb-icon" data-rename="${esc(version.sha)}" title="Renommer cette version" aria-label="Renommer cette version">${ic('pencil')}</button>${index === 0 ? '<span class="wb-tag" data-tone="good">en ligne</span>' : readOnly() ? '' : `<button type="button" class="wb-btn wb-small" data-restore="${esc(version.sha)}" data-when="${esc(date(version.commit.author?.date))}">${ic('undo')}Revenir ici</button>`}</li>`).join('')}</ol></section>`;
   }
 
   const RAIL = [['studio', 'Aperçu', 'eye'], ['pages', 'Pages', 'page'], ['menu', 'Menu et pied de page', 'menu'], ['images', 'Médias du site', 'image'], ['seo', 'Google', 'seo'], ['search', 'Rechercher et remplacer', 'type'], ['health', 'Contrôle du site', 'check'], ['versions', 'Versions', 'clock'], ['home', 'Tableau de bord', 'rocket']];
@@ -1220,6 +1236,7 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
         setDraft(data.deleteImage, {kind: 'delete'}, ''); paint(); return;
       }
       if (data.undo) { discardDraft(data.undo); paint(); return; }
+      if (data.rename) { renameVersion(data.rename); return; }
       if (data.restore) { restoreVersion(data.restore, data.when); return; }
       if ('menuUp' in data || 'menuDown' in data || 'menuDel' in data) { await menuAction(target, 'menuUp' in data ? 'up' : 'menuDown' in data ? 'down' : 'del'); return; }
       if (data.menuAdd) { await menuAdd(data.menuAdd); return; }
@@ -1390,6 +1407,7 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
     if (mine !== session || !live()) return;
     $('#websiteRoot').removeAttribute('aria-busy');
     if (!st.config) { paint(); return; }
+    try { st.versionNames = (await get('settings', NAMES_KEY))?.value?.names || {}; } catch { st.versionNames = {}; }
     await loadSite();
   }
   function reset() { if (previewListener) { window.removeEventListener('message', previewListener); previewListener = null; } controller?.abort(); controller = null; clearTimeout(pollTimer); clearTimeout(saveTimer); if (st) st.token = ''; }
