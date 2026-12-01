@@ -27,7 +27,7 @@ const agentsWorkspace = (() => {
     const can = (right,agent=null) => !window.WolfGuardAccess || WolfGuardAccess.can(right)&&(!agent||!WolfGuardAccess.canAgent||WolfGuardAccess.canAgent(agent.id,right));
     let agents = [], selected = null, query = '', filter = 'all', platform = 'all', protectionFilter = 'all', sort = 'name', descending = false, stale = false, busy = false, selecting = false, protections = new Map(), protectionStale = false, publishedRelease = null, releaseStale = false;
     let menu = null, menuAgentId = null, menuPoint = null, pressTimer = 0, touchStart = null, suppressClick = false;
-    const journal=WolfGuardAgentJournal.create({signal,can});
+    const journal={show(){},hide(){},close(){}};
     const protectionControls=WolfGuardAgentProtection.create({signal,can,onRefresh:refresh});
     let detailAgentId = null, detailHTML = '', detailTab = 'overview';
     let revoking = false, revokeError = null;
@@ -319,7 +319,7 @@ const agentsWorkspace = (() => {
     }
     async function openJournal(id){
       const agent=agents.find(row=>row.id===id);if(!agent||agent.local||!can('edr.read',agent)||!workspaceModules.allows('edr'))return;
-      if(await openDetails(id)){journalPane='journal';selectRecordTab('journal',true);}
+      if(await openDetails(id)){journalPane='timeline';selectRecordTab('journal',true);}
     }
     function draw(preserveRows = false) {
       if (!live()) return;
@@ -597,21 +597,39 @@ const agentsWorkspace = (() => {
       finally{if(vulnView.id===id){vulnView.loading=false;if(onTab)vulnView.at=Date.now();else vulnView.cachedAt=Date.now();}if(live()){if(onTab)paintVulns();if(before!==JSON.stringify(vulnView.data?.findings?.length??null))renderDetails();}}
     }
     // Timeline: alerts, protection and conformity changes, actions asked of the agent, in one list.
-    let timelineView={id:null,loading:false,error:'',events:[],commands:[],next:null,filter:'all',loaded:false},timelinePreset='';
+    let timelineView={id:null,loading:false,error:'',events:[],commands:[],next:null,filter:'all',loaded:false,selected:new Set(),query:''},timelinePreset='';
     const TIMELINE_FILTERS={all:'Tout',alert:'Alertes',fix:'Corrections',scan:'Analyses',compliance:'Conformité',agent:'Agent'};
     function timelineItems(){
       const view=timelineView;
-      const fromEvents=view.events.map(event=>({key:event.key,rule:{provider:event.provider,title:event.title},open:['alert','failed'].includes(event.status)&&!event.acknowledgedAt,at:event.occurredAt,title:event.title,detail:event.detail||event.resource||'',kind:/conformité/i.test(event.provider||'')||/état du poste/i.test(event.provider||'')?'compliance':/agent/i.test(event.provider||'')?'agent':['alert','failed'].includes(event.status)?'alert':['blocked','quarantined','removed','cleaned'].includes(event.status)?'alert':'scan',tone:['alert','failed'].includes(event.status)?'bad':['blocked','quarantined','removed','cleaned'].includes(event.status)?'good':event.severity==='low'||event.severity==='medium'?'warn':'info',badge:['alert','failed'].includes(event.status)&&event.acknowledgedAt?'Acquittée':({alert:'Alerte',failed:'Échec',blocked:'Bloqué',quarantined:'Quarantaine',removed:'Supprimé',cleaned:'Nettoyé',info:'Info'})[event.status]||'Info'}));
+      const fromEvents=view.events.map(event=>({key:event.key,provider:event.provider||'',resource:event.resource||'',rule:{provider:event.provider,title:event.title},open:['alert','failed'].includes(event.status)&&!event.acknowledgedAt,at:event.occurredAt,title:event.title,detail:event.detail||event.resource||'',kind:/conformité/i.test(event.provider||'')||/état du poste/i.test(event.provider||'')?'compliance':/agent/i.test(event.provider||'')?'agent':['alert','failed'].includes(event.status)?'alert':['blocked','quarantined','removed','cleaned'].includes(event.status)?'alert':'scan',tone:['alert','failed'].includes(event.status)?'bad':['blocked','quarantined','removed','cleaned'].includes(event.status)?'good':event.severity==='low'||event.severity==='medium'?'warn':'info',badge:['alert','failed'].includes(event.status)&&event.acknowledgedAt?'Acquittée':({alert:'Alerte',failed:'Échec',blocked:'Bloqué',quarantined:'Quarantaine',removed:'Supprimé',cleaned:'Nettoyé',info:'Info'})[event.status]||'Info'}));
       const fromCommands=view.commands.map(command=>({at:command.createdAt,title:ACTION_NAMES[command.action]||command.action,detail:command.result?.message||'',kind:['av-scan','quick-scan'].includes(command.action)?'scan':'fix',tone:command.status==='failed'?'bad':command.status==='completed'?'good':'info',badge:COMMAND_STATE[command.status]||command.status}));
       return [...fromEvents,...fromCommands].sort((a,b)=>b.at-a.at);
+    }
+    function timelineRows(){
+      const view=timelineView,query=(view.query||'').toLocaleLowerCase();
+      return timelineItems().filter(row=>(view.filter==='all'||row.kind===view.filter)&&(!query||[row.title,row.detail,row.provider,row.resource].some(value=>String(value||'').toLocaleLowerCase().includes(query))));
+    }
+    function timelineListHTML(rows){
+      const view=timelineView,agent=agents.find(row=>row.id===view.id),canManage=can('edr.manage',agent),canAck=can('edr.acknowledge',agent);
+      if(!rows.length)return '<p class="agent-activity-empty">'+(view.query?'Aucun événement ne correspond à la recherche.':'Aucun événement pour ce filtre.')+'</p>';
+      return '<ol class="agent-activity-list agent-timeline-list">'+rows.map(row=>{
+        const source=[row.provider,row.resource].filter(Boolean).join(' · '),long=(row.detail||'').length>220||(row.resource||'').length>80;
+        return '<li data-tone="'+row.tone+'">'+(row.key&&canManage?'<input type="checkbox" class="agent-row-select" data-timeline-select="'+esc(row.key)+'" '+(view.selected.has(row.key)?'checked':'')+' aria-label="Sélectionner « '+esc(row.title)+' »">':'<span class="agent-row-select"></span>')+'<i aria-hidden="true"></i><div><strong>'+esc(row.title)+'</strong>'+(source?'<small>'+esc(source.slice(0,160))+'</small>':'')+(row.detail?'<small>'+esc(row.detail.slice(0,220))+'</small>':'')+(long?'<details class="agent-row-detail"><summary>Détails complets</summary><p>'+esc(row.detail||'')+'</p>'+(row.resource?'<p><code>'+esc(row.resource)+'</code></p>':'')+'</details>':'')+'</div><span class="agent-activity-badge" data-tone="'+(row.tone==='warn'?'info':row.tone)+'">'+esc(row.badge)+'</span><time>'+esc(timestamp(row.at))+'</time>'
+          +(row.key&&(canManage||canAck)?'<details class="agent-row-menu"><summary aria-label="Actions sur cet événement">⋯</summary><div>'+(row.open&&canAck?'<button type="button" data-timeline-ack-one="'+esc(row.key)+'">Acquitter</button>':'')+(canManage?'<button type="button" data-timeline-delete-one="'+esc(row.key)+'">Supprimer cette ligne</button><button type="button" data-timeline-ignore="'+esc(row.key)+'" data-ignore-scope="agent">Ignorer ce type sur ce poste</button><button type="button" data-timeline-ignore="'+esc(row.key)+'" data-ignore-scope="all">Ignorer ce type sur tous les postes</button>':'')+'</div></details>':'')+'</li>';
+      }).join('')+'</ol>';
     }
     function timelineHTML(){
       const view=timelineView;
       if(view.error)return '<p class="agent-activity-empty" role="alert">'+esc(view.error)+'</p>';
-      if(!view.loaded)return '<p class="agent-activity-empty" role="status">Chargement de la chronologie…</p>';
-      const canIgnore=can('edr.manage',agents.find(row=>row.id===view.id)),rows=timelineItems().filter(row=>view.filter==='all'||row.kind===view.filter),openAlerts=rows.filter(row=>row.open&&row.key).length;
-      return '<div class="agent-timeline-bar"><div class="agent-seg" role="group" aria-label="Filtrer la chronologie">'+Object.entries(TIMELINE_FILTERS).map(([id,label])=>'<button type="button" data-timeline-filter="'+id+'" aria-pressed="'+(view.filter===id)+'">'+label+'</button>').join('')+'</div><div class="agent-timeline-tools">'+(openAlerts&&can('edr.acknowledge',agents.find(row=>row.id===view.id))?'<button type="button" class="agent-fix" data-timeline-ack>Acquitter '+openAlerts+' alerte'+(openAlerts>1?'s':'')+'</button>':'')+'<button type="button" class="agent-fix agent-fix-link" data-timeline-export '+(rows.length?'':'disabled')+'>Exporter (CSV)</button></div></div>'
-        +(rows.length?'<ol class="agent-activity-list agent-timeline-list">'+rows.map(row=>'<li data-tone="'+row.tone+'"><i aria-hidden="true"></i><div><strong>'+esc(row.title)+'</strong>'+(row.detail?'<small>'+esc(row.detail.slice(0,220))+'</small>':'')+'</div><span class="agent-activity-badge" data-tone="'+(row.tone==='warn'?'info':row.tone)+'">'+esc(row.badge)+'</span><time>'+esc(timestamp(row.at))+'</time>'+(row.key&&canIgnore?'<details class="agent-row-menu"><summary aria-label="Actions sur cet événement">⋯</summary><div><button type="button" data-timeline-ignore="'+esc(row.key)+'" data-ignore-scope="agent">Ignorer ce type sur ce poste</button><button type="button" data-timeline-ignore="'+esc(row.key)+'" data-ignore-scope="all">Ignorer ce type sur tous les postes</button></div></details>':'')+'</li>').join('')+'</ol>':'<p class="agent-activity-empty">Aucun événement pour ce filtre.</p>')
+      if(!view.loaded)return '<p class="agent-activity-empty" role="status">Chargement du journal…</p>';
+      const agent=agents.find(row=>row.id===view.id),canManage=can('edr.manage',agent),rows=timelineRows(),openAlerts=rows.filter(row=>row.open&&row.key).length;
+      const chosen=rows.filter(row=>row.key&&view.selected.has(row.key)).length;
+      return '<div class="agent-timeline-bar"><div class="agent-seg" role="group" aria-label="Filtrer le journal">'+Object.entries(TIMELINE_FILTERS).map(([id,label])=>'<button type="button" data-timeline-filter="'+id+'" aria-pressed="'+(view.filter===id)+'">'+label+'</button>').join('')+'</div>'
+        +'<label class="agent-timeline-search"><input type="search" data-timeline-search value="'+esc(view.query||'')+'" placeholder="Rechercher dans le journal…" aria-label="Rechercher dans le journal"></label>'
+        +'<div class="agent-timeline-tools">'+(openAlerts&&can('edr.acknowledge',agent)?'<button type="button" class="agent-fix" data-timeline-ack>Acquitter '+openAlerts+' alerte'+(openAlerts>1?'s':'')+'</button>':'')
+        +(chosen&&canManage?'<button type="button" class="agent-fix agent-protection-danger" data-timeline-delete>Supprimer la sélection ('+chosen+')</button>':'')
+        +'<button type="button" class="agent-fix agent-fix-link" data-timeline-export '+(rows.length?'':'disabled')+'>Exporter '+(chosen?'la sélection':'(CSV)')+'</button></div></div>'
+        +'<div data-timeline-list>'+timelineListHTML(rows)+'</div>'
         +rulesHTML()+(view.next?'<p class="agent-timeline-more"><button type="button" class="agent-fix" data-timeline-more '+(view.loading?'disabled':'')+'>'+(view.loading?'Chargement…':'Charger les événements plus anciens')+'</button></p>':'');
     }
     function rulesHTML(){
@@ -634,15 +652,38 @@ const agentsWorkspace = (() => {
       catch(error){appNotify('Retrait impossible : '+error.message,{kind:'warning'});return;}
       timelineView.at=0;await syncTimeline();
     }
+    async function deleteTimelineKeys(keys){
+      const id=timelineView.id,agent=agents.find(row=>row.id===id);
+      if(!keys.length||!can('edr.manage',agent))return;
+      if(!await appConfirm('Supprimer '+keys.length+' ligne'+(keys.length>1?'s':'')+' du journal de ce poste ? Cette suppression est définitive.',{title:'Supprimer du journal',confirmLabel:'Supprimer',danger:true})||!live()||id!==detailAgentId)return;
+      try{for(let index=0;index<keys.length;index+=100)await WolfGuardCloud.agentRequest('edr/events/delete',{agentId:id,keys:keys.slice(index,index+100)},{signal});}
+      catch(error){appNotify('Suppression impossible : '+error.message,{kind:'warning'});return;}
+      timelineView.events=timelineView.events.filter(event=>!keys.includes(event.key));for(const key of keys)timelineView.selected.delete(key);
+      appNotify(keys.length+' ligne'+(keys.length>1?'s':'')+' supprimée'+(keys.length>1?'s':'')+'.');paintTimeline();refresh();
+    }
+    async function acknowledgeOne(key){
+      const id=timelineView.id;
+      try{await WolfGuardCloud.agentRequest('edr/acknowledge',{agentId:id,key},{signal});}catch(error){appNotify('Acquittement impossible : '+error.message,{kind:'warning'});return;}
+      const row=timelineView.events.find(event=>event.key===key);if(row)row.acknowledgedAt=Date.now();paintTimeline();refresh();
+    }
+    root.addEventListener('input',event=>{
+      const search=event.target.closest('[data-timeline-search]');if(!search)return;
+      timelineView.query=search.value.trim();const host=find('[data-timeline-list]');if(host)host.innerHTML=timelineListHTML(timelineRows());
+    });
+    root.addEventListener('change',event=>{
+      const box=event.target.closest('[data-timeline-select]');if(!box)return;
+      if(box.checked)timelineView.selected.add(box.dataset.timelineSelect);else timelineView.selected.delete(box.dataset.timelineSelect);
+      const focus=box.dataset.timelineSelect;paintTimeline();find('[data-timeline-select="'+CSS.escape(focus)+'"]')?.focus({preventScroll:true});
+    });
     function paintTimeline(){const host=find('[data-agent-timeline]');if(host)host.innerHTML=timelineHTML();}
     async function syncTimeline(more=false){
       const agent=agents.find(row=>row.id===detailAgentId);
       if(!agent||agent.local||detailTab!=='journal'||journalPane!=='timeline'||!can('edr.read',agent)||!workspaceModules.allows('edr'))return;
-      if(timelineView.id!==agent.id)timelineView={id:agent.id,loading:false,error:'',events:[],commands:[],next:null,filter:'all',loaded:false};
+      if(timelineView.id!==agent.id)timelineView={id:agent.id,loading:false,error:'',events:[],commands:[],next:null,filter:'all',loaded:false,selected:new Set(),query:''};
       if(timelinePreset){timelineView.filter=timelinePreset;timelinePreset='';timelineView.at=0;}
       if(timelineView.loading||(!more&&timelineView.loaded&&Date.now()-(timelineView.at||0)<30000)){paintTimeline();return;}
       timelineView.loading=true;paintTimeline();const id=agent.id,query=more&&timelineView.next?'&beforeAt='+timelineView.next.beforeAt+'&beforeKey='+timelineView.next.beforeKey:'';
-      try{const [data,rules]=await Promise.all([WolfGuardCloud.agentRequest('edr/events?agentId='+encodeURIComponent(id)+query,undefined,{signal}),more?Promise.resolve(null):WolfGuardCloud.agentRequest('edr/ignore?agentId='+encodeURIComponent(id),undefined,{signal}).catch(()=>null)]);if(timelineView.id===id){if(rules)timelineView.rules=rules.rules||[];timelineView.events=more?[...timelineView.events,...(data.events||[])]:(data.events||[]);if(!more)timelineView.commands=data.commands||[];timelineView.next=data.next||null;timelineView.loaded=true;timelineView.error='';timelineView.at=Date.now();}}
+      try{const [data,rules]=await Promise.all([WolfGuardCloud.agentRequest('edr/events?agentId='+encodeURIComponent(id)+query,undefined,{signal}),more?Promise.resolve(null):WolfGuardCloud.agentRequest('edr/ignore?agentId='+encodeURIComponent(id),undefined,{signal}).catch(()=>null)]);if(timelineView.id===id){if(rules)timelineView.rules=rules.rules||[];timelineView.events=more?[...new Map([...timelineView.events,...(data.events||[])].map(event=>[event.key||event.id,event])).values()]:(data.events||[]);if(!more)timelineView.commands=data.commands||[];timelineView.next=data.next||null;timelineView.loaded=true;timelineView.error='';timelineView.at=Date.now();}}
       catch(error){if(timelineView.id===id&&!signal.aborted)timelineView.error='Chronologie indisponible : '+error.message;}
       finally{if(timelineView.id===id)timelineView.loading=false;if(live())paintTimeline();}
     }
@@ -657,7 +698,7 @@ const agentsWorkspace = (() => {
     }
     function exportTimeline(){
       const csv=value=>'"'+String(value??'').replace(/"/g,'""')+'"',agent=agents.find(row=>row.id===detailAgentId);
-      const lines=[['Date','Type','Événement','Détail','État'],...timelineItems().filter(row=>timelineView.filter==='all'||row.kind===timelineView.filter).map(row=>[new Date(row.at).toISOString(),TIMELINE_FILTERS[row.kind]||row.kind,row.title,row.detail,row.badge])].map(line=>line.map(csv).join(';')).join('\r\n');
+      const lines=[['Date','Type','Événement','Détail','État'],...timelineRows().filter(row=>!timelineView.selected.size||(row.key&&timelineView.selected.has(row.key))).map(row=>[new Date(row.at).toISOString(),TIMELINE_FILTERS[row.kind]||row.kind,row.title,row.detail,row.badge])].map(line=>line.map(csv).join(';')).join('\r\n');
       const url=URL.createObjectURL(new Blob(['\ufeff'+lines],{type:'text/csv;charset=utf-8'})),link=document.createElement('a');
       link.href=url;link.download='WolfGuard-chronologie-'+(agent?.name||'poste').replace(/[^A-Za-z0-9_-]+/g,'-')+'-'+new Date().toISOString().slice(0,10)+'.csv';link.click();setTimeout(()=>URL.revokeObjectURL(url),60000);
     }
@@ -812,7 +853,7 @@ const agentsWorkspace = (() => {
               </section></div>`)}</section>
           ${edrAllowed&&!agent.local?'':''}
           ${edrAllowed&&!agent.local?'<section '+panel('software')+'><div class="agent-record-page-heading"><h3>Logiciels installés</h3></div><h4 class="agent-software-subtitle">Vulnérabilités des logiciels</h4><div data-agent-vulns></div><h4 class="agent-software-subtitle">Inventaire</h4><div data-agent-software></div></section>':''}
-          ${edrAllowed&&!agent.local?'<section '+panel('protection')+'><div class="agent-record-page-heading"><h3>Protection du poste</h3></div><div data-agent-protection></div></section><section '+panel('quarantine')+'><div class="agent-record-page-heading"><h3>Quarantaine</h3></div><div data-agent-quarantine></div></section><section '+panel('journal')+'><div class="agent-record-page-heading"><h3>Journal du poste</h3><div class="agent-seg" role="group" aria-label="Affichage du journal"><button type="button" data-journal-pane="timeline" aria-pressed="'+(journalPane==='timeline')+'">Chronologie</button><button type="button" data-journal-pane="journal" aria-pressed="'+(journalPane==='journal')+'">Journal détaillé</button></div></div><div data-agent-timeline '+(journalPane==='timeline'?'':'hidden')+'></div><div data-agent-journal '+(journalPane==='journal'?'':'hidden')+'></div></section>':''}
+          ${edrAllowed&&!agent.local?'<section '+panel('protection')+'><div class="agent-record-page-heading"><h3>Protection du poste</h3></div><div data-agent-protection></div></section><section '+panel('quarantine')+'><div class="agent-record-page-heading"><h3>Quarantaine</h3></div><div data-agent-quarantine></div></section><section '+panel('journal')+'><div class="agent-record-page-heading"><h3>Journal du poste</h3></div><div data-agent-timeline></div></section>':''}
           <section ${panel('history')}><div data-agent-history></div></section>
           <section ${panel('tools')} class="agent-record-tools">
             <div class="agent-record-page-heading"><h3>Outils et diagnostics</h3></div>
@@ -1126,6 +1167,11 @@ const agentsWorkspace = (() => {
       const removeRule = event.target.closest('[data-ignore-remove]');
       if (removeRule) { removeIgnoreRule(removeRule); return; }
       if (event.target.closest('[data-timeline-ack]')) { acknowledgeAlerts(); return; }
+      const ackOne = event.target.closest('[data-timeline-ack-one]');
+      if (ackOne) { acknowledgeOne(ackOne.dataset.timelineAckOne); return; }
+      const deleteOne = event.target.closest('[data-timeline-delete-one]');
+      if (deleteOne) { deleteTimelineKeys([deleteOne.dataset.timelineDeleteOne]); return; }
+      if (event.target.closest('[data-timeline-delete]')) { deleteTimelineKeys([...timelineView.selected]); return; }
       const fix = event.target.closest('[data-agent-fix]');
       if (fix) { if (!fix.disabled) requestFix(fix); return; }
       const button = event.target.closest('[data-detail-action],[data-hero-action]');
