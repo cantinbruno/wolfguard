@@ -14748,6 +14748,15 @@ const websiteWorkspace = (() => {
   const shortText = (value, max) => { const text = String(value || '').replace(/\s+/g, ' ').trim(); return text.length > max ? text.slice(0, max - 1) + '…' : text; };
   const KIND = {H1: 'Titre 1', H2: 'Titre 2', H3: 'Titre 3', H4: 'Titre 4', H5: 'Titre 5', H6: 'Titre 6', P: 'Paragraphe', LI: 'Élément de liste', UL: 'Liste', OL: 'Liste numérotée', A: 'Lien', BUTTON: 'Bouton', IMG: 'Image', SECTION: 'Section', ARTICLE: 'Article', DIV: 'Bloc', MAIN: 'Contenu principal', HEADER: 'En-tête', FOOTER: 'Pied de page', NAV: 'Navigation', FORM: 'Formulaire', TABLE: 'Tableau', HR: 'Séparateur', SPAN: 'Texte', FIGURE: 'Figure', FIGCAPTION: 'Légende', LABEL: 'Libellé', INPUT: 'Champ', TEXTAREA: 'Zone de texte', SELECT: 'Liste déroulante', STRONG: 'Texte en gras', EM: 'Texte en italique', SMALL: 'Petit texte', BLOCKQUOTE: 'Citation', ASIDE: 'Encadré'};
   const PLAN_TAGS = new Set(['H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'P', 'UL', 'OL', 'IMG', 'SECTION', 'ARTICLE', 'FORM', 'TABLE', 'HR', 'FIGURE', 'BLOCKQUOTE', 'ASIDE', 'DIV', 'A', 'BUTTON', 'MAIN']);
+  const pageLabel = path => {
+    const title = pageTitle(path);
+    if (title) return title;
+    const name = baseName(path).replace(/\.html$/, ''), folder = dirName(path).split('/').pop();
+    const words = (name === 'index' ? (folder || 'accueil') : name).replace(/[-_]+/g, ' ');
+    return words.charAt(0).toUpperCase() + words.slice(1);
+  };
+  const toHex = value => { const m = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(value || ''); return m ? '#' + [1, 2, 3].map(i => Number(m[i]).toString(16).padStart(2, '0')).join('') : /^#[0-9a-f]{6}$/i.test(value || '') ? value : ''; };
+  const pageOptions = () => pagePaths().map(path => `<option value="${esc(path)}" ${path === st.page ? 'selected' : ''}>${esc(shortText(pageLabel(path), 46))}  ·  /${esc(path.replace(/index\.html$/, ''))}</option>`).join('');
   const allEls = doc => [...doc.body.querySelectorAll('*')];
   const selEl = () => { const doc = st.docs.get(st.page); return doc && st.sel >= 0 ? allEls(doc)[st.sel] || null : null; };
   const kindOf = el => KIND[el.tagName] || el.tagName.toLowerCase();
@@ -14825,6 +14834,11 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
     frame.src = 'browser/site-preview.html';
     old.replaceWith(frame);
     refreshPanel(true);
+    // Real page titles in the list (only with a token: GitHub allows very few anonymous requests).
+    if (!st.seoLoaded && !st.loading && !readOnly()) {
+      st.loading = 1;
+      loadAllPages().then(() => { st.loading = 0; const select = $('#websitePreviewPage'); if (select && st.view === 'studio') select.innerHTML = pageOptions(); }).catch(() => { st.loading = 0; });
+    }
   }
   function frameInput(data) {
     if (readOnlyEditing()) return;
@@ -14849,7 +14863,7 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
     if (!pages.length) return '<p class="wb-muted wb-pad">Chargement du site…</p>';
     if (!pages.includes(st.page)) st.page = pages.includes('index.html') ? 'index.html' : pages[0];
     const devices = [['desktop', 'Ordinateur'], ['tablet', 'Tablette'], ['mobile', 'Mobile']].map(([id, label]) => `<button type="button" class="wb-btn wb-small" data-device="${id}" aria-pressed="${st.device === id}">${label}</button>`).join('');
-    const options = pages.map(path => `<option value="${esc(path)}" ${path === st.page ? 'selected' : ''}>${esc(pageTitle(path) || path)} — /${esc(path.replace(/index\.html$/, ''))}</option>`).join('');
+    const options = pageOptions();
     const tabs = [['element', 'Élément', 'zap'], ['plan', 'Plan', 'menu'], ['texts', 'Textes', 'type'], ['images', 'Images', 'image'], ['settings', 'Page', 'seo'], ['code', 'Code', 'code']];
     return `<div class="wb-studio"><section class="wb-previewcol"><div class="wb-studiobar"><select id="websitePreviewPage" aria-label="Page affichée">${options}</select>
       <span class="wb-devices" role="group" aria-label="Taille de l’aperçu">${devices}</span>
@@ -14888,15 +14902,26 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
     const tag = el.tagName, link = tag === 'A' ? el : el.closest('a'), textIndex = editIndex(el), simpleText = textIndex >= 0 && simple(el);
     const edit = !readOnlyEditing();
     const parts = [`<div class="wb-insp-head"><div><strong>${esc(kindOf(el))}</strong><small>&lt;${esc(tag.toLowerCase())}&gt;${el.id ? ' #' + esc(el.id) : ''}</small></div>${el.parentElement && el.parentElement !== doc.body ? `<button type="button" class="wb-btn wb-small" data-act="sel-parent" title="Sélectionner l’élément qui contient celui-ci">${ic('up')}Parent</button>` : ''}</div>`];
+    const trail = [];
+    for (let node = el.parentElement; node && node !== doc.body && trail.length < 4; node = node.parentElement) trail.unshift(node);
+    if (trail.length) { const all = allEls(doc); parts.push(`<nav class="wb-crumbs" aria-label="Chemin">${trail.map(node => `<button type="button" data-sel="${all.indexOf(node)}">${esc(kindOf(node))}</button>`).join('<i>›</i>')}<i>›</i><b>${esc(kindOf(el))}</b></nav>`); }
     if (simpleText) parts.push(`<label class="wb-textfield"><small>Texte</small><textarea data-sel-text rows="${Math.min(8, Math.max(2, Math.ceil(plain(el).length / 34)))}" ${edit ? '' : 'readonly'}>${esc(plain(el))}</textarea></label>`);
     else if (textIndex >= 0) parts.push('<p class="wb-muted">Ce texte contient de la mise en forme : clique dessus dans la page pour le modifier (Ctrl + B pour le gras).</p>');
     if (edit && /^(H[1-6]|P)$/.test(tag)) parts.push(`<label>Style<select data-sel-tag>${[['h1', 'Titre 1'], ['h2', 'Titre 2'], ['h3', 'Titre 3'], ['h4', 'Titre 4'], ['p', 'Paragraphe']].map(([value, name]) => `<option value="${value}" ${tag.toLowerCase() === value ? 'selected' : ''}>${name}</option>`).join('')}</select></label>`);
+    if (edit && /^(H[1-6]|P|LI|A|BUTTON|SPAN|DIV|SECTION|BLOCKQUOTE|LABEL|FIGCAPTION|STRONG|EM|SMALL)$/.test(tag)) {
+      const color = toHex(el.style.color), formats = [['bold', 'Gras', el.style.fontWeight === '700' || el.style.fontWeight === 'bold'], ['italic', 'Italique', el.style.fontStyle === 'italic'], ['underline', 'Souligné', /underline/.test(el.style.textDecoration)]];
+      const sizes = [['', 'Normale'], ['0.8125rem', 'Petite'], ['1.125rem', 'Grande'], ['1.5rem', 'Très grande'], ['2.25rem', 'Énorme']], spaces = [['', 'Habituel'], ['0', 'Aucun'], ['0.5rem', 'Petit'], ['1.5rem', 'Moyen'], ['3rem', 'Grand']];
+      parts.push(`<div class="wb-insp-section"><h4>Apparence</h4><div class="wb-seg">${formats.map(([id, name, on]) => `<button type="button" data-fmt="${id}" aria-pressed="${on}">${name}</button>`).join('')}</div>
+        <label>Taille du texte<select data-sel-size>${sizes.map(([value, name]) => `<option value="${value}" ${el.style.fontSize === value ? 'selected' : ''}>${name}</option>`).join('')}</select></label>
+        <div class="wb-colorrow"><label>Couleur du texte<input type="color" data-sel-color value="${color || '#ffffff'}"></label>${el.getAttribute('style') ? '<button type="button" class="wb-btn wb-small" data-act="style-reset">Réinitialiser le style</button>' : ''}</div>
+        <label>Espace au-dessus et en dessous<select data-sel-space>${spaces.map(([value, name]) => `<option value="${value}" ${el.style.marginTop === value ? 'selected' : ''}>${name}</option>`).join('')}</select></label></div>`);
+    }
     if (edit && /^(H[1-6]|P|LI|DIV|SECTION|A|BUTTON|FIGURE|IMG|BLOCKQUOTE)$/.test(tag)) parts.push(`<div class="wb-insp-section"><h4>Alignement</h4><div class="wb-seg">${[['left', 'Gauche'], ['center', 'Centre'], ['right', 'Droite']].map(([value, name]) => `<button type="button" data-align="${value}" aria-pressed="${el.style.textAlign === value}">${name}</button>`).join('')}</div></div>`);
     if (link) parts.push(`<div class="wb-insp-section"><h4>Lien</h4><label><small>Adresse</small><input data-sel-href list="websitePages" value="${esc(link.getAttribute('href') || '')}" placeholder="/contact/ ou https://…" ${edit ? '' : 'readonly'}></label><datalist id="websitePages">${pagePaths().map(path => `<option value="/${esc(path.replace(/index\.html$/, ''))}">${esc(pageTitle(path))}</option>`).join('')}</datalist>
       <label class="wb-check"><input type="checkbox" data-sel-blank ${link.getAttribute('target') === '_blank' ? 'checked' : ''} ${edit ? '' : 'disabled'}><span>Ouvrir dans un nouvel onglet</span></label>${pageForLink(st.page, link.getAttribute('href') || '') ? `<button type="button" class="wb-btn wb-small" data-act="go-link">${ic('external')}Voir cette page</button>` : ''}</div>`);
     if (tag === 'IMG') parts.push(`<div class="wb-insp-section"><h4>Image</h4><div class="wb-imgthumb" data-thumb="${esc(el.getAttribute('src') || '')}">${ic('image')}</div>
       <label><small>Texte alternatif (accessibilité et Google)</small><input data-sel-alt value="${esc(el.getAttribute('alt') || '')}" ${edit ? '' : 'readonly'}></label>
-      ${edit ? `<label><small>Largeur</small><select data-sel-width>${[['', 'Automatique'], ['100%', 'Pleine largeur'], ['75%', '75 %'], ['50%', '50 %'], ['25%', '25 %']].map(([value, name]) => `<option value="${value}" ${(el.style.width || '') === value ? 'selected' : ''}>${name}</option>`).join('')}</select></label><label class="wb-btn wb-small wb-wide">${ic('upload')}Remplacer l’image<input type="file" accept="image/*" data-sel-replace hidden></label>` : ''}</div>`);
+      ${edit ? `<label><small>Coins arrondis</small><select data-sel-radius>${[['', 'Comme le site'], ['0', 'Carrés'], ['12px', 'Arrondis'], ['28px', 'Très arrondis'], ['999px', 'Ronds']].map(([value, name]) => `<option value="${value}" ${el.style.borderRadius === value ? 'selected' : ''}>${name}</option>`).join('')}</select></label><label><small>Largeur</small><select data-sel-width>${[['', 'Automatique'], ['100%', 'Pleine largeur'], ['75%', '75 %'], ['50%', '50 %'], ['25%', '25 %']].map(([value, name]) => `<option value="${value}" ${(el.style.width || '') === value ? 'selected' : ''}>${name}</option>`).join('')}</select></label><label class="wb-btn wb-small wb-wide">${ic('upload')}Remplacer l’image<input type="file" accept="image/*" data-sel-replace hidden></label>` : ''}</div>`);
     if (edit) parts.push(`<div class="wb-insp-section"><h4>Position</h4><div class="wb-tiles wb-tiles4"><button type="button" class="wb-tile" data-act="sel-up">${ic('up')}Monter</button><button type="button" class="wb-tile" data-act="sel-down">${ic('down')}Descendre</button><button type="button" class="wb-tile" data-act="sel-dup">${ic('copy')}Dupliquer</button><button type="button" class="wb-tile wb-tile-danger" data-act="sel-del">${ic('trash')}Supprimer</button></div></div>`);
     parts.push(paletteHTML('Ajouter après'));
     return parts.join('');
@@ -14953,6 +14978,27 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
     if (el.style.textAlign === value) { el.style.removeProperty('text-align'); if (!el.getAttribute('style')) el.removeAttribute('style'); } else el.style.textAlign = value;
     afterStructure(el);
   }
+  function setStyle(property, value) {
+    const el = selEl();
+    if (!el || readOnlyEditing()) return;
+    if (value) el.style[property] = value; else el.style.removeProperty(property.replace(/[A-Z]/g, letter => '-' + letter.toLowerCase()));
+    if (!el.getAttribute('style')) el.removeAttribute('style');
+    afterStructure(el);
+  }
+  function toggleFormat(kind) {
+    const el = selEl();
+    if (!el || readOnlyEditing()) return;
+    if (kind === 'bold') setStyle('fontWeight', el.style.fontWeight ? '' : '700');
+    else if (kind === 'italic') setStyle('fontStyle', el.style.fontStyle ? '' : 'italic');
+    else if (kind === 'underline') setStyle('textDecoration', el.style.textDecoration ? '' : 'underline');
+  }
+  function setSpace(value) {
+    const el = selEl();
+    if (!el || readOnlyEditing()) return;
+    if (value) { el.style.marginTop = value; el.style.marginBottom = value; } else { el.style.removeProperty('margin-top'); el.style.removeProperty('margin-bottom'); if (!el.getAttribute('style')) el.removeAttribute('style'); }
+    afterStructure(el);
+  }
+  function resetStyle() { const el = selEl(); if (!el || readOnlyEditing()) return; el.removeAttribute('style'); afterStructure(el); }
   function setWidth(value) {
     const el = selEl();
     if (!el || readOnlyEditing()) return;
@@ -15222,6 +15268,7 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
       if (data.sel !== undefined) { st.sel = Number(data.sel); st.panel = 'element'; postFrame({wgSelect: st.sel}); refreshPanel(true); return; }
       if (data.insert) { insertBlock(data.insert); return; }
       if (data.align) { setAlign(data.align); return; }
+      if (data.fmt) { toggleFormat(data.fmt); return; }
       if (data.panel) { st.panel = data.panel; refreshPanel(true); return; }
       if (data.device) { st.device = data.device; const pane = $('.wb-previewpane'); if (pane) pane.dataset.device = data.device; for (const button of document.querySelectorAll('[data-device]')) button.setAttribute('aria-pressed', String(button.dataset.device === data.device)); return; }
       if (data.pageImages) { st.page = data.pageImages; st.view = 'studio'; st.panel = 'images'; st.sel = -1; paint(); return; }
@@ -15244,6 +15291,7 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
       else if (act === 'new-page') { st.view = 'pages'; st.newPage = true; paint(); $('#websiteNewTitle')?.focus(); }
       else if (act === 'cancel-new') { st.newPage = false; paint(); }
       else if (act === 'toggle-full') { const split = $('.wb-split'); if (split) split.dataset.full = String(split.dataset.full !== 'true'); }
+      else if (act === 'style-reset') resetStyle();
       else if (act === 'sel-up') moveSel(-1);
       else if (act === 'sel-down') moveSel(1);
       else if (act === 'sel-dup') duplicateSel();
@@ -15282,6 +15330,10 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
       const field = event.target;
       if (field.id === 'websitePreviewPage') { st.page = field.value; st.sel = -1; st.scrollY = 0; mountStudioPreview(); refreshHistoryButtons(); refreshPanel(true); return; }
       if (field.dataset.selTag !== undefined) { setTag(field.value); return; }
+      if (field.dataset.selSize !== undefined) { setStyle('fontSize', field.value); return; }
+      if (field.dataset.selColor !== undefined) { setStyle('color', field.value); return; }
+      if (field.dataset.selSpace !== undefined) { setSpace(field.value); return; }
+      if (field.dataset.selRadius !== undefined) { setStyle('borderRadius', field.value); return; }
       if (field.dataset.selWidth !== undefined) { setWidth(field.value); return; }
       if (field.dataset.selBlank !== undefined) { setHref(undefined, field.checked); return; }
       if (field.dataset.selReplace !== undefined) { replaceSelImage(field.files[0]); return; }

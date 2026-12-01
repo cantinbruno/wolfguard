@@ -18977,6 +18977,15 @@ html:has(.agents-tool-panel[open]) {overflow: hidden}
 @media(max-width:1100px){.wb-studio{grid-template-columns:minmax(0,1fr)}}
 .wb-inspector input,.wb-inspector select,.wb-inspector textarea{font-weight:400}
 
+.wb-inspector select,.wb-studiobar select{color-scheme:dark}
+.wb-inspector select option,.wb-studiobar select option{background:#111a2c;color:#e8ecf5}
+.wb-studiobar select{min-width:260px;max-width:380px}
+.wb-crumbs{display:flex;flex-wrap:wrap;align-items:center;gap:2px;font-size:.75rem;color:var(--ui-muted)}
+.wb-crumbs button{padding:3px 7px;border:0;border-radius:6px;background:transparent;color:var(--ui-muted);font:inherit;cursor:pointer}.wb-crumbs button:hover{background:var(--wb-soft);color:var(--wb)}
+.wb-crumbs i{font-style:normal;opacity:.5}.wb-crumbs b{padding:3px 7px;border-radius:6px;background:var(--wb-soft);color:var(--wb);font-weight:600}
+.wb-colorrow{display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap}.wb-colorrow label{flex:1;min-width:130px}
+.wb-inspector input[type=color]{height:38px;padding:3px;cursor:pointer}
+
 /* css/agent-journal.css */
 /* A bounded journal: the latest observations stay in the machine's context. */
 #agentRecord-journal{display:flex;flex-direction:column;height:100%;min-height:0}
