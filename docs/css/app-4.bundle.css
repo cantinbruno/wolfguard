@@ -23641,6 +23641,9 @@ button.agents-alerts:focus-visible{outline:2px solid var(--agents-accent);outlin
 @media(max-width:640px){.agent-protection-hero{padding:16px;gap:12px}.agent-protection-hero-icon{width:42px;height:42px}.agent-protection-hero h3{font-size:1.125rem}}
 .agent-protection-controls>header>span{font-size:.8125rem;color:var(--ui-muted)}.agent-protection-controls .agent-compliance-state{display:flex;flex-direction:column;align-items:flex-end;gap:6px}
 
+.agent-protection-harden{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin:14px 0;padding:14px 16px;border:1px solid var(--ui-border,rgba(255,255,255,.12));border-radius:14px;background:rgba(255,255,255,.03)}
+.agent-protection-harden h4{margin:0 0 4px}.agent-protection-harden p{margin:0;max-width:62ch;font-size:.8125rem;line-height:1.5;color:var(--ui-muted)}
+
 /* css/users-management.css */
 /* One account workspace: directory, identity and permissions. */
 .users-manager{--users-accent:#adc8e8;min-width:0}

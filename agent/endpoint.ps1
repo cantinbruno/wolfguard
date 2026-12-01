@@ -45,7 +45,7 @@ if($Operation -eq 'harden'){
     Add-Step 'SmartScreen' {Set-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer' -Name SmartScreenEnabled -Value 'Warn';'activé'}
     Add-Step 'Contrôle de compte (UAC)' {$key='HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System';if((Get-ItemProperty -Path $key).EnableLUA -ne 1){Set-ItemProperty -Path $key -Name EnableLUA -Value 1;'activé (redémarrage requis)'}else{'déjà actif'}}
     @{ok=$true;steps=@($steps)}|ConvertTo-Json -Depth 4 -Compress
-  }catch{@{ok=$false;code=if($_.Exception.Message -eq 'ADMIN_REQUIRED'){'ADMIN_REQUIRED'}else{'ACTION_FAILED'};message=if($_.Exception.Message -eq 'ADMIN_REQUIRED'){'La protection complète nécessite les privilèges administrateur du service WolfGuard.'}else{'Windows n’a pas confirmé la configuration.'}}|ConvertTo-Json -Compress}
+  }catch{@{ok=$false;code=if($_.Exception.Message -eq 'ADMIN_REQUIRED'){'ADMIN_REQUIRED'}else{'ACTION_FAILED'};message=if($_.Exception.Message -eq 'ADMIN_REQUIRED'){'La protection complète nécessite les privilèges administrateur du service WolfGuard.'}else{'Windows n''a pas confirmé la configuration.'}}|ConvertTo-Json -Compress}
   exit
 }
 if($Operation -eq 'software'){
