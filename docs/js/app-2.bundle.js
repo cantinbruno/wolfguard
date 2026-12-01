@@ -14100,7 +14100,7 @@ const websiteWorkspace = (() => {
   let controller = null, session = 0, pollTimer = null, st = null, saveTimer = 0;
   const fresh = () => ({
     config: null, token: '', setup: false, info: null, pages: null, builds: [], head: null, tree: new Map(), versions: [],
-    cache: new Map(), docs: new Map(), drafts: new Map(), view: 'studio', sel: -1, scrollY: 0, focusText: false, closed: new Set(['Alignement', 'Ajouter après', 'Ajouter à la fin de la page']), find: '', replace: '', newPage: false, device: 'desktop', page: '', panel: 'element', filter: '',
+    cache: new Map(), docs: new Map(), drafts: new Map(), view: 'studio', sel: -1, scrollY: 0, focusText: false, closed: new Set(['Alignement', 'Ajouter après', 'Ajouter à la fin de la page', 'Images de la page', 'Code HTML']), find: '', replace: '', newPage: false, device: 'desktop', page: '', panel: 'element', filter: '',
     busy: '', status: '', failure: '', loading: 0, note: '', watchUntil: 0, previewKey: 0, seoLoaded: false, showSource: false
   });
 
@@ -14865,7 +14865,7 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
     if (!pages.includes(st.page)) st.page = pages.includes('index.html') ? 'index.html' : pages[0];
     const devices = [['desktop', 'Ordinateur'], ['tablet', 'Tablette'], ['mobile', 'Mobile']].map(([id, label]) => `<button type="button" class="wb-btn wb-small" data-device="${id}" aria-pressed="${st.device === id}">${label}</button>`).join('');
     const options = pageOptions();
-    const tabs = [['element', 'Élément', 'zap'], ['plan', 'Plan', 'menu'], ['texts', 'Textes', 'type'], ['images', 'Images', 'image'], ['settings', 'Page', 'seo'], ['code', 'Code', 'code']];
+    const tabs = [['element', 'Élément', 'zap'], ['plan', 'Plan', 'menu'], ['texts', 'Textes', 'type'], ['settings', 'Page', 'page']];
     return `<div class="wb-studio"><section class="wb-previewcol"><div class="wb-studiobar"><select id="websitePreviewPage" aria-label="Page affichée">${options}</select>
       <span class="wb-devices" role="group" aria-label="Taille de l’aperçu">${devices}</span>
       <span class="wb-tools"><button type="button" class="wb-btn wb-small wb-icon" data-act="undo-page" title="Annuler" aria-label="Annuler" ${canUndo() && !readOnlyEditing() ? '' : 'disabled'}>${ic('undo')}</button><button type="button" class="wb-btn wb-small wb-icon wb-flip" data-act="redo-page" title="Rétablir" aria-label="Rétablir" ${canRedo() && !readOnlyEditing() ? '' : 'disabled'}>${ic('undo')}</button></span></div>
@@ -14877,7 +14877,11 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
     if (!doc) return '<p class="wb-muted wb-pad">Chargement…</p>';
     if (st.panel === 'element') return elementHTML(doc);
     if (st.panel === 'plan') return planHTML(doc);
-    return panelHTML(doc);
+    if (st.panel === 'texts') return panelHTML(doc);
+    // "Page": search-engine settings, then this page's images and its HTML in collapsible cards.
+    const part = name => { const keep = st.panel; st.panel = name; const html = panelHTML(doc); st.panel = keep; return html; };
+    st.panel = 'settings';
+    return part('settings') + '<div class="wb-insp-section"><h4>Images de la page</h4>' + part('images') + '</div><div class="wb-insp-section"><h4>Code HTML</h4>' + part('code') + '</div>';
   }
   function foldSections(host) {
     for (const section of [...host.querySelectorAll('.wb-insp-section')]) {
@@ -14902,7 +14906,7 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
     foldSections(host);
     host.scrollTop = scroll;
     for (const button of document.querySelectorAll('[data-panel]')) button.setAttribute('aria-pressed', String(button.dataset.panel === st.panel));
-    if (st.panel === 'images') loadPageThumbs();
+    loadPageThumbs();
     if (st.focusText) { st.focusText = false; const field = $('[data-sel-text]'); if (field) { field.focus(); field.select(); } }
   }
 
@@ -15203,7 +15207,7 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
       <ol class="wb-versions">${st.versions.map((version, index) => `<li><span class="wb-avatar">${index === 0 ? ic('check') : esc((version.commit.author?.name || '?').slice(0, 1).toUpperCase())}</span><div><strong>${esc(version.commit.message.split('\n')[0])}</strong><small>${esc(date(version.commit.author?.date))} · ${esc(ago(version.commit.author?.date))}</small></div>${index === 0 ? '<span class="wb-tag" data-tone="good">en ligne</span>' : readOnly() ? '' : `<button type="button" class="wb-btn wb-small" data-restore="${esc(version.sha)}" data-when="${esc(date(version.commit.author?.date))}">${ic('undo')}Revenir ici</button>`}</li>`).join('')}</ol></section>`;
   }
 
-  const RAIL = [['studio', 'Aperçu', 'eye'], ['pages', 'Pages', 'page'], ['menu', 'Menu et pied de page', 'menu'], ['images', 'Images', 'image'], ['seo', 'Google', 'seo'], ['search', 'Rechercher et remplacer', 'type'], ['health', 'Contrôle du site', 'check'], ['versions', 'Versions', 'clock'], ['home', 'Tableau de bord', 'rocket']];
+  const RAIL = [['studio', 'Aperçu', 'eye'], ['pages', 'Pages', 'page'], ['menu', 'Menu et pied de page', 'menu'], ['images', 'Médias du site', 'image'], ['seo', 'Google', 'seo'], ['search', 'Rechercher et remplacer', 'type'], ['health', 'Contrôle du site', 'check'], ['versions', 'Versions', 'clock'], ['home', 'Tableau de bord', 'rocket']];
   const TOOLS = [['home', 'Tableau de bord', 'rocket'], ['pages', 'Toutes les pages', 'page'], ['menu', 'Menu et pied de page', 'menu'], ['images', 'Images', 'image'], ['seo', 'Google', 'seo'], ['search', 'Rechercher et remplacer', 'type'], ['health', 'Contrôle du site', 'check'], ['publish', 'Publier', 'rocket'], ['versions', 'Versions', 'clock']];
   function html() {
     if (!st.config || st.setup) return setupHTML();
@@ -15291,7 +15295,7 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
       if (data.color) { setStyle('color', data.color); return; }
       if (data.panel) { st.panel = data.panel; refreshPanel(true); return; }
       if (data.device) { st.device = data.device; const pane = $('.wb-previewpane'); if (pane) pane.dataset.device = data.device; for (const button of document.querySelectorAll('[data-device]')) button.setAttribute('aria-pressed', String(button.dataset.device === data.device)); return; }
-      if (data.pageImages) { st.page = data.pageImages; st.view = 'studio'; st.panel = 'images'; st.sel = -1; paint(); return; }
+      if (data.pageImages) { st.page = data.pageImages; st.view = 'studio'; st.panel = 'settings'; st.closed.delete('Images de la page'); st.sel = -1; paint(); return; }
       if (data.show) { attachThumb(target.closest('[data-load]'), data.show); return; }
       if (data.optimize) { optimizeImage(data.optimize); return; }
       if (data.deleteImage) {
