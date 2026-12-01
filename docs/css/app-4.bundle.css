@@ -18963,6 +18963,11 @@ html:has(.agents-tool-panel[open]) {overflow: hidden}
 .wb-assistant-body{flex:1;min-height:0;display:flex}.wb-assistant-body .wb-chat{flex:1;width:100%}
 @media(max-width:1100px){.wb-studio{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) 46vh}.wb-assistant{border-left:0;border-top:1px solid var(--wb-line)}}
 
+.wb-chattools{display:flex;gap:8px;flex-wrap:wrap}.wb-chattools [aria-pressed=true]{background:var(--wb-soft);color:var(--wb)}
+.wb-chatlist{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.wb-chatlist li{display:flex;gap:8px;align-items:stretch}.wb-chatlist li[data-current=true] .wb-chatopen{border-color:var(--workspace-website,#b79cff)}
+.wb-chatopen{flex:1;min-width:0;display:grid;gap:2px;text-align:left;padding:9px 12px;border:1px solid var(--wb-line);border-radius:10px;background:transparent;color:inherit;font:inherit;cursor:pointer}.wb-chatopen:hover{background:var(--wb-soft)}.wb-chatopen strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.wb-chatopen small{color:var(--ui-muted)}
+
 /* css/agent-journal.css */
 /* A bounded journal: the latest observations stay in the machine's context. */
 #agentRecord-journal{display:flex;flex-direction:column;height:100%;min-height:0}

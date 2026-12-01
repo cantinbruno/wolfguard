@@ -14100,7 +14100,7 @@ const websiteWorkspace = (() => {
   let controller = null, session = 0, pollTimer = null, st = null, saveTimer = 0, frameDoc = null;
   const fresh = () => ({
     config: null, token: '', setup: false, info: null, pages: null, builds: [], head: null, tree: new Map(), versions: [],
-    cache: new Map(), docs: new Map(), drafts: new Map(), view: 'studio', studioMode: 'browse', previewPage: 'index.html', chat: [], chatBusy: false, chatNeedsKey: false, chatAbort: null, lastRun: null, find: '', replace: '', newPage: false, device: 'desktop', page: '', panel: 'settings', filter: '',
+    cache: new Map(), docs: new Map(), drafts: new Map(), view: 'studio', studioMode: 'browse', previewPage: 'index.html', chat: [], chatBusy: false, chatNeedsKey: false, chatAbort: null, lastRun: null, chats: [], chatId: '', chatHistoryOpen: false, find: '', replace: '', newPage: false, device: 'desktop', page: '', panel: 'settings', filter: '',
     busy: '', status: '', failure: '', loading: 0, note: '', watchUntil: 0, previewKey: 0, seoLoaded: false, showSource: false
   });
 
@@ -14337,14 +14337,18 @@ const websiteWorkspace = (() => {
 
   // ---------- preview ----------
   // The page is shown with its stylesheet, images and shared menu inlined (scripts removed): the preview needs no network.
-  async function buildPreview(path) {
+  // A script that lets the isolated preview tell the application which link was clicked.
+  const PREVIEW_BRIDGE = "document.addEventListener('click',function(e){var a=e.target&&e.target.closest&&e.target.closest('a[href]');if(!a)return;e.preventDefault();parent.postMessage({wgLink:a.getAttribute('href')},'*');},true);";
+  async function buildPreview(path, {scripts = false} = {}) {
     const doc = await pageDoc(path);
     const clone = doc.cloneNode(true);
     const sources = [...doc.body.querySelectorAll(EDITABLE)].filter(node => [...node.childNodes].some(child => child.nodeType === 3 && child.textContent.trim()));
     const mirror = [...clone.body.querySelectorAll(EDITABLE)].filter(node => [...node.childNodes].some(child => child.nodeType === 3 && child.textContent.trim()));
     mirror.forEach((node, index) => node.setAttribute('data-wt', String(index)));
-    clone.querySelectorAll('script,canvas,noscript').forEach(node => node.remove());
-    for (const node of clone.querySelectorAll('*')) for (const attribute of [...node.attributes]) if (/^on/i.test(attribute.name)) node.removeAttribute(attribute.name);
+    if (!scripts) {
+      clone.querySelectorAll('script,canvas,noscript').forEach(node => node.remove());
+      for (const node of clone.querySelectorAll('*')) for (const attribute of [...node.attributes]) if (/^on/i.test(attribute.name)) node.removeAttribute(attribute.name);
+    } else clone.querySelectorAll('noscript').forEach(node => node.remove());
     const resolve = href => {
       try { const url = new URL(href, 'https://site.invalid/' + dirName(path) + (dirName(path) ? '/' : '')); return url.protocol === 'https:' && url.host === 'site.invalid' ? decodeURIComponent(url.pathname.slice(1)) : ''; } catch { return ''; }
     };
@@ -14363,9 +14367,27 @@ const websiteWorkspace = (() => {
       if (target && exists(target) && IMAGE_EXT.has(ext(target))) { try { image.setAttribute('src', await readDataUrl(target)); } catch { image.removeAttribute('src'); } } else if (!/^data:/.test(image.getAttribute('src') || '')) image.removeAttribute('src');
       image.removeAttribute('srcset'); image.setAttribute('loading', 'eager');
     }));
-    clone.querySelectorAll('script,canvas,noscript').forEach(node => node.remove());
-    for (const node of clone.querySelectorAll('*')) for (const attribute of [...node.attributes]) if (/^on/i.test(attribute.name)) node.removeAttribute(attribute.name);
+    if (!scripts) {
+      clone.querySelectorAll('script,canvas,noscript').forEach(node => node.remove());
+      for (const node of clone.querySelectorAll('*')) for (const attribute of [...node.attributes]) if (/^on/i.test(attribute.name)) node.removeAttribute(attribute.name);
+    } else {
+      // The site's own scripts run (wallpaper, animations) inside an isolated, network-less frame; third-party scripts are dropped.
+      const deferred = [];
+      for (const script of [...clone.querySelectorAll('script')]) {
+        const src = script.getAttribute('src');
+        if (src === null) continue;
+        const target = resolve(src);
+        if (!target || !exists(target) || !['js', 'mjs'].includes(ext(target))) { script.remove(); continue; }
+        const inline = clone.createElement('script');
+        if (script.getAttribute('type')) inline.setAttribute('type', script.getAttribute('type'));
+        try { inline.textContent = (await readText(target)).replace(/<\/script/gi, '<\\/script'); } catch { script.remove(); continue; }
+        if (script.hasAttribute('defer') || script.getAttribute('type') === 'module') { script.remove(); deferred.push(inline); } else script.replaceWith(inline);
+      }
+      for (const node of deferred) clone.body.append(node);
+      const bridge = clone.createElement('script'); bridge.textContent = PREVIEW_BRIDGE; clone.head.prepend(bridge);
+    }
     const style = clone.createElement('style');
+    if (scripts) { style.textContent = 'html{scroll-behavior:auto}'; clone.head.append(style); return {html: serialize(clone), sources}; }
     style.textContent = '[class*="wt-in"],[class*="reveal"],[data-animate]{opacity:1!important;transform:none!important;animation:none!important}html{scroll-behavior:auto}[data-wt]{cursor:text}[data-wt]:hover{outline:1px dashed #b79cff;outline-offset:2px}[data-wt][contenteditable=true]{outline:2px solid #b79cff!important;outline-offset:3px;background:rgba(183,156,255,.12)}a{pointer-events:auto}';
     clone.head.append(style);
     return {html: serialize(clone), sources};
@@ -14774,11 +14796,51 @@ const websiteWorkspace = (() => {
   const blocksOf = doc => [...doc.body.querySelectorAll(EDITABLE)].filter(node => [...node.childNodes].some(child => child.nodeType === 3 && child.textContent.trim()));
   const shortText = (value, max) => { const text = String(value || '').replace(/\s+/g, ' ').trim(); return text.length > max ? text.slice(0, max - 1) + '…' : text; };
 
+  // Conversations are kept (encrypted with the rest of the settings) so they are still there next time.
+  const CHATS_KEY = 'website.chats';
+  async function loadChats() {
+    const record = await get('settings', CHATS_KEY);
+    return Array.isArray(record?.value?.items) ? record.value.items.filter(item => item && typeof item.id === 'string' && Array.isArray(item.messages)) : [];
+  }
+  let chatSaveTimer = 0;
+  function persistChat() {
+    clearTimeout(chatSaveTimer);
+    chatSaveTimer = setTimeout(async () => {
+      if (!st || !st.chat.length) return;
+      if (!st.chatId) st.chatId = crypto.randomUUID();
+      const messages = st.chat.slice(-80).map(message => ({role: message.role, text: String(message.text || '').slice(0, 1500), ...(message.error ? {error: true} : {}), ...(message.changes ? {changes: message.changes.slice(0, 20)} : {})}));
+      const item = {id: st.chatId, title: shortText(st.chat.find(message => message.role === 'user')?.text || 'Conversation', 60), at: Date.now(), messages};
+      st.chats = [item, ...st.chats.filter(chat => chat.id !== item.id)].slice(0, 30);
+      try { await put('settings', {key: CHATS_KEY, value: {items: st.chats}}); } catch { /* the conversation just is not kept */ }
+    }, 300);
+  }
+  async function saveChatList() { try { await put('settings', {key: CHATS_KEY, value: {items: st.chats}}); } catch { /* ignore */ } }
+  function openChat(id) {
+    const chat = st.chats.find(item => item.id === id);
+    if (!chat || st.chatBusy) return;
+    st.chat = chat.messages.map(message => ({...message})); st.chatId = chat.id; st.chatHistoryOpen = false; st.lastRun = null;
+    redrawAssistant();
+  }
+  function newChat() {
+    if (st.chatBusy) return;
+    st.chat = []; st.chatId = ''; st.chatHistoryOpen = false; st.lastRun = null;
+    redrawAssistant();
+  }
+  function deleteChat(id) {
+    st.chats = st.chats.filter(item => item.id !== id);
+    if (st.chatId === id) { st.chat = []; st.chatId = ''; }
+    saveChatList(); redrawAssistant();
+  }
+  function historyHTML() {
+    if (!st.chats.length) return '<p class="wb-muted">Aucune conversation enregistrée pour le moment.</p>';
+    return '<ul class="wb-chatlist">' + st.chats.map(chat => `<li data-current="${chat.id === st.chatId}"><button type="button" class="wb-chatopen" data-chat-open="${esc(chat.id)}"><strong>${esc(chat.title)}</strong><small>${esc(date(chat.at))} · ${chat.messages.filter(message => message.role === 'user').length} demande(s)</small></button><button type="button" class="wb-btn wb-small wb-icon" data-chat-del="${esc(chat.id)}" title="Supprimer cette conversation" aria-label="Supprimer cette conversation">${ic('trash')}</button></li>`).join('') + '</ul>';
+  }
   function assistantHTML() {
     if (!cloudReady()) return '<p class="wb-muted wb-pad">Connecte-toi à ton compte WolfGuard pour utiliser l’assistant.</p>';
     if (readOnlyEditing()) return '<p class="wb-muted wb-pad">Ton compte ne peut pas modifier le site.</p>';
-    const log = st.chat.length ? st.chat.map(chatBubble).join('') : `<p class="wb-muted">Demande ce que tu veux, comme à un collègue : il lit les pages, les modifie, en crée, cherche et remplace, vérifie les liens. Il ne touche qu’à ce site, tu vois le résultat dans l’aperçu et tu peux tout annuler. Il ne publie jamais seul.</p><div class="wb-chips">${SUGGESTIONS.map(text => `<button type="button" class="wb-chip" data-suggest="${esc(text)}">${esc(text)}</button>`).join('')}</div>`;
-    return `<div class="wb-chat"><div class="wb-chatlog" id="websiteChatLog">${log}</div>
+    const tools = `<div class="wb-chattools"><button type="button" class="wb-btn wb-small" data-act="chat-history" aria-pressed="${st.chatHistoryOpen}">${ic('clock')}Historique${st.chats.length ? ' (' + st.chats.length + ')' : ''}</button><button type="button" class="wb-btn wb-small" data-act="chat-new" ${st.chatBusy ? 'disabled' : ''}>${ic('plus')}Nouvelle conversation</button></div>`;
+    const log = st.chatHistoryOpen ? historyHTML() : st.chat.length ? st.chat.map(chatBubble).join('') : `<p class="wb-muted">Demande ce que tu veux, comme à un collègue : il lit les pages, les modifie, en crée, cherche et remplace, vérifie les liens. Il ne touche qu’à ce site, tu vois le résultat dans l’aperçu et tu peux tout annuler. Il ne publie jamais seul.</p><div class="wb-chips">${SUGGESTIONS.map(text => `<button type="button" class="wb-chip" data-suggest="${esc(text)}">${esc(text)}</button>`).join('')}</div>`;
+    return `<div class="wb-chat">${tools}<div class="wb-chatlog" id="websiteChatLog">${log}</div>
       ${st.chatNeedsKey ? `<form id="websiteChatKey" class="wb-card"><p class="wb-muted">L’assistant utilise le service IA gratuit de WolfGuard (Groq). ${WolfGuardCloud.isAdmin?.() ? 'Colle ta clé API Groq (elle est chiffrée côté serveur).' : 'Demande à l’administrateur d’enregistrer la clé API.'}</p>${WolfGuardCloud.isAdmin?.() ? `<input id="websiteChatKeyInput" type="password" required autocomplete="off" spellcheck="false" placeholder="gsk_…"><button type="submit" class="wb-btn wb-small wb-primary">Enregistrer</button>` : ''}</form>` : ''}
       <form id="websiteChatForm" class="wb-chatform"><textarea id="websiteChatInput" rows="2" maxlength="600" placeholder="Ex. Crée une page « Tarifs » avec une phrase d’introduction" ${st.chatBusy ? 'disabled' : ''}></textarea>
       ${st.chatBusy ? `<button type="button" class="wb-btn" data-act="stop-agent">Arrêter</button>` : `<button type="submit" class="wb-btn wb-primary">Envoyer</button>`}</form></div>`;
@@ -14815,7 +14877,7 @@ const websiteWorkspace = (() => {
     for (const [path, text] of run.snapshots) restoreDoc(path, text);
     st.lastRun = null;
     for (const message of st.chat) message.undo = false;
-    st.chat.push({role: 'ai', text: 'Tout est annulé : le site est revenu comme avant cette demande.'});
+    st.chat.push({role: 'ai', text: 'Tout est annulé : le site est revenu comme avant cette demande.'}); persistChat();
     if (!pagePaths().includes(st.page) && st.view === 'editor') st.view = 'pages';
     st.previewKey++; $('#websiteFrame')?.removeAttribute('srcdoc'); paint(); setTimeout(paintChat, 0);
   }
@@ -14938,6 +15000,7 @@ const websiteWorkspace = (() => {
     const thread = [{role: 'user', content: (INSTRUCTIONS + context + '\nDEMANDE : ' + request).slice(0, 2990)}];
     const run = {snapshots: new Map(), touched: new Set(), changes: [], edits: 0};
     st.chat.push({role: 'user', text: request});
+    st.chatHistoryOpen = false;
     st.chatBusy = true; st.chatNeedsKey = false; st.chatAbort = new AbortController();
     const box = $('#websiteChatInput'); if (box) { box.value = ''; box.blur(); }
     redrawAssistant();
@@ -14981,7 +15044,8 @@ const websiteWorkspace = (() => {
         say(error.message || 'L’assistant est indisponible.', {error: true, ...(run.touched.size ? {changes: run.changes.slice(0, 30), undo: true} : {})});
       }
     } finally {
-      st.chatBusy = false; st.chatAbort = null;
+      st.chatBusy = false; st.chatAbort = null; st.chatHistoryOpen = false;
+      persistChat();
       if (live()) {
         if (run.touched.has(st.page)) dropPreviews();
         if (st.view === 'studio') { redrawAssistant(); if (!$('#websiteSiteFrame')?.srcdoc) mountStudioPreview(); refreshHistoryButtons(); }
@@ -15031,28 +15095,37 @@ const websiteWorkspace = (() => {
     const clean = target.replace(/\/+$/, ''), known = new Set(pagePaths());
     return [target, clean + '.html', (clean ? clean + '/' : '') + 'index.html'].find(candidate => known.has(candidate)) || null;
   }
+  let previewListener = null;
+  // "Naviguer" shows the site as it runs (its own scripts, isolated in a sandbox); "Modifier un texte" shows an editable, script-free copy.
   async function mountStudioPreview() {
-    const frame = $('#websiteSiteFrame');
-    if (!frame || !st.page) return;
-    const key = ++st.previewKey, path = st.page;
+    const old = $('#websiteSiteFrame');
+    if (!old || !st.page) return;
+    const key = ++st.previewKey, path = st.page, scripted = st.studioMode !== 'edit' || readOnlyEditing();
+    if (previewListener) { window.removeEventListener('message', previewListener); previewListener = null; }
     const label = $('#websitePreviewState');
     if (label) { label.hidden = false; label.textContent = 'Préparation de l’aperçu…'; }
     let result;
-    try { result = await buildPreview(path); } catch (error) { const state = $('#websitePreviewState'); if (state) { state.hidden = false; state.textContent = 'Aperçu impossible : ' + error.message; } return; }
+    try { result = await buildPreview(path, {scripts: scripted}); } catch (error) { const state = $('#websitePreviewState'); if (state) { state.hidden = false; state.textContent = 'Aperçu impossible : ' + error.message; } return; }
     if (key !== st.previewKey || !live() || st.view !== 'studio') return;
     editable = result.sources;
-    frame.onload = () => {
-      const state = $('#websitePreviewState'); if (state) state.hidden = true;
-      if (st.studioMode === 'edit' && !readOnlyEditing()) { attachEditing(frame, path); return; }
-      frame.contentDocument?.addEventListener('click', event => {
-        const link = event.target.closest?.('a[href]');
-        if (!link) return;
-        event.preventDefault();
-        const next = pageForLink(path, link.getAttribute('href'));
+    const frame = document.createElement('iframe');
+    frame.id = 'websiteSiteFrame'; frame.title = 'Aperçu du site'; frame.referrerPolicy = 'no-referrer';
+    if (scripted) {
+      frame.setAttribute('sandbox', 'allow-scripts');
+      frame.dataset.scripted = '1';
+      previewListener = event => {
+        if (event.source !== frame.contentWindow || typeof event.data?.wgLink !== 'string') return;
+        const next = pageForLink(st.page, event.data.wgLink);
         if (next) { st.page = next; const select = $('#websitePreviewPage'); if (select) select.value = next; mountStudioPreview(); refreshHistoryButtons(); }
-      }, true);
-    };
-    frame.srcdoc = result.html;
+      };
+      window.addEventListener('message', previewListener);
+      frame.onload = () => { const state = $('#websitePreviewState'); if (state) state.hidden = true; frame.contentWindow?.postMessage({wgHtml: result.html}, '*'); };
+      frame.src = 'browser/site-preview.html';
+    } else {
+      frame.onload = () => { const state = $('#websitePreviewState'); if (state) state.hidden = true; attachEditing(frame, path); };
+      frame.srcdoc = result.html;
+    }
+    old.replaceWith(frame);
   }
 
   // ---------- views ----------
@@ -15286,6 +15359,8 @@ const websiteWorkspace = (() => {
       if (data.panel) { st.panel = data.panel; refreshPanel(); return; }
       if (data.device) { st.device = data.device; const pane = $('.wb-previewpane'); if (pane) pane.dataset.device = data.device; for (const button of document.querySelectorAll('[data-device]')) button.setAttribute('aria-pressed', String(button.dataset.device === data.device)); return; }
       if (data.mode) { st.studioMode = data.mode; for (const button of document.querySelectorAll('[data-mode]')) button.setAttribute('aria-pressed', String(button.dataset.mode === data.mode)); mountStudioPreview(); return; }
+      if (data.chatOpen) { openChat(data.chatOpen); return; }
+      if (data.chatDel) { deleteChat(data.chatDel); return; }
       if (data.suggest) { askAssistant(data.suggest); return; }
       if (data.pageImages) { st.page = data.pageImages; st.view = 'editor'; st.panel = 'images'; paint(); return; }
       if (data.show) { attachThumb(target.closest('[data-load]'), data.show); return; }
@@ -15307,6 +15382,8 @@ const websiteWorkspace = (() => {
       else if (act === 'new-page') { st.view = 'pages'; st.newPage = true; paint(); $('#websiteNewTitle')?.focus(); }
       else if (act === 'cancel-new') { st.newPage = false; paint(); }
       else if (act === 'toggle-full') { const split = $('.wb-split'); if (split) split.dataset.full = String(split.dataset.full !== 'true'); }
+      else if (act === 'chat-history') { st.chatHistoryOpen = !st.chatHistoryOpen; redrawAssistant(); }
+      else if (act === 'chat-new') newChat();
       else if (act === 'undo-run') undoRun();
       else if (act === 'stop-agent') st.chatAbort?.abort();
       else if (act === 'undo-page') stepHistory(-1);
@@ -15451,9 +15528,10 @@ const websiteWorkspace = (() => {
     if (mine !== session || !live()) return;
     $('#websiteRoot').removeAttribute('aria-busy');
     if (!st.config) { paint(); return; }
+    try { st.chats = await loadChats(); if (st.chats[0]) { st.chatId = st.chats[0].id; st.chat = st.chats[0].messages.map(message => ({...message})); } } catch { st.chats = []; }
     await loadSite();
   }
-  function reset() { controller?.abort(); controller = null; clearTimeout(pollTimer); clearTimeout(saveTimer); if (st) st.token = ''; }
+  function reset() { if (previewListener) { window.removeEventListener('message', previewListener); previewListener = null; } controller?.abort(); controller = null; clearTimeout(pollTimer); clearTimeout(saveTimer); if (st) st.token = ''; }
   window.addEventListener('beforeunload', event => { if (st && st.drafts.size) { event.preventDefault(); event.returnValue = ''; } });
   return {render, reset};
 })();
