@@ -47,8 +47,7 @@ test('confirmed recovery retains the observation in the journal and closes its o
     assert.equal((await s.agentAPI('edr/report',report,agent)).status,200);queue.acknowledge(report.events);
     summary=await(await s.api('edr',undefined,s.owner.token)).json();assert.equal(summary.endpoints[0].alerts,0);
     const journal=await(await s.api('edr/events?agentId='+agent.id,undefined,s.owner.token)).json();
-    assert.equal(journal.events.length,2);assert.ok(journal.events.every(event=>event.status==='info'));
-    assert.ok(journal.events[0].occurredAt>journal.events[1].occurredAt);
+    assert.equal(journal.events.length,1,'the closed incident stays as one line, no extra recovery line');assert.ok(journal.events.every(event=>event.status==='info'));
   }finally{s.env.DB.db.close();}
 });
 
@@ -141,5 +140,20 @@ test('initial invitation profiles are retained, while delegated account managers
     assert.equal((await s.api('users/permissions',{id:added.user.id,revision:2,policy:profilePolicy('full')},delegate.token)).status,403);
     const users=await(await s.api('users',undefined,s.owner.token)).json();assert.ok(users.users.every(row=>Number.isSafeInteger(row.sessions)));
     const personal=profilePolicy('reader');assert.ok(can({role:'member',permissions:personal},'vault.secrets'));assert.ok(!can({role:'member',permissions:personal},'vault.all'));
+  }finally{s.env.DB.db.close();}
+});
+
+test('the journal keeps security events only: routine information lines are not stored',async()=>{
+  const s=await fixture();try{
+    const agent=await s.pair();
+    const at=s.clock();
+    const report=snapshot(s.clock());
+    report.events=[
+      {id:'routine-1',occurredAt:at,provider:'WolfGuard · agent',title:'Agent relancé après un arrêt',detail:'x',resource:'',status:'info',severity:'low'},
+      {id:'alert-1',occurredAt:at,provider:'Antivirus',title:'Menace détectée',detail:'x',resource:'C:/Temp/malware.exe',status:'alert',severity:'high'}
+    ];
+    assert.equal((await s.agentAPI('edr/report',report,agent)).status,200);
+    const journal=await(await s.api('edr/events?agentId='+agent.id,undefined,s.owner.token)).json();
+    assert.equal(journal.events.length,1);assert.equal(journal.events[0].status,'alert');
   }finally{s.env.DB.db.close();}
 });

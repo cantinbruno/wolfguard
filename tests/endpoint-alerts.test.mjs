@@ -16,9 +16,8 @@ test('confirmed disabled protections produce one queued alert, preserved until r
   assert.deepEqual(queue.observe(snapshot(now+3,{firewall:'disabled'})),[]);
   assert.deepEqual(queue.observe(snapshot(now+4,{firewall:'unknown'})),[]);
   const restored=queue.observe(snapshot(now+5));
-  assert.equal(restored.length,2);assert.ok(restored.every(row=>row.status==='info'));
+  assert.equal(restored.length,1,'the incident is closed in place: no separate recovery line');assert.ok(restored.every(row=>row.status==='info'));
   assert.equal(restored[0].id,first[0].id);assert.match(restored[0].detail,/Rétablissement confirmé/);
-  assert.equal(restored[1].occurredAt,now+5);
   queue.acknowledge(restored);
   const next=queue.observe(snapshot(now+6,{firewall:'disabled'}));
   assert.notEqual(next[0].id,first[0].id);
@@ -48,5 +47,5 @@ test('WolfGuard engine errors are observed without treating an intentional pause
   const alert=queue.observe(snapshot(now+1,{wolfguardAntivirus:{installed:true,enabled:true,state:'error'}}));
   assert.equal(alert.length,1);assert.match(alert[0].title,/WolfGuard/);queue.acknowledge(alert);
   assert.deepEqual(queue.observe(snapshot(now+2,{wolfguardAntivirus:{installed:true,enabled:true,state:'scanning'}})),[]);
-  assert.equal(queue.observe(snapshot(now+3,{wolfguardAntivirus:{installed:true,enabled:true,state:'ready'}})).length,2);
+  assert.equal(queue.observe(snapshot(now+3,{wolfguardAntivirus:{installed:true,enabled:true,state:'ready'}})).length,1);
 });
