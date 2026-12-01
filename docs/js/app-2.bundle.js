@@ -14265,6 +14265,7 @@ const websiteWorkspace = (() => {
   };
   function updateBar() {
     const count = draftCount();
+    for (const button of document.querySelectorAll('[data-discard]')) button.hidden = !count || !!st.busy;
     for (const badge of document.querySelectorAll('[data-pub-count]')) { badge.textContent = String(count); badge.hidden = !count; }
     const bar = $('#websiteBar');
     if (!bar) return;
@@ -15202,6 +15203,7 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
       <ol class="wb-versions">${st.versions.map((version, index) => `<li><span class="wb-avatar">${index === 0 ? ic('check') : esc((version.commit.author?.name || '?').slice(0, 1).toUpperCase())}</span><div><strong>${esc(version.commit.message.split('\n')[0])}</strong><small>${esc(date(version.commit.author?.date))} · ${esc(ago(version.commit.author?.date))}</small></div>${index === 0 ? '<span class="wb-tag" data-tone="good">en ligne</span>' : readOnly() ? '' : `<button type="button" class="wb-btn wb-small" data-restore="${esc(version.sha)}" data-when="${esc(date(version.commit.author?.date))}">${ic('undo')}Revenir ici</button>`}</li>`).join('')}</ol></section>`;
   }
 
+  const RAIL = [['studio', 'Aperçu', 'eye'], ['pages', 'Pages', 'page'], ['menu', 'Menu et pied de page', 'menu'], ['images', 'Images', 'image'], ['seo', 'Google', 'seo'], ['search', 'Rechercher et remplacer', 'type'], ['health', 'Contrôle du site', 'check'], ['versions', 'Versions', 'clock'], ['home', 'Tableau de bord', 'rocket']];
   const TOOLS = [['home', 'Tableau de bord', 'rocket'], ['pages', 'Toutes les pages', 'page'], ['menu', 'Menu et pied de page', 'menu'], ['images', 'Images', 'image'], ['seo', 'Google', 'seo'], ['search', 'Rechercher et remplacer', 'type'], ['health', 'Contrôle du site', 'check'], ['publish', 'Publier', 'rocket'], ['versions', 'Versions', 'clock']];
   function html() {
     if (!st.config || st.setup) return setupHTML();
@@ -15210,15 +15212,15 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
     const inTools = st.view !== 'studio';
     const banner = readOnlyEditing() ? `<p class="wb-banner">${ic('plug')}Lecture seule : ton compte peut consulter le site mais pas le modifier.</p>` : !allowed('website.publish') ? `<p class="wb-banner">${ic('plug')}Tu peux préparer des modifications, mais ton compte n’a pas le droit de publier.</p>` : readOnly() ? `<p class="wb-banner">${ic('plug')}Il manque le jeton GitHub pour publier : tu peux déjà tout modifier et voir le résultat. <a href="${esc(tokenLink())}" target="_blank" rel="noopener noreferrer">Créer un jeton</a></p>` : '';
     return `<div class="wb" data-view="${st.view}"><header class="wb-top"><div class="wb-brand"><span class="wb-logo">${workspaceSectionIcon('website')}</span><div><span class="wb-eyebrow">SITE WEB</span><h1>${esc(st.pages?.cname || st.config.repo)}</h1></div></div>
-      <nav class="wb-topnav" aria-label="Site web"><button type="button" class="wb-btn" data-view="studio" aria-current="${st.view === 'studio'}">${ic('eye')}Aperçu</button>
-      <details class="wb-more"><summary class="wb-btn" aria-current="${inTools}">${ic('menu')}Outils</summary><div class="wb-morelist">${TOOLS.map(([id, label, icon]) => `<button type="button" data-view="${id}" aria-current="${st.view === id || (id === 'pages' && st.view === 'editor')}">${ic(icon)}${label}</button>`).join('')}<hr><button type="button" data-act="connect">${ic('plug')}Changer le jeton GitHub</button></div></details></nav>
+
       <div class="wb-top-actions"><span class="wb-pill" data-tone="${tone}">${esc(status ? ({built: 'En ligne', building: 'Mise en ligne…', errored: 'Erreur'})[status] || '—' : 'État inconnu')}</span>
       ${st.pages?.html_url ? `<a class="wb-btn" href="${esc(st.pages.html_url)}" target="_blank" rel="noopener noreferrer">${ic('external')}Site en ligne</a>` : ''}
       <button type="button" class="wb-btn wb-icon" data-act="refresh" title="Actualiser" aria-label="Actualiser" ${st.busy ? 'disabled' : ''}>${ic('refresh')}</button>
       ${st.config.readOnly ? `<button type="button" class="wb-btn" data-act="connect">${ic('plug')}Connecter GitHub</button>` : ''}
+      <button type="button" class="wb-btn" data-act="discard-all" data-discard hidden>${ic('undo')}Annuler les modifications</button>
       <button type="button" class="wb-btn wb-primary" data-view="publish" data-pub-btn>${ic('rocket')}Publier <b class="wb-badge" data-pub-count hidden></b></button></div></header>
-      <div class="wb-body wb-norail">
-      <main class="wb-main" id="websiteMain" data-view="${st.view}">${inTools ? `<button type="button" class="wb-btn wb-small wb-backstudio" data-view="studio">${ic('back')}Retour à l’aperçu</button>` : ''}${banner}
+      <div class="wb-body wb-slimrail"><nav class="wb-rail wb-rail-slim" aria-label="Sections du site">${RAIL.map(([id, label, icon]) => `<button type="button" data-view="${id}" title="${label}" aria-label="${label}" aria-current="${st.view === id}">${ic(icon)}<span>${label.split(' ')[0]}</span></button>`).join('')}${st.config.readOnly ? `<button type="button" data-act="connect" title="Connecter GitHub" aria-label="Connecter GitHub" class="wb-rail-end">${ic('plug')}<span>Jeton</span></button>` : ''}</nav>
+      <main class="wb-main" id="websiteMain" data-view="${st.view}">${banner}
       ${st.status ? `<p class="wb-ok" role="status">${esc(st.status)}</p>` : ''}${st.failure ? `<p class="wb-error" role="alert">${esc(st.failure)}</p>` : ''}${st.busy ? `<div class="wb-progress" aria-hidden="true"></div><p class="wb-muted" role="status">${esc(st.busy)}</p>` : ''}${body}</main></div></div>`;
   }
 
@@ -15304,7 +15306,7 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
       if (act === 'back-pages') { st.view = 'pages'; paint(); }
       else if (act === 'refresh') { if (draftCount() && !await appConfirm('Actualiser recharge le site : tes modifications en attente seront conservées. Continuer ?', {title: 'Actualiser', confirmLabel: 'Actualiser'})) return; st.cache.clear(); const keep = new Map(st.drafts); st.docs.clear(); await loadSite(); st.drafts = keep; paint(); }
       else if (act === 'publish') { if (draftCount() && !st.busy) await publish(); }
-      else if (act === 'discard-all') { if (await appConfirm('Annuler toutes les modifications en attente ? Le site publié ne change pas.', {title: 'Tout annuler', confirmLabel: 'Tout annuler', danger: true})) { st.drafts.clear(); st.docs.clear(); paint(); } }
+      else if (act === 'discard-all') { if (await appConfirm('Annuler toutes les modifications en attente ? Le site publié ne change pas.', {title: 'Tout annuler', confirmLabel: 'Tout annuler', danger: true})) { st.drafts.clear(); st.docs.clear(); history.clear(); st.sel = -1; st.scrollY = 0; st.status = 'Modifications annulées : le site est revenu comme en ligne.'; paint(); } }
       else if (act === 'sitemap') regenerateSitemap();
       else if (act === 'new-page') { st.view = 'pages'; st.newPage = true; paint(); $('#websiteNewTitle')?.focus(); }
       else if (act === 'cancel-new') { st.newPage = false; paint(); }
