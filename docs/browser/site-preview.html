@@ -10,7 +10,7 @@
 <body>
 <script>
 let frame = null;
-const FROM_PAGE = ['wgSelect', 'wgText', 'wgScrollTo', 'html'], FROM_SITE = ['wgLink', 'wgSelect', 'wgInput', 'wgScroll', 'wgReady', 'html'];
+const FROM_PAGE = ['wgSelect', 'wgText', 'wgScrollTo', 'html'], FROM_SITE = ['wgLink', 'wgSelect', 'wgInput', 'wgScroll', 'wgReady', 'wgMove', 'wgShared', 'html'];
 const allowed = (data, keys) => data && typeof data === 'object' && Object.keys(data).length <= 3 && Object.keys(data).every(key => keys.includes(key));
 addEventListener('message', event => {
   if (event.source === parent) {

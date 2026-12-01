@@ -14172,7 +14172,7 @@ const websiteWorkspace = (() => {
   let controller = null, session = 0, pollTimer = null, st = null, saveTimer = 0;
   const fresh = () => ({
     config: null, token: '', setup: false, info: null, pages: null, builds: [], head: null, tree: new Map(), versions: [],
-    cache: new Map(), docs: new Map(), drafts: new Map(), view: 'studio', versionNames: {}, tokenProblem: false, sel: -1, scrollY: 0, focusText: false, closed: new Set(['Alignement', 'Ajouter après', 'Ajouter à la fin de la page', 'Images de la page', 'Code HTML']), find: '', replace: '', newPage: false, device: 'desktop', page: '', panel: 'element', filter: '',
+    cache: new Map(), docs: new Map(), drafts: new Map(), view: 'studio', versionNames: {}, clip: '', tokenProblem: false, sel: -1, scrollY: 0, focusText: false, closed: new Set(['Alignement', 'Ajouter après', 'Ajouter à la fin de la page', 'Images de la page', 'Code HTML']), find: '', replace: '', newPage: false, device: 'desktop', page: '', panel: 'element', filter: '',
     busy: '', status: '', failure: '', loading: 0, note: '', watchUntil: 0, previewKey: 0, seoLoaded: false, showSource: false
   });
 
@@ -14529,7 +14529,10 @@ const websiteWorkspace = (() => {
     return st.docs.get(path);
   }
   const sharedHtml = doc => doc.body.innerHTML.replace(/\n\s*\n\s*\n/g, '\n\n').trim() + '\n';
+  let menuRefresh = 0;
+  function refreshAfterMenu() { clearTimeout(menuRefresh); menuRefresh = setTimeout(() => { if (st.view === 'studio') { dropPreviews(); mountStudioPreview(); } }, 900); }
   function saveShared(file, label) {
+    refreshAfterMenu();
     const path = 'includes/' + file;
     setDraft(path, {kind: 'text', text: sharedHtml(st.docs.get(path))}, label);
   }
@@ -14645,7 +14648,7 @@ const websiteWorkspace = (() => {
     if (canonical) canonical.setAttribute('href', canonical.getAttribute('href').replace(/[^/]*$/, '') + baseName(target));
     for (const selector of ['meta[property="og:url"]']) doc.querySelector(selector)?.setAttribute('content', canonical?.getAttribute('href') || '');
     setFacts(doc, {title: opts.title || 'Nouvelle page', description: ''});
-    if (opts.blank) { const main = doc.querySelector('main') || doc.querySelector('#content, .content, article'); if (main) main.innerHTML = '<h1>' + escapeHtml(opts.title || 'Nouvelle page') + '</h1>\n<p>Écris ici le contenu de ta page.</p>'; }
+    if (opts.blank) { const main = doc.querySelector('main') || doc.querySelector('#content, .content, article'); if (main) { const make = (PAGE_TEMPLATES.find(row => row[0] === opts.kind) || PAGE_TEMPLATES[0])[2]; main.innerHTML = make(escapeHtml(opts.title || 'Nouvelle page')); fillButtons(doc, main); } }
     st.docs.set(target, doc);
     pushHistory(target, serialize(doc));
     setDraft(target, {kind: 'text', text: serialize(doc)}, '');
@@ -14741,7 +14744,8 @@ const websiteWorkspace = (() => {
       <p class="wb-muted">La page reprend le style, le menu et le pied de page d’une page du même dossier. Tu écris ensuite directement dans l’aperçu.</p>
       <div class="wb-grid2"><label>Titre de la page<input id="websiteNewTitle" required maxlength="120" placeholder="Ex. Nos tarifs"></label>
       <label>Adresse <small>(lettres, chiffres, tirets)</small><input id="websiteNewName" required maxlength="60" placeholder="nos-tarifs"></label></div>
-      <label>Où la ranger ?<select id="websiteNewFolder">${folders.map(([folder, label]) => `<option value="${esc(folder)}">${esc(label)}</option>`).join('')}</select></label>
+      <div class="wb-grid2"><label>Où la ranger ?<select id="websiteNewFolder">${folders.map(([folder, label]) => `<option value="${esc(folder)}">${esc(label)}</option>`).join('')}</select></label>
+      <label>Modèle de page<select id="websiteNewTemplate">${PAGE_TEMPLATES.map(([id, label]) => `<option value="${id}">${label}</option>`).join('')}</select></label></div>
       <div class="wb-row"><button type="submit" class="wb-btn wb-primary">${ic('plus')}Créer la page</button><button type="button" class="wb-btn" data-act="cancel-new">Annuler</button></div></form>`;
   }
   async function createPage(event) {
@@ -14751,7 +14755,7 @@ const websiteWorkspace = (() => {
     const template = inFolder.find(path => !/(^|\/)index\.html$/.test(path)) || inFolder[0];
     if (!template || !title) return;
     st.newPage = false;
-    await duplicatePage(template, name, {title, blank: true});
+    await duplicatePage(template, name, {title, blank: true, kind: $('#websiteNewTemplate')?.value || 'blank'});
   }
 
   // ---------- search and replace across the whole site ----------
@@ -14797,9 +14801,9 @@ const websiteWorkspace = (() => {
       <div class="wb-row">${readOnlyEditing() ? '' : `<button type="button" class="wb-btn wb-primary" data-act="new-page">${ic('plus')}Nouvelle page</button>`}<button type="button" class="wb-btn" data-view="studio">${ic('eye')}Aperçu et modification</button><button type="button" class="wb-btn" data-view="pages">${ic('page')}Modifier une page</button>${pending ? `<button type="button" class="wb-btn wb-primary" data-view="publish">${ic('rocket')}Publier (${pending})</button>` : ''}</div></section>
       <div class="wb-stats">${card('pages', 'page', pagePaths().length, 'pages')}${card('images', 'image', report ? kb(report.total) : '…', 'd’images', report?.heavy.length ? 'warn' : '')}${card('publish', 'rocket', pending, pending > 1 ? 'modifications en attente' : 'modification en attente', pending ? 'warn' : 'good')}${card('home', 'check', report ? (problems ? problems : 'OK') : '…', report ? (problems ? 'points à corriger' : 'aucun problème') : 'analyse en cours', report ? (problems ? 'warn' : 'good') : '')}</div>
       ${report ? '' : `<p class="wb-muted" id="websiteAnalysisProgress">Analyse du site en cours…</p>`}
-      <div class="wb-grid2"><section class="wb-card"><header><h3>À faire</h3></header>${report && problems ? `<ul class="wb-todo">${report.broken.length ? `<li><b>${report.broken.length}</b> lien${report.broken.length > 1 ? 's' : ''} cassé${report.broken.length > 1 ? 's' : ''} ${report.broken[0].path.startsWith('includes/') ? '<button type="button" class="wb-btn wb-small" data-view="menu">Corriger</button>' : `<button type="button" class="wb-btn wb-small" data-page="${esc(report.broken[0].path)}">Corriger</button>`}</li>` : ''}${report.noAlt.length ? `<li><b>${report.noAlt.reduce((sum, row) => sum + row.count, 0)}</b> image${report.noAlt.length > 1 ? 's' : ''} sans description <button type="button" class="wb-btn wb-small" data-page-images="${esc(report.noAlt[0].path)}">Compléter</button></li>` : ''}${report.seo.length ? `<li><b>${report.seo.length}</b> page${report.seo.length > 1 ? 's' : ''} à améliorer pour Google <button type="button" class="wb-btn wb-small" data-page-seo="${esc(report.seo[0].path)}">Corriger</button></li>` : ''}${report.heavy.length ? `<li><b>${report.heavy.length}</b> image${report.heavy.length > 1 ? 's' : ''} trop lourde${report.heavy.length > 1 ? 's' : ''} <button type="button" class="wb-btn wb-small" data-view="images">Optimiser</button></li>` : ''}</ul>` : `<p class="wb-muted">${report ? 'Rien à signaler : le site est en bonne santé.' : 'Calcul en cours…'}</p>`}</section>
+      <div class="wb-grid2"><section class="wb-card"><header><h3>À faire</h3></header>${report && problems ? `<ul class="wb-todo">${report.broken.length ? `<li><b>${report.broken.length}</b> lien${report.broken.length > 1 ? 's' : ''} cassé${report.broken.length > 1 ? 's' : ''} ${report.broken[0].path.startsWith('includes/') ? '<button type="button" class="wb-btn wb-small" data-open-menu>Corriger</button>' : `<button type="button" class="wb-btn wb-small" data-page="${esc(report.broken[0].path)}">Corriger</button>`}</li>` : ''}${report.noAlt.length ? `<li><b>${report.noAlt.reduce((sum, row) => sum + row.count, 0)}</b> image${report.noAlt.length > 1 ? 's' : ''} sans description <button type="button" class="wb-btn wb-small" data-page-images="${esc(report.noAlt[0].path)}">Compléter</button></li>` : ''}${report.seo.length ? `<li><b>${report.seo.length}</b> page${report.seo.length > 1 ? 's' : ''} à améliorer pour Google <button type="button" class="wb-btn wb-small" data-page-seo="${esc(report.seo[0].path)}">Corriger</button></li>` : ''}${report.heavy.length ? `<li><b>${report.heavy.length}</b> image${report.heavy.length > 1 ? 's' : ''} trop lourde${report.heavy.length > 1 ? 's' : ''} <button type="button" class="wb-btn wb-small" data-view="images">Optimiser</button></li>` : ''}</ul>` : `<p class="wb-muted">${report ? 'Rien à signaler : le site est en bonne santé.' : 'Calcul en cours…'}</p>`}</section>
       <section class="wb-card"><header><h3>Dernières mises en ligne</h3><button type="button" class="wb-btn wb-small" data-view="versions">Tout voir</button></header><ul class="wb-recent">${st.versions.slice(0, 5).map(version => `<li><strong>${esc(versionName(version))}</strong><small>${esc(ago(version.commit.author?.date))}</small></li>`).join('') || '<li class="wb-muted">Aucune version chargée.</li>'}</ul></section></div>
-      <section class="wb-card"><header><h3>Outils</h3></header><div class="wb-row"><button type="button" class="wb-btn" data-view="search">${ic('seo')}Rechercher et remplacer partout</button><button type="button" class="wb-btn" data-view="menu">${ic('menu')}Menu et pied de page</button>${readOnly() ? '' : `<button type="button" class="wb-btn" data-act="sitemap">${ic('refresh')}Mettre à jour le plan du site</button>`}</div></section></div>`;
+      <section class="wb-card"><header><h3>Outils</h3></header><div class="wb-row"><button type="button" class="wb-btn" data-view="search">${ic('seo')}Rechercher et remplacer partout</button><button type="button" class="wb-btn" data-open-menu>${ic('menu')}Menu et pied de page</button>${readOnly() ? '' : `<button type="button" class="wb-btn" data-act="sitemap">${ic('refresh')}Mettre à jour le plan du site</button>`}</div></section></div>`;
   }
   function searchHTML() {
     if (!analysisReady()) return '<p class="wb-muted wb-pad" id="websiteAnalysisProgress">Lecture de toutes les pages…</p>';
@@ -14853,13 +14857,13 @@ const websiteWorkspace = (() => {
 
   // ----- the page of the site, in an isolated frame -----
   const BRIDGE = `(function(){var sel=null,hover=null,timer=0;function send(m){parent.postMessage(m,'*');}function wid(n){return n?Number(n.getAttribute('data-wid')):-1;}
-function mark(n){if(sel)sel.removeAttribute('data-wg-sel');sel=n||null;if(sel)sel.setAttribute('data-wg-sel','1');}
+function mark(n){if(sel){sel.removeAttribute('data-wg-sel');sel.removeAttribute('draggable');}sel=n||null;if(sel){sel.setAttribute('data-wg-sel','1');sel.setAttribute('draggable','true');}}
 document.addEventListener('mouseover',function(e){var n=e.target.closest&&e.target.closest('[data-wid]');if(hover&&hover!==n)hover.removeAttribute('data-wg-hover');hover=n;if(n&&n!==sel)n.setAttribute('data-wg-hover','1');},true);
-document.addEventListener('click',function(e){var t=e.target;if(!t||!t.closest)return;if(t.closest('[contenteditable=true]'))return;e.preventDefault();var a=t.closest('a[href]');
+document.addEventListener('click',function(e){var t=e.target;if(!t||!t.closest)return;if(t.closest('[contenteditable=true]')||t.closest('[data-wg-bar]'))return;e.preventDefault();var a=t.closest('a[href]');var shared=t.closest('#header')?'header':t.closest('#footer')?'footer':'';if(shared){mark(null);send({wgShared:shared});return;}
 if((e.ctrlKey||e.metaKey)&&a){send({wgLink:a.getAttribute('href')});return;}var n=t.closest('[data-wid]');
-if(n&&n===sel&&n.hasAttribute('data-wt')){n.setAttribute('contenteditable','true');n.focus();return;}mark(n);send({wgSelect:wid(n)});},true);
+if(n&&n===sel&&n.hasAttribute('data-wt')){n.removeAttribute('draggable');n.setAttribute('contenteditable','true');n.focus();return;}mark(n);send({wgSelect:wid(n)});},true);
 document.addEventListener('input',function(e){var n=e.target.closest&&e.target.closest('[data-wt]');if(n)send({wgInput:Number(n.getAttribute('data-wt')),html:n.innerHTML});},true);
-document.addEventListener('focusout',function(e){var n=e.target.closest&&e.target.closest('[contenteditable=true]');if(n)n.removeAttribute('contenteditable');},true);
+document.addEventListener('focusout',function(e){var n=e.target.closest&&e.target.closest('[contenteditable=true]');if(n&&!(bar&&bar.contains(e.relatedTarget))){n.removeAttribute('contenteditable');if(n===sel)n.setAttribute('draggable','true');}},true);
 document.addEventListener('keydown',function(e){var c=e.target.closest&&e.target.closest('[contenteditable=true]');if(!c)return;if(e.key==='Enter'){e.preventDefault();document.execCommand('insertLineBreak');}if(e.key==='Escape')c.blur();},true);
 document.addEventListener('paste',function(e){if(!(e.target.closest&&e.target.closest('[contenteditable=true]')))return;e.preventDefault();document.execCommand('insertText',false,(e.clipboardData||window.clipboardData).getData('text/plain'));},true);
 addEventListener('scroll',function(){clearTimeout(timer);timer=setTimeout(function(){send({wgScroll:Math.round(window.scrollY)});},120);},{passive:true});
@@ -14867,8 +14871,30 @@ addEventListener('message',function(e){var d=e.data;if(!d||typeof d!=='object')r
 if('wgSelect' in d){var n=d.wgSelect>=0?document.querySelector('[data-wid="'+d.wgSelect+'"]'):null;mark(n);if(n&&n.getBoundingClientRect){var r=n.getBoundingClientRect();if(r.top<0||r.bottom>innerHeight)n.scrollIntoView({block:'center'});}}
 else if('wgScrollTo' in d){window.scrollTo(0,Number(d.wgScrollTo)||0);}
 else if('wgText' in d){var t=document.querySelector('[data-wt="'+d.wgText+'"]');if(t&&typeof d.html==='string'&&t.getAttribute('contenteditable')!=='true')t.innerHTML=d.html;}});
+/* drag and drop of the selected block */
+var dragSrc=null,dropTarget=null;
+function clearDrop(){if(dropTarget){dropTarget.removeAttribute('data-wg-drop');dropTarget=null;}}
+document.addEventListener('dragstart',function(e){var n=e.target.closest&&e.target.closest('[data-wid]');if(!n||n!==sel){e.preventDefault();return;}dragSrc=n;try{e.dataTransfer.setData('text/plain','wg');e.dataTransfer.effectAllowed='move';}catch(x){}},true);
+document.addEventListener('dragover',function(e){if(!dragSrc)return;var n=e.target.closest&&e.target.closest('[data-wid]');if(!n||n===dragSrc||dragSrc.contains(n)){clearDrop();return;}e.preventDefault();var r=n.getBoundingClientRect(),pos=(e.clientY-r.top)<r.height/2?'before':'after';if(dropTarget!==n)clearDrop();dropTarget=n;n.setAttribute('data-wg-drop',pos);},true);
+document.addEventListener('drop',function(e){if(!dragSrc||!dropTarget)return;e.preventDefault();send({wgMove:{from:wid(dragSrc),to:wid(dropTarget),pos:dropTarget.getAttribute('data-wg-drop')}});clearDrop();dragSrc=null;},true);
+document.addEventListener('dragend',function(){clearDrop();dragSrc=null;},true);
+/* floating formatting bar above the text being written */
+var bar=null;
+function hideBar(){if(bar){bar.remove();bar=null;}}
+function showBar(n){hideBar();bar=document.createElement('div');bar.setAttribute('data-wg-bar','1');bar.style.cssText='position:absolute;z-index:2147483647;display:flex;gap:2px;padding:4px;border-radius:10px;background:#1c1630;box-shadow:0 8px 24px rgba(0,0,0,.45);font:600 13px system-ui,sans-serif';
+ function add(label,title,run,style){var b=document.createElement('button');b.type='button';b.title=title;b.textContent=label;b.style.cssText='min-width:30px;height:28px;border:0;border-radius:7px;background:transparent;color:#efe9ff;cursor:pointer;'+(style||'');b.addEventListener('mousedown',function(ev){ev.preventDefault();});b.addEventListener('click',function(ev){ev.preventDefault();run();});bar.appendChild(b);}
+ add('G','Gras',function(){document.execCommand('bold');},'font-weight:800');add('I','Italique',function(){document.execCommand('italic');},'font-style:italic');add('S','Souligné',function(){document.execCommand('underline');},'text-decoration:underline');
+ add('Lien','Ajouter un lien',function(){var url=window.__wgLink||'';var sel0=getSelection();if(!sel0||sel0.isCollapsed)return;var saved=sel0.getRangeAt(0).cloneRange();showLink(saved);});
+ add('Effacer','Retirer la mise en forme',function(){document.execCommand('removeFormat');document.execCommand('unlink');});
+ document.body.appendChild(bar);placeBar(n);}
+function placeBar(n){if(!bar)return;var r=n.getBoundingClientRect();bar.style.left=Math.max(4,r.left+window.scrollX)+'px';bar.style.top=Math.max(4,r.top+window.scrollY-42)+'px';}
+function showLink(range){if(!bar)return;var box=document.createElement('span');box.style.cssText='display:flex;gap:4px;align-items:center';var input=document.createElement('input');input.type='text';input.placeholder='/page ou https://…';input.style.cssText='width:170px;height:26px;border:0;border-radius:6px;padding:0 8px;font:13px system-ui';var ok=document.createElement('button');ok.type='button';ok.textContent='OK';ok.style.cssText='height:26px;border:0;border-radius:6px;background:#b79cff;color:#17102e;padding:0 10px;cursor:pointer';
+ ok.addEventListener('click',function(){var s=getSelection();s.removeAllRanges();s.addRange(range);if(input.value.trim())document.execCommand('createLink',false,input.value.trim());hideBar();});
+ input.addEventListener('keydown',function(ev){if(ev.key==='Enter'){ev.preventDefault();ok.click();}ev.stopPropagation();});box.appendChild(input);box.appendChild(ok);bar.textContent='';bar.appendChild(box);input.focus();}
+document.addEventListener('focusin',function(e){var n=e.target.closest&&e.target.closest('[contenteditable=true]');if(n)showBar(n);},true);
+document.addEventListener('focusout',function(e){setTimeout(function(){var a=document.activeElement;if(!a||(!a.closest('[contenteditable=true]')&&!(bar&&bar.contains(a))))hideBar();},80);},true);
 function ready(){send({wgReady:true});}if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',ready);else ready();})();`;
-  const FRAME_CSS = 'html{scroll-behavior:auto}[data-wg-hover]{outline:1px dashed #b79cff!important;outline-offset:2px;cursor:pointer}[data-wg-sel]{outline:2px solid #b79cff!important;outline-offset:2px}[contenteditable=true]{outline:2px solid #b79cff!important;outline-offset:3px;background:rgba(183,156,255,.14)!important;cursor:text}';
+  const FRAME_CSS = 'html{scroll-behavior:auto}[data-wg-drop=before]{box-shadow:0 -4px 0 0 #b79cff!important}[data-wg-drop=after]{box-shadow:0 4px 0 0 #b79cff!important}[data-wg-hover]{outline:1px dashed #b79cff!important;outline-offset:2px;cursor:pointer}[data-wg-sel]{outline:2px solid #b79cff!important;outline-offset:2px}[contenteditable=true]{outline:2px solid #b79cff!important;outline-offset:3px;background:rgba(183,156,255,.14)!important;cursor:text}';
 
   let previewListener = null;
   async function mountStudioPreview() {
@@ -14897,6 +14923,8 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
         if (!['element', 'plan'].includes(st.panel)) st.panel = 'element';
         refreshPanel(true);
       } else if ('wgInput' in data) frameInput(data);
+      else if (data.wgMove) moveBlockTo(data.wgMove);
+      else if (typeof data.wgShared === 'string') { st.panel = 'menu'; st.sel = -1; refreshPanel(true); $('[data-panel=menu]')?.focus?.(); }
       else if ('wgScroll' in data) st.scrollY = Number(data.wgScroll) || 0;
       else if (data.wgReady) { if (st.sel >= 0) postFrame({wgSelect: st.sel}); if (st.scrollY) postFrame({wgScrollTo: st.scrollY}); }
     };
@@ -14935,7 +14963,7 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
     if (!pages.includes(st.page)) st.page = pages.includes('index.html') ? 'index.html' : pages[0];
     const devices = [['desktop', 'Ordinateur'], ['tablet', 'Tablette'], ['mobile', 'Mobile']].map(([id, label]) => `<button type="button" class="wb-btn wb-small" data-device="${id}" aria-pressed="${st.device === id}">${label}</button>`).join('');
     const options = pageOptions();
-    const tabs = [['element', 'Élément', 'zap'], ['plan', 'Plan', 'menu'], ['texts', 'Textes', 'type'], ['settings', 'Page', 'page']];
+    const tabs = [['element', 'Élément', 'zap'], ['plan', 'Plan', 'menu'], ['texts', 'Textes', 'type'], ['menu', 'Menu', 'menu'], ['settings', 'Page', 'page']];
     return `<div class="wb-studio"><section class="wb-previewcol"><div class="wb-studiobar"><select id="websitePreviewPage" aria-label="Page affichée">${options}</select>
       <span class="wb-devices" role="group" aria-label="Taille de l’aperçu">${devices}</span>
       <span class="wb-tools"><button type="button" class="wb-btn wb-small wb-icon" data-act="undo-page" title="Annuler" aria-label="Annuler" ${canUndo() && !readOnlyEditing() ? '' : 'disabled'}>${ic('undo')}</button><button type="button" class="wb-btn wb-small wb-icon wb-flip" data-act="redo-page" title="Rétablir" aria-label="Rétablir" ${canRedo() && !readOnlyEditing() ? '' : 'disabled'}>${ic('undo')}</button></span></div>
@@ -14947,6 +14975,10 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
     if (!doc) return '<p class="wb-muted wb-pad">Chargement…</p>';
     if (st.panel === 'element') return elementHTML(doc);
     if (st.panel === 'plan') return planHTML(doc);
+    if (st.panel === 'menu') {
+      if (!st.docs.get('includes/header.html') || !st.docs.get('includes/footer.html')) { Promise.all([sharedDoc('header.html'), sharedDoc('footer.html')]).then(() => { if (st.view === 'studio' && st.panel === 'menu') refreshPanel(true); }).catch(() => {}); return '<p class="wb-muted wb-pad">Chargement du menu…</p>'; }
+      return '<p class="wb-muted">Le menu et le pied de page sont les mêmes sur toutes les pages. Clique dessus dans l’aperçu pour les retrouver ici.</p>' + menuHTML();
+    }
     if (st.panel === 'texts') return panelHTML(doc);
     // "Page": search-engine settings, then this page's images and its HTML in collapsible cards.
     const part = name => { const keep = st.panel; st.panel = name; const html = panelHTML(doc); st.panel = keep; return html; };
@@ -14985,7 +15017,9 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
     if (readOnlyEditing()) return '';
     return `<div class="wb-insp-section"><h4>${label}</h4><div class="wb-tiles">${PALETTE.map(([id, name, icon]) => id === 'image'
       ? `<label class="wb-tile">${ic(icon)}${name}<input type="file" accept="image/*" data-insert-image hidden></label>`
-      : `<button type="button" class="wb-tile" data-insert="${id}">${ic(icon)}${name}</button>`).join('')}</div></div>`;
+      : `<button type="button" class="wb-tile" data-insert="${id}">${ic(icon)}${name}</button>`).join('')}</div></div>
+      ${st.clip ? `<div class="wb-insp-section"><h4>Bloc copié</h4><button type="button" class="wb-btn wb-small wb-wide" data-act="paste-block">${ic('copy')}Coller le bloc ici</button></div>` : ''}
+      <div class="wb-insp-section"><h4>Sections prêtes à l’emploi</h4><div class="wb-tiles">${SECTION_LIBRARY.map(([id, name]) => `<button type="button" class="wb-tile" data-insert="section:${id}">${ic('page')}${name}</button>`).join('')}</div></div>`;
   }
   function elementHTML(doc) {
     const el = selEl();
@@ -15013,7 +15047,7 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
     if (tag === 'IMG') parts.push(`<div class="wb-insp-section"><h4>Image</h4><div class="wb-imgthumb" data-thumb="${esc(el.getAttribute('src') || '')}">${ic('image')}</div>
       <label><small>Texte alternatif (accessibilité et Google)</small><input data-sel-alt value="${esc(el.getAttribute('alt') || '')}" ${edit ? '' : 'readonly'}></label>
       ${edit ? `<label><small>Coins arrondis</small><select data-sel-radius>${[['', 'Comme le site'], ['0', 'Carrés'], ['12px', 'Arrondis'], ['28px', 'Très arrondis'], ['999px', 'Ronds']].map(([value, name]) => `<option value="${value}" ${el.style.borderRadius === value ? 'selected' : ''}>${name}</option>`).join('')}</select></label><label><small>Largeur</small><select data-sel-width>${[['', 'Automatique'], ['100%', 'Pleine largeur'], ['75%', '75 %'], ['50%', '50 %'], ['25%', '25 %']].map(([value, name]) => `<option value="${value}" ${(el.style.width || '') === value ? 'selected' : ''}>${name}</option>`).join('')}</select></label><label class="wb-btn wb-small wb-wide">${ic('upload')}Remplacer l’image<input type="file" accept="image/*" data-sel-replace hidden></label>` : ''}</div>`);
-    if (edit) parts.push(`<div class="wb-insp-section"><h4>Position</h4><div class="wb-tiles wb-tiles4"><button type="button" class="wb-tile" data-act="sel-up">${ic('up')}Monter</button><button type="button" class="wb-tile" data-act="sel-down">${ic('down')}Descendre</button><button type="button" class="wb-tile" data-act="sel-dup">${ic('copy')}Dupliquer</button><button type="button" class="wb-tile wb-tile-danger" data-act="sel-del">${ic('trash')}Supprimer</button></div></div>`);
+    if (edit) parts.push(`<div class="wb-insp-section"><h4>Position</h4><div class="wb-tiles"><button type="button" class="wb-tile" data-act="sel-up">${ic('up')}Monter</button><button type="button" class="wb-tile" data-act="sel-down">${ic('down')}Descendre</button><button type="button" class="wb-tile" data-act="sel-dup">${ic('copy')}Dupliquer</button><button type="button" class="wb-tile" data-act="sel-copy">${ic('copy')}Copier</button><button type="button" class="wb-tile wb-tile-danger" data-act="sel-del">${ic('trash')}Supprimer</button></div></div>`);
     parts.push(paletteHTML('Ajouter après'));
     return parts.join('');
   }
@@ -15051,6 +15085,42 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
     else if (direction > 0 && el.nextElementSibling) el.parentNode.insertBefore(el.nextElementSibling, el);
     else return;
     afterStructure(el);
+  }
+  // Drag and drop in the preview: the block lands before or after the one under the cursor.
+  function moveBlockTo(move) {
+    if (readOnlyEditing() || !move || !Number.isInteger(move.from) || !Number.isInteger(move.to) || !['before', 'after'].includes(move.pos)) return;
+    const all = allEls(st.docs.get(st.page)), source = all[move.from], target = all[move.to];
+    if (!source || !target || source === target || source.contains(target)) return;
+    if (move.pos === 'before') target.before(source); else target.after(source);
+    afterStructure(source);
+  }
+  // Copy / paste of a block between pages: addresses are made absolute so images and links survive the move.
+  function copySel() {
+    const el = selEl();
+    if (!el) return;
+    const copy = el.cloneNode(true);
+    for (const node of [copy, ...copy.querySelectorAll('*')]) {
+      node.removeAttribute('data-wid'); node.removeAttribute('data-wt'); node.removeAttribute('id');
+      for (const attribute of ['src', 'href']) {
+        const value = node.getAttribute?.(attribute);
+        const target = value ? resolveLink(st.page, value) : null;
+        if (target !== null && target !== undefined && value && !value.startsWith('/') && !/^[a-z][a-z0-9+.-]*:/i.test(value) && !value.startsWith('#')) node.setAttribute(attribute, '/' + target);
+      }
+    }
+    st.clip = copy.outerHTML;
+    st.status = 'Bloc copié : ouvre une autre page (ou celle-ci) puis « Coller le bloc ».';
+    refreshPanel(true);
+  }
+  function pasteBlock() {
+    if (!st.clip || readOnlyEditing()) return;
+    const doc = st.docs.get(st.page), holder = doc.createElement('div');
+    holder.innerHTML = st.clip;
+    const node = holder.firstElementChild;
+    if (!node) return;
+    fillButtons(doc, node);
+    const point = insertionPoint(doc);
+    if (point.after) point.after.after(node); else point.into.append(node);
+    afterStructure(node);
   }
   function duplicateSel() { const el = selEl(); if (!el || readOnlyEditing()) return; const copy = el.cloneNode(true); copy.removeAttribute('id'); el.after(copy); afterStructure(copy); }
   function deleteSel() { const el = selEl(); if (!el || readOnlyEditing()) return; const parent = el.parentElement; el.remove(); afterStructure(parent && parent !== st.docs.get(st.page).body ? parent : null); }
@@ -15103,7 +15173,40 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
     if (blank !== undefined) { if (blank) { link.setAttribute('target', '_blank'); link.setAttribute('rel', 'noopener noreferrer'); } else { link.removeAttribute('target'); link.removeAttribute('rel'); } }
     scheduleCommit(st.page);
   }
+  // Ready-made sections. Layout is inline so they look right whatever the site's own stylesheet knows.
+  const GRID = 'display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:24px';
+  const SECTION_LIBRARY = [
+    ['hero', 'Bandeau', '<section style="text-align:center;padding:48px 16px"><h2>Un titre qui donne envie</h2><p>Une phrase qui explique ce que vous proposez et à qui.</p><p><a data-btn href="#">Passer à l’action</a></p></section>'],
+    ['columns', '3 colonnes', '<section><div style="' + GRID + '"><div><h3>Premier atout</h3><p>Décris-le en une ou deux phrases.</p></div><div><h3>Deuxième atout</h3><p>Décris-le en une ou deux phrases.</p></div><div><h3>Troisième atout</h3><p>Décris-le en une ou deux phrases.</p></div></div></section>'],
+    ['quote', 'Témoignage', '<section style="padding:24px 16px;text-align:center"><blockquote style="margin:0;font-size:1.25rem;font-style:italic">« Un avis client, court et concret. »</blockquote><p><strong>Prénom Nom</strong> · Fonction, entreprise</p></section>'],
+    ['faq', 'Questions', '<section><h2>Questions fréquentes</h2><details><summary>Première question ?</summary><p>La réponse, claire et courte.</p></details><details><summary>Deuxième question ?</summary><p>La réponse, claire et courte.</p></details><details><summary>Troisième question ?</summary><p>La réponse, claire et courte.</p></details></section>'],
+    ['pricing', 'Tarifs', '<section><div style="' + GRID + '"><div style="border:1px solid currentColor;border-radius:12px;padding:20px;text-align:center"><h3>Essentiel</h3><p style="font-size:2rem;margin:8px 0"><strong>19 €</strong></p><p>Pour démarrer</p><p><a data-btn href="#">Choisir</a></p></div><div style="border:2px solid currentColor;border-radius:12px;padding:20px;text-align:center"><h3>Pro</h3><p style="font-size:2rem;margin:8px 0"><strong>49 €</strong></p><p>Le plus choisi</p><p><a data-btn href="#">Choisir</a></p></div><div style="border:1px solid currentColor;border-radius:12px;padding:20px;text-align:center"><h3>Sur mesure</h3><p style="font-size:2rem;margin:8px 0"><strong>Devis</strong></p><p>Pour les besoins précis</p><p><a data-btn href="#">Nous contacter</a></p></div></div></section>'],
+    ['cta', 'Appel', '<section style="text-align:center;padding:32px 16px;border-radius:16px;border:1px solid currentColor"><h2>Prêt à commencer ?</h2><p>Une dernière phrase pour convaincre.</p><p><a data-btn href="#">Nous écrire</a></p></section>']
+  ];
+  const PAGE_TEMPLATES = [
+    ['blank', 'Page vide', title => '<h1>' + title + '</h1>\n<p>Écris ici le contenu de ta page.</p>'],
+    ['contact', 'Contact', title => '<h1>' + title + '</h1>\n<p>Une question, un projet ? Écris-nous, nous répondons rapidement.</p>\n<ul><li>E-mail : contact@exemple.fr</li><li>Téléphone : 01 23 45 67 89</li><li>Adresse : 1 rue de l’Exemple, 75000 Paris</li></ul>\n<p>Horaires : du lundi au vendredi, de 9 h à 18 h.</p>'],
+    ['pricing', 'Tarifs', title => '<h1>' + title + '</h1>\n<p>Des offres simples, sans surprise.</p>\n' + SECTION_LIBRARY.find(row => row[0] === 'pricing')[2]],
+    ['about', 'À propos', title => '<h1>' + title + '</h1>\n<p>Présente-toi en quelques lignes : qui tu es, ce que tu fais, pourquoi.</p>\n' + SECTION_LIBRARY.find(row => row[0] === 'columns')[2].replace('Premier atout', 'Notre mission').replace('Deuxième atout', 'Nos valeurs').replace('Troisième atout', 'Notre équipe')],
+    ['article', 'Article', title => '<h1>' + title + '</h1>\n<p><small>Publié le ' + new Date().toLocaleDateString('fr-FR') + '</small></p>\n<p>Une introduction qui donne envie de lire la suite.</p>\n<h2>Premier point</h2>\n<p>Développe ton idée ici.</p>\n<h2>Deuxième point</h2>\n<p>Développe ton idée ici.</p>\n<h2>Pour conclure</h2>\n<p>Résume en une phrase et propose une suite.</p>'],
+    ['product', 'Page produit', title => '<h1>' + title + '</h1>\n<p>La promesse du produit en une phrase.</p>\n' + SECTION_LIBRARY.find(row => row[0] === 'columns')[2].replace('Premier atout', 'Simple').replace('Deuxième atout', 'Rapide').replace('Troisième atout', 'Fiable') + '\n' + SECTION_LIBRARY.find(row => row[0] === 'cta')[2]]
+  ];
+  function buttonModel(doc) { return doc.querySelector('main a.btn, main a.button, main a.cta, main .btn, a.btn, a.button'); }
+  function fillButtons(doc, root) {
+    const model = buttonModel(doc);
+    for (const link of root.querySelectorAll('a[data-btn]')) { link.removeAttribute('data-btn'); if (model && model.className) link.className = model.className; else link.setAttribute('style', 'display:inline-block;padding:10px 20px;border:1px solid currentColor;border-radius:999px;text-decoration:none'); }
+  }
+  function newSection(doc, key) {
+    const row = SECTION_LIBRARY.find(item => item[0] === key);
+    if (!row) return null;
+    const holder = doc.createElement('div');
+    holder.innerHTML = row[2];
+    const node = holder.firstElementChild;
+    fillButtons(doc, node);
+    return node;
+  }
   function newBlock(doc, type) {
+    if (type.startsWith('section:')) return newSection(doc, type.slice(8));
     const make = (tag, text) => { const node = doc.createElement(tag); node.textContent = text; return node; };
     if (type === 'title') return make('h2', 'Nouveau titre');
     if (type === 'paragraph') return make('p', 'Nouveau paragraphe : clique pour l’écrire.');
@@ -15281,7 +15384,7 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
       <ol class="wb-versions">${st.versions.map((version, index) => `<li><span class="wb-avatar">${index === 0 ? ic('check') : esc((version.commit.author?.name || '?').slice(0, 1).toUpperCase())}</span><div><strong>${esc(versionName(version))}</strong><small>${esc(date(version.commit.author?.date))} · ${esc(ago(version.commit.author?.date))}</small></div><button type="button" class="wb-btn wb-small wb-icon" data-rename="${esc(version.sha)}" title="Renommer cette version" aria-label="Renommer cette version">${ic('pencil')}</button>${index === 0 ? '<span class="wb-tag" data-tone="good">en ligne</span>' : readOnly() ? '' : `<button type="button" class="wb-btn wb-small" data-restore="${esc(version.sha)}" data-when="${esc(date(version.commit.author?.date))}">${ic('undo')}Revenir ici</button>`}</li>`).join('')}</ol></section>`;
   }
 
-  const RAIL = [['studio', 'Aperçu', 'eye'], ['pages', 'Pages', 'page'], ['menu', 'Menu et pied de page', 'menu'], ['images', 'Médias du site', 'image'], ['search', 'Rechercher et remplacer', 'type'], ['versions', 'Versions', 'clock'], ['home', 'Tableau de bord', 'rocket']];
+  const RAIL = [['studio', 'Aperçu', 'eye'], ['pages', 'Pages', 'page'], ['images', 'Médias du site', 'image'], ['search', 'Rechercher et remplacer', 'type'], ['versions', 'Versions', 'clock'], ['home', 'Tableau de bord', 'rocket']];
   const TOOLS = [['home', 'Tableau de bord', 'rocket'], ['pages', 'Toutes les pages', 'page'], ['menu', 'Menu et pied de page', 'menu'], ['images', 'Images', 'image'], ['search', 'Rechercher et remplacer', 'type'], ['publish', 'Publier', 'rocket'], ['versions', 'Versions', 'clock']];
   function html() {
     if (!st.config || st.setup) return setupHTML();
@@ -15366,6 +15469,7 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
       if (data.color) { setStyle('color', data.color); return; }
       if (data.panel) { st.panel = data.panel; refreshPanel(true); return; }
       if (data.device) { st.device = data.device; const pane = $('.wb-previewpane'); if (pane) pane.dataset.device = data.device; for (const button of document.querySelectorAll('[data-device]')) button.setAttribute('aria-pressed', String(button.dataset.device === data.device)); return; }
+      if (data.openMenu !== undefined) { st.view = 'studio'; st.panel = 'menu'; st.sel = -1; paint(); return; }
       if (data.pageSeo) { st.page = data.pageSeo; st.view = 'studio'; st.panel = 'settings'; st.sel = -1; paint(); return; }
       if (data.pageImages) { st.page = data.pageImages; st.view = 'studio'; st.panel = 'settings'; st.closed.delete('Images de la page'); st.sel = -1; paint(); return; }
       if (data.show) { attachThumb(target.closest('[data-load]'), data.show); return; }
@@ -15392,6 +15496,8 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
       else if (act === 'sel-up') moveSel(-1);
       else if (act === 'sel-down') moveSel(1);
       else if (act === 'sel-dup') duplicateSel();
+      else if (act === 'sel-copy') copySel();
+      else if (act === 'paste-block') pasteBlock();
       else if (act === 'sel-del') deleteSel();
       else if (act === 'sel-parent') { const el = selEl(); if (el?.parentElement) { st.sel = allEls(st.docs.get(st.page)).indexOf(el.parentElement); postFrame({wgSelect: st.sel}); refreshPanel(true); } }
       else if (act === 'go-link') { const el = selEl(), link = el && (el.tagName === 'A' ? el : el.closest('a')), next = link && pageForLink(st.page, link.getAttribute('href') || ''); if (next) { st.page = next; st.sel = -1; st.scrollY = 0; paint(); } }
