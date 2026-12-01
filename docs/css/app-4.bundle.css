@@ -19055,6 +19055,9 @@ details.wb-insp-section>.wb-secbody{display:grid;gap:10px;padding:0 14px 14px}
 .wb-rail-slim .wb-rail-end{margin-top:auto}
 @media(max-width:900px){.wb-body.wb-slimrail{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}.wb-rail-slim{flex-direction:row;border-right:0;border-bottom:1px solid var(--wb-line);overflow-x:auto;overflow-y:hidden}.wb-rail-slim button{flex:none;min-width:62px}.wb-rail-slim .wb-rail-end{margin-top:0}}
 
+.wb-versions .wb-orig{display:block;color:var(--ui-muted);font-style:italic}
+.wb-versions li>.wb-icon{margin-left:auto}
+
 /* css/agent-journal.css */
 /* A bounded journal: the latest observations stay in the machine's context. */
 #agentRecord-journal{display:flex;flex-direction:column;height:100%;min-height:0}
