@@ -294,3 +294,42 @@ test('static hardware details are validated and bounded', () => {
   assert.equal(inv.biosVersion, '0403');
   assert.equal(endpointSnapshot({collectedAt: now, platform: 'win32', events: [], inventory: {hostname: 'x'}}, now).inventory.battery, null);
 });
+
+test('the full protection baseline: fixed Windows branch, summarised steps, and SSH is never cut off', async () => {
+  const calls = [];
+  const steps = [{name: 'Pare-feu', ok: true, detail: '3 profils actifs'}, {name: 'SMBv1', ok: false, detail: 'accès refusé'}];
+  const run = async (file, args) => { calls.push([file, args]); return JSON.stringify({ok: true, steps}); };
+  const antivirus = {load: async () => {}, state: {installed: true}, enabled: true, execute: async () => ({ok: true})};
+  const result = await executeEndpointAction('harden', undefined, {platform: 'win32', run, antivirus});
+  assert.deepEqual(calls[0][1].slice(-2), ['-Operation', 'harden']);
+  assert.equal(result.ok, false);
+  assert.equal(result.code, 'PARTIAL');
+  assert.match(result.message, /1 étape\(s\) à vérifier/);
+  assert.match(result.message, /✔ Pare-feu/);
+  assert.match(result.message, /✖ SMBv1/);
+  assert.match(result.message, /WolfGuard Antivirus \(actif\)/);
+  assert.ok(result.message.length <= 700);
+  // Linux: with sshd running but its port unknown, the firewall step is refused and everything else still runs.
+  const posix = [];
+  const fake = async (file, args) => { posix.push([file, ...args].join(' ')); return ''; };
+  const {hardenPosix} = await import('../agent/endpoint-posix.mjs');
+  const linux = await hardenPosix('linux', {run: fake});
+  assert.ok(linux.steps.some(step => step.name === 'Pare-feu' && !step.ok && /SSH/.test(step.detail)));
+  assert.ok(!posix.some(line => /ufw --force enable/.test(line)), 'the firewall is not enabled when it could lock the administrator out');
+  assert.ok(linux.steps.length >= 5);
+});
+
+test('the full protection command is only queued for an agent that announced it', async () => {
+  const s = await setup();
+  try {
+    await s.initialize();
+    const owner = await s.login('cantin.bruno@gmx.fr', '09876543');
+    const agentAPI = (route, data, agent) => s.api('agent/' + route, data, null, {Authorization: 'Agent ' + agent.token});
+    const ticket = await (await s.api('agents/pair', {}, owner.token)).json();
+    const agent = await (await s.api('agent/enroll', {code: ticket.code, name: 'Poste socle', platform: 'win32'})).json();
+    await agentAPI('poll', {capabilities: ['endpoint-protection-v1', 'endpoint-remediation-v1']}, agent);
+    assert.equal((await s.api('edr/command', {agentId: agent.id, action: 'harden'}, owner.token)).status, 409);
+    await agentAPI('poll', {capabilities: ['endpoint-protection-v1', 'endpoint-remediation-v1', 'endpoint-harden-v1']}, agent);
+    assert.equal((await s.api('edr/command', {agentId: agent.id, action: 'harden'}, owner.token)).status, 201);
+  } finally { s.env.DB.db.close(); }
+});

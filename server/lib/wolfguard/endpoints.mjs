@@ -579,6 +579,8 @@ export async function handleEndpointAPI(request, env, now, h) {
     }
     if (ENDPOINT_FIXES.includes(data.action) && !metadata.capabilities?.includes('endpoint-remediation-v1'))
       fail(409, 'Mets à jour cet agent pour appliquer des corrections.');
+    if (data.action === 'harden' && !metadata.capabilities?.includes('endpoint-harden-v1'))
+      fail(409, 'Mets à jour cet agent pour configurer la protection complète.');
     if (!user.id) fail(403, 'Active les comptes personnels avant de gérer les protections.');
     const current = await authorize(request, env, now);
     requirePermission(current.user, 'edr.manage', fail, now);

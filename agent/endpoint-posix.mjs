@@ -148,9 +148,62 @@ export async function sshPorts({run,signal}={}){
   if(!config.ok)return [];
   return [...new Set([...config.output.matchAll(/^port\s+(\d{1,5})\s*$/gmi)].map(match=>Number(match[1])).filter(port=>port>0&&port<65536))];
 }
+const present=async file=>{try{await stat(file);return true;}catch{return false;}};
+export function hardenSummary(steps){
+  const list=(Array.isArray(steps)?steps:[]).slice(0,20).map(step=>({name:String(step?.name||'').slice(0,40),ok:step?.ok===true,detail:String(step?.detail||'').replace(/\s+/g,' ').slice(0,70)}));
+  const failed=list.filter(step=>!step.ok);
+  const line=list.map(step=>(step.ok?'✔ ':'✖ ')+step.name+(step.detail?' ('+step.detail+')':'')).join(' · ');
+  const message=((failed.length?failed.length+' étape(s) à vérifier. ':'Protection complète appliquée. ')+line+' Le prochain relevé confirmera l’état.').slice(0,690);
+  return {ok:failed.length===0,...(failed.length?{code:'PARTIAL'}:{}),message,steps:list};
+}
+// Fixed package names and service names only: nothing from the network or the site is ever interpolated.
+export async function hardenPosix(platform,{run,signal}){
+  const steps=[],long={signal,timeout:540000,maxBytes:16000},short={signal,timeout:30000,maxBytes:16000};
+  const step=async(name,body)=>{try{steps.push({name,ok:true,detail:String(await body()||'')});}catch(error){steps.push({name,ok:false,detail:String(error?.message||error).replace(/\s+/g,' ').slice(0,60)});}};
+  if(platform==='darwin'){
+    const firewall='/usr/libexec/ApplicationFirewall/socketfilterfw',defaults='/usr/bin/defaults';
+    await step('Pare-feu',async()=>{await run(firewall,['--setglobalstate','on'],short);return 'activé';});
+    await step('Mode furtif',async()=>{await run(firewall,['--setstealthmode','on'],short);return 'activé';});
+    await step('Gatekeeper',async()=>{await run('/usr/sbin/spctl',['--master-enable'],short);return 'activé';});
+    await step('Mises à jour de sécurité',async()=>{for(const key of ['AutomaticCheckEnabled','AutomaticDownload','CriticalUpdateInstall','ConfigDataInstall'])await run(defaults,['write','/Library/Preferences/com.apple.SoftwareUpdate',key,'-bool','true'],short);return 'automatiques';});
+    return hardenSummary(steps);
+  }
+  const apt=await present('/usr/bin/apt-get'),dnf=!apt&&await present('/usr/bin/dnf');
+  const install=async packages=>{if(apt)await run('/usr/bin/env',['DEBIAN_FRONTEND=noninteractive','/usr/bin/apt-get','install','-y','--no-install-recommends',...packages],long);else if(dnf)await run('/usr/bin/dnf',['install','-y',...packages],long);else throw new Error('gestionnaire de paquets inconnu');};
+  const enable=async(...units)=>{let last;for(const unit of units){try{await run('/usr/bin/systemctl',['enable','--now',unit],short);return unit;}catch(error){last=error;}}throw last||new Error('service introuvable');};
+  const sshActive=async()=>{for(const unit of ['ssh.service','sshd.service']){const row=await command(run,'/usr/bin/systemctl',['is-active',unit],signal);if(row.ok)return true;}return false;};
+  await step('Pare-feu',async()=>{
+    const ports=await sshPorts({run,signal});
+    // sshd running but its port unknown: refuse rather than risk locking the administrator out.
+    if(!ports.length&&await sshActive())throw new Error('port SSH inconnu, pare-feu laissé tel quel');
+    if(await present('/usr/sbin/ufw')||apt){
+      if(!await present('/usr/sbin/ufw'))await install(['ufw']);
+      for(const port of ports)await run('/usr/sbin/ufw',['allow',port+'/tcp'],short);
+      await run('/usr/sbin/ufw',['--force','enable'],short);return 'ufw actif';
+    }
+    if(!await present('/usr/sbin/firewalld'))await install(['firewalld']);
+    await enable('firewalld.service');return 'firewalld actif';
+  });
+  await step('Moteur ClamAV',async()=>{
+    const had=await present('/usr/bin/clamscan');
+    if(!had)await install(apt?['clamav','clamav-daemon']:['clamav','clamd','clamav-update']);
+    await refreshClamSignatures({run:(file,args,options)=>run(file,args,{...options,timeout:300000}),signal});
+    return had?'à jour':'installé';
+  });
+  await step('Analyse en continu',async()=>enable('clamav-daemon.service','clamd@scan.service'));
+  await step('Signatures automatiques',async()=>enable('clamav-freshclam.service'));
+  await step('Mises à jour de sécurité',async()=>{
+    if(apt){await install(['unattended-upgrades']);await enable('unattended-upgrades.service');return 'automatiques';}
+    if(dnf){await install(['dnf-automatic']);await enable('dnf-automatic-install.timer');return 'automatiques';}
+    throw new Error('gestionnaire de paquets inconnu');
+  });
+  if(await sshActive())await step('Protection SSH (fail2ban)',async()=>{await install(['fail2ban']);await enable('fail2ban.service');return 'actif';});
+  return hardenSummary(steps);
+}
 export async function executePosixEndpoint(action,policy,{platform=process.platform,run,signal}={}){
   const own=await stat(new URL('./endpoint-posix.mjs',import.meta.url));
   if(process.getuid?.()!==0||own.uid!==0||(own.mode&0o022)!==0)return {ok:false,code:'ADMIN_REQUIRED',message:'Installe le composant de protection système avec des droits administrateur dans un dossier protégé.'};
+  if(action==='harden')return hardenPosix(platform,{run,signal});
   const binary=platform==='darwin'?'/usr/local/bin/mdatp':'/usr/bin/mdatp',status=await command(run,binary,['health','--output','json'],signal);
   try{
     if(action==='quick-scan'){

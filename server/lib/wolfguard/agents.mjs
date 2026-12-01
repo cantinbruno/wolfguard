@@ -263,6 +263,7 @@ export async function handleAgentAPI(request, env, now, h) {
           'ai-chat-v1',
           'endpoint-protection-v1',
           'endpoint-remediation-v1',
+          'endpoint-harden-v1',
           'auto-update-v1',
           'self-uninstall-v1'
         ].filter(value => info.capabilities.includes(value));

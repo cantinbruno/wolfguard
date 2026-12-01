@@ -1,4 +1,4 @@
-param([ValidateSet('collect','software','fix','enable-protection','quick-scan')][string]$Operation='collect',[ValidateSet('','smb1','rdp','guest','autologon','asr-audit','asr-block')][string]$Fix='',[switch]$Deep)
+param([ValidateSet('collect','software','fix','enable-protection','harden','quick-scan')][string]$Operation='collect',[ValidateSet('','smb1','rdp','guest','autologon','asr-audit','asr-block')][string]$Fix='',[switch]$Deep)
 $ErrorActionPreference='Stop'
 [Console]::OutputEncoding=New-Object Text.UTF8Encoding($false)
 $identity=[Security.Principal.WindowsIdentity]::GetCurrent()
@@ -24,6 +24,28 @@ if($Operation -eq 'fix'){
     }
     @{ok=$true;message=$message+' Le prochain relevé confirmera le changement.'}|ConvertTo-Json -Compress
   }catch{@{ok=$false;code=if($_.Exception.Message -in 'ADMIN_REQUIRED','DEFENDER_INACTIVE'){$_.Exception.Message}else{'FIX_FAILED'};message=if($_.Exception.Message -eq 'ADMIN_REQUIRED'){'Cette correction nécessite les privilèges administrateur du service WolfGuard.'}elseif($_.Exception.Message -eq 'DEFENDER_INACTIVE'){'Windows Defender n est pas l antivirus actif : ces règles ne s appliqueraient pas.'}else{'Correction non confirmée par le système.'}}|ConvertTo-Json -Compress}
+  exit
+}
+if($Operation -eq 'harden'){
+  # Whole baseline in fixed steps. Each step is independent; the result lists what worked. Needs administrator rights.
+  $steps=New-Object System.Collections.ArrayList
+  function Add-Step($name,[scriptblock]$body){try{$detail=& $body;[void]$steps.Add(@{name=$name;ok=$true;detail=[string]$detail})}catch{$text=([string]$_.Exception.Message) -replace '\s+',' ';[void]$steps.Add(@{name=$name;ok=$false;detail=$text.Substring(0,[Math]::Min(60,$text.Length))})}}
+  try{
+    if(-not $admin){throw 'ADMIN_REQUIRED'}
+    Add-Step 'Pare-feu' {Get-NetFirewallProfile|ForEach-Object{Set-NetFirewallProfile -Name $_.Name -Enabled True -DefaultInboundAction Block -NotifyOnListen True};'3 profils actifs'}
+    $defender=$false;try{$status=Get-MpComputerStatus -ErrorAction Stop;$defender=$status.AMServiceEnabled -and [string]$status.AMRunningMode -notin @('Passive','SxS Passive Mode','EDR Block Mode','Not running')}catch{}
+    if($defender){
+      Add-Step 'Microsoft Defender' {Set-MpPreference -DisableRealtimeMonitoring $false -DisableBehaviorMonitoring $false -DisableIOAVProtection $false -DisableScriptScanning $false -DisableBlockAtFirstSeen $false -MAPSReporting Advanced -SubmitSamplesConsent SendSafeSamples -PUAProtection Enabled -CloudBlockLevel High -CheckForSignaturesBeforeRunningScan $true -ErrorAction Stop;'temps réel, cloud, PUA'}
+      Add-Step 'Protection réseau' {Set-MpPreference -EnableNetworkProtection Enabled -ErrorAction Stop;'activée'}
+      Add-Step 'Règles anti-ransomware' {Add-MpPreference -AttackSurfaceReductionRules_Ids $asrRules -AttackSurfaceReductionRules_Actions @($asrRules|ForEach-Object{'Enabled'}) -ErrorAction Stop;'en blocage'}
+    }else{[void]$steps.Add(@{name='Microsoft Defender';ok=$true;detail='inactif : un autre antivirus est en service'})}
+    Add-Step 'SMBv1' {Set-SmbServerConfiguration -EnableSMB1Protocol $false -Force -Confirm:$false;'désactivé'}
+    Add-Step 'Compte invité' {$guest=Get-LocalUser -Name Guest -ErrorAction SilentlyContinue;if($guest -and $guest.Enabled){Disable-LocalUser -Name Guest};'désactivé'}
+    Add-Step 'Session automatique' {Set-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon' -Name AutoAdminLogon -Value '0';Remove-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon' -Name DefaultPassword -ErrorAction SilentlyContinue;'désactivée'}
+    Add-Step 'SmartScreen' {Set-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer' -Name SmartScreenEnabled -Value 'Warn';'activé'}
+    Add-Step 'Contrôle de compte (UAC)' {$key='HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System';if((Get-ItemProperty -Path $key).EnableLUA -ne 1){Set-ItemProperty -Path $key -Name EnableLUA -Value 1;'activé (redémarrage requis)'}else{'déjà actif'}}
+    @{ok=$true;steps=@($steps)}|ConvertTo-Json -Depth 4 -Compress
+  }catch{@{ok=$false;code=if($_.Exception.Message -eq 'ADMIN_REQUIRED'){'ADMIN_REQUIRED'}else{'ACTION_FAILED'};message=if($_.Exception.Message -eq 'ADMIN_REQUIRED'){'La protection complète nécessite les privilèges administrateur du service WolfGuard.'}else{'Windows n’a pas confirmé la configuration.'}}|ConvertTo-Json -Compress}
   exit
 }
 if($Operation -eq 'software'){
