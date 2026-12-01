@@ -14173,7 +14173,7 @@ const websiteWorkspace = (() => {
   let controller = null, session = 0, pollTimer = null, st = null, saveTimer = 0;
   const fresh = () => ({
     config: null, token: '', setup: false, info: null, pages: null, builds: [], head: null, tree: new Map(), versions: [],
-    cache: new Map(), docs: new Map(), drafts: new Map(), view: 'studio', versionNames: {}, stats: null, statsLoading: false, clip: '', tokenProblem: false, sel: -1, scrollY: 0, focusText: false, closed: new Set(['Alignement', 'Ajouter après', 'Ajouter à la fin de la page', 'Images de la page', 'Code HTML']), find: '', replace: '', newPage: false, device: 'desktop', page: '', panel: 'element', filter: '',
+    cache: new Map(), docs: new Map(), drafts: new Map(), view: 'studio', analysing: false, versionNames: {}, findCase: false, findWord: false, findScope: 'text', findSkip: new Set(), stats: null, statsLoading: false, clip: '', tokenProblem: false, sel: -1, scrollY: 0, focusText: false, closed: new Set(['Alignement', 'Ajouter après', 'Ajouter à la fin de la page', 'Images de la page', 'Code HTML']), find: '', replace: '', newPage: false, device: 'desktop', page: '', panel: 'element', filter: '',
     busy: '', status: '', failure: '', loading: 0, note: '', watchUntil: 0, previewKey: 0, seoLoaded: false, showSource: false
   });
 
@@ -14757,12 +14757,12 @@ const websiteWorkspace = (() => {
     return {broken, noAlt, seo, heavy, total, count: sources.length};
   }
   async function loadForAnalysis() {
-    if (st.loading) return;
-    st.loading = 1;
+    if (st.analysing) return;
+    st.analysing = true;
     try {
       if (!st.seoLoaded) await loadAllPages((done, total) => { const label = $('#websiteAnalysisProgress'); if (label) label.textContent = 'Analyse des pages… ' + done + ' / ' + total; });
       await Promise.all([sharedDoc('header.html'), sharedDoc('footer.html')]).catch(() => {});
-    } finally { st.loading = 0; }
+    } finally { st.analysing = false; }
     if (live() && ['home', 'search'].includes(st.view)) paintKeep();
   }
   const analysisReady = () => st.seoLoaded && st.docs.has('includes/header.html');
@@ -14790,36 +14790,82 @@ const websiteWorkspace = (() => {
 
   // ---------- search and replace across the whole site ----------
   const escapeRegex = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  function findMatches(query) {
-    if (!query) return [];
-    const expression = new RegExp(escapeRegex(query), 'gi'), found = [];
+  // Search and replace over the whole site: options, several places (texts, titles, descriptions, image captions), per-page choice.
+  function searchRegex() {
+    if (!st.find) return null;
+    let source = escapeRegex(st.find);
+    if (st.findWord) source = '(?<![\\p{L}\\p{N}_])' + source + '(?![\\p{L}\\p{N}_])';
+    return new RegExp(source, 'gu' + (st.findCase ? '' : 'i'));
+  }
+  // The pieces of a page the search may touch.
+  function searchTargets(doc) {
+    const targets = textNodes(doc).map(node => ({kind: 'text', get: () => node.nodeValue, set: value => { node.nodeValue = value; }}));
+    if (st.findScope === 'all') {
+      const title = doc.querySelector('title'), description = doc.querySelector('meta[name=description]');
+      if (title) targets.push({kind: 'title', get: () => title.textContent, set: value => setFacts(doc, {title: value})});
+      if (description) targets.push({kind: 'description', get: () => description.getAttribute('content') || '', set: value => setFacts(doc, {description: value})});
+      for (const image of doc.querySelectorAll('img[alt]')) targets.push({kind: 'image', get: () => image.getAttribute('alt') || '', set: value => image.setAttribute('alt', value)});
+    }
+    return targets;
+  }
+  const KIND_LABEL = {text: 'Texte', title: 'Titre Google', description: 'Description Google', image: 'Image'};
+  function snippet(text, expression) {
+    const flat = text.replace(/\s+/g, ' ').trim(), match = new RegExp(expression.source, expression.flags.replace('g', '')).exec(flat);
+    if (!match) return esc(flat.slice(0, 120));
+    const start = Math.max(0, match.index - 40), end = Math.min(flat.length, match.index + match[0].length + 60);
+    return (start ? '…' : '') + esc(flat.slice(start, match.index)) + '<mark>' + esc(match[0]) + '</mark>' + esc(flat.slice(match.index + match[0].length, end)) + (end < flat.length ? '…' : '');
+  }
+  function findMatches() {
+    const expression = searchRegex();
+    if (!expression) return [];
+    const found = [];
     for (const path of pagePaths()) {
       const doc = st.docs.get(path);
       if (!doc) continue;
-      let count = 0, sample = '';
-      for (const node of textNodes(doc)) {
-        const matches = node.nodeValue.match(expression);
-        if (matches) { count += matches.length; if (!sample) sample = node.nodeValue.trim().replace(/\s+/g, ' ').slice(0, 140); }
+      let count = 0;
+      const samples = [];
+      for (const target of searchTargets(doc)) {
+        const text = target.get(), matches = text.match(expression);
+        if (!matches) continue;
+        count += matches.length;
+        if (samples.length < 3) samples.push({kind: target.kind, html: snippet(text, expression)});
       }
-      if (count) found.push({path, count, sample});
+      if (count) found.push({path, count, samples});
     }
     return found;
   }
   async function replaceEverywhere() {
-    const query = st.find, value = st.replace;
-    if (!query || readOnlyEditing()) return;
-    const found = findMatches(query), total = found.reduce((sum, row) => sum + row.count, 0);
+    const expression = searchRegex(), value = st.replace;
+    if (!expression || readOnlyEditing()) return;
+    const found = findMatches().filter(row => !st.findSkip.has(row.path)), total = found.reduce((sum, row) => sum + row.count, 0);
     if (!found.length) return;
-    if (!await appConfirm('Remplacer « ' + query + ' » par « ' + value + ' » : ' + total + ' endroit' + (total > 1 ? 's' : '') + ' dans ' + found.length + ' page' + (found.length > 1 ? 's' : '') + ' ? Rien n’est publié tant que tu ne publies pas, et tu peux tout annuler.', {title: 'Remplacer partout', confirmLabel: 'Remplacer'})) return;
-    const expression = new RegExp(escapeRegex(query), 'gi');
+    if (!await appConfirm('Remplacer « ' + st.find + ' » par « ' + value + ' » : ' + total + ' endroit' + (total > 1 ? 's' : '') + ' dans ' + found.length + ' page' + (found.length > 1 ? 's' : '') + ' ? Rien n’est publié tant que tu ne publies pas, et tu peux tout annuler.', {title: 'Remplacer partout', confirmLabel: 'Remplacer'})) return;
     for (const row of found) {
       const doc = st.docs.get(row.path);
-      for (const node of textNodes(doc)) node.nodeValue = node.nodeValue.replace(expression, () => value);
+      for (const target of searchTargets(doc)) {
+        const text = target.get();
+        expression.lastIndex = 0;
+        if (expression.test(text)) { expression.lastIndex = 0; target.set(text.replace(expression, () => value)); }
+      }
       pushHistory(row.path, serialize(doc));
-      commitDoc(row.path, 'Remplacement de « ' + query + ' »');
+      commitDoc(row.path, 'Remplacement de « ' + st.find + ' »');
     }
-    st.find = ''; st.status = total + ' remplacement' + (total > 1 ? 's' : '') + ' préparé' + (total > 1 ? 's' : '') + ' dans ' + found.length + ' page' + (found.length > 1 ? 's' : '') + '. Vérifie puis publie.';
+    st.status = total + ' remplacement' + (total > 1 ? 's' : '') + ' préparé' + (total > 1 ? 's' : '') + ' dans ' + found.length + ' page' + (found.length > 1 ? 's' : '') + '. Vérifie dans l’aperçu puis publie.';
+    st.find = ''; st.findSkip.clear();
     paint();
+  }
+  function searchHTML() {
+    if (!analysisReady()) return '<p class="wb-muted wb-pad" id="websiteAnalysisProgress">Lecture de toutes les pages…</p>';
+    const rows = findMatches(), kept = rows.filter(row => !st.findSkip.has(row.path)), total = kept.reduce((sum, row) => sum + row.count, 0);
+    const tips = [['Changer une adresse e-mail', 'ancien@exemple.fr'], ['Corriger une faute partout', 'recieve'], ['Mettre à jour une année', '2025'], ['Renommer une marque', 'AncienNom']];
+    const results = rows.length ? `<div class="wb-hits">${rows.map(row => `<article class="wb-hit" data-skipped="${st.findSkip.has(row.path)}"><header><label class="wb-check"><input type="checkbox" data-find-include="${esc(row.path)}" ${st.findSkip.has(row.path) ? '' : 'checked'}><span><strong>${esc(pageLabel(row.path))}</strong><small>/${esc(row.path.replace(/index\\.html$/, ''))}</small></span></label><span class="wb-tag">${row.count}</span><button type="button" class="wb-btn wb-small" data-page="${esc(row.path)}">Ouvrir</button></header><ul>${row.samples.map(sample => `<li><em>${esc(KIND_LABEL[sample.kind])}</em><span>${sample.html}</span></li>`).join('')}</ul></article>`).join('')}</div>`
+      : st.find ? `<div class="wb-emptyfind"><strong>Aucun résultat</strong><p>« ${esc(st.find)} » n’apparaît dans aucune page${st.findScope === 'all' ? '' : ' (textes seulement : essaie « Textes, titres et images »)'}.</p></div>`
+      : `<div class="wb-tips"><p class="wb-muted">${pagePaths().length} pages sont prêtes à être explorées. Quelques idées :</p><div class="wb-tipgrid">${tips.map(([title, example]) => `<button type="button" class="wb-tip" data-find-example="${esc(example)}"><strong>${esc(title)}</strong><small>Essayer avec « ${esc(example)} »</small></button>`).join('')}</div></div>`;
+    return `<div class="wb-find"><section class="wb-card wb-findbar">
+      <div class="wb-findrow"><label class="wb-fieldbig">${ic('seo')}<input id="websiteFind" type="search" value="${esc(st.find)}" placeholder="Rechercher dans tout le site…" autocomplete="off" aria-label="Texte à chercher"></label><span class="wb-arrow" aria-hidden="true">→</span><label class="wb-fieldbig">${ic('pencil')}<input id="websiteReplace" type="text" value="${esc(st.replace)}" placeholder="Remplacer par…" autocomplete="off" aria-label="Remplacer par" ${readOnlyEditing() ? 'disabled' : ''}></label></div>
+      <div class="wb-findopts"><label class="wb-check"><input type="checkbox" id="websiteCase" ${st.findCase ? 'checked' : ''}><span>Respecter les majuscules</span></label><label class="wb-check"><input type="checkbox" id="websiteWord" ${st.findWord ? 'checked' : ''}><span>Mot entier</span></label>
+        <label class="wb-scope">Chercher dans <select id="websiteScope"><option value="text" ${st.findScope === 'text' ? 'selected' : ''}>Les textes des pages</option><option value="all" ${st.findScope === 'all' ? 'selected' : ''}>Textes, titres, descriptions et images</option></select></label></div>
+      <div class="wb-row"><span class="wb-pill" data-tone="${rows.length ? 'warn' : ''}">${st.find ? (rows.length ? rows.reduce((sum, row) => sum + row.count, 0) + ' résultat' + (rows.reduce((sum, row) => sum + row.count, 0) > 1 ? 's' : '') + ' dans ' + rows.length + ' page' + (rows.length > 1 ? 's' : '') : 'Aucun résultat') : 'Tape un texte pour chercher'}</span>${kept.length && !readOnlyEditing() ? `<button type="button" class="wb-btn wb-primary" data-act="replace-all">${ic('refresh')}Remplacer ${total} occurrence${total > 1 ? 's' : ''} dans ${kept.length} page${kept.length > 1 ? 's' : ''}</button>` : ''}</div></section>${results}</div>`;
   }
 
   // ---------- views: home, search ----------
@@ -14919,16 +14965,6 @@ const websiteWorkspace = (() => {
       ${statsCardHTML()}
       ${readOnlyEditing() ? '' : `<section class="wb-card"><header><h3>Identité du site</h3></header><div class="wb-row"><label class="wb-btn">${ic('upload')}Changer le logo<input type="file" accept="image/*" data-identity="logo" hidden></label><label class="wb-btn">${ic('upload')}Changer l’icône de l’onglet<input type="file" accept="image/*" data-identity="icon" hidden></label></div><p class="wb-muted">Le fichier actuel est remplacé : toutes les pages l’utilisent tout de suite après publication. L’icône est recadrée au carré.</p></section>`}
       <section class="wb-card"><header><h3>Outils</h3></header><div class="wb-row"><button type="button" class="wb-btn" data-view="search">${ic('seo')}Rechercher et remplacer partout</button><button type="button" class="wb-btn" data-open-menu>${ic('menu')}Menu et pied de page</button>${readOnly() ? '' : `<button type="button" class="wb-btn" data-act="sitemap">${ic('refresh')}Mettre à jour le plan du site</button>`}</div></section></div>`;
-  }
-  function searchHTML() {
-    if (!analysisReady()) return '<p class="wb-muted wb-pad" id="websiteAnalysisProgress">Lecture de toutes les pages…</p>';
-    const rows = findMatches(st.find), total = rows.reduce((sum, row) => sum + row.count, 0);
-    return `<div class="wb-card"><header><h3>Rechercher et remplacer dans tout le site</h3></header>
-      <div class="wb-grid2"><label>Texte à chercher<input id="websiteFind" value="${esc(st.find)}" placeholder="Ex. ancienne adresse, ancien nom…" autocomplete="off"></label>
-      <label>Remplacer par<input id="websiteReplace" value="${esc(st.replace)}" ${readOnlyEditing() ? 'disabled' : ''} autocomplete="off"></label></div>
-      <div class="wb-row"><span class="wb-pill" data-tone="${rows.length ? 'warn' : ''}">${st.find ? (rows.length ? total + ' résultat' + (total > 1 ? 's' : '') + ' dans ' + rows.length + ' page' + (rows.length > 1 ? 's' : '') : 'Aucun résultat') : 'Tape un texte pour chercher'}</span>${rows.length && !readOnlyEditing() ? `<button type="button" class="wb-btn wb-primary" data-act="replace-all">${ic('refresh')}Remplacer partout</button>` : ''}</div>
-      <p class="wb-muted">Seuls les textes visibles des pages sont concernés (pas le code, ni le menu).</p></div>
-      ${rows.length ? `<ul class="wb-results">${rows.map(row => `<li><div><strong>${esc(pageTitle(row.path))}</strong> <small>/${esc(row.path.replace(/index\.html$/, ''))}</small><p>${esc(row.sample)}</p></div><span class="wb-tag">${row.count}</span><button type="button" class="wb-btn wb-small" data-page="${esc(row.path)}">Ouvrir</button></li>`).join('')}</ul>` : ''}`;
   }
 
   // ---------- studio: the live site and an inspector, on one screen ----------
@@ -15051,7 +15087,7 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
     // Real page titles in the list (only with a token: GitHub allows very few anonymous requests).
     if (!st.seoLoaded && !st.loading && !readOnly()) {
       st.loading = 1;
-      loadAllPages().then(() => { st.loading = 0; const select = $('#websitePreviewPage'); if (select && st.view === 'studio') select.innerHTML = pageOptions(); }).catch(() => { st.loading = 0; });
+      loadAllPages().then(() => { st.loading = 0; const select = $('#websitePreviewPage'); if (select && st.view === 'studio') select.innerHTML = pageOptions(); if (live() && ['home', 'search'].includes(st.view) && !analysisReady()) loadForAnalysis(); }).catch(() => { st.loading = 0; });
     }
   }
   function frameInput(data) {
@@ -15575,7 +15611,7 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
       st.loading = 1;
       loadAllPages().then(() => { st.loading = 0; if (live() && st.view === 'pages') paintKeep(); });
     } else if (st.view === 'home' && !st.stats && !st.statsLoading && cloudOn() && (loadStats(), false)) {
-    } else if (['home', 'search'].includes(st.view) && !analysisReady() && !st.loading && st.tree.size && (st.view !== 'home' || !st.config.readOnly)) {
+    } else if (['home', 'search'].includes(st.view) && !analysisReady() && !st.analysing && st.tree.size && (st.view !== 'home' || !st.config.readOnly)) {
       loadForAnalysis();
     } else if (st.view === 'studio') {
       if (!st.tree.size) return;
@@ -15656,6 +15692,7 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
       else if (act === 'redo-page') stepHistory(1);
       else if (act === 'replace-all') replaceEverywhere();
       else if (act === 'counter-on') toggleCounter(true);
+      else if (target.dataset.findExample !== undefined) { st.find = target.dataset.findExample; paintKeep(); $('#websiteFind')?.focus(); }
       else if (act === 'counter-off') toggleCounter(false);
       else if (act === 'reanalyse') { st.seoLoaded = false; st.docs.clear(); st.cache.clear(); loadForAnalysis(); paint(); }
       else if (act === 'apply-source') { const text = $('#websiteSource').value; st.docs.set(st.page, new DOMParser().parseFromString(text, 'text/html')); pushHistory(st.page, text); setDraft(st.page, {kind: 'text', text}, ''); st.sel = -1; st.previewKey++; paint(); }
@@ -15670,7 +15707,8 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
       const field = event.target, id = field.id;
       if (id === 'websiteFilter') { st.filter = field.value.trim(); const caret = field.selectionStart; paintKeep(); const box = $('#websiteFilter'); box?.setSelectionRange(caret, caret); return; }
       if (id === 'websiteNote') { st.note = field.value; return; }
-      if (id === 'websiteFind' || id === 'websiteReplace') { if (id === 'websiteFind') st.find = field.value; else st.replace = field.value; const caret = field.selectionStart; paintKeep(); const box = $('#' + id); box?.focus(); box?.setSelectionRange(caret, caret); return; }
+      if (id === 'websiteFind' || id === 'websiteReplace') {
+        if (id === 'websiteFind') st.findSkip.clear(); if (id === 'websiteFind') st.find = field.value; else st.replace = field.value; const caret = field.selectionStart; paintKeep(); const box = $('#' + id); box?.focus(); box?.setSelectionRange(caret, caret); return; }
       if (id === 'websiteNewName') { field.value = field.value.toLowerCase().replace(/[^\w-]+/g, '-'); return; }
       if (id === 'websiteNewTitle') { const name = $('#websiteNewName'); if (name && !name.dataset.touched) name.value = field.value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60); return; }
       if (id === 'websiteTitle' || id === 'websiteDescription' || id === 'websiteIndex') { pageSettings(); return; }
@@ -15691,6 +15729,10 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
       if (field.dataset.selRadius !== undefined) { setStyle('borderRadius', field.value); return; }
       if (field.dataset.selWidth !== undefined) { setWidth(field.value); return; }
       if (field.dataset.identity !== undefined) { setIdentity(field.dataset.identity, field.files[0]); field.value = ''; return; }
+      if (field.id === 'websiteCase') { st.findCase = field.checked; paintKeep(); return; }
+      if (field.id === 'websiteWord') { st.findWord = field.checked; paintKeep(); return; }
+      if (field.id === 'websiteScope') { st.findScope = field.value; paintKeep(); return; }
+      if (field.dataset.findInclude !== undefined) { if (field.checked) st.findSkip.delete(field.dataset.findInclude); else st.findSkip.add(field.dataset.findInclude); paintKeep(); return; }
       if (field.dataset.imgCrop !== undefined) { if (field.value) transformSelImage(field.value); return; }
       if (field.dataset.selBlank !== undefined) { setHref(undefined, field.checked); return; }
       if (field.dataset.selReplace !== undefined) { replaceSelImage(field.files[0]); return; }
