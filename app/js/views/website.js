@@ -17,7 +17,7 @@ const websiteWorkspace = (() => {
   let controller = null, session = 0, pollTimer = null, st = null, saveTimer = 0, frameDoc = null;
   const fresh = () => ({
     config: null, token: '', setup: false, info: null, pages: null, builds: [], head: null, tree: new Map(), versions: [],
-    cache: new Map(), docs: new Map(), drafts: new Map(), view: 'home', chat: [], chatBusy: false, chatNeedsKey: false, chatAbort: null, lastRun: null, find: '', replace: '', newPage: false, device: 'desktop', page: '', panel: 'settings', filter: '',
+    cache: new Map(), docs: new Map(), drafts: new Map(), view: 'home', previewPage: 'index.html', chat: [], chatBusy: false, chatNeedsKey: false, chatAbort: null, lastRun: null, find: '', replace: '', newPage: false, device: 'desktop', page: '', panel: 'settings', filter: '',
     busy: '', status: '', failure: '', loading: 0, note: '', watchUntil: 0, previewKey: 0, seoLoaded: false, showSource: false
   });
 
@@ -62,6 +62,7 @@ const websiteWorkspace = (() => {
   const tokenLink = () => 'https://github.com/settings/personal-access-tokens/new?name=' + encodeURIComponent('WolfGuard Site web') + '&description=' + encodeURIComponent('Gestion du site depuis WolfGuard') + '&target_name=' + encodeURIComponent((st.config?.repo || DEFAULT_REPO).split('/')[0]) + '&expires_in=365&contents=write&pages=write&metadata=read';
 
   const ICONS = {
+    eye: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
     page: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>',
     menu: '<path d="M4 6h16M4 12h16M4 18h10"/>', image: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-8 8"/>',
     seo: '<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3M8 11h6M11 8v6"/>', rocket: '<path d="M5 15c-1.5 1-2 4-2 6 2 0 5-.5 6-2M12 15l-3-3a15 15 0 0 1 11-9 15 15 0 0 1-9 11Z"/><circle cx="15" cy="9" r="1.2"/>',
@@ -647,7 +648,7 @@ const websiteWorkspace = (() => {
     const problems = report ? report.broken.length + report.noAlt.length + report.seo.length + report.heavy.length : 0;
     const card = (view, icon, value, label, tone) => `<button type="button" class="wb-stat" data-view="${view}" data-tone="${tone || ''}"><span class="wb-pageicon">${ic(icon)}</span><strong>${value}</strong><small>${label}</small></button>`;
     return `<div class="wb-home"><section class="wb-hero"><div><h2>${esc(st.pages?.cname || st.config.repo)}</h2><p class="wb-muted">${last ? 'Dernière mise en ligne : ' + esc(ago(last.commit.author?.date)) + ' — ' + esc(last.commit.message.split('\n')[0]) : 'Bienvenue dans la gestion de ton site.'}</p></div>
-      <div class="wb-row">${readOnlyEditing() ? '' : `<button type="button" class="wb-btn wb-primary" data-act="new-page">${ic('plus')}Nouvelle page</button>`}<button type="button" class="wb-btn" data-view="pages">${ic('page')}Modifier une page</button>${pending ? `<button type="button" class="wb-btn wb-primary" data-view="publish">${ic('rocket')}Publier (${pending})</button>` : ''}</div></section>
+      <div class="wb-row">${readOnlyEditing() ? '' : `<button type="button" class="wb-btn wb-primary" data-act="new-page">${ic('plus')}Nouvelle page</button>`}<button type="button" class="wb-btn" data-view="preview">${ic('eye')}Voir l’aperçu du site</button><button type="button" class="wb-btn" data-view="pages">${ic('page')}Modifier une page</button>${pending ? `<button type="button" class="wb-btn wb-primary" data-view="publish">${ic('rocket')}Publier (${pending})</button>` : ''}</div></section>
       <div class="wb-stats">${card('pages', 'page', pagePaths().length, 'pages')}${card('images', 'image', report ? kb(report.total) : '…', 'd’images', report?.heavy.length ? 'warn' : '')}${card('publish', 'rocket', pending, pending > 1 ? 'modifications en attente' : 'modification en attente', pending ? 'warn' : 'good')}${card('health', 'check', report ? (problems ? problems : 'OK') : '…', report ? (problems ? 'points à corriger' : 'aucun problème') : 'analyse en cours', report ? (problems ? 'warn' : 'good') : '')}</div>
       ${report ? '' : `<p class="wb-muted" id="websiteAnalysisProgress">Analyse du site en cours…</p>`}
       <div class="wb-grid2"><section class="wb-card"><header><h3>À faire</h3></header>${report && problems ? `<ul class="wb-todo">${report.broken.length ? `<li><b>${report.broken.length}</b> lien${report.broken.length > 1 ? 's' : ''} cassé${report.broken.length > 1 ? 's' : ''} <button type="button" class="wb-btn wb-small" data-view="health">Voir</button></li>` : ''}${report.noAlt.length ? `<li><b>${report.noAlt.reduce((sum, row) => sum + row.count, 0)}</b> image${report.noAlt.length > 1 ? 's' : ''} sans description <button type="button" class="wb-btn wb-small" data-view="health">Voir</button></li>` : ''}${report.seo.length ? `<li><b>${report.seo.length}</b> page${report.seo.length > 1 ? 's' : ''} à améliorer pour Google <button type="button" class="wb-btn wb-small" data-view="seo">Voir</button></li>` : ''}${report.heavy.length ? `<li><b>${report.heavy.length}</b> image${report.heavy.length > 1 ? 's' : ''} trop lourde${report.heavy.length > 1 ? 's' : ''} <button type="button" class="wb-btn wb-small" data-view="images">Optimiser</button></li>` : ''}</ul>` : `<p class="wb-muted">${report ? 'Rien à signaler : le site est en bonne santé.' : 'Calcul en cours…'}</p>`}</section>
@@ -912,6 +913,48 @@ const websiteWorkspace = (() => {
     paintChat();
   }
 
+  // ---------- whole-site preview (with the pending changes applied) ----------
+  function previewHTML() {
+    const pages = pagePaths();
+    if (!pages.length) return '<p class="wb-muted wb-pad">Chargement du site…</p>';
+    if (!pages.includes(st.previewPage)) st.previewPage = pages.includes('index.html') ? 'index.html' : pages[0];
+    const devices = [['desktop', 'Ordinateur'], ['tablet', 'Tablette'], ['mobile', 'Mobile']].map(([id, label]) => `<button type="button" class="wb-btn wb-small" data-device="${id}" aria-pressed="${st.device === id}">${label}</button>`).join('');
+    const options = pages.map(path => `<option value="${esc(path)}" ${path === st.previewPage ? 'selected' : ''}>${esc(pageTitle(path) || path)} — /${esc(path.replace(/index\.html$/, ''))}</option>`).join('');
+    const note = draftCount() ? 'Cet aperçu montre ton site avec tes ' + draftCount() + ' modification' + (draftCount() > 1 ? 's' : '') + ' en attente (pas encore en ligne). ' : 'Aperçu du site tel qu’il est en ligne. ';
+    return `<div class="wb-previewview"><div class="wb-toolbar"><label class="wb-inline">Page <select id="websitePreviewPage">${options}</select></label>
+      <div class="wb-tools"><span class="wb-devices" role="group" aria-label="Taille de l’aperçu">${devices}</span>
+      ${readOnlyEditing() ? '' : `<button type="button" class="wb-btn wb-small wb-primary" data-page="${esc(st.previewPage)}">${ic('page')}Modifier cette page</button>`}</div></div>
+      <p class="wb-muted">${note}Les liens du site fonctionnent dans l’aperçu.</p>
+      <section class="wb-previewpane wb-bigpreview" data-device="${st.device}"><p id="websitePreviewState" class="wb-previewstate">Préparation de l’aperçu…</p><iframe id="websiteSiteFrame" title="Aperçu du site" referrerpolicy="no-referrer"></iframe></section></div>`;
+  }
+  function pageForLink(from, href) {
+    const target = resolveLink(from, href);
+    if (target === null) return null;
+    const clean = target.replace(/\/+$/, ''), known = new Set(pagePaths());
+    return [target, clean + '.html', (clean ? clean + '/' : '') + 'index.html'].find(candidate => known.has(candidate)) || null;
+  }
+  async function mountSitePreview() {
+    const frame = $('#websiteSiteFrame');
+    if (!frame) return;
+    const key = ++st.previewKey, path = st.previewPage;
+    const label = $('#websitePreviewState');
+    if (label) { label.hidden = false; label.textContent = 'Préparation de l’aperçu…'; }
+    let result;
+    try { result = await buildPreview(path); } catch (error) { const state = $('#websitePreviewState'); if (state) { state.hidden = false; state.textContent = 'Aperçu impossible : ' + error.message; } return; }
+    if (key !== st.previewKey || !live() || st.view !== 'preview') return;
+    frame.onload = () => {
+      const state = $('#websitePreviewState'); if (state) state.hidden = true;
+      frame.contentDocument?.addEventListener('click', event => {
+        const link = event.target.closest?.('a[href]');
+        if (!link) return;
+        event.preventDefault();
+        const next = pageForLink(path, link.getAttribute('href'));
+        if (next) { st.previewPage = next; const select = $('#websitePreviewPage'); if (select) select.value = next; mountSitePreview(); }
+      }, true);
+    };
+    frame.srcdoc = result.html;
+  }
+
   // ---------- views ----------
   const group = path => path.includes('/') ? path.split('/')[0] : '';
   function setupHTML() {
@@ -1043,11 +1086,11 @@ const websiteWorkspace = (() => {
       <ol class="wb-versions">${st.versions.map((version, index) => `<li><span class="wb-avatar">${index === 0 ? ic('check') : esc((version.commit.author?.name || '?').slice(0, 1).toUpperCase())}</span><div><strong>${esc(version.commit.message.split('\n')[0])}</strong><small>${esc(date(version.commit.author?.date))} · ${esc(ago(version.commit.author?.date))}</small></div>${index === 0 ? '<span class="wb-tag" data-tone="good">en ligne</span>' : readOnly() ? '' : `<button type="button" class="wb-btn wb-small" data-restore="${esc(version.sha)}" data-when="${esc(date(version.commit.author?.date))}">${ic('undo')}Revenir ici</button>`}</li>`).join('')}</ol></section>`;
   }
 
-  const NAV = [['home', 'Accueil', 'rocket'], ['pages', 'Pages', 'page'], ['agent', 'Assistant IA', 'zap'], ['menu', 'Menu et pied de page', 'menu'], ['images', 'Images', 'image'], ['seo', 'Google', 'seo'], ['search', 'Rechercher', 'type'], ['health', 'Contrôle', 'check'], ['publish', 'Publier', 'rocket'], ['versions', 'Versions', 'clock']];
+  const NAV = [['home', 'Accueil', 'rocket'], ['preview', 'Aperçu du site', 'eye'], ['pages', 'Pages', 'page'], ['agent', 'Assistant IA', 'zap'], ['menu', 'Menu et pied de page', 'menu'], ['images', 'Images', 'image'], ['seo', 'Google', 'seo'], ['search', 'Rechercher', 'type'], ['health', 'Contrôle', 'check'], ['publish', 'Publier', 'rocket'], ['versions', 'Versions', 'clock']];
   function html() {
     if (!st.config || st.setup) return setupHTML();
     const status = st.pages?.status, tone = status === 'built' ? 'good' : status === 'errored' ? 'bad' : 'warn';
-    const body = st.view === 'editor' ? editorHTML() : st.view === 'menu' ? menuHTML() : st.view === 'images' ? imagesHTML() : st.view === 'seo' ? seoHTML() : st.view === 'publish' ? publishHTML() : st.view === 'versions' ? versionsHTML() : st.view === 'search' ? searchHTML() : st.view === 'health' ? healthHTML() : st.view === 'home' ? homeHTML() : st.view === 'agent' ? `<div class="wb-agentview">${assistantHTML()}</div>` : pagesHTML();
+    const body = st.view === 'editor' ? editorHTML() : st.view === 'menu' ? menuHTML() : st.view === 'images' ? imagesHTML() : st.view === 'seo' ? seoHTML() : st.view === 'publish' ? publishHTML() : st.view === 'versions' ? versionsHTML() : st.view === 'search' ? searchHTML() : st.view === 'health' ? healthHTML() : st.view === 'home' ? homeHTML() : st.view === 'preview' ? previewHTML() : st.view === 'agent' ? `<div class="wb-agentview">${assistantHTML()}</div>` : pagesHTML();
     return `<div class="wb"><header class="wb-top"><div class="wb-brand"><span class="wb-logo">${workspaceSectionIcon('website')}</span><div><span class="wb-eyebrow">SITE WEB</span><h1>${esc(st.pages?.cname || st.config.repo)}</h1></div></div>
       <div class="wb-top-actions"><span class="wb-pill" data-tone="${tone}">${esc(status ? ({built: 'En ligne', building: 'Mise en ligne…', errored: 'Erreur'})[status] || '—' : 'État inconnu')}</span>
       ${st.pages?.html_url ? `<a class="wb-btn" href="${esc(st.pages.html_url)}" target="_blank" rel="noopener noreferrer">${ic('external')}Ouvrir le site</a>` : ''}
@@ -1090,6 +1133,9 @@ const websiteWorkspace = (() => {
       if (live() && st.view === 'seo') paintKeep();
     } else if (['home', 'search', 'health'].includes(st.view) && !analysisReady() && !st.loading && st.tree.size && (st.view !== 'home' || !st.config.readOnly)) {
       loadForAnalysis();
+    } else if (st.view === 'preview') {
+      await Promise.all(['index.html', st.previewPage].filter(path => pagePaths().includes(path)).map(path => pageDoc(path).catch(() => null)));
+      if (st.view === 'preview') await mountSitePreview();
     } else if (st.view === 'agent') { const log = $('#websiteChatLog'); if (log) log.scrollTop = log.scrollHeight; }
     else if (st.view === 'images') loadImageThumbs();
   }
@@ -1182,6 +1228,7 @@ const websiteWorkspace = (() => {
     });
     root.addEventListener('change', event => {
       const field = event.target;
+      if (field.id === 'websitePreviewPage') { st.previewPage = field.value; mountSitePreview(); return; }
       if (field.dataset.replace !== undefined) setPageImage(Number(field.dataset.replace), field.files[0]);
       else if (field.id === 'websiteNewImage' && field.files[0]) addImage(field.files[0]);
       else if (field.id === 'websiteIndex') pageSettings();
