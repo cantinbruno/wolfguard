@@ -14169,6 +14169,7 @@ const websiteWorkspace = (() => {
   const EDITABLE = 'h1,h2,h3,h4,h5,h6,p,li,a,button,span,label,figcaption,td,th,summary,dt,dd,blockquote,strong,em,small';
   const GROUPS = [['', 'Pages principales'], ['outils', 'Outils'], ['contact', 'Contact et à propos'], ['administratif', 'Mentions et conditions']];
 
+  let lastImageNote = '';
   let controller = null, session = 0, pollTimer = null, st = null, saveTimer = 0;
   const fresh = () => ({
     config: null, token: '', setup: false, info: null, pages: null, builds: [], head: null, tree: new Map(), versions: [],
@@ -14502,7 +14503,7 @@ const websiteWorkspace = (() => {
       image.setAttribute('src', '/' + path);
       commitDoc(st.page);
       st.busy = '';
-      st.status = 'Image ajoutée (' + kb(size) + '). Pense à publier.';
+      st.status = 'Image optimisée automatiquement (' + lastImageNote + '). Pense à publier.';
       paint();
     } catch (error) { st.busy = ''; st.failure = error.message; paint(); }
   }
@@ -14519,6 +14520,7 @@ const websiteWorkspace = (() => {
     canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
     const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/webp', quality));
     if (!blob) throw new Error('Ce navigateur ne sait pas convertir cette image.');
+    lastImageNote = kb(file.size) + ' → ' + kb(blob.size);
     return {base64: bytesToBase64(new Uint8Array(await blob.arrayBuffer())), size: blob.size};
   }
 
@@ -14547,8 +14549,34 @@ const websiteWorkspace = (() => {
   }
 
   // ---------- publishing ----------
+  // What is worth a second look in the pages that are about to go online.
+  function draftWarnings() {
+    const warnings = [], known = new Set(allPaths());
+    for (const [path, draft] of st.drafts) {
+      if (draft.kind !== 'text' || !['html', 'htm'].includes(ext(path))) continue;
+      const doc = st.docs.get(path);
+      if (!doc) continue;
+      const label = path.startsWith('includes/') ? (path.includes('footer') ? 'Pied de page' : 'Menu') : pageLabel(path);
+      if (!path.startsWith('includes/')) {
+        const facts = pageFacts(doc);
+        if (!facts.title) warnings.push(label + ' : la page n’a pas de titre');
+        if (!facts.description && !/noindex/i.test(facts.robots)) warnings.push(label + ' : pas de description pour Google');
+        const missing = [...doc.querySelectorAll('img')].filter(image => !(image.getAttribute('alt') || '').trim()).length;
+        if (missing) warnings.push(label + ' : ' + missing + ' image' + (missing > 1 ? 's' : '') + ' sans description');
+      }
+      const broken = new Set();
+      for (const node of doc.querySelectorAll('a[href],img[src]')) {
+        const value = node.getAttribute(node.hasAttribute('href') ? 'href' : 'src'), target = resolveLink(path, value);
+        if (target !== null && !linkExists(target, known)) broken.add(value);
+      }
+      if (broken.size) warnings.push(label + ' : lien' + (broken.size > 1 ? 's' : '') + ' vers une page ou un fichier introuvable (' + [...broken].slice(0, 2).join(', ') + (broken.size > 2 ? '…' : '') + ')');
+    }
+    return warnings;
+  }
   async function publish() {
     if (readOnly() || !draftCount()) return;
+    const warnings = draftWarnings();
+    if (warnings.length && !await appConfirm('Avant de publier, ' + warnings.length + ' point' + (warnings.length > 1 ? 's' : '') + ' à vérifier :\n\n• ' + warnings.slice(0, 8).join('\n• ') + (warnings.length > 8 ? '\n• … et ' + (warnings.length - 8) + ' autre(s)' : '') + '\n\nPublier quand même ?', {title: 'Vérification avant publication', confirmLabel: 'Publier quand même'})) return;
     const count = draftCount();
     st.busy = 'Publication en cours…'; st.failure = ''; st.status = ''; paintPanelOnly(); updateBar();
     try {
@@ -14793,6 +14821,38 @@ const websiteWorkspace = (() => {
   }
 
   // ---------- views: home, search ----------
+  // Logo and tab icon: the file the pages already use is replaced, so nothing else has to change.
+  function identityPaths() {
+    const header = st.docs.get('includes/header.html'), index = st.docs.get('index.html');
+    const logoSrc = header?.querySelector('img')?.getAttribute('src') || 'img/logo.png';
+    const iconHref = index?.querySelector('link[rel~="icon"]')?.getAttribute('href') || 'img/favicon.ico';
+    const clean = value => decodeURIComponent((resolveLink('index.html', value) || '').replace(/^\/+/, ''));
+    return {logo: clean(logoSrc), icon: clean(iconHref)};
+  }
+  async function setIdentity(kind, file) {
+    if (!file || readOnlyEditing()) return;
+    const paths = identityPaths(), path = kind === 'logo' ? paths.logo : paths.icon;
+    if (!path) { st.failure = 'Emplacement du fichier introuvable.'; paint(); return; }
+    try {
+      const bitmap = await createImageBitmap(file), canvas = document.createElement('canvas');
+      const side = kind === 'icon' ? 64 : 0, scale = kind === 'logo' ? Math.min(1, 900 / bitmap.width) : 0;
+      if (kind === 'icon') { canvas.width = side; canvas.height = side; const crop = Math.min(bitmap.width, bitmap.height); canvas.getContext('2d').drawImage(bitmap, (bitmap.width - crop) / 2, (bitmap.height - crop) / 2, crop, crop, 0, 0, side, side); }
+      else { canvas.width = Math.max(1, Math.round(bitmap.width * scale)); canvas.height = Math.max(1, Math.round(bitmap.height * scale)); canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height); }
+      const type = ext(path) === 'webp' ? 'image/webp' : ['jpg', 'jpeg'].includes(ext(path)) ? 'image/jpeg' : 'image/png';
+      const blob = await new Promise(resolve => canvas.toBlob(resolve, type, 0.92));
+      let bytes = new Uint8Array(await blob.arrayBuffer());
+      if (ext(path) === 'ico') {
+        // An ICO container around the PNG: every current browser reads it.
+        const png = await new Promise(resolve => canvas.toBlob(resolve, 'image/png')), data = new Uint8Array(await png.arrayBuffer()), out = new Uint8Array(22 + data.length), view = new DataView(out.buffer);
+        view.setUint16(2, 1, true); view.setUint16(4, 1, true); out[6] = side; out[7] = side; view.setUint16(10, 1, true); view.setUint16(12, 32, true); view.setUint32(14, data.length, true); view.setUint32(18, 22, true); out.set(data, 22);
+        bytes = out;
+      }
+      setDraft(path, {kind: 'binary', base64: bytesToBase64(bytes), size: bytes.length}, '');
+      st.cache.delete(path);
+      st.status = (kind === 'logo' ? 'Logo remplacé' : 'Icône du site remplacée') + ' (' + path + '). Pense à publier.';
+      paint();
+    } catch (error) { st.failure = error.message || 'Image non utilisable.'; paint(); }
+  }
   function homeHTML() {
     const report = analysisReady() ? analyse() : null, last = st.versions[0], pending = draftCount();
     const problems = report ? report.broken.length + report.noAlt.length + report.seo.length + report.heavy.length : 0;
@@ -14803,6 +14863,7 @@ const websiteWorkspace = (() => {
       ${report ? '' : `<p class="wb-muted" id="websiteAnalysisProgress">Analyse du site en cours…</p>`}
       <div class="wb-grid2"><section class="wb-card"><header><h3>À faire</h3></header>${report && problems ? `<ul class="wb-todo">${report.broken.length ? `<li><b>${report.broken.length}</b> lien${report.broken.length > 1 ? 's' : ''} cassé${report.broken.length > 1 ? 's' : ''} ${report.broken[0].path.startsWith('includes/') ? '<button type="button" class="wb-btn wb-small" data-open-menu>Corriger</button>' : `<button type="button" class="wb-btn wb-small" data-page="${esc(report.broken[0].path)}">Corriger</button>`}</li>` : ''}${report.noAlt.length ? `<li><b>${report.noAlt.reduce((sum, row) => sum + row.count, 0)}</b> image${report.noAlt.length > 1 ? 's' : ''} sans description <button type="button" class="wb-btn wb-small" data-page-images="${esc(report.noAlt[0].path)}">Compléter</button></li>` : ''}${report.seo.length ? `<li><b>${report.seo.length}</b> page${report.seo.length > 1 ? 's' : ''} à améliorer pour Google <button type="button" class="wb-btn wb-small" data-page-seo="${esc(report.seo[0].path)}">Corriger</button></li>` : ''}${report.heavy.length ? `<li><b>${report.heavy.length}</b> image${report.heavy.length > 1 ? 's' : ''} trop lourde${report.heavy.length > 1 ? 's' : ''} <button type="button" class="wb-btn wb-small" data-view="images">Optimiser</button></li>` : ''}</ul>` : `<p class="wb-muted">${report ? 'Rien à signaler : le site est en bonne santé.' : 'Calcul en cours…'}</p>`}</section>
       <section class="wb-card"><header><h3>Dernières mises en ligne</h3><button type="button" class="wb-btn wb-small" data-view="versions">Tout voir</button></header><ul class="wb-recent">${st.versions.slice(0, 5).map(version => `<li><strong>${esc(versionName(version))}</strong><small>${esc(ago(version.commit.author?.date))}</small></li>`).join('') || '<li class="wb-muted">Aucune version chargée.</li>'}</ul></section></div>
+      ${readOnlyEditing() ? '' : `<section class="wb-card"><header><h3>Identité du site</h3></header><div class="wb-row"><label class="wb-btn">${ic('upload')}Changer le logo<input type="file" accept="image/*" data-identity="logo" hidden></label><label class="wb-btn">${ic('upload')}Changer l’icône de l’onglet<input type="file" accept="image/*" data-identity="icon" hidden></label></div><p class="wb-muted">Le fichier actuel est remplacé : toutes les pages l’utilisent tout de suite après publication. L’icône est recadrée au carré.</p></section>`}
       <section class="wb-card"><header><h3>Outils</h3></header><div class="wb-row"><button type="button" class="wb-btn" data-view="search">${ic('seo')}Rechercher et remplacer partout</button><button type="button" class="wb-btn" data-open-menu>${ic('menu')}Menu et pied de page</button>${readOnly() ? '' : `<button type="button" class="wb-btn" data-act="sitemap">${ic('refresh')}Mettre à jour le plan du site</button>`}</div></section></div>`;
   }
   function searchHTML() {
@@ -15046,7 +15107,7 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
       <label class="wb-check"><input type="checkbox" data-sel-blank ${link.getAttribute('target') === '_blank' ? 'checked' : ''} ${edit ? '' : 'disabled'}><span>Ouvrir dans un nouvel onglet</span></label>${pageForLink(st.page, link.getAttribute('href') || '') ? `<button type="button" class="wb-btn wb-small" data-act="go-link">${ic('external')}Voir cette page</button>` : ''}</div>`);
     if (tag === 'IMG') parts.push(`<div class="wb-insp-section"><h4>Image</h4><div class="wb-imgthumb" data-thumb="${esc(el.getAttribute('src') || '')}">${ic('image')}</div>
       <label><small>Texte alternatif (accessibilité et Google)</small><input data-sel-alt value="${esc(el.getAttribute('alt') || '')}" ${edit ? '' : 'readonly'}></label>
-      ${edit ? `<label><small>Coins arrondis</small><select data-sel-radius>${[['', 'Comme le site'], ['0', 'Carrés'], ['12px', 'Arrondis'], ['28px', 'Très arrondis'], ['999px', 'Ronds']].map(([value, name]) => `<option value="${value}" ${el.style.borderRadius === value ? 'selected' : ''}>${name}</option>`).join('')}</select></label><label><small>Largeur</small><select data-sel-width>${[['', 'Automatique'], ['100%', 'Pleine largeur'], ['75%', '75 %'], ['50%', '50 %'], ['25%', '25 %']].map(([value, name]) => `<option value="${value}" ${(el.style.width || '') === value ? 'selected' : ''}>${name}</option>`).join('')}</select></label><label class="wb-btn wb-small wb-wide">${ic('upload')}Remplacer l’image<input type="file" accept="image/*" data-sel-replace hidden></label>` : ''}</div>`);
+      ${edit ? `<label><small>Coins arrondis</small><select data-sel-radius>${[['', 'Comme le site'], ['0', 'Carrés'], ['12px', 'Arrondis'], ['28px', 'Très arrondis'], ['999px', 'Ronds']].map(([value, name]) => `<option value="${value}" ${el.style.borderRadius === value ? 'selected' : ''}>${name}</option>`).join('')}</select></label><label><small>Largeur</small><select data-sel-width>${[['', 'Automatique'], ['100%', 'Pleine largeur'], ['75%', '75 %'], ['50%', '50 %'], ['25%', '25 %']].map(([value, name]) => `<option value="${value}" ${(el.style.width || '') === value ? 'selected' : ''}>${name}</option>`).join('')}</select></label><label class="wb-btn wb-small wb-wide">${ic('upload')}Remplacer l’image<input type="file" accept="image/*" data-sel-replace hidden></label><div class="wb-seg"><button type="button" data-img-op="left">↺ Pivoter</button><button type="button" data-img-op="right">↻ Pivoter</button><button type="button" data-img-op="flip">⇋ Miroir</button></div><label><small>Recadrer au centre</small><select data-img-crop><option value="">Choisir un format…</option><option value="1:1">Carré (1:1)</option><option value="4:3">Paysage (4:3)</option><option value="16:9">Large (16:9)</option><option value="3:4">Portrait (3:4)</option></select></label>` : ''}</div>`);
     if (edit) parts.push(`<div class="wb-insp-section"><h4>Position</h4><div class="wb-tiles"><button type="button" class="wb-tile" data-act="sel-up">${ic('up')}Monter</button><button type="button" class="wb-tile" data-act="sel-down">${ic('down')}Descendre</button><button type="button" class="wb-tile" data-act="sel-dup">${ic('copy')}Dupliquer</button><button type="button" class="wb-tile" data-act="sel-copy">${ic('copy')}Copier</button><button type="button" class="wb-tile wb-tile-danger" data-act="sel-del">${ic('trash')}Supprimer</button></div></div>`);
     parts.push(paletteHTML('Ajouter après'));
     return parts.join('');
@@ -15244,9 +15305,43 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
       image.setAttribute('src', '/' + path); image.setAttribute('alt', ''); image.setAttribute('loading', 'lazy'); image.style.maxWidth = '100%';
       const point = insertionPoint(doc);
       if (point.after) point.after.after(image); else point.into.append(image);
-      st.busy = ''; st.status = 'Image ajoutée (' + kb(size) + '). Pense à écrire sa description.';
+      st.busy = ''; st.status = 'Image optimisée automatiquement (' + lastImageNote + '). Pense à écrire sa description.';
       st.sel = allEls(doc).indexOf(image); commitDoc(st.page); paint();
     } catch (error) { st.busy = ''; st.failure = error.message; paint(); }
+  }
+  // Rotation, mirror and centred crop. The edited picture is saved as a new file, the original stays on the site.
+  async function transformSelImage(operation) {
+    const el = selEl();
+    if (!el || el.tagName !== 'IMG' || readOnlyEditing()) return;
+    const target = resolveLink(st.page, el.getAttribute('src') || ''), path = target ? decodeURIComponent(target) : '';
+    if (!path || !exists(path) || !['png', 'jpg', 'jpeg', 'webp', 'gif'].includes(ext(path))) { st.failure = 'Cette image ne peut pas être retouchée ici (format ou emplacement non pris en charge).'; paint(); return; }
+    try {
+      const bytes = Uint8Array.from(atob(await readBase64(path)), char => char.charCodeAt(0));
+      const bitmap = await createImageBitmap(new Blob([bytes], {type: MIME[ext(path)]}));
+      let source = {x: 0, y: 0, w: bitmap.width, h: bitmap.height}, turn = 0, flip = false;
+      if (operation === 'left') turn = -1; else if (operation === 'right') turn = 1; else if (operation === 'flip') flip = true;
+      else if (/^\d+:\d+$/.test(operation)) {
+        const [a, b] = operation.split(':').map(Number), ratio = a / b;
+        if (bitmap.width / bitmap.height > ratio) { source.w = Math.round(bitmap.height * ratio); source.x = Math.round((bitmap.width - source.w) / 2); }
+        else { source.h = Math.round(bitmap.width / ratio); source.y = Math.round((bitmap.height - source.h) / 2); }
+      } else return;
+      const quarter = Math.abs(turn) === 1, canvas = document.createElement('canvas');
+      canvas.width = quarter ? source.h : source.w; canvas.height = quarter ? source.w : source.h;
+      const context = canvas.getContext('2d');
+      context.translate(canvas.width / 2, canvas.height / 2);
+      if (turn) context.rotate(turn * Math.PI / 2);
+      if (flip) context.scale(-1, 1);
+      context.drawImage(bitmap, source.x, source.y, source.w, source.h, -source.w / 2, -source.h / 2, source.w, source.h);
+      const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/webp', 0.9));
+      if (!blob) throw new Error('Ce navigateur ne sait pas enregistrer cette image.');
+      const base64 = bytesToBase64(new Uint8Array(await blob.arrayBuffer()));
+      const base = baseName(path).replace(/\.[^.]+$/, '').replace(/-retouchee(-\d+)?$/, '');
+      const created = uniquePath(dirName(path) + (dirName(path) ? '/' : '') + base + '-retouchee.webp');
+      setDraft(created, {kind: 'binary', base64, size: blob.size}, '');
+      el.setAttribute('src', '/' + created); el.removeAttribute('srcset');
+      st.status = 'Image retouchée (' + kb(blob.size) + '). L’original reste sur le site.';
+      afterStructure(el);
+    } catch (error) { st.failure = error.message || 'Retouche impossible.'; paint(); }
   }
   async function replaceSelImage(file) {
     const el = selEl();
@@ -15257,7 +15352,7 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
       const path = uniquePath('img/' + baseName(file.name).replace(/\.[^.]+$/, '').replace(/[^\w-]+/g, '-').toLowerCase() + '.webp');
       setDraft(path, {kind: 'binary', base64, size}, '');
       el.setAttribute('src', '/' + path); el.removeAttribute('srcset');
-      st.busy = ''; st.status = 'Image remplacée (' + kb(size) + '). Pense à publier.';
+      st.busy = ''; st.status = 'Image remplacée et optimisée (' + lastImageNote + '). Pense à publier.';
       commitDoc(st.page); paint();
     } catch (error) { st.busy = ''; st.failure = error.message; paint(); }
   }
@@ -15466,6 +15561,7 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
       if (data.insert) { insertBlock(data.insert); return; }
       if (data.align) { setAlign(data.align); return; }
       if (data.fmt) { toggleFormat(data.fmt); return; }
+      if (data.imgOp) { transformSelImage(data.imgOp); return; }
       if (data.color) { setStyle('color', data.color); return; }
       if (data.panel) { st.panel = data.panel; refreshPanel(true); return; }
       if (data.device) { st.device = data.device; const pane = $('.wb-previewpane'); if (pane) pane.dataset.device = data.device; for (const button of document.querySelectorAll('[data-device]')) button.setAttribute('aria-pressed', String(button.dataset.device === data.device)); return; }
@@ -15537,6 +15633,8 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
       if (field.dataset.selSpace !== undefined) { setSpace(field.value); return; }
       if (field.dataset.selRadius !== undefined) { setStyle('borderRadius', field.value); return; }
       if (field.dataset.selWidth !== undefined) { setWidth(field.value); return; }
+      if (field.dataset.identity !== undefined) { setIdentity(field.dataset.identity, field.files[0]); field.value = ''; return; }
+      if (field.dataset.imgCrop !== undefined) { if (field.value) transformSelImage(field.value); return; }
       if (field.dataset.selBlank !== undefined) { setHref(undefined, field.checked); return; }
       if (field.dataset.selReplace !== undefined) { replaceSelImage(field.files[0]); return; }
       if (field.dataset.insertImage !== undefined) { insertImageBlock(field.files[0]); return; }
@@ -15569,7 +15667,7 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
       const {base64, size} = await prepareImage(file, {max: 1600});
       const path = uniquePath('img/' + baseName(file.name).replace(/\.[^.]+$/, '').replace(/[^\w-]+/g, '-').toLowerCase() + '.webp');
       setDraft(path, {kind: 'binary', base64, size}, '');
-      st.busy = ''; st.status = 'Image ajoutée : /' + path + ' (' + kb(size) + ').'; paint();
+      st.busy = ''; st.status = 'Image optimisée automatiquement : /' + path + ' (' + lastImageNote + ').'; paint();
     } catch (error) { st.busy = ''; st.failure = error.message; paint(); }
   }
 
