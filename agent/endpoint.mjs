@@ -1,6 +1,6 @@
 import {readFile,lstat,writeFile,mkdir} from 'node:fs/promises';
 import path from 'node:path';
-import {collectPosixEndpoint,executePosixEndpoint,collectPosixSoftware} from './endpoint-posix.mjs';
+import {collectPosixEndpoint,executePosixEndpoint,collectPosixSoftware,hardenSummary} from './endpoint-posix.mjs';
 import {fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
 import {setTimeout as delay} from 'node:timers/promises';
@@ -66,6 +66,24 @@ export async function executeEndpointAction(action,policy=DEFAULT_ENDPOINT_POLIC
     return (antivirus||getAntivirusManager()).execute(action,{signal});
   }
   if(!ENDPOINT_COMMANDS.includes(action))throw new Error('Action de protection inconnue.');
+  if(action==='harden'){
+    if(platform!=='win32')return executePosixEndpoint(action,policy,{platform,run,signal});
+    let result;
+    try{result=JSON.parse(await run('powershell.exe',['-NoLogo','-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',fileURLToPath(new URL('./endpoint.ps1',import.meta.url)),'-Operation','harden'],{signal,timeout:120000,maxBytes:32000}));}
+    catch{return {ok:false,code:'ACTION_FAILED',message:'La configuration de la protection n’a pas pu être confirmée par Windows.'};}
+    if(result?.ok===false)return result;
+    const steps=Array.isArray(result?.steps)?result.steps:[];
+    // WolfGuard Antivirus stays on guard next to Windows' own protections: resumed if paused, installed if missing.
+    const manager=antivirus||getAntivirusManager();
+    try{
+      await manager.load?.();
+      const state=manager.state||{};
+      if(state.installed&&!manager.enabled){const done=await manager.execute('av-resume',{signal});steps.push({name:'WolfGuard Antivirus',ok:!!done?.ok,detail:done?.ok?'surveillance reprise':String(done?.message||'').slice(0,60)});}
+      else if(!state.installed){manager.execute('av-install',{signal}).catch(()=>{});steps.push({name:'WolfGuard Antivirus',ok:true,detail:'installation lancée'});}
+      else steps.push({name:'WolfGuard Antivirus',ok:true,detail:'actif'});
+    }catch{steps.push({name:'WolfGuard Antivirus',ok:false,detail:'état non confirmé'});}
+    return hardenSummary(steps);
+  }
   if(ENDPOINT_FIXES.includes(action)){
     if(platform!=='win32')return {ok:false,code:'UNSUPPORTED',message:'Cette correction est disponible sur Windows uniquement.'};
     // The name comes from a fixed list: it selects a branch of the script, it is never interpolated.
