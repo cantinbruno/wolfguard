@@ -18935,6 +18935,10 @@ html:has(.agents-tool-panel[open]) {overflow: hidden}
 .wb-chatform{display:grid;gap:8px}.wb-chatform textarea{resize:none}
 .wb-paneltabs{flex-wrap:wrap}.wb-paneltabs button{padding-left:8px;padding-right:8px}
 
+.wb-step{display:flex;align-items:center;gap:8px;font-size:.8125rem;color:var(--ui-muted)}.wb-step svg{width:14px;height:14px;flex:none;color:var(--workspace-website,#b79cff)}
+.wb-agentview{max-width:820px;margin:0 auto;height:calc(100vh - 230px);min-height:420px;border:1px solid var(--wb-line);border-radius:14px;background:var(--ui-sidebar);display:flex}.wb-agentview .wb-chat{flex:1}
+.wb-chatform textarea{background:rgba(255,255,255,.04);color:inherit;border:1px solid var(--wb-line);border-radius:10px;padding:10px;font:inherit}.wb-chatform textarea:focus{outline:2px solid var(--workspace-website,#b79cff);outline-offset:1px}
+
 /* css/agent-journal.css */
 /* A bounded journal: the latest observations stay in the machine's context. */
 #agentRecord-journal{display:flex;flex-direction:column;height:100%;min-height:0}
