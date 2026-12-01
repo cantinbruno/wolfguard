@@ -55,3 +55,16 @@ test('the quick scan covers the risky folders only, newest first',async()=>{
     assert.ok(!f.scanned.includes('three.txt'));
   }finally{await f.close();}
 });
+test('noise is ignored, programs come first and a file that keeps changing is not rescanned in a loop',async()=>{
+  const f=await fixture();try{
+    const dir=path.join(f.home,'Documents');
+    for(const name of ['app.log','trace.etl','notes.txt','setup.exe']){await writeFile(path.join(dir,name),'x '+name);f.manager.queueHot(path.join(dir,name));}
+    f.manager.queueHot(path.join(dir,'cache','x.bin'));f.manager.queueHot(path.join(dir,'node_modules','y.js'));
+    await f.manager.flushHot();
+    assert.deepEqual(f.scanned,['setup.exe','notes.txt'],'logs, traces and cache folders are skipped; the program is scanned before the text');
+    const busy=path.join(dir,'busy.txt');await writeFile(busy,'busy');
+    for(let i=0;i<20;i++)f.manager.queueHot(busy);
+    assert.equal(f.manager.hot.has(busy),true);f.manager.hot.delete(busy);
+    f.manager.queueHot(busy);assert.equal(f.manager.hot.has(busy),false,'after a burst of changes the file waits until it is quiet');
+  }finally{await f.close();}
+});
