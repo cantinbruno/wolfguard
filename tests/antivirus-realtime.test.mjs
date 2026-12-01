@@ -1,0 +1,57 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtemp,mkdir,writeFile,readFile,rm,stat} from 'node:fs/promises';
+import path from 'node:path';
+import {AntivirusManager} from '../agent/antivirus.mjs';
+import {AntivirusStore} from '../agent/antivirus-store.mjs';
+
+const EICAR='X5O!P%@AP[4\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*';
+async function fixture(){
+  const parent=path.resolve('.cache');await mkdir(parent,{recursive:true});const root=await mkdtemp(path.join(parent,'av-realtime-'));
+  const home=path.join(root,'home');await mkdir(path.join(home,'Downloads'),{recursive:true});await mkdir(path.join(home,'Documents'),{recursive:true});
+  const store=new AntivirusStore(path.join(root,'quarantine'),{platform:'linux',run:async()=>''});await store.prepare();
+  const scanned=[];
+  const engine={paths:async()=>({version:'fixture'}),signatures:async()=>({version:'fresh',at:Date.now()}),
+    async scan(batch){return batch.map(snapshot=>{scanned.push(path.basename(snapshot.path));return snapshot.bytes.toString().includes('EICAR-STANDARD')?{snapshot,status:'infected',threat:'Win.Test.EICAR_HDB-1'}:{snapshot,status:'clean'};});}};
+  const manager=new AntivirusManager({directory:path.join(root,'antivirus'),platform:'linux',home,temporary:path.join(home,'tmp'),engine,store,run:async()=>'',scope:[home]});
+  await manager.load();manager.enabled=true;
+  return {root,home,manager,store,scanned,async close(){manager.stopRealtime();await rm(root,{recursive:true,force:true});}};
+}
+test('files that appear in the risky folders are scanned at once and a threat is isolated',async()=>{
+  const f=await fixture();try{
+    const downloads=path.join(f.home,'Downloads'),bad=path.join(downloads,'invoice.txt'),good=path.join(downloads,'notes.txt');
+    await writeFile(bad,EICAR);await writeFile(good,'harmless text');
+    f.manager.queueHot(bad);f.manager.queueHot(good);f.manager.queueHot(path.join(downloads,'movie.crdownload'));
+    await f.manager.flushHot();
+    assert.deepEqual(f.scanned.sort(),['invoice.txt','notes.txt'],'a partial download is not scanned');
+    await assert.rejects(stat(bad),{code:'ENOENT'});assert.equal(await readFile(good,'utf8'),'harmless text');
+    const rows=await f.store.list();assert.equal(rows.length,1);assert.equal(rows[0].status,'quarantined');assert.match(rows[0].threat,/EICAR/);
+    assert.ok([...f.manager.events.values()].some(event=>/quarantaine/i.test(event.title)));
+    f.manager.queueHot(good);await f.manager.flushHot();assert.equal(f.scanned.length,2,'an unchanged clean file is not scanned again');
+  }finally{await f.close();}
+});
+test('nothing is scanned while the surveillance is suspended, and only watched folders count',async()=>{
+  const f=await fixture();try{
+    const file=path.join(f.home,'Downloads','a.txt');await writeFile(file,'x');
+    f.manager.enabled=false;f.manager.queueHot(file);await f.manager.flushHot();assert.equal(f.scanned.length,0);
+    assert.ok(f.manager.hotZones().every(zone=>zone.startsWith(f.home)));
+    assert.ok(f.manager.hotZones().some(zone=>zone.endsWith('Downloads')));
+  }finally{await f.close();}
+});
+test('the EICAR self-test proves detection and leaves no file behind',async()=>{
+  const f=await fixture();try{
+    const result=await f.manager.selfTest();
+    assert.equal(result.ok,true);assert.match(result.message,/Test réussi/);
+    const left=await Promise.all(['Downloads','Documents'].map(async dir=>(await import('node:fs/promises')).readdir(path.join(f.home,dir))));
+    assert.deepEqual(left.flat(),[],'the test file was isolated, nothing else was written');
+    f.manager.enabled=false;assert.equal((await f.manager.selfTest()).ok,false);
+  }finally{await f.close();}
+});
+test('the quick scan covers the risky folders only, newest first',async()=>{
+  const f=await fixture();try{
+    await writeFile(path.join(f.home,'Downloads','one.txt'),'1');await writeFile(path.join(f.home,'Documents','two.txt'),EICAR);await mkdir(path.join(f.home,'elsewhere'));await writeFile(path.join(f.home,'elsewhere','three.txt'),'3');
+    const result=await f.manager.quickScan();
+    assert.equal(result.ok,true);assert.match(result.message,/2 fichier\(s\) analysé\(s\), 1 menace/);
+    assert.ok(!f.scanned.includes('three.txt'));
+  }finally{await f.close();}
+});
