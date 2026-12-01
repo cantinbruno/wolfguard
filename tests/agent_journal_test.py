@@ -60,50 +60,38 @@ def run():
         assert abs(page.locator('.agents-console').bounding_box()['height']-box['height'])<2
         page.locator('[data-open-agent-journal]').click()
         expect(page.locator('[data-record-tab=journal]')).to_have_attribute('aria-selected', 'true')
-        expect(page.locator('.agent-log-row')).to_have_count(50)
+        expect(page.locator('.agent-timeline-list > li')).to_have_count(50)
         page.locator('#agentDetailsClose').click()
         page.locator('[data-fleet-agent]').click()
         expect(page.locator('#agentDetailsJournal')).to_have_count(0)
         page.locator('[data-record-tab=journal]').click()
-        expect(page.locator('.agent-log-row')).to_have_count(50)
+        expect(page.locator('.agent-timeline-list > li')).to_have_count(50)
         page.locator('[data-record-tab=overview]').click()
         page.locator('[data-record-tab=journal]').click()
         expect(page.locator('[data-record-tab=journal]')).to_have_attribute('aria-selected', 'true')
-        page.locator('.agent-journal-help > summary').click()
-        expect(page.locator('.agent-journal-help')).to_contain_text('quarantaines')
-        expect(page.locator('.agent-journal-help')).to_contain_text('vérification des signatures')
-        page.locator('.agent-journal-help > summary').click()
-        expect(page.locator('.agent-log-row img')).to_have_count(0)
-        page.locator('[data-journal-more]').click()
-        expect(page.locator('.agent-log-row')).to_have_count(55)
-        expect(page.locator('[data-journal-more]')).to_be_hidden()
-        page.locator('[data-journal-filter]').select_option('alerts')
-        expect(page.locator('.agent-log-row')).to_have_count(28)
-        page.locator('[data-journal-search]').fill('file.exe')
-        expect(page.locator('.agent-log-row')).to_have_count(1)
-        page.locator('.agent-log-row summary').click()
-        expect(page.locator('.agent-log-row')).to_contain_text('C:\\Synthetic\\file.exe')
-        page.locator('[data-journal-search]').fill('')
-        page.locator('[data-journal-filter]').select_option('all')
-        page.locator('[data-journal-pause]').click()
+        expect(page.locator('[data-journal-pane]')).to_have_count(0)
+        expect(page.locator('.agent-timeline-list img')).to_have_count(0)
+        page.locator('[data-timeline-more]').click()
+        expect(page.locator('.agent-timeline-list > li')).to_have_count(55)
+        expect(page.locator('[data-timeline-more]')).to_have_count(0)
+        page.locator('[data-timeline-filter=alert]').click()
+        expect(page.locator('.agent-timeline-list > li')).to_have_count(28)
+        page.locator('[data-timeline-search]').fill('file.exe')
+        expect(page.locator('.agent-timeline-list > li')).to_have_count(1)
+        expect(page.locator('.agent-timeline-list > li')).to_contain_text('C:\\Synthetic\\file.exe')
+        page.locator('[data-timeline-search]').fill('')
+        page.locator('[data-timeline-filter=all]').click()
         calls = len(state['calls'])
         page.evaluate('document.querySelector("#agentsRefresh").click()')
         expect(page.locator('#agentsRefresh')).to_be_enabled()
         assert len(state['calls']) == calls
-        state['fail'] = True
-        page.locator('[data-journal-refresh]').click()
-        expect(page.locator('[data-journal-status]')).to_contain_text('Actualisation impossible')
-        expect(page.locator('.agent-log-row')).to_have_count(55)
-        state['fail'] = False
-        page.locator('[data-journal-refresh]').click()
-        expect(page.locator('.agent-log-row')).to_have_count(50)
         for width in [1920, 1440, 850, 700, 640, 390, 320]:
             page.set_viewport_size({'width': width, 'height': 900})
             bounds=page.locator('#agentDetailsPanel').bounding_box()
             assert bounds['width'] >= min(1280, width-96) and bounds['height'] >= 780, (width,bounds)
             assert page.evaluate('document.documentElement.scrollWidth<=innerWidth'), width
             assert page.locator('#agentDetailsPanel').evaluate('el=>el.scrollWidth<=el.clientWidth+1'), width
-            assert page.locator('.agent-journal-list').evaluate('el=>el.scrollWidth<=el.clientWidth+1'), width
+            assert page.locator('.agent-timeline-list').evaluate('el=>el.scrollWidth<=el.clientWidth+1'), width
             if width in [1440, 390]:
                 page.screenshot(path=str(ROOT/f'.cache/agent-journal-{width}.png'), animations='disabled')
         page.locator('#agentDetailsClose').click()
@@ -112,8 +100,8 @@ def run():
         expect(page.locator('[data-agent-row]')).to_have_count(2)
         page.locator('[data-fleet-agent]').nth(1).click()
         page.locator('[data-record-tab=journal]').click()
-        expect(page.locator('.agent-log-row')).to_have_count(1)
-        expect(page.locator('.agent-log-row')).to_contain_text('Journal du deuxième poste')
+        expect(page.locator('.agent-timeline-list > li')).to_have_count(1)
+        expect(page.locator('.agent-timeline-list > li')).to_contain_text('Journal du deuxième poste')
         assert set(state['calls']) == {agents[0]['id'], agents[1]['id']}
         page.locator('#agentDetailsClose').click()
         page.locator('#settingsBtn').click()
@@ -127,7 +115,7 @@ def run():
                 page.screenshot(path=str(ROOT/f'.cache/settings-large-{width}.png'), animations='disabled')
         page.locator('.settings-close').click()
         assert not errors, errors
-    print('PASS: fixed fleet height and internal wheel scrolling, scoped logs, paging/deduplication, filters, pause, outage, machine switch, escaped evidence and 320px layout')
+    print('PASS: fixed fleet height and internal wheel scrolling, one merged journal, paging/deduplication, filters, search, machine switch, escaped evidence and 320px layout')
 
 
 if __name__ == '__main__':
