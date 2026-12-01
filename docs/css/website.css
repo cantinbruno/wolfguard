@@ -314,3 +314,8 @@ details.wb-insp-section>.wb-secbody{display:grid;gap:10px;padding:0 14px 14px}
 .wb-swatch:hover{transform:scale(1.12)}.wb-swatch[aria-pressed=true]{border-color:var(--wb);box-shadow:0 0 0 2px var(--wb-soft)}
 .wb-swatch-custom{display:block;background:conic-gradient(#f87171,#fbbf24,#4ade80,#4ee1ff,#b79cff,#f87171)}
 .wb-swatch-custom input{position:absolute;inset:0;width:100%!important;height:100%!important;opacity:0;cursor:pointer;padding:0!important;border:0!important}
+.wb-inspector .wb-imgrow{flex-direction:column;gap:10px;padding:12px;border-radius:14px;background:rgba(255,255,255,.025)}
+.wb-inspector .wb-imgrow .wb-imgthumb{width:100%;height:140px;flex:none}
+.wb-inspector .wb-imgthumb img{width:100%;height:100%;object-fit:cover;display:block}
+.wb-inspector .wb-imgcopy{width:100%;gap:10px}
+.wb-inspector .wb-imgcopy .wb-btn{justify-content:center}
