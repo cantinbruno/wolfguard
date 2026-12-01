@@ -82,5 +82,14 @@ export function desktopFrame(raw) {
     !/^\/9j\/[a-zA-Z0-9+/]*={0,2}$/.test(raw.jpeg)
   )
     throw new Error('Image de bureau invalide.');
-  return { width: raw.width, height: raw.height, jpeg: raw.jpeg };
+  const frame = { width: raw.width, height: raw.height, jpeg: raw.jpeg };
+  // Optional: where each screen sits inside the image, so the viewer can show one screen at a time.
+  if (Array.isArray(raw.screens) && raw.screens.length > 1 && raw.screens.length <= 8) {
+    const screens = raw.screens.map(screen => ({ x: screen?.x, y: screen?.y, w: screen?.w, h: screen?.h }));
+    const inside = screens.every(
+      s => [s.x, s.y, s.w, s.h].every(Number.isInteger) && s.x >= 0 && s.y >= 0 && s.w > 0 && s.h > 0 && s.x + s.w <= raw.width && s.y + s.h <= raw.height
+    );
+    if (inside) frame.screens = screens;
+  }
+  return frame;
 }
