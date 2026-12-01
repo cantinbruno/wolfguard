@@ -17,7 +17,7 @@ const websiteWorkspace = (() => {
   let controller = null, session = 0, pollTimer = null, st = null, saveTimer = 0, frameDoc = null;
   const fresh = () => ({
     config: null, token: '', setup: false, info: null, pages: null, builds: [], head: null, tree: new Map(), versions: [],
-    cache: new Map(), docs: new Map(), drafts: new Map(), view: 'home', previewPage: 'index.html', chat: [], chatBusy: false, chatNeedsKey: false, chatAbort: null, lastRun: null, find: '', replace: '', newPage: false, device: 'desktop', page: '', panel: 'settings', filter: '',
+    cache: new Map(), docs: new Map(), drafts: new Map(), view: 'studio', studioMode: 'browse', previewPage: 'index.html', chat: [], chatBusy: false, chatNeedsKey: false, chatAbort: null, lastRun: null, find: '', replace: '', newPage: false, device: 'desktop', page: '', panel: 'settings', filter: '',
     busy: '', status: '', failure: '', loading: 0, note: '', watchUntil: 0, previewKey: 0, seoLoaded: false, showSource: false
   });
 
@@ -181,9 +181,10 @@ const websiteWorkspace = (() => {
     return doc?.title || '';
   };
   function updateBar() {
+    const count = draftCount();
+    for (const badge of document.querySelectorAll('[data-pub-count]')) { badge.textContent = String(count); badge.hidden = !count; }
     const bar = $('#websiteBar');
     if (!bar) return;
-    const count = draftCount();
     bar.dataset.pending = String(count > 0);
     bar.querySelector('[data-bar-count]').textContent = count ? count + ' modification' + (count > 1 ? 's' : '') + ' en attente' : 'Tout est publié';
     bar.querySelector('[data-bar-publish]').disabled = !count || !!st.busy || readOnly();
@@ -648,7 +649,7 @@ const websiteWorkspace = (() => {
     const problems = report ? report.broken.length + report.noAlt.length + report.seo.length + report.heavy.length : 0;
     const card = (view, icon, value, label, tone) => `<button type="button" class="wb-stat" data-view="${view}" data-tone="${tone || ''}"><span class="wb-pageicon">${ic(icon)}</span><strong>${value}</strong><small>${label}</small></button>`;
     return `<div class="wb-home"><section class="wb-hero"><div><h2>${esc(st.pages?.cname || st.config.repo)}</h2><p class="wb-muted">${last ? 'Dernière mise en ligne : ' + esc(ago(last.commit.author?.date)) + ' — ' + esc(last.commit.message.split('\n')[0]) : 'Bienvenue dans la gestion de ton site.'}</p></div>
-      <div class="wb-row">${readOnlyEditing() ? '' : `<button type="button" class="wb-btn wb-primary" data-act="new-page">${ic('plus')}Nouvelle page</button>`}<button type="button" class="wb-btn" data-view="preview">${ic('eye')}Voir l’aperçu du site</button><button type="button" class="wb-btn" data-view="pages">${ic('page')}Modifier une page</button>${pending ? `<button type="button" class="wb-btn wb-primary" data-view="publish">${ic('rocket')}Publier (${pending})</button>` : ''}</div></section>
+      <div class="wb-row">${readOnlyEditing() ? '' : `<button type="button" class="wb-btn wb-primary" data-act="new-page">${ic('plus')}Nouvelle page</button>`}<button type="button" class="wb-btn" data-view="studio">${ic('eye')}Aperçu et assistant</button><button type="button" class="wb-btn" data-view="pages">${ic('page')}Modifier une page</button>${pending ? `<button type="button" class="wb-btn wb-primary" data-view="publish">${ic('rocket')}Publier (${pending})</button>` : ''}</div></section>
       <div class="wb-stats">${card('pages', 'page', pagePaths().length, 'pages')}${card('images', 'image', report ? kb(report.total) : '…', 'd’images', report?.heavy.length ? 'warn' : '')}${card('publish', 'rocket', pending, pending > 1 ? 'modifications en attente' : 'modification en attente', pending ? 'warn' : 'good')}${card('health', 'check', report ? (problems ? problems : 'OK') : '…', report ? (problems ? 'points à corriger' : 'aucun problème') : 'analyse en cours', report ? (problems ? 'warn' : 'good') : '')}</div>
       ${report ? '' : `<p class="wb-muted" id="websiteAnalysisProgress">Analyse du site en cours…</p>`}
       <div class="wb-grid2"><section class="wb-card"><header><h3>À faire</h3></header>${report && problems ? `<ul class="wb-todo">${report.broken.length ? `<li><b>${report.broken.length}</b> lien${report.broken.length > 1 ? 's' : ''} cassé${report.broken.length > 1 ? 's' : ''} <button type="button" class="wb-btn wb-small" data-view="health">Voir</button></li>` : ''}${report.noAlt.length ? `<li><b>${report.noAlt.reduce((sum, row) => sum + row.count, 0)}</b> image${report.noAlt.length > 1 ? 's' : ''} sans description <button type="button" class="wb-btn wb-small" data-view="health">Voir</button></li>` : ''}${report.seo.length ? `<li><b>${report.seo.length}</b> page${report.seo.length > 1 ? 's' : ''} à améliorer pour Google <button type="button" class="wb-btn wb-small" data-view="seo">Voir</button></li>` : ''}${report.heavy.length ? `<li><b>${report.heavy.length}</b> image${report.heavy.length > 1 ? 's' : ''} trop lourde${report.heavy.length > 1 ? 's' : ''} <button type="button" class="wb-btn wb-small" data-view="images">Optimiser</button></li>` : ''}</ul>` : `<p class="wb-muted">${report ? 'Rien à signaler : le site est en bonne santé.' : 'Calcul en cours…'}</p>`}</section>
@@ -850,13 +851,13 @@ const websiteWorkspace = (() => {
   async function askAssistant(request) {
     request = (request || '').trim().slice(0, 600);
     if (!request || st.chatBusy || readOnlyEditing()) return;
-    const context = st.view === 'editor' && st.page ? '\nPage ouverte : ' + st.page : '';
+    const context = ['editor', 'studio'].includes(st.view) && st.page ? '\nPage ouverte : ' + st.page : '';
     const thread = [{role: 'user', content: (INSTRUCTIONS + context + '\nDEMANDE : ' + request).slice(0, 2990)}];
     const run = {snapshots: new Map(), touched: new Set(), changes: [], edits: 0};
     st.chat.push({role: 'user', text: request});
     st.chatBusy = true; st.chatNeedsKey = false; st.chatAbort = new AbortController();
     const box = $('#websiteChatInput'); if (box) { box.value = ''; box.blur(); }
-    if (st.view === 'editor') refreshPanel(); else paint();
+    redrawAssistant();
     paintChat();
     const say = (text, extra = {}) => { st.chat.push({role: 'ai', text, ...extra}); };
     const step = text => { st.chat.push({role: 'step', text}); paintChat(); };
@@ -898,7 +899,12 @@ const websiteWorkspace = (() => {
       }
     } finally {
       st.chatBusy = false; st.chatAbort = null;
-      if (live()) { if (st.view === 'editor' && !$('#websiteFrame')?.srcdoc) paint(); else if (st.view === 'editor') refreshPanel(); else paint(); setTimeout(paintChat, 0); }
+      if (live()) {
+        if (run.touched.has(st.page)) dropPreviews();
+        if (st.view === 'studio') { redrawAssistant(); if (!$('#websiteSiteFrame')?.srcdoc) mountStudioPreview(); refreshHistoryButtons(); }
+        else if (st.view === 'editor' && !$('#websiteFrame')?.srcdoc) paint(); else if (st.view === 'editor') refreshPanel(); else paint();
+        setTimeout(paintChat, 0);
+      }
     }
   }
   async function saveChatKey(event) {
@@ -909,23 +915,32 @@ const websiteWorkspace = (() => {
       await WolfGuardCloud.chatSettings({revision: settings.revision, key});
       input.value = ''; st.chatNeedsKey = false; st.chat.push({role: 'ai', text: 'Clé enregistrée. Tu peux envoyer ta demande.'});
     } catch (error) { st.chat.push({role: 'ai', text: error.message || 'Clé refusée.', error: true}); }
-    if (st.view === 'editor') refreshPanel(); else paint();
+    redrawAssistant();
     paintChat();
   }
 
-  // ---------- whole-site preview (with the pending changes applied) ----------
-  function previewHTML() {
+  // ---------- studio: the site preview and the assistant on one screen ----------
+  const dropPreviews = () => { st.previewKey++; $('#websiteFrame')?.removeAttribute('srcdoc'); $('#websiteSiteFrame')?.removeAttribute('srcdoc'); };
+  function redrawAssistant() {
+    if (st.view === 'studio') { const host = $('#websiteAssistant'); if (host) host.innerHTML = assistantHTML(); }
+    else if (st.view === 'editor') refreshPanel();
+    else paint();
+    const log = $('#websiteChatLog'); if (log) log.scrollTop = log.scrollHeight;
+  }
+  function studioHTML() {
     const pages = pagePaths();
     if (!pages.length) return '<p class="wb-muted wb-pad">Chargement du site…</p>';
-    if (!pages.includes(st.previewPage)) st.previewPage = pages.includes('index.html') ? 'index.html' : pages[0];
+    if (!pages.includes(st.page)) st.page = pages.includes('index.html') ? 'index.html' : pages[0];
     const devices = [['desktop', 'Ordinateur'], ['tablet', 'Tablette'], ['mobile', 'Mobile']].map(([id, label]) => `<button type="button" class="wb-btn wb-small" data-device="${id}" aria-pressed="${st.device === id}">${label}</button>`).join('');
-    const options = pages.map(path => `<option value="${esc(path)}" ${path === st.previewPage ? 'selected' : ''}>${esc(pageTitle(path) || path)} — /${esc(path.replace(/index\.html$/, ''))}</option>`).join('');
-    const note = draftCount() ? 'Cet aperçu montre ton site avec tes ' + draftCount() + ' modification' + (draftCount() > 1 ? 's' : '') + ' en attente (pas encore en ligne). ' : 'Aperçu du site tel qu’il est en ligne. ';
-    return `<div class="wb-previewview"><div class="wb-toolbar"><label class="wb-inline">Page <select id="websitePreviewPage">${options}</select></label>
-      <div class="wb-tools"><span class="wb-devices" role="group" aria-label="Taille de l’aperçu">${devices}</span>
-      ${readOnlyEditing() ? '' : `<button type="button" class="wb-btn wb-small wb-primary" data-page="${esc(st.previewPage)}">${ic('page')}Modifier cette page</button>`}</div></div>
-      <p class="wb-muted">${note}Les liens du site fonctionnent dans l’aperçu.</p>
-      <section class="wb-previewpane wb-bigpreview" data-device="${st.device}"><p id="websitePreviewState" class="wb-previewstate">Préparation de l’aperçu…</p><iframe id="websiteSiteFrame" title="Aperçu du site" referrerpolicy="no-referrer"></iframe></section></div>`;
+    const modes = [['browse', 'Naviguer'], ['edit', 'Modifier un texte']].filter(([id]) => id === 'browse' || !readOnlyEditing()).map(([id, label]) => `<button type="button" class="wb-btn wb-small" data-mode="${id}" aria-pressed="${st.studioMode === id}">${label}</button>`).join('');
+    const options = pages.map(path => `<option value="${esc(path)}" ${path === st.page ? 'selected' : ''}>${esc(pageTitle(path) || path)} — /${esc(path.replace(/index\.html$/, ''))}</option>`).join('');
+    return `<div class="wb-studio"><section class="wb-previewcol"><div class="wb-studiobar"><select id="websitePreviewPage" aria-label="Page affichée">${options}</select>
+      <span class="wb-devices" role="group" aria-label="Façon de cliquer">${modes}</span>
+      <span class="wb-devices" role="group" aria-label="Taille de l’aperçu">${devices}</span>
+      <span class="wb-tools"><button type="button" class="wb-btn wb-small wb-icon" data-act="undo-page" title="Annuler" aria-label="Annuler" ${canUndo() && !readOnlyEditing() ? '' : 'disabled'}>${ic('undo')}</button><button type="button" class="wb-btn wb-small wb-icon wb-flip" data-act="redo-page" title="Rétablir" aria-label="Rétablir" ${canRedo() && !readOnlyEditing() ? '' : 'disabled'}>${ic('undo')}</button>
+      ${readOnlyEditing() ? '' : `<button type="button" class="wb-btn wb-small" data-page="${esc(st.page)}" title="Titre, description Google, images, code">${ic('seo')}Réglages de la page</button>`}</span></div>
+      <section class="wb-previewpane wb-bigpreview" data-device="${st.device}"><p id="websitePreviewState" class="wb-previewstate">Préparation de l’aperçu…</p><iframe id="websiteSiteFrame" title="Aperçu du site" referrerpolicy="no-referrer"></iframe></section></section>
+      <aside class="wb-assistant" aria-label="Assistant"><header><strong>${ic('zap')}Assistant</strong><small>Demande-lui de modifier le site</small></header><div id="websiteAssistant" class="wb-assistant-body">${assistantHTML()}</div></aside></div>`;
   }
   function pageForLink(from, href) {
     const target = resolveLink(from, href);
@@ -933,23 +948,25 @@ const websiteWorkspace = (() => {
     const clean = target.replace(/\/+$/, ''), known = new Set(pagePaths());
     return [target, clean + '.html', (clean ? clean + '/' : '') + 'index.html'].find(candidate => known.has(candidate)) || null;
   }
-  async function mountSitePreview() {
+  async function mountStudioPreview() {
     const frame = $('#websiteSiteFrame');
-    if (!frame) return;
-    const key = ++st.previewKey, path = st.previewPage;
+    if (!frame || !st.page) return;
+    const key = ++st.previewKey, path = st.page;
     const label = $('#websitePreviewState');
     if (label) { label.hidden = false; label.textContent = 'Préparation de l’aperçu…'; }
     let result;
     try { result = await buildPreview(path); } catch (error) { const state = $('#websitePreviewState'); if (state) { state.hidden = false; state.textContent = 'Aperçu impossible : ' + error.message; } return; }
-    if (key !== st.previewKey || !live() || st.view !== 'preview') return;
+    if (key !== st.previewKey || !live() || st.view !== 'studio') return;
+    editable = result.sources;
     frame.onload = () => {
       const state = $('#websitePreviewState'); if (state) state.hidden = true;
+      if (st.studioMode === 'edit' && !readOnlyEditing()) { attachEditing(frame, path); return; }
       frame.contentDocument?.addEventListener('click', event => {
         const link = event.target.closest?.('a[href]');
         if (!link) return;
         event.preventDefault();
         const next = pageForLink(path, link.getAttribute('href'));
-        if (next) { st.previewPage = next; const select = $('#websitePreviewPage'); if (select) select.value = next; mountSitePreview(); }
+        if (next) { st.page = next; const select = $('#websitePreviewPage'); if (select) select.value = next; mountStudioPreview(); refreshHistoryButtons(); }
       }, true);
     };
     frame.srcdoc = result.html;
@@ -1086,19 +1103,23 @@ const websiteWorkspace = (() => {
       <ol class="wb-versions">${st.versions.map((version, index) => `<li><span class="wb-avatar">${index === 0 ? ic('check') : esc((version.commit.author?.name || '?').slice(0, 1).toUpperCase())}</span><div><strong>${esc(version.commit.message.split('\n')[0])}</strong><small>${esc(date(version.commit.author?.date))} · ${esc(ago(version.commit.author?.date))}</small></div>${index === 0 ? '<span class="wb-tag" data-tone="good">en ligne</span>' : readOnly() ? '' : `<button type="button" class="wb-btn wb-small" data-restore="${esc(version.sha)}" data-when="${esc(date(version.commit.author?.date))}">${ic('undo')}Revenir ici</button>`}</li>`).join('')}</ol></section>`;
   }
 
-  const NAV = [['home', 'Accueil', 'rocket'], ['preview', 'Aperçu du site', 'eye'], ['pages', 'Pages', 'page'], ['agent', 'Assistant IA', 'zap'], ['menu', 'Menu et pied de page', 'menu'], ['images', 'Images', 'image'], ['seo', 'Google', 'seo'], ['search', 'Rechercher', 'type'], ['health', 'Contrôle', 'check'], ['publish', 'Publier', 'rocket'], ['versions', 'Versions', 'clock']];
+  const TOOLS = [['home', 'Tableau de bord', 'rocket'], ['pages', 'Toutes les pages', 'page'], ['menu', 'Menu et pied de page', 'menu'], ['images', 'Images', 'image'], ['seo', 'Google', 'seo'], ['search', 'Rechercher et remplacer', 'type'], ['health', 'Contrôle du site', 'check'], ['publish', 'Publier', 'rocket'], ['versions', 'Versions', 'clock']];
   function html() {
     if (!st.config || st.setup) return setupHTML();
     const status = st.pages?.status, tone = status === 'built' ? 'good' : status === 'errored' ? 'bad' : 'warn';
-    const body = st.view === 'editor' ? editorHTML() : st.view === 'menu' ? menuHTML() : st.view === 'images' ? imagesHTML() : st.view === 'seo' ? seoHTML() : st.view === 'publish' ? publishHTML() : st.view === 'versions' ? versionsHTML() : st.view === 'search' ? searchHTML() : st.view === 'health' ? healthHTML() : st.view === 'home' ? homeHTML() : st.view === 'preview' ? previewHTML() : st.view === 'agent' ? `<div class="wb-agentview">${assistantHTML()}</div>` : pagesHTML();
-    return `<div class="wb"><header class="wb-top"><div class="wb-brand"><span class="wb-logo">${workspaceSectionIcon('website')}</span><div><span class="wb-eyebrow">SITE WEB</span><h1>${esc(st.pages?.cname || st.config.repo)}</h1></div></div>
+    const body = st.view === 'studio' ? studioHTML() : st.view === 'editor' ? editorHTML() : st.view === 'menu' ? menuHTML() : st.view === 'images' ? imagesHTML() : st.view === 'seo' ? seoHTML() : st.view === 'publish' ? publishHTML() : st.view === 'versions' ? versionsHTML() : st.view === 'search' ? searchHTML() : st.view === 'health' ? healthHTML() : st.view === 'home' ? homeHTML() : pagesHTML();
+    const inTools = st.view !== 'studio';
+    const banner = readOnlyEditing() ? `<p class="wb-banner">${ic('plug')}Lecture seule : ton compte peut consulter le site mais pas le modifier.</p>` : !allowed('website.publish') ? `<p class="wb-banner">${ic('plug')}Tu peux préparer des modifications, mais ton compte n’a pas le droit de publier.</p>` : readOnly() ? `<p class="wb-banner">${ic('plug')}Il manque le jeton GitHub pour publier : tu peux déjà tout modifier et voir le résultat. <a href="${esc(tokenLink())}" target="_blank" rel="noopener noreferrer">Créer un jeton</a></p>` : '';
+    return `<div class="wb" data-view="${st.view}"><header class="wb-top"><div class="wb-brand"><span class="wb-logo">${workspaceSectionIcon('website')}</span><div><span class="wb-eyebrow">SITE WEB</span><h1>${esc(st.pages?.cname || st.config.repo)}</h1></div></div>
+      <nav class="wb-topnav" aria-label="Site web"><button type="button" class="wb-btn" data-view="studio" aria-current="${st.view === 'studio'}">${ic('eye')}Aperçu</button>
+      <details class="wb-more"><summary class="wb-btn" aria-current="${inTools}">${ic('menu')}Outils</summary><div class="wb-morelist">${TOOLS.map(([id, label, icon]) => `<button type="button" data-view="${id}" aria-current="${st.view === id || (id === 'pages' && st.view === 'editor')}">${ic(icon)}${label}</button>`).join('')}</div></details></nav>
       <div class="wb-top-actions"><span class="wb-pill" data-tone="${tone}">${esc(status ? ({built: 'En ligne', building: 'Mise en ligne…', errored: 'Erreur'})[status] || '—' : 'État inconnu')}</span>
-      ${st.pages?.html_url ? `<a class="wb-btn" href="${esc(st.pages.html_url)}" target="_blank" rel="noopener noreferrer">${ic('external')}Ouvrir le site</a>` : ''}
+      ${st.pages?.html_url ? `<a class="wb-btn" href="${esc(st.pages.html_url)}" target="_blank" rel="noopener noreferrer">${ic('external')}Site en ligne</a>` : ''}
       <button type="button" class="wb-btn wb-icon" data-act="refresh" title="Actualiser" aria-label="Actualiser" ${st.busy ? 'disabled' : ''}>${ic('refresh')}</button>
-      <button type="button" class="wb-btn" data-act="connect">${ic('plug')}${readOnly() ? 'Ajouter le jeton' : 'Connexion'}</button></div></header>
-      <div id="websiteBar" class="wb-pendbar" data-pending="false"><span data-bar-count></span><span class="wb-muted wb-pendhint">Les modifications restent ici tant que tu ne publies pas.</span><button type="button" class="wb-btn" data-view="publish">Voir</button><button type="button" class="wb-btn wb-primary" data-bar-publish data-act="publish">${ic('rocket')}Publier</button></div>
-      <div class="wb-body"><nav class="wb-rail" aria-label="Sections du site">${NAV.map(([id, label, icon]) => `<button type="button" data-view="${id}" aria-current="${(st.view === id) || (id === 'pages' && st.view === 'editor')}">${ic(icon)}<span>${label}</span>${id === 'publish' ? '<b class="wb-badge" id="websitePublishBadge" hidden></b>' : ''}</button>`).join('')}</nav>
-      <main class="wb-main" id="websiteMain" data-view="${st.view}">${readOnlyEditing() ? `<p class="wb-banner">${ic('plug')}Lecture seule : ton compte peut consulter le site mais pas le modifier.</p>` : !allowed('website.publish') ? `<p class="wb-banner">${ic('plug')}Tu peux préparer des modifications, mais ton compte n’a pas le droit de publier.</p>` : readOnly() ? `<p class="wb-banner">${ic('plug')}Lecture seule : tu peux tout modifier et voir le résultat, mais il faut <a href="${esc(tokenLink())}" target="_blank" rel="noopener noreferrer">un jeton</a> pour publier.</p>` : ''}
+      <button type="button" class="wb-btn wb-icon" data-act="connect" title="${readOnly() ? 'Ajouter le jeton' : 'Connexion'}" aria-label="Connexion">${ic('plug')}</button>
+      <button type="button" class="wb-btn wb-primary" data-view="publish" data-pub-btn>${ic('rocket')}Publier <b class="wb-badge" data-pub-count hidden></b></button></div></header>
+      <div class="wb-body wb-norail">
+      <main class="wb-main" id="websiteMain" data-view="${st.view}">${inTools ? `<button type="button" class="wb-btn wb-small wb-backstudio" data-view="studio">${ic('back')}Retour à l’aperçu</button>` : ''}${banner}
       ${st.status ? `<p class="wb-ok" role="status">${esc(st.status)}</p>` : ''}${st.failure ? `<p class="wb-error" role="alert">${esc(st.failure)}</p>` : ''}${st.busy ? `<div class="wb-progress" aria-hidden="true"></div><p class="wb-muted" role="status">${esc(st.busy)}</p>` : ''}${body}</main></div></div>`;
   }
 
@@ -1133,9 +1154,12 @@ const websiteWorkspace = (() => {
       if (live() && st.view === 'seo') paintKeep();
     } else if (['home', 'search', 'health'].includes(st.view) && !analysisReady() && !st.loading && st.tree.size && (st.view !== 'home' || !st.config.readOnly)) {
       loadForAnalysis();
-    } else if (st.view === 'preview') {
-      await Promise.all(['index.html', st.previewPage].filter(path => pagePaths().includes(path)).map(path => pageDoc(path).catch(() => null)));
-      if (st.view === 'preview') await mountSitePreview();
+    } else if (st.view === 'studio') {
+      if (!st.tree.size) return;
+      if (!pagePaths().includes(st.page)) st.page = pagePaths().includes('index.html') ? 'index.html' : pagePaths()[0];
+      await pageDoc(st.page).catch(() => null);
+      if (st.view === 'studio' && !$('#websiteSiteFrame')?.srcdoc) await mountStudioPreview();
+      const log = $('#websiteChatLog'); if (log) log.scrollTop = log.scrollHeight;
     } else if (st.view === 'agent') { const log = $('#websiteChatLog'); if (log) log.scrollTop = log.scrollHeight; }
     else if (st.view === 'images') loadImageThumbs();
   }
@@ -1178,6 +1202,7 @@ const websiteWorkspace = (() => {
       if (data.page) { st.page = data.page; st.view = 'editor'; st.panel = 'settings'; st.status = ''; st.failure = ''; paint(); return; }
       if (data.panel) { st.panel = data.panel; refreshPanel(); return; }
       if (data.device) { st.device = data.device; const pane = $('.wb-previewpane'); if (pane) pane.dataset.device = data.device; for (const button of document.querySelectorAll('[data-device]')) button.setAttribute('aria-pressed', String(button.dataset.device === data.device)); return; }
+      if (data.mode) { st.studioMode = data.mode; for (const button of document.querySelectorAll('[data-mode]')) button.setAttribute('aria-pressed', String(button.dataset.mode === data.mode)); mountStudioPreview(); return; }
       if (data.suggest) { askAssistant(data.suggest); return; }
       if (data.pageImages) { st.page = data.pageImages; st.view = 'editor'; st.panel = 'images'; paint(); return; }
       if (data.show) { attachThumb(target.closest('[data-load]'), data.show); return; }
@@ -1228,7 +1253,7 @@ const websiteWorkspace = (() => {
     });
     root.addEventListener('change', event => {
       const field = event.target;
-      if (field.id === 'websitePreviewPage') { st.previewPage = field.value; mountSitePreview(); return; }
+      if (field.id === 'websitePreviewPage') { st.page = field.value; mountStudioPreview(); refreshHistoryButtons(); return; }
       if (field.dataset.replace !== undefined) setPageImage(Number(field.dataset.replace), field.files[0]);
       else if (field.id === 'websiteNewImage' && field.files[0]) addImage(field.files[0]);
       else if (field.id === 'websiteIndex') pageSettings();
