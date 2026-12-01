@@ -17,7 +17,7 @@ const websiteWorkspace = (() => {
   let controller = null, session = 0, pollTimer = null, st = null, saveTimer = 0, frameDoc = null;
   const fresh = () => ({
     config: null, token: '', setup: false, info: null, pages: null, builds: [], head: null, tree: new Map(), versions: [],
-    cache: new Map(), docs: new Map(), drafts: new Map(), view: 'home', find: '', replace: '', newPage: false, device: 'desktop', page: '', panel: 'settings', filter: '',
+    cache: new Map(), docs: new Map(), drafts: new Map(), view: 'home', chat: [], chatBusy: false, chatNeedsKey: false, chatAbort: null, find: '', replace: '', newPage: false, device: 'desktop', page: '', panel: 'settings', filter: '',
     busy: '', status: '', failure: '', loading: 0, note: '', watchUntil: 0, previewKey: 0, seoLoaded: false, showSource: false
   });
 
@@ -673,6 +673,103 @@ const websiteWorkspace = (() => {
       ${section('Pages à améliorer pour Google', report.seo.length, `<ul class="wb-results">${report.seo.map(row => `<li><div><strong>${esc(pageTitle(row.path))}</strong><p>${esc(row.problems.join(', '))}</p></div><button type="button" class="wb-btn wb-small" data-page="${esc(row.path)}">Ouvrir</button></li>`).join('')}</ul>`)}</div>`;
   }
 
+  // ---------- assistant: ask the integrated AI to change the page ----------
+  // The AI only proposes plain-text changes. They are applied as a draft (nothing is published), shown with before/after
+  // and can be undone in one click. Its answer is never inserted as HTML.
+  const SUGGESTIONS = ['Corrige les fautes de la page', 'Rends le texte plus court et plus clair', 'Améliore le titre et la description pour Google', 'Adopte un ton plus professionnel'];
+  const cloudReady = () => typeof WolfGuardCloud !== 'undefined' && WolfGuardCloud.hasSession?.();
+  function assistantHTML() {
+    if (!cloudReady()) return '<p class="wb-muted wb-pad">Connecte-toi à ton compte WolfGuard pour utiliser l’assistant.</p>';
+    if (readOnlyEditing()) return '<p class="wb-muted wb-pad">Ton compte ne peut pas modifier le site.</p>';
+    const log = st.chat.length ? st.chat.map(chatBubble).join('') : `<p class="wb-muted">Dis simplement ce que tu veux changer sur cette page. L’assistant propose, tu vois le résultat dans l’aperçu et tu peux annuler.</p><div class="wb-chips">${SUGGESTIONS.map(text => `<button type="button" class="wb-chip" data-suggest="${esc(text)}">${esc(text)}</button>`).join('')}</div>`;
+    return `<div class="wb-chat"><div class="wb-chatlog" id="websiteChatLog">${log}</div>
+      ${st.chatNeedsKey ? `<form id="websiteChatKey" class="wb-card"><p class="wb-muted">L’assistant utilise le service IA gratuit de WolfGuard (Groq). ${WolfGuardCloud.isAdmin?.() ? 'Colle ta clé API Groq (elle est chiffrée côté serveur).' : 'Demande à l’administrateur d’enregistrer la clé API.'}</p>${WolfGuardCloud.isAdmin?.() ? `<input id="websiteChatKeyInput" type="password" required autocomplete="off" spellcheck="false" placeholder="gsk_…"><button type="submit" class="wb-btn wb-small wb-primary">Enregistrer</button>` : ''}</form>` : ''}
+      <form id="websiteChatForm" class="wb-chatform"><textarea id="websiteChatInput" rows="2" maxlength="600" placeholder="Ex. Reformule l’introduction pour les petites entreprises" ${st.chatBusy ? 'disabled' : ''}></textarea><button type="submit" class="wb-btn wb-primary" ${st.chatBusy ? 'disabled' : ''}>${st.chatBusy ? 'Réflexion…' : 'Envoyer'}</button></form></div>`;
+  }
+  function chatBubble(message) {
+    if (message.role === 'user') return `<div class="wb-bubble wb-me">${esc(message.text)}</div>`;
+    const changes = (message.changes || []).map(change => `<li><small>${esc(change.label)}</small><del>${esc(change.before)}</del><ins>${esc(change.after)}</ins></li>`).join('');
+    return `<div class="wb-bubble wb-ai${message.error ? ' wb-bad' : ''}"><p>${esc(message.text)}</p>${changes ? `<ul class="wb-changes">${changes}</ul>${message.undo ? `<button type="button" class="wb-btn wb-small" data-act="undo-page">${ic('undo')}Annuler ces changements</button>` : ''}` : ''}</div>`;
+  }
+  function paintChat() {
+    const log = $('#websiteChatLog');
+    if (!log) return;
+    log.innerHTML = st.chat.map(chatBubble).join('') || log.innerHTML;
+    log.scrollTop = log.scrollHeight;
+  }
+  function parseAssistant(content) {
+    const start = content.indexOf('{'), end = content.lastIndexOf('}');
+    if (start < 0 || end < start) return null;
+    try { const value = JSON.parse(content.slice(start, end + 1)); return value && typeof value === 'object' ? value : null; } catch { return null; }
+  }
+  async function askAssistant(request) {
+    request = (request || '').trim().slice(0, 600);
+    if (!request || st.chatBusy || readOnlyEditing() || !st.page) return;
+    const doc = await pageDoc(st.page), facts = pageFacts(doc);
+    const lines = [], allowed = new Set();
+    let used = 0;
+    for (let index = 0; index < editable.length; index++) {
+      if (!simple(editable[index])) continue;
+      const text = plain(editable[index]).replace(/\s+/g, ' ').trim();
+      if (!text) continue;
+      const line = (index + 1) + ': ' + text.slice(0, 90);
+      if (used + line.length + 1 > 1500) break;
+      lines.push(line); allowed.add(index); used += line.length + 1;
+    }
+    const prompt = 'Tu modifies le site web d’une personne. Réponds UNIQUEMENT avec un objet JSON : {"reponse":"une phrase courte","textes":[{"n":1,"texte":"nouveau texte"}],"titre":"…","description":"…"}. "n" est le numéro du texte ci-dessous. Ne mets que ce qui change. Texte brut sans HTML, dans la langue de la page.\nTitre : ' + facts.title.slice(0, 70) + '\nDescription : ' + facts.description.slice(0, 160) + '\n' + lines.join('\n') + '\nDEMANDE : ' + request;
+    st.chat.push({role: 'user', text: request});
+    st.chatBusy = true; st.chatNeedsKey = false;
+    let remount = false;
+    const box = $('#websiteChatInput'); if (box) { box.value = ''; box.blur(); }
+    st.chatAbort = new AbortController();
+    refreshPanel(); paintChat();
+    const answer = (text, extra = {}) => { st.chat.push({role: 'ai', text, ...extra}); };
+    try {
+      const result = await WolfGuardCloud.chatCompletion([{role: 'user', content: prompt.slice(0, 2990)}], {signal: st.chatAbort.signal});
+      const data = parseAssistant(result.content);
+      if (!data) { answer('Je n’ai pas réussi à formuler une modification claire. Reformule ta demande plus précisément.', {error: true}); return; }
+      const changes = [], fresh = await pageDoc(st.page);
+      const edits = Array.isArray(data.textes) ? data.textes.slice(0, 40) : [];
+      for (const edit of edits) {
+        const index = Number(edit?.n) - 1;
+        if (!Number.isInteger(index) || !allowed.has(index) || typeof edit.texte !== 'string' || edit.texte.length > 2000) continue;
+        const before = plain(editable[index]).trim(), after = edit.texte.trim();
+        if (!after || after === before) continue;
+        editable[index].innerHTML = escapeHtml(after).replace(/\n/g, '<br>');
+        changes.push({label: 'Texte ' + (index + 1), before: before.slice(0, 200), after: after.slice(0, 200)});
+      }
+      const title = typeof data.titre === 'string' ? data.titre.trim().slice(0, 120) : '', description = typeof data.description === 'string' ? data.description.trim().slice(0, 400) : '';
+      const now = pageFacts(fresh);
+      if (title && title !== now.title) { changes.push({label: 'Titre Google', before: now.title, after: title}); setFacts(fresh, {title}); }
+      if (description && description !== now.description) { changes.push({label: 'Description Google', before: now.description, after: description}); setFacts(fresh, {description}); }
+      const reply = typeof data.reponse === 'string' ? data.reponse.trim().slice(0, 400) : '';
+      if (!changes.length) { answer(reply || 'Aucun changement nécessaire.'); return; }
+      clearTimeout(saveTimer);
+      commitDoc(st.page, 'Assistant');
+      answer((reply || 'Voilà.') + ' (' + changes.length + ' changement' + (changes.length > 1 ? 's' : '') + ' préparé' + (changes.length > 1 ? 's' : '') + ', pas encore publié)', {changes, undo: true});
+      st.previewKey++; $('#websiteFrame')?.removeAttribute('srcdoc'); remount = true;
+    } catch (error) {
+      if (error.name === 'AbortError') answer('Demande arrêtée.');
+      else {
+        st.chatNeedsKey = /configurer la clé|cl[ée] API/i.test(error.message || '');
+        answer(error.message || 'L’assistant est indisponible.', {error: true});
+      }
+    } finally {
+      st.chatBusy = false; st.chatAbort = null;
+      if (live() && st.view === 'editor') { if (remount) paint(); else refreshPanel(); setTimeout(paintChat, 0); }
+    }
+  }
+  async function saveChatKey(event) {
+    event.preventDefault();
+    const input = $('#websiteChatKeyInput'), key = input.value.trim();
+    try {
+      const settings = await WolfGuardCloud.chatSettings();
+      await WolfGuardCloud.chatSettings({revision: settings.revision, key});
+      input.value = ''; st.chatNeedsKey = false; st.chat.push({role: 'ai', text: 'Clé enregistrée. Tu peux envoyer ta demande.'});
+    } catch (error) { st.chat.push({role: 'ai', text: error.message || 'Clé refusée.', error: true}); }
+    refreshPanel(); paintChat();
+  }
+
   // ---------- views ----------
   const group = path => path.includes('/') ? path.split('/')[0] : '';
   function setupHTML() {
@@ -704,11 +801,11 @@ const websiteWorkspace = (() => {
 
   function editorHTML() {
     const path = st.page, doc = st.docs.get(path), facts = doc ? pageFacts(doc) : {title: '', description: '', robots: '', canonical: '', h1: ''};
-    const tabs = [['settings', 'Réglages', 'seo'], ['texts', 'Textes', 'type'], ['images', 'Images', 'image'], ['code', 'Code', 'code']];
+    const tabs = [['settings', 'Réglages', 'seo'], ['texts', 'Textes', 'type'], ['images', 'Images', 'image'], ['assistant', 'Assistant', 'zap'], ['code', 'Code', 'code']];
     return `<div class="wb-editor2"><div class="wb-edithead"><button type="button" class="wb-btn wb-small" data-act="back-pages">${ic('back')}Pages</button>
       <div class="wb-edittitle"><strong>${esc(facts.title || baseName(path))}</strong><small>/${esc(path.replace(/index\.html$/, ''))}</small></div>
       <span class="wb-hint">Clique sur un texte de l’aperçu pour le modifier directement</span>
-      <div class="wb-tools"><button type="button" class="wb-btn wb-small wb-icon" data-act="undo-page" title="Annuler la dernière modification" aria-label="Annuler" ${canUndo() && !readOnlyEditing() ? '' : 'disabled'}>${ic('undo')}</button><button type="button" class="wb-btn wb-small wb-icon wb-flip" data-act="redo-page" title="Rétablir" aria-label="Rétablir" ${canRedo() && !readOnlyEditing() ? '' : 'disabled'}>${ic('undo')}</button>
+      <div class="wb-tools"><button type="button" class="wb-btn wb-small" data-act="toggle-full" title="Aperçu en grand">Aperçu en grand</button><button type="button" class="wb-btn wb-small wb-icon" data-act="undo-page" title="Annuler la dernière modification" aria-label="Annuler" ${canUndo() && !readOnlyEditing() ? '' : 'disabled'}>${ic('undo')}</button><button type="button" class="wb-btn wb-small wb-icon wb-flip" data-act="redo-page" title="Rétablir" aria-label="Rétablir" ${canRedo() && !readOnlyEditing() ? '' : 'disabled'}>${ic('undo')}</button>
       <span class="wb-devices" role="group" aria-label="Taille de l’aperçu">${[['desktop', 'Ordinateur'], ['tablet', 'Tablette'], ['mobile', 'Mobile']].map(([id, label]) => `<button type="button" class="wb-btn wb-small" data-device="${id}" aria-pressed="${st.device === id}">${label}</button>`).join('')}</span></div></div>
       <div class="wb-split"><section class="wb-previewpane" data-device="${st.device}"><p id="websitePreviewState" class="wb-previewstate">Préparation de l’aperçu…</p><iframe id="websiteFrame" title="Aperçu de la page" referrerpolicy="no-referrer"></iframe></section>
       <aside class="wb-sidepanel"><nav class="wb-paneltabs">${tabs.map(([id, label, icon]) => `<button type="button" data-panel="${id}" aria-pressed="${st.panel === id}">${ic(icon)}${label}</button>`).join('')}</nav><div class="wb-panelbody" id="websitePanel">${panelHTML(doc)}</div></aside></div></div>`;
@@ -716,6 +813,7 @@ const websiteWorkspace = (() => {
 
   function panelHTML(doc) {
     if (!doc) return '<p class="wb-muted wb-pad">Chargement…</p>';
+    if (st.panel === 'assistant') return assistantHTML();
     const facts = pageFacts(doc);
     if (st.panel === 'settings') {
       const titleTone = !facts.title ? 'bad' : facts.title.length > 60 ? 'warn' : 'good', descTone = !facts.description ? 'bad' : facts.description.length > 160 || facts.description.length < 70 ? 'warn' : 'good';
@@ -788,7 +886,7 @@ const websiteWorkspace = (() => {
     const steps = [['Enregistré', 'done'], ['Mise en ligne', building ? 'active' : st.builds[0]?.status === 'errored' ? 'bad' : 'done'], ['Visible', building ? 'todo' : st.builds[0]?.status === 'errored' ? 'todo' : 'done']];
     const url = st.pages?.html_url || '';
     return `<div class="wb-publish">${entries.length ? `<section class="wb-card"><header><h3>${entries.length} modification${entries.length > 1 ? 's' : ''} en attente</h3></header>
-      <ul class="wb-pending">${entries.map(entry => `<li><span class="wb-pageicon">${ic(entry.icon)}</span><div><strong>${esc(entry.title)}</strong><small>${esc(entry.detail)}</small></div><button type="button" class="wb-btn wb-small" data-undo="${esc(entry.path)}">${ic('undo')}Annuler</button></li>`).join('')}</ul>
+      <ul class="wb-pending">${entries.map(entry => `<li><span class="wb-pageicon">${ic(entry.icon)}</span><div><strong>${esc(entry.title)}</strong><small>${esc(entry.detail)}</small></div>${/.html$/.test(entry.path) && entry.draft.kind !== 'delete' ? `<button type="button" class="wb-btn wb-small" data-page="${esc(entry.path)}">Prévisualiser</button>` : ''}<button type="button" class="wb-btn wb-small" data-undo="${esc(entry.path)}">${ic('undo')}Annuler</button></li>`).join('')}</ul>
       <label class="wb-fieldblock"><small>Petit mot sur cette mise à jour (facultatif)</small><input id="websiteNote" maxlength="120" placeholder="Ex. Nouvelle page contact" value="${esc(st.note)}"></label>
       <div class="wb-row"><button type="button" class="wb-btn wb-primary wb-big" data-act="publish" ${readOnly() || st.busy ? 'disabled' : ''}>${ic('rocket')}Publier maintenant</button>${readOnly() ? '<span class="wb-muted">Ajoute un jeton pour pouvoir publier.</span>' : '<button type="button" class="wb-btn" data-act="discard-all">Tout annuler</button>'}</div></section>`
       : `<section class="wb-card"><header><h3>Rien en attente</h3></header><p class="wb-muted">Toutes tes modifications sont en ligne. Modifie une page, une image ou le menu : elles apparaîtront ici avant publication.</p></section>`}
@@ -861,6 +959,7 @@ const websiteWorkspace = (() => {
     host.innerHTML = panelHTML(doc);
     for (const button of document.querySelectorAll('[data-panel]')) button.setAttribute('aria-pressed', String(button.dataset.panel === st.panel));
     if (st.panel === 'images') loadPageThumbs();
+    const log = $('#websiteChatLog'); if (log) log.scrollTop = log.scrollHeight;
   }
   async function loadImageThumbs(force) {
     for (const holder of document.querySelectorAll('[data-load]')) {
@@ -890,6 +989,7 @@ const websiteWorkspace = (() => {
       if (data.page) { st.page = data.page; st.view = 'editor'; st.panel = 'settings'; st.status = ''; st.failure = ''; paint(); return; }
       if (data.panel) { st.panel = data.panel; refreshPanel(); return; }
       if (data.device) { st.device = data.device; const pane = $('.wb-previewpane'); if (pane) pane.dataset.device = data.device; for (const button of document.querySelectorAll('[data-device]')) button.setAttribute('aria-pressed', String(button.dataset.device === data.device)); return; }
+      if (data.suggest) { askAssistant(data.suggest); return; }
       if (data.pageImages) { st.page = data.pageImages; st.view = 'editor'; st.panel = 'images'; paint(); return; }
       if (data.show) { attachThumb(target.closest('[data-load]'), data.show); return; }
       if (data.optimize) { optimizeImage(data.optimize); return; }
@@ -909,6 +1009,7 @@ const websiteWorkspace = (() => {
       else if (act === 'sitemap') regenerateSitemap();
       else if (act === 'new-page') { st.view = 'pages'; st.newPage = true; paint(); $('#websiteNewTitle')?.focus(); }
       else if (act === 'cancel-new') { st.newPage = false; paint(); }
+      else if (act === 'toggle-full') { const split = $('.wb-split'); if (split) split.dataset.full = String(split.dataset.full !== 'true'); }
       else if (act === 'undo-page') stepHistory(-1);
       else if (act === 'redo-page') stepHistory(1);
       else if (act === 'replace-all') replaceEverywhere();
@@ -940,10 +1041,13 @@ const websiteWorkspace = (() => {
       else if (field.id === 'websiteNewImage' && field.files[0]) addImage(field.files[0]);
       else if (field.id === 'websiteIndex') pageSettings();
     });
+    root.addEventListener('keydown', event => { if (event.key === 'Enter' && !event.shiftKey && event.target.id === 'websiteChatInput') { event.preventDefault(); askAssistant(event.target.value); } });
     root.addEventListener('submit', event => {
       event.preventDefault();
       if (event.target.id === 'websiteForm') saveConnection(event);
       else if (event.target.id === 'websiteNewPage') createPage(event);
+      else if (event.target.id === 'websiteChatForm') askAssistant($('#websiteChatInput').value);
+      else if (event.target.id === 'websiteChatKey') saveChatKey(event);
       else if (event.target.id === 'websiteDuplicate') duplicatePage(st.page, $('#websiteDuplicateName').value);
     });
   }
