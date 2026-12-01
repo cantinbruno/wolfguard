@@ -95,15 +95,15 @@ export function protectionAlertQueue(){
   const labels={antivirus:'Antivirus',realtime:'Protection en temps réel',firewall:'Pare-feu',signatures:'Signatures antivirus',wolfguard:'Moteur WolfGuard Antivirus'};
   function posture(snapshot){
     const at=snapshot.collectedAt,values=snapshot.posture;if(!values)return;
-    const note=(key,title,detail,severity)=>{const event={id:createHash('sha256').update('posture:'+key+':'+at+':'+(++sequence)).digest('hex'),occurredAt:at,provider:'WolfGuard · conformité',title,detail,resource:'',status:'info',severity};pending.set(event.id,event);};
+    const note=(key,title,detail,severity)=>{const event={id:createHash('sha256').update('posture:'+key+':'+at+':'+(++sequence)).digest('hex'),occurredAt:at,provider:'WolfGuard · conformité',title,detail,resource:'',status:'alert',severity};pending.set(event.id,event);};
     for(const [key,[weak,label]] of Object.entries(POSTURE_WATCH)){
       const value=values[key];if(!['yes','no'].includes(value))continue;
       const previous=lastPosture.get(key);lastPosture.set(key,value);
-      if(previous!==undefined&&previous!==value)note(key,label+(value===weak?' : réglage dégradé':' : rétabli'),'Changement détecté sur le poste : '+(previous==='yes'?'oui':'non')+' → '+(value==='yes'?'oui':'non')+'.',value===weak?'low':'info');
+      if(previous!==undefined&&previous!==value&&value===weak)note(key,label+' : réglage dégradé','Changement détecté sur le poste : '+(previous==='yes'?'oui':'non')+' → '+(value==='yes'?'oui':'non')+'.',value===weak?'low':'info');
     }
     if(values.asrMode&&values.asrMode!=='unknown'){
       const previous=lastPosture.get('asrMode');lastPosture.set('asrMode',values.asrMode);
-      if(previous!==undefined&&previous!==values.asrMode)note('asrMode','Règles anti-ransomware '+ASR_LABEL[values.asrMode],'Mode précédent : '+ASR_LABEL[previous]+'.',values.asrMode==='off'?'low':'info');
+      if(previous!==undefined&&previous!==values.asrMode&&values.asrMode==='off')note('asrMode','Règles anti-ransomware '+ASR_LABEL[values.asrMode],'Mode précédent : '+ASR_LABEL[previous]+'.',values.asrMode==='off'?'low':'info');
     }
   }
   function observe(snapshot){
@@ -118,8 +118,8 @@ export function protectionAlertQueue(){
       }else if(state==='enabled'&&incident){
         const restored={...incident,status:'info',severity:'info',detail:incident.detail+' · Rétablissement confirmé le '+new Date(at).toISOString()+'.'};
         pending.set(incident.id,restored);
-        const event={...restored,id:createHash('sha256').update(incident.id+':restored').digest('hex'),occurredAt:at,title:labels[key]+(key==='signatures'?' à jour':' rétabli'+(key==='realtime'?'e':''))};
-        pending.set(event.id,event);active.delete(key);
+        // The incident above is closed in place: no separate "restored" line in the journal.
+        active.delete(key);
       }
     }
     while(pending.size>100)pending.delete(pending.keys().next().value);

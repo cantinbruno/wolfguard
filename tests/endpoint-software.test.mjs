@@ -125,11 +125,10 @@ test('posture changes become timeline events only after a baseline, and only whe
   assert.equal(queue.observe(snap(1000, {rdpEnabled: 'no', smb1Enabled: 'no', asrMode: 'off'})).length, 0, 'the first observation only sets the baseline');
   assert.equal(queue.observe(snap(2000, {rdpEnabled: 'no', smb1Enabled: 'no', asrMode: 'off'})).length, 0, 'no change, no event');
   const events = queue.observe(snap(3000, {rdpEnabled: 'yes', smb1Enabled: 'no', asrMode: 'block'}));
-  assert.equal(events.length, 2);
-  assert.ok(events.every(event => event.status === 'info'), 'a posture change never counts as a threat');
+  assert.equal(events.length, 1, 'only a degraded setting is reported; a better setting is not');
+  assert.ok(events.every(event => event.status === 'alert'), 'a degraded security setting is a low-severity alert to review');
   assert.ok(events.some(event => /Bureau à distance : réglage dégradé/.test(event.title) && event.severity === 'low'));
-  assert.ok(events.some(event => /anti-ransomware en blocage/.test(event.title)));
-  assert.equal(queue.observe(snap(4000, {rdpEnabled: 'unknown'})).length, 2, 'an unreadable value changes nothing');
+  assert.equal(queue.observe(snap(4000, {rdpEnabled: 'unknown'})).length, 1, 'an unreadable value changes nothing');
 });
 
 test('the agent reports its own interruptions from its run marker', async () => {

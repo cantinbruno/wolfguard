@@ -225,10 +225,25 @@ export async function handleEndpointAPI(request, env, now, h) {
       ).bind(agent.id, agent.generation, snapshot.collectedAt, now, cipher, agent.id, agent.generation)
     ];
     await retainRecentLogs(env, now);
+    // The journal keeps security events only. A purely informational line is stored only to close an alert already stored
+    // (same key), and informational rows older than three days are removed.
+    const informational = [];
+    for (const event of snapshot.events) if (event.status === 'info') informational.push(await digest(agent.id + ':' + event.id));
+    const closing = new Set();
+    if (informational.length) {
+      const known = await env.DB.prepare(
+        'SELECT event_key FROM endpoint_events WHERE agent_id=? AND event_key IN (' + informational.map(() => '?').join(',') + ')'
+      ).bind(agent.id, ...informational).all();
+      for (const row of known.results) closing.add(row.event_key);
+    }
+    statements.push(
+      env.DB.prepare("DELETE FROM endpoint_events WHERE agent_id=? AND status='info' AND received_at<?").bind(agent.id, now - 3 * 24 * 3600 * 1000)
+    );
     for (const event of snapshot.events) {
       if (event.occurredAt < now - LOG_RETENTION_MS) continue;
-      const key = await digest(agent.id + ':' + event.id),
-        encrypted = await seal(event, agent.id + ':endpoint-event:' + key);
+      const key = await digest(agent.id + ':' + event.id);
+      if (event.status === 'info' && !closing.has(key)) continue;
+      const encrypted = await seal(event, agent.id + ':endpoint-event:' + key);
       statements.push(
         env.DB.prepare(
           `INSERT INTO endpoint_events(agent_id,event_key,occurred_at,received_at,status,severity,event_cipher)
