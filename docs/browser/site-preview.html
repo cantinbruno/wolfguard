@@ -10,19 +10,22 @@
 <body>
 <script>
 let frame = null;
+const FROM_PAGE = ['wgSelect', 'wgText', 'wgScrollTo', 'html'], FROM_SITE = ['wgLink', 'wgSelect', 'wgInput', 'wgScroll', 'wgReady', 'html'];
+const allowed = (data, keys) => data && typeof data === 'object' && Object.keys(data).length <= 3 && Object.keys(data).every(key => keys.includes(key));
 addEventListener('message', event => {
   if (event.source === parent) {
     const html = event.data && event.data.wgHtml;
-    if (typeof html !== 'string') return;
-    const next = document.createElement('iframe');
-    next.setAttribute('sandbox', 'allow-scripts');
-    next.setAttribute('referrerpolicy', 'no-referrer');
-    next.srcdoc = html;
-    if (frame) frame.replaceWith(next); else document.body.append(next);
-    frame = next;
+    if (typeof html === 'string') {
+      const next = document.createElement('iframe');
+      next.setAttribute('sandbox', 'allow-scripts');
+      next.setAttribute('referrerpolicy', 'no-referrer');
+      next.srcdoc = html;
+      if (frame) frame.replaceWith(next); else document.body.append(next);
+      frame = next;
+    } else if (frame && allowed(event.data, FROM_PAGE)) frame.contentWindow.postMessage(event.data, '*');
     return;
   }
-  if (frame && event.source === frame.contentWindow && event.data && typeof event.data.wgLink === 'string') parent.postMessage({wgLink: event.data.wgLink.slice(0, 500)}, '*');
+  if (frame && event.source === frame.contentWindow && allowed(event.data, FROM_SITE)) parent.postMessage(event.data, '*');
 });
 </script>
 </body>
