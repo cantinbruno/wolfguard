@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<!-- Aperçu du site de l'utilisateur. Cette page est chargée dans un cadre isolé (sandbox sans allow-same-origin) : elle ne partage rien avec l'application. Le site affiché tourne dans un second cadre isolé, sans réseau. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; frame-src 'none'; form-action 'none'; base-uri 'none'">
+<title>Aperçu</title>
+<style>html,body{margin:0;height:100%;background:#fff}iframe{border:0;width:100%;height:100%;display:block}</style>
+</head>
+<body>
+<script>
+let frame = null;
+addEventListener('message', event => {
+  if (event.source === parent) {
+    const html = event.data && event.data.wgHtml;
+    if (typeof html !== 'string') return;
+    const next = document.createElement('iframe');
+    next.setAttribute('sandbox', 'allow-scripts');
+    next.setAttribute('referrerpolicy', 'no-referrer');
+    next.srcdoc = html;
+    if (frame) frame.replaceWith(next); else document.body.append(next);
+    frame = next;
+    return;
+  }
+  if (frame && event.source === frame.contentWindow && event.data && typeof event.data.wgLink === 'string') parent.postMessage({wgLink: event.data.wgLink.slice(0, 500)}, '*');
+});
+</script>
+</body>
+</html>
