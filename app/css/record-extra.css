@@ -69,3 +69,4 @@
 .agent-timeline-list li>i{height:9px;min-height:9px;margin-top:11px}
 .agent-timeline-list li>time{display:grid}
 .agent-timeline-list li>.agent-activity-badge{margin-top:5px}
+.agent-software-foot{display:flex;justify-content:flex-end;margin:14px 0 0}

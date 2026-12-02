@@ -24655,6 +24655,7 @@ details.wb-insp-section>.wb-secbody{display:grid;gap:10px;padding:0 14px 14px}
 .agent-timeline-list li>i{height:9px;min-height:9px;margin-top:11px}
 .agent-timeline-list li>time{display:grid}
 .agent-timeline-list li>.agent-activity-badge{margin-top:5px}
+.agent-software-foot{display:flex;justify-content:flex-end;margin:14px 0 0}
 
 /* css/record-pro.css */
 /* Fiche de poste : version sobre. Surfaces plates, traits fins, une seule couleur d'accent, états en couleur uniquement quand ils comptent. */
