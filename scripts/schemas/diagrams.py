@@ -8,7 +8,7 @@ def infra():
     c.zone(40, 190, 470, 500, 'Poste de travail (Windows)', 'slate')
     c.zone(600, 190, 500, 500, 'GitHub : cantinbruno/wolfguard', 'violet')
     c.zone(1330, 190, 630, 500, 'Cloudflare (offre gratuite)', 'amber')
-    c.zone(40, 860, 470, 400, 'Ancien hébergement Sites', 'gray', dashed=True)
+    c.zone(40, 860, 470, 400, 'Sources publiques', 'gray', dashed=True)
     c.zone(600, 860, 500, 400, 'Navigateur de l\'utilisateur', 'blue')
     c.zone(1330, 860, 630, 400, 'Postes du parc', 'green')
     # poste de travail
@@ -23,13 +23,13 @@ def infra():
     c.cylinder(1760, 250, 170, 270, 'D1', ['wolfguard-db', 'région WEUR', 'comptes, postes,', 'coffre chiffré', '500 Mo max'], 'amber')
     c.box(1360, 545, 370, 125, 'Secrets du Worker (hors Git)', ['AUTH_PEPPER · STORAGE_KEY', 'WORKSPACE_KEY_ENCRYPTION_KEY', 'ENTRY_LINK_HASH · MFA_* …'], 'red', 16, 19)
     # sites
-    c.box(70, 920, 410, 150, 'Sites (ancienne API)', ['En maintenance, lecture seule', 'Gardé comme retour arrière'], 'gray', 17, 20)
-    c.note(70, 1100, 410, ['Aucune écriture : la copie finale', 'ne doit pas devenir périmée.'], 'amber', 16)
+    c.box(70, 920, 410, 150, 'Listes de sécurité', ['URLhaus : domaines malveillants', 'lue par chaque agent, toutes les 12 h'], 'gray', 17, 20)
+    c.box(70, 1090, 410, 140, 'CERT-FR et Spamhaus', ['avis lus par l\'API (logiciels)', 'DROP : adresses bloquées'], 'gray', 17, 20)
     # navigateur
     c.box(630, 920, 440, 140, 'Interface (app/ + browser/)', ['Espace déchiffré ici', 'AES-256-GCM, clé dérivée du code'], 'blue', 17, 20)
     c.box(630, 1085, 440, 140, 'Stockage local', ['Copie chiffrée pour la reprise', 'Jeton de session en mémoire'], 'blue', 17, 20)
     # agents
-    c.box(1360, 920, 570, 140, 'Agent (Windows, Linux, macOS)', ['Un jeton propre à chaque poste', 'Réseau, collecte, protection, bureau, terminal'], 'green', 17, 20)
+    c.box(1360, 920, 570, 140, 'Agent (Windows, Linux, macOS)', ['Un jeton propre à chaque poste', 'Collecte, protection, filtrage web DNS, bureau, terminal'], 'green', 17, 20)
     c.box(1360, 1085, 570, 140, 'ClamAV intégré (Windows x64)', ['Installé et surveillé par l\'agent', 'Signatures vérifiées chaque heure'], 'green', 17, 20)
     # liaisons
     c.arrow([(480, 565), (555, 565), (555, 310), (630, 310)], '', 'violet')
@@ -333,7 +333,7 @@ def donnees():
     c.box(1120, 210, 330, 280, 'Worker', ['Traite et filtre selon les droits', '**Garde les clés** de déchiffrement', 'Ne conserve aucun contenu en clair', 'Images de bureau supprimées', 'à la fin de session'], 'amber', 17, 20)
     c.box(740, 530, 710, 170, 'Secrets (variables du Worker)', ['AUTH_PEPPER · STORAGE_KEY · WORKSPACE_KEY_ENCRYPTION_KEY', 'ENTRY_LINK_HASH · BOOTSTRAP_HASH · MFA_* · jamais dans Git'], 'red', 17, 20)
     c.box(1570, 210, 360, 160, 'Fichiers privés', ['%LOCALAPPDATA%/WolfGuardWeb/', 'clé du lien, profils', 'jamais dans le dépôt'], 'slate', 16, 19)
-    c.box(1570, 400, 360, 180, 'Sauvegarde de migration', ['archive chiffrée (DPAPI)', 'liée au profil Windows', 'à conserver jusqu\'à validation'], 'slate', 16, 19)
+    c.box(1570, 400, 360, 180, 'Sauvegarde de migration', ['archive chiffrée (DPAPI)', 'liée au profil Windows', 'seule copie hors D1 (28/11)'], 'slate', 16, 19)
     c.box(1570, 610, 360, 110, 'Export / import', ['chiffrés par un code de transfert'], 'slate', 16, 19)
     c.arrow([(610, 290), (740, 290)], 'PUT /api/vault', 'blue', both=True, size=15)
     c.add('<line x1="1080" y1="350" x2="1120" y2="350" stroke="#c27803" stroke-width="4"/>')
@@ -345,7 +345,7 @@ def donnees():
         c.add(f'<rect x="420" y="{y - 24}" width="1100" height="34" rx="17" fill="#fff" stroke="{col}" stroke-width="2"/>')
         c.add(f'<rect x="420" y="{y - 24}" width="{max(34, 1100 * value / total)}" height="34" rx="17" fill="{col}"/>')
         c.label(1550, y, text, 19, MUTED)
-    gauge(980, 'Base D1', 10, 500, '≈ 10 Mo sur 500 Mo', 'green')
+    gauge(980, 'Base D1', 18.3, 500, '18,3 Mo sur 500 Mo (mesuré le 2/12)', 'green')
     gauge(1040, 'Coffre (par enregistrement)', 3.5, 46, '≈ 3,5 Mo sur 46 Mo (limite du coffre)', 'amber')
     return c
 
@@ -378,7 +378,7 @@ def limites():
     c.box(48, 890, 600, 250, 'Moins de requêtes lourdes', ['Vérification de version : réponse 204', '« inchangé » sans ouvrir le coffre', 'Agents : un contact toutes les 15 min'], 'green')
     c.box(700, 890, 600, 250, 'Moins de calcul par requête', ['Décodage base64 natif de la plateforme', 'Un seul instantané précédent', 'Objets en blocs, écriture atomique'], 'blue')
     c.box(1352, 890, 600, 250, 'Si ça ne suffit pas', ['Réduire la taille du coffre', '(vieux historiques, pièces jointes)', 'Aucun passage au payant'], 'amber')
-    c.note(48, 1190, 1900, ['**Retour arrière :** l\'ancien Sites est en maintenance (lecture seule). Le rouvrir réactiverait ses écritures et rendrait la copie finale périmée : à ne faire que sur décision explicite.'], 'red', 18)
+    c.note(48, 1190, 1900, ['**Mesuré le 2 décembre (24 h, 3 postes) :** D1 a écrit 18 707 lignes sur 100 000 permises et en a lu 365 730 sur 5 millions. Le plafond partagé de 100 000 requêtes par jour vaut pour tout le compte Cloudflare, y compris le compteur de visites du site public.'], 'blue', 18)
     return c
 
 
@@ -451,9 +451,9 @@ def application():
     branches = [
         (330, 250, 'Mémo', 'blue', ['Fiches et dossiers', 'Modèles de fiches', 'Historique : 10 versions', 'Recherche globale']),
         (1000, 200, 'Coffre-fort', 'violet', ['Un coffre par compte', 'Dossier au nom de l\'adresse', 'Partage chiffré', 'Générateur de mots de passe']),
-        (1670, 250, 'Parc de postes', 'green', ['Postes, sections, agents', 'Fiche du poste : protection', 'Actions groupées', 'Bureau, terminal, fichiers']),
+        (1670, 250, 'Parc de postes', 'green', ['Postes, sections, agents', 'Protection, filtrage web', 'Logiciels et avis CERT-FR', 'Bureau, terminal, fichiers']),
         (270, 700, 'Scans', 'amber', ['Quatre types de scan', 'Console et historique', 'Cartographie réelle', 'Rapports PDF']),
-        (1730, 700, 'Outils', 'slate', ['Outils réseau et texte', 'Protocoles et ports', 'Cartographie', 'Thèmes']),
+        (1730, 700, 'Outils', 'slate', ['Outils réseau et texte', 'Protocoles et ports', 'Site web : éditeur visuel', 'et statistiques de visites']),
         (330, 1130, 'Rapports', 'red', ['PDF uniquement', 'Par poste (Historique)', 'Consolidé du parc']),
         (1000, 1150, 'Paramètres', 'blue', ['Mon compte : code, MFA', 'Données : export, import', 'Utilisateurs et rôles', 'Groupes · Accès · Journal']),
         (1670, 1130, 'Sécurité', 'red', ['Blocage d\'adresses', 'Liste Spamhaus DROP', 'Journal 30 jours']),
@@ -511,7 +511,7 @@ def regles():
 
 
 def base_de_donnees():
-    c = Canvas(2000, 1320, "Base de données D1", "Les 33 tables de wolfguard-db, regroupées par rôle. Les liens principaux entre tables sont listés dans l'encadré bleu.")
+    c = Canvas(2000, 1420, "Base de données D1", "Les 40 tables de wolfguard-db, regroupées par rôle. Les liens principaux entre tables sont listés dans l'encadré bleu.")
 
     def group(x, y, w, h, title, tone, tables):
         c.zone(x, y, w, h, title, tone)
@@ -537,18 +537,22 @@ def base_de_donnees():
         ('access_blocks', 'adresses bloquées'), ('login_throttle', 'échecs par IP'),
         ('permission_audit', 'changements de droits'), ('access_groups', 'groupes d\'accès'),
         ('fleet_groups', 'sections de postes')])
-    group(40, 540, 900, 460, "Parc, agents et scans", 'green', [
+    group(40, 540, 900, 520, "Parc, agents et scans", 'green', [
         ('scan_agents', 'un enregistrement par poste'), ('scan_pairings', 'liens d\'association'),
-        ('scan_jobs', 'scans demandés'), ('scan_intelligence', 'veille et références'),
-        ('endpoint_states', 'protection, état du poste'), ('endpoint_policies', 'politique Protéger / Observer'),
-        ('endpoint_events', 'événements remontés'), ('endpoint_commands', 'consignes en attente')])
+        ('scan_enroll_requests', 'demandes d\'association'), ('scan_jobs', 'scans demandés'),
+        ('scan_intelligence', 'veille et références'), ('endpoint_states', 'protection, état du poste'),
+        ('endpoint_global_policy', 'politique commune + filtrage web'), ('endpoint_policies', 'ancienne, par poste (vide)'),
+        ('endpoint_events', 'événements remontés'), ('endpoint_commands', 'consignes en attente'),
+        ('endpoint_software', 'logiciels installés'), ('endpoint_vulnerabilities', 'avis CERT-FR en cache'),
+        ('endpoint_ignore_rules', 'événements ignorés')])
     group(980, 720, 980, 280, "Prise en main à distance", 'violet', [
         ('remote_sessions', 'bureau, terminal, fichiers'), ('remote_inputs', 'clavier et souris'),
         ('remote_file_commands', 'transferts'), ('terminal_commands', 'commandes envoyées')])
-    group(40, 1030, 1920, 250, "Assistant et journal", 'slate', [
-        ('ai_jobs', 'tâches de l\'assistant'), ('chat_history_state', 'état des conversations'),
-        ('chat_conversations', 'historiques chiffrés'), ('chat_api_config', 'clé du fournisseur'),
-        ('chat_api_usage', 'quotas'), ('app_logs', 'journal 30 jours')])
+    group(40, 1090, 1920, 300, "Site web, journal et assistant (inutilisé)", 'slate', [
+        ('site_hits', 'visites du site public par jour'), ('site_origins', 'sites autorisés à compter'),
+        ('app_logs', 'journal 30 jours'), ('ai_jobs', 'assistant : vide'),
+        ('chat_history_state', 'assistant : vide'), ('chat_conversations', 'assistant : vide'),
+        ('chat_api_config', 'assistant : vide'), ('chat_api_usage', 'assistant : vide')])
     c.note(1000, 510, 940, ['**Liens principaux**',
                             'vault.object_key et vault_journal.base_key → objects.key (copie courante et son journal)',
                             'object_chunks.key → objects.key (les blocs d\'un objet)',
@@ -564,9 +568,9 @@ def plan_de_reprise():
     cases = [
         (40, 'Le site', 'blue', ['Le dépôt GitHub contient tout.', 'npm run build, commit,', 'git push origin main.', 'GitHub Pages republie le site.']),
         (420, 'L\'API', 'amber', ['Les sources sont dans server/.', 'npx wrangler deploy', 'depuis server/standalone.', 'Les secrets restent en place.']),
-        (800, 'Les données', 'green', ['Restaurer depuis la sauvegarde', 'chiffrée (scripts/migration-restore).', 'Importer dans une D1 neuve,', 'puis redéployer l\'API.']),
+        (800, 'Les données', 'green', ['Moins de 7 jours : D1 Time Travel', '(wrangler d1 time-travel restore).', 'Sinon : sauvegarde chiffrée,', 'puis redéployer l\'API.']),
         (1180, 'Un secret', 'red', ['Les secrets du Worker sont', 'dans la sauvegarde chiffrée.', 'wrangler secret bulk les remet.', 'Jamais d\'affichage ni de Git.']),
-        (1560, 'Tout', 'violet', ['Dans l\'ordre : secrets, base,', 'API, puis site. Garder Sites', 'en lecture seule comme', 'retour arrière provisoire.'])]
+        (1560, 'Tout', 'violet', ['Dans l\'ordre : secrets, base,', 'API, puis site.', 'Sites n\'est plus un retour', 'arrière : données du 28/11.'])]
     for x, title, tone, lines in cases:
         c.arrow([(1000, 196), (1000, 230), (x + 190, 230), (x + 190, 270)], '', 'slate', width=2)
         c.box(x, 270, 380, 230, title, lines, tone, 18, 22)
@@ -579,7 +583,7 @@ def plan_de_reprise():
         if i < 3:
             c.arrow([(x + 440, 705), (x + 480, 705)], '', 'slate')
     c.note(48, 830, 1900, ['**Ce qu\'il faut toujours avoir :** la sauvegarde chiffrée (liée au profil Windows par DPAPI), le dépôt GitHub à jour, et l\'accès Cloudflare de ton compte.'], 'amber', 19)
-    c.note(48, 930, 1900, ['**Retour arrière provisoire :** l\'ancien hébergement Sites reste en lecture seule. Le rouvrir réactiverait ses écritures et rendrait la copie finale périmée : à ne faire que sur ta décision explicite.'], 'red', 19)
+    c.note(48, 930, 1900, ['**Point faible actuel :** la seule copie hors de D1 date du 28 novembre. Au-delà des 7 jours de Time Travel, les changements plus récents ne se récupèrent pas.'], 'red', 19)
     c.note(48, 1030, 1900, ['**Ce qui ne se récupère pas :** une clé du serveur perdue sans sauvegarde. Les données déchiffrables uniquement avec elle sont alors définitivement illisibles.'], 'red', 19)
     return c
 
