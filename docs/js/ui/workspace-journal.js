@@ -36,22 +36,26 @@ const workspaceJournal=(()=>{
       +'<p class="access-intro">Connexions, codes incorrects, blocages d’adresses et erreurs du serveur. Les événements sont supprimés automatiquement après 30 jours.</p>'
       +'<label class="reputation-search" for="wgJournalKind">Type d’événement<select id="wgJournalKind"><option value="">Tous</option>'
       +Object.entries(LABELS).map(([value,label])=>'<option value="'+value+'">'+esc(label)+'</option>').join('')+'</select></label>'
-      +'<p class="access-error" id="wgJournalError" role="alert"></p><div class="access-list" id="wgJournalList" aria-live="polite"></div>'
+      +'<p class="access-error" id="wgJournalError" role="alert"></p><div class="journal-list" id="wgJournalList" aria-live="polite"></div>'
       +'<div class="reputation-pagination"><span id="wgJournalCount"></span><button type="button" class="settings-btn" id="wgJournalExport" disabled>Exporter en CSV</button><button type="button" class="settings-btn" id="wgJournalMore" hidden>Plus ancien</button></div>';
     const find=selector=>root.querySelector(selector);
     function render(){
       const list=find('#wgJournalList');list.replaceChildren();
       if(!events.length){const empty=document.createElement('p');empty.className='access-empty';empty.textContent=busy?'Chargement…':'Aucun événement sur cette période.';list.append(empty);}
+      // One line per event, grouped by day; only warnings and errors are coloured.
+      let day='',rows=null;
       for(const event of events){
-        const card=document.createElement('article');card.className='access-card';
-        const head=document.createElement('div');head.className='access-card-heading';
-        const title=document.createElement('strong');title.textContent=LABELS[event.kind]||event.kind;
-        const level=document.createElement('span');level.className='access-badge';level.textContent=LEVELS[event.level]||event.level;
-        if(event.level!=='info')level.classList.add('access-danger');
-        const when=document.createElement('span');when.className='access-presence';when.textContent=new Date(event.createdAt).toLocaleString('fr-FR');
-        head.append(title,level,when);
-        const details=document.createElement('p');details.className='access-details';details.textContent=describe(event)||'—';
-        card.append(head,details);list.append(card);
+        const date=new Date(event.createdAt),label=date.toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+        if(label!==day){
+          day=label;
+          const heading=document.createElement('h4');heading.className='journal-day';heading.textContent=label;
+          rows=document.createElement('ul');rows.className='journal-rows';list.append(heading,rows);
+        }
+        const row=document.createElement('li');row.className='journal-row';row.dataset.level=event.level;
+        const when=document.createElement('time');when.dateTime=date.toISOString();when.textContent=date.toLocaleTimeString('fr-FR');
+        const title=document.createElement('strong');title.textContent=LABELS[event.kind]||event.kind;title.title=LEVELS[event.level]||event.level;
+        const details=document.createElement('span');details.textContent=describe(event)||'—';
+        row.append(when,title,details);rows.append(row);
       }
       find('#wgJournalCount').textContent=events.length?events.length+' événement'+(events.length>1?'s':'')+' affiché'+(events.length>1?'s':''):'';
       find('#wgJournalMore').hidden=done||!events.length;
