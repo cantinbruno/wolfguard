@@ -1,4 +1,4 @@
-param([ValidateSet('collect','software','fix','enable-protection','harden','quick-scan')][string]$Operation='collect',[ValidateSet('','smb1','rdp','guest','autologon','asr-audit','asr-block')][string]$Fix='',[switch]$Deep)
+param([ValidateSet('collect','software','fix','enable-protection','harden','quick-scan','webfilter')][string]$Operation='collect',[ValidateSet('','smb1','rdp','guest','autologon','asr-audit','asr-block')][string]$Fix='',[switch]$Deep)
 $ErrorActionPreference='Stop'
 [Console]::OutputEncoding=New-Object Text.UTF8Encoding($false)
 $identity=[Security.Principal.WindowsIdentity]::GetCurrent()
@@ -55,6 +55,23 @@ if($Operation -eq 'software'){
     $rows=@(Get-ItemProperty -Path $paths -ErrorAction SilentlyContinue|Where-Object{$_.DisplayName -and -not $_.SystemComponent -and -not $_.ParentKeyName}|ForEach-Object{@{name=[string]$_.DisplayName;version=[string]$_.DisplayVersion;publisher=[string]$_.Publisher}})
     @{collectedAt=[DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds();total=$rows.Count;items=@($rows|Select-Object -First 1000)}|ConvertTo-Json -Depth 4 -Compress
   }catch{@{collectedAt=[DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds();total=0;items=@()}|ConvertTo-Json -Compress}
+  exit
+}
+# Web filter: addresses and ranges are blocked by outbound rules of one dedicated group, recreated on each change.
+if($Operation -eq 'webfilter'){
+  try{
+    if(-not $admin){throw 'ADMIN_REQUIRED'}
+    $inputText=[Console]::In.ReadToEnd();if($inputText.Length -gt 60000){throw 'INVALID_POLICY'}
+    $data=$inputText|ConvertFrom-Json
+    $group='WolfGuard Web Filter'
+    Get-NetFirewallRule -Group $group -ErrorAction SilentlyContinue|Remove-NetFirewallRule
+    $list=@($data.addresses|Where-Object{[string]$_ -match '^[0-9a-f:./]+$'}|Select-Object -First 500)
+    for($i=0;$i -lt $list.Count;$i+=100){
+      $chunk=@($list[$i..([math]::Min($i+99,$list.Count-1))])
+      New-NetFirewallRule -DisplayName ('WolfGuard Web Filter '+([int]($i/100)+1)) -Group $group -Direction Outbound -Action Block -RemoteAddress $chunk -Profile Any|Out-Null
+    }
+    @{ok=$true;count=$list.Count}|ConvertTo-Json -Compress
+  }catch{@{ok=$false;code=if($_.Exception.Message -eq 'ADMIN_REQUIRED'){'ADMIN_REQUIRED'}else{'WEBFILTER_FAILED'};message='Le blocage des adresses IP a echoue sur ce poste.'}|ConvertTo-Json -Compress}
   exit
 }
 if($Operation -ne 'collect'){

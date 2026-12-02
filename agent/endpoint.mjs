@@ -1,5 +1,6 @@
 import {readFile,lstat,writeFile,mkdir} from 'node:fs/promises';
 import path from 'node:path';
+import {applyWebFilter,webFilterDigest} from './webfilter.mjs';
 import {collectPosixEndpoint,executePosixEndpoint,collectPosixSoftware,hardenSummary} from './endpoint-posix.mjs';
 import {fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
@@ -162,8 +163,8 @@ export async function interruptionEvent(file,now=Date.now(),read=readFile){
 async function writeRunState(file,clean){
   try{await mkdir(path.dirname(file),{recursive:true});await writeFile(file,JSON.stringify({lastAt:Date.now(),clean}),{mode:0o600});}catch{}
 }
-export async function runEndpointProtection(client,{signal,baseline=false,onStatus=()=>{},collect=collectEndpoint,execute=executeEndpointAction,intervalMs=30000,onReport=()=>{},antivirus=process.platform==='win32'&&collect===collectEndpoint&&execute===executeEndpointAction?getAntivirusManager():null,software=collect===collectEndpoint?collectSoftware:null,stateFile=collect===collectEndpoint?runStatePath():null}={}){
-  let softwareAt=0,softwareDigest='',softwareSentAt=0,inventorySentAt=0,baselineAt=0,baselineNote='';
+export async function runEndpointProtection(client,{signal,baseline=false,onStatus=()=>{},collect=collectEndpoint,execute=executeEndpointAction,intervalMs=30000,onReport=()=>{},antivirus=process.platform==='win32'&&collect===collectEndpoint&&execute===executeEndpointAction?getAntivirusManager():null,software=collect===collectEndpoint?collectSoftware:null,stateFile=collect===collectEndpoint?runStatePath():null,webfilter=collect===collectEndpoint&&execute===executeEndpointAction?applyWebFilter:null}={}){
+  let webFilterDone='',webFilterAt=0,webFilterNote='',softwareAt=0,softwareDigest='',softwareSentAt=0,inventorySentAt=0,baselineAt=0,baselineNote='';
   // The platform baseline (firewall, Defender, hardening, updates…) is applied on start and re-applied every 6 hours when the poste is in protect mode.
   const baselineAuto=baseline===true;
   let policy={...DEFAULT_ENDPOINT_POLICY},revision=0,appliedRevision=0,lastAttempt=0;const sent=new Map();
@@ -208,6 +209,23 @@ export async function runEndpointProtection(client,{signal,baseline=false,onStat
             alerts.push({id:createHash('sha256').update('baseline:'+baselineAt).digest('hex'),occurredAt:baselineAt,provider:'WolfGuard · protection',title:'Protection : des réglages n’ont pas pu être appliqués',detail:result.message.slice(0,500),resource:'',status:'alert',severity:'low'});
           }else if(result?.ok)baselineNote='';
         }catch(error){if(signal?.aborted)break;}
+      }
+      // Web filter: domains (hosts file) and addresses (firewall) are reconciled when the policy changes and every 6 hours.
+      if(webfilter&&!pending){
+        const digest=webFilterDigest(policy.webFilter);
+        if(digest!==webFilterDone||Date.now()-webFilterAt>6*3600000){
+          webFilterAt=Date.now();
+          try{
+            const origin=new URL(client.origin||'https://localhost').hostname.toLowerCase();
+            const result=await webfilter(policy.webFilter,{run:fixedProcess,signal,protectedHosts:[origin,'wolfguard.wavetools.fr','github.com','githubusercontent.com']});
+            if(result.ok||result.code==='ADMIN_REQUIRED')webFilterDone=digest;
+            if(result.ok)webFilterNote='';
+            else if(result.code!=='ADMIN_REQUIRED'&&result.message&&result.message!==webFilterNote){
+              webFilterNote=result.message;
+              alerts.push({id:createHash('sha256').update('webfilter:'+webFilterAt).digest('hex'),occurredAt:webFilterAt,provider:'WolfGuard · filtrage web',title:'Filtrage web : réglages non appliqués',detail:result.message.slice(0,500),resource:'',status:'alert',severity:'low'});
+            }
+          }catch(error){if(signal?.aborted)break;}
+        }
       }
       await antivirus?.setPolicy(policy.mode==='protect'&&policy.realtime?'protect':'observe');
       onStatus('Relevé de protection reçu par WolfGuard.',{state:'protection-connected'});
