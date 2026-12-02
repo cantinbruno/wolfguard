@@ -26,7 +26,7 @@ export function antivirusDirectory({platform=process.platform,env=process.env,ho
 }
 export class AntivirusManager{
   constructor({directory=antivirusDirectory(),platform=process.platform,arch=process.arch,home=homedir(),temporary=tmpdir(),engine,store,run=antivirusProcess,scope,clock=Date.now}={}){
-    this.directory=path.resolve(directory);this.platform=platform;this.arch=arch;this.clock=clock;this.run=run;this.home=home;this.temporary=temporary;this.hot=new Map();this.churn=new Map();this.watchers=[];this.hotBusy=false;this.hotTimer=null;
+    this.directory=path.resolve(directory);this.platform=platform;this.arch=arch;this.clock=clock;this.run=run;this.home=home;this.temporary=temporary;this.allowed=new Map();this.hot=new Map();this.churn=new Map();this.watchers=[];this.hotBusy=false;this.hotTimer=null;
     this.scopeConfigured=!!scope;this.scopeDiscovered=false;this.walkCursor=null;this.completedPasses=0;this.skippedFiles=0;
     this.scope=[...new Set((scope||defaultScope({platform,home,temporary})).map(p=>path.resolve(p)))].filter(p=>!within(p,this.directory)&&p!==this.directory).slice(0,26);
     this.engine=engine||new ClamEngine(path.join(this.directory,'runtime'),{platform,arch,run});this.store=store||new AntivirusStore(path.join(this.directory,'quarantine'),{platform,run});
@@ -38,6 +38,27 @@ export class AntivirusManager{
     const filename=path.join(this.directory,'state.json');
     try{await safeAncestors(filename);const info=await lstat(filename);if(!info.isFile()||info.size>16000)throw new Error('État antivirus local invalide.');const saved=JSON.parse(await readFile(filename,'utf8'));this.enabled=saved.enabled===true;this.paused=saved.paused===true||saved.paused===undefined&&saved.enabled===false;this.monitorAllowed=saved.monitorAllowed!==false;for(const key of ['lastUpdateAttempt','lastInstallAttempt'])if(Number.isSafeInteger(saved[key])&&saved[key]>=0)this[key]=saved[key];for(const key of ['lastScanAt','lastUpdateAt','scannedFiles','errors'])if(Number.isSafeInteger(saved[key])&&saved[key]>=0)this.state[key]=saved[key];}
     catch(error){if(error.code!=='ENOENT'){this.loadFailed=true;this.state.state='error';this.state.message=text(error);}}
+    await this.loadAllowed();
+  }
+  // Files the owner restored from quarantine are remembered by content: they are never isolated again on this poste.
+  async loadAllowed(){
+    try{
+      const file=path.join(this.directory,'allowed.json');await safeAncestors(file);const info=await lstat(file);
+      if(!info.isFile()||info.size>131072)return;
+      for(const row of JSON.parse(await readFile(file,'utf8')))if(/^[a-f0-9]{64}$/.test(row?.sha256))this.allowed.set(row.sha256,{path:String(row.path||'').slice(0,300),at:Number(row.at)||0});
+    }catch{ /* no list yet */ }
+  }
+  async saveAllowed(){
+    try{
+      const file=path.join(this.directory,'allowed.json'),temporary=path.join(this.directory,'allowed-'+randomBytes(16).toString('hex')+'.tmp');
+      await safeAncestors(file);await writeFile(temporary,JSON.stringify([...this.allowed].map(([sha256,row])=>({sha256,...row}))),{flag:'wx',mode:0o600});await rename(temporary,file);
+    }catch{ /* the file stays allowed for this session */ }
+  }
+  async allow(record){
+    if(!/^[a-f0-9]{64}$/.test(record?.sha256||''))return;
+    this.allowed.set(record.sha256,{path:String(record.path||'').slice(0,300),at:this.clock()});
+    while(this.allowed.size>400)this.allowed.delete(this.allowed.keys().next().value);
+    await this.saveAllowed();
   }
   async prepare(){
     await privateDirectory(this.directory);
@@ -137,6 +158,7 @@ export class AntivirusManager{
           if(signal?.aborted)throw signal.reason;
           this.state.pendingFiles--;this.state.scannedFiles++;
           if(result.status==='clean')this.cache.set(result.snapshot.path,result.snapshot.fingerprint);
+          else if(result.status==='infected'&&this.allowed.has(result.snapshot.sha256))this.cache.set(result.snapshot.path,result.snapshot.fingerprint);
           else if(result.status==='infected'){const record=await this.store.quarantine(result.snapshot,result.threat,this.scope);this.event(record);this.cache.set(result.snapshot.path,result.snapshot.fingerprint);if(record.status!=='quarantined')this.state.errors++;}
           else this.state.errors++;
         }
@@ -169,7 +191,7 @@ export class AntivirusManager{
         if(!await this.engine.paths())throw new Error('Le moteur WolfGuard n’est pas installé.');
         if(command.action==='av-update'){this.state.state='updating';this.state.message='Actualisation des signatures ClamAV.';this.lastUpdateAttempt=this.clock();await this.prepare();await this.persist();await this.engine.update({signal});signal.throwIfAborted();this.state.lastUpdateAt=this.clock();this.cache.clear();this.maintenanceEvent('Signatures WolfGuard vérifiées','info','Actualisation FreshClam confirmée par le poste.');}
         else if(command.action==='av-resume'){this.enabled=true;this.paused=false;}
-        else if(command.action==='av-restore'){const record=await this.store.restore(command.id,this.scope);this.event(record);this.cache.delete(record.path);}
+        else if(command.action==='av-restore'){const record=await this.store.restore(command.id,this.scope);await this.allow(record);this.event(record);this.cache.delete(record.path);}
         else if(command.action==='av-delete'){const record=await this.store.remove(command.id);this.cache.delete(record.path);}
       }
       await this.persist();this.state.state=this.enabled&&this.monitorAllowed?'ready':'paused';this.state.message='Action antivirus confirmée. Le parcours progressif reprend sur les disques indiqués, selon les droits de l’agent.';
@@ -215,7 +237,7 @@ export class AntivirusManager{
   }
   async handleResults(results){
     for(const result of results){
-      if(result.status==='clean')this.cache.set(result.snapshot.path,result.snapshot.fingerprint);
+      if(result.status==='clean'||result.status==='infected'&&this.allowed.has(result.snapshot.sha256))this.cache.set(result.snapshot.path,result.snapshot.fingerprint);
       else if(result.status==='infected'){const record=await this.store.quarantine(result.snapshot,result.threat,this.scope);this.event(record);this.cache.set(result.snapshot.path,result.snapshot.fingerprint);if(record.status!=='quarantined')this.state.errors++;}
       else this.state.errors++;
     }

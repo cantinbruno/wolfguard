@@ -68,3 +68,19 @@ test('noise is ignored, programs come first and a file that keeps changing is no
     f.manager.queueHot(busy);assert.equal(f.manager.hot.has(busy),false,'after a burst of changes the file waits until it is quiet');
   }finally{await f.close();}
 });
+test('a file restored from quarantine is allowed on this poste and never isolated again',async()=>{
+  const f=await fixture();try{
+    const file=path.join(f.home,'Downloads','legit-tool.txt');await writeFile(file,EICAR);
+    f.manager.queueHot(file);await f.manager.flushHot();await assert.rejects(stat(file),{code:'ENOENT'});
+    const [record]=await f.store.list();assert.equal(record.status,'quarantined');
+    await mkdir(f.manager.directory,{recursive:true});
+    const restored=await f.manager.execute('av-restore:'+record.id);assert.equal(restored.ok,true);
+    assert.equal((await readFile(file,'utf8')).startsWith('X5O!'),true,'the file is back');
+    const before=f.scanned.length;
+    f.manager.queueHot(file);await f.manager.flushHot();
+    assert.equal((await readFile(file,'utf8')).startsWith('X5O!'),true,'still there after the next scan');
+    assert.equal((await f.store.list()).filter(row=>row.status==='quarantined').length,0,'not isolated again');
+    // the allowance survives a restart
+    f.manager.allowed.clear();await f.manager.loadAllowed();assert.equal(f.manager.allowed.size,1);
+  }finally{await f.close();}
+});

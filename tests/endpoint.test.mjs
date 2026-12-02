@@ -157,3 +157,16 @@ test('the journal keeps security events only: routine information lines are not 
     assert.equal(journal.events.length,1);assert.equal(journal.events[0].status,'alert');
   }finally{s.env.DB.db.close();}
 });
+
+test('the platform baseline is applied automatically in protect mode, re-applied later, and a failure is reported once',async()=>{
+  const controller=new AbortController(),reports=[],applied=[];
+  const client={async post(path,body){reports.push(body);if(reports.length>=3)controller.abort();return {revision:1,policy:{mode:'protect',realtime:true,firewall:true}};}};
+  const execute=async action=>{applied.push(action);return {ok:false,code:'PARTIAL',message:'1 étape(s) à vérifier. ✖ SMBv1 (accès refusé)'};};
+  await runEndpointProtection(client,{signal:controller.signal,intervalMs:1,baseline:true,collect:async()=>snapshot(Date.now()),execute});
+  assert.deepEqual(applied.filter(action=>action==='harden'),['harden'],'applied once at start, not at every report');
+  const titles=reports.flatMap(report=>report.events).map(event=>event.title);
+  assert.equal(titles.filter(title=>/n’ont pas pu être appliqués/.test(title)).length,1,'the failure is reported once');
+  const off=[];const stop=new AbortController();let count=0;
+  await runEndpointProtection({async post(){if(++count>=2)stop.abort();return {revision:1,policy:{mode:'protect',realtime:true,firewall:true}};}},{signal:stop.signal,intervalMs:1,collect:async()=>snapshot(Date.now()),execute:async action=>{off.push(action);}});
+  assert.deepEqual(off.filter(action=>action==='harden'),[],'never without the explicit option (tests and tools)');
+});

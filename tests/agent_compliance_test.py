@@ -27,11 +27,11 @@ def run():
         owner.locator('[data-record-tab=overview]').click();owner.wait_for_timeout(500);owner.screenshot(path=str(ROOT/'.cache/agent-details.png'),animations='disabled')
         # Priorities offer one-click fixes: the request is confirmed, queued for the agent, and its outcome appears in the activity.
         owner.locator('[data-record-tab=protection]').click()
-        expect(owner.locator('.agent-priorities')).to_contain_text('Pare-feu')
-        expect(owner.locator('.agent-priorities [data-agent-fix=enable-protection]')).to_be_enabled()
-        fix=owner.locator('.agent-priorities [data-agent-fix=fix-rdp]');expect(fix).to_be_enabled()
+        expect(owner.locator('[data-check-id=firewall]')).to_contain_text('Pare-feu')
+        expect(owner.locator('[data-check-id=firewall] [data-agent-fix=enable-protection]')).to_be_enabled()
+        fix=owner.locator('[data-check-id=rdp] [data-agent-fix=fix-rdp]');expect(fix).to_be_enabled()
         fix.click();expect(owner.locator('.app-dialog')).to_contain_text('RDP');owner.locator('.app-dialog-submit').click()
-        expect(owner.locator('.agent-priorities [data-agent-fix=fix-rdp]')).to_have_text('Demandée…',timeout=15000)
+        expect(owner.locator('[data-check-id=rdp] [data-agent-fix=fix-rdp]')).to_have_text('Demandée…',timeout=15000)
         reply=owner.request.post(context.backend+'/api/agent/edr/report',data={**report,'collectedAt':now+1000},headers={**headers,'CF-Connecting-IP':'203.0.113.9'}).json()
         assert reply['command']['action']=='fix-rdp',reply
         assert owner.request.post(context.backend+'/api/agent/edr/result',data={'id':reply['command']['id'],'lease':reply['command']['lease'],'ok':True,'message':'Bureau à distance désactivé.'},headers=headers).status==200
