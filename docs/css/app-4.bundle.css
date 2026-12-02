@@ -5635,6 +5635,18 @@ button {
 .reputation-row:nth-child(odd){background:var(--ui-sidebar)}.reputation-pagination{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:16px 0;font-size:.875rem}
 .reputation-section a{color:#8cbff0}.reputation-section .access-section-heading{gap:12px;flex-wrap:wrap}
 @media(max-width:480px){.reputation-row{grid-template-columns:minmax(0,1fr) auto}.reputation-row>span:nth-child(2){display:none}}
+.journal-day{margin:14px 0 6px;font-size:.75rem;font-weight:600;color:var(--muted)}
+.journal-day::first-letter{text-transform:uppercase}
+.journal-rows{list-style:none;margin:0;padding:0;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+.journal-row{display:grid;grid-template-columns:4.5rem 11rem minmax(0,1fr);gap:10px;align-items:baseline;padding:6px 10px;border-left:3px solid transparent;font-size:.8125rem;line-height:1.45}
+.journal-row+.journal-row{border-top:1px solid var(--line)}
+.journal-row time{color:var(--muted);font-variant-numeric:tabular-nums}
+.journal-row span{overflow-wrap:anywhere}
+.journal-row[data-level=warning]{border-left-color:#e8c27a}
+.journal-row[data-level=warning] strong{color:#e8c27a}
+.journal-row[data-level=error]{border-left-color:#f1b4bf}
+.journal-row[data-level=error] strong{color:#f1b4bf}
+@media(max-width:620px){.journal-row{grid-template-columns:4.5rem minmax(0,1fr);row-gap:2px}.journal-row span{grid-column:1/-1}}
 
 /* css/users.css */
 .web-username-row input {display:block;width:100%;box-sizing:border-box;margin-top:6px;padding:10px 12px;border:1px solid #405b77;border-radius:8px;background:#101e2e;color:#edf2f7;font:inherit;font-size:.875rem}
