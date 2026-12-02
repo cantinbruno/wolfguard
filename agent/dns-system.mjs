@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DnsFilter } from './dns-filter.mjs';
 import { isProtectedDomain } from './webfilter.mjs';
+import { webFilterDomain } from '../server/lib/wolfguard/endpoint-spec.mjs';
 
 // System side of the local DNS filter. Windows and macOS point the poste's DNS to 127.0.0.1 and keep the original servers
 // behind it (a stopped agent never cuts name resolution); Linux redirects outbound port-53 traffic of other users to the
@@ -177,9 +178,47 @@ export function createSystemDns({ platform = process.platform, run, stateFile, s
   };
 }
 
+// Known malware domains (URLhaus, filtered by the malware-filter project). Too large for the shared policy, so each
+// agent downloads it, keeps a copy beside its DNS state and refreshes it every 12 hours.
+export const THREAT_LIST_URL = 'https://malware-filter.gitlab.io/malware-filter/urlhaus-filter-domains.txt';
+export function parseThreatList(text) {
+  const domains = new Set();
+  for (const line of String(text).split('\n')) {
+    const entry = line.trim();
+    if (!entry || entry.startsWith('#')) continue;
+    const domain = webFilterDomain(entry);
+    if (domain) domains.add(domain);
+    if (domains.size >= 100000) break;
+  }
+  return [...domains];
+}
+export function createThreatList({ file, fetcher = fetch, now = () => Date.now(), maxBytes = 5_000_000 } = {}) {
+  let domains = null,
+    next = 0;
+  return async function threats({ signal } = {}) {
+    if (domains === null) domains = file ? parseThreatList(await readFile(file, 'utf8').catch(() => '')) : [];
+    if (now() < next) return domains;
+    try {
+      const limit = AbortSignal.timeout(20000);
+      const response = await fetcher(THREAT_LIST_URL, { signal: signal ? AbortSignal.any([signal, limit]) : limit, redirect: 'error' });
+      if (!response.ok) throw new Error('HTTP ' + response.status);
+      const body = await response.text();
+      const fresh = body.length <= maxBytes ? parseThreatList(body) : [];
+      if (!fresh.length) throw new Error('empty or oversized list');
+      domains = fresh;
+      next = now() + 12 * 3600000;
+      if (file) await writeFile(file, fresh.join('\n'), { mode: 0o600 }).catch(() => {});
+    } catch {
+      // The previous copy stays in use; try again in an hour.
+      next = now() + 3600000;
+    }
+    return domains;
+  };
+}
+
 export class DnsFilterController {
-  constructor({ platform = process.platform, run, stateFile, system = createSystemDns({ platform, run, stateFile }), filter = new DnsFilter(), now = () => Date.now(), refreshMs = 5 * 60000 } = {}) {
-    Object.assign(this, { platform, system, filter, now, refreshMs });
+  constructor({ platform = process.platform, run, stateFile, system = createSystemDns({ platform, run, stateFile }), filter = new DnsFilter(), now = () => Date.now(), refreshMs = 5 * 60000, threats = stateFile ? createThreatList({ file: stateFile + '.threats' }) : async () => [] } = {}) {
+    Object.assign(this, { platform, system, filter, now, refreshMs, threats });
     this.running = false;
     this.lastApply = 0;
     this.recovered = false;
@@ -192,7 +231,7 @@ export class DnsFilterController {
   }
   // Brings the filter in line with the policy. Returns { ok, active, code?, message? }.
   async reconcile(webFilter, { protectedHosts = [], signal } = {}) {
-    const wanted = webFilter?.enabled === true && webFilter.dns !== false && (webFilter.domains?.length || webFilter.addresses?.length);
+    const wanted = webFilter?.enabled === true && webFilter.dns !== false && (webFilter.domains?.length || webFilter.addresses?.length || webFilter.threats !== false);
     if (!wanted) {
       if (this.running) await this.stop();
       else if (!this.recovered) {
@@ -201,8 +240,9 @@ export class DnsFilterController {
       }
       return { ok: true, active: false };
     }
+    const known = webFilter.threats !== false ? await this.threats({ signal }) : [];
     this.filter.configure({
-      domains: (webFilter.domains || []).filter(domain => !isProtectedDomain(domain, protectedHosts)),
+      domains: [...(webFilter.domains || []), ...known].filter(domain => !isProtectedDomain(domain, protectedHosts)),
       addresses: webFilter.addresses || []
     });
     try {

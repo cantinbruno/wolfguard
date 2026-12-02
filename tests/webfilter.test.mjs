@@ -23,10 +23,10 @@ test('addresses and ranges are normalised and dangerous ranges are refused', () 
 });
 
 test('the policy carries a validated web filter, defaults to off and rejects bad entries', () => {
-  assert.deepEqual(endpointPolicy({ mode: 'protect', realtime: true, firewall: true }).webFilter, { enabled: false, dns: true, domains: [], addresses: [] });
-  assert.deepEqual(DEFAULT_ENDPOINT_POLICY.webFilter, { enabled: false, dns: true, domains: [], addresses: [] });
+  assert.deepEqual(endpointPolicy({ mode: 'protect', realtime: true, firewall: true }).webFilter, { enabled: true, dns: true, threats: true, domains: [], addresses: [] });
+  assert.deepEqual(DEFAULT_ENDPOINT_POLICY.webFilter, { enabled: true, dns: true, threats: true, domains: [], addresses: [] });
   const policy = endpointPolicy({ mode: 'protect', realtime: true, firewall: true, webFilter: { enabled: true, domains: ['Bad.com', 'https://bad.com/x', 'www.worse.net'], addresses: ['203.0.113.9', '203.0.113.9/32'] } });
-  assert.deepEqual(policy.webFilter, { enabled: true, dns: true, domains: ['bad.com', 'worse.net'], addresses: ['203.0.113.9'] });
+  assert.deepEqual(policy.webFilter, { enabled: true, dns: true, threats: true, domains: ['bad.com', 'worse.net'], addresses: ['203.0.113.9'] });
   assert.throws(() => endpointPolicy({ mode: 'protect', realtime: true, firewall: true, webFilter: { enabled: true, domains: ['ok.com', 'no spaces.com'], addresses: [] } }), /Domaine invalide/);
   assert.throws(() => endpointPolicy({ mode: 'protect', realtime: true, firewall: true, webFilter: { enabled: true, domains: [], addresses: ['0.0.0.0/0'] } }), /Adresse IP invalide/);
   assert.throws(() => endpointPolicy({ mode: 'protect', realtime: true, firewall: true, webFilter: { enabled: true, domains: Array.from({ length: 501 }, (_, i) => 'site' + i + '.com'), addresses: [] } }), /500 entrées/);
@@ -90,4 +90,18 @@ test('the digest changes with the content only', () => {
   const a = webFilterDigest({ enabled: true, domains: ['a.com'], addresses: [] });
   assert.equal(a, webFilterDigest({ enabled: true, domains: ['A.com'], addresses: [] }));
   assert.notEqual(a, webFilterDigest({ enabled: false, domains: ['a.com'], addresses: [] }));
+});
+
+test('threat list: public domains are parsed, cached between refreshes and kept when a download fails', async () => {
+  const { createThreatList, parseThreatList } = await import('../agent/dns-system.mjs');
+  assert.deepEqual(parseThreatList('# Title\r\nevil.example\r\n1.2.3.4\r\nnot a domain\r\n'), ['evil.example']);
+  let clock = 0, calls = 0, body = 'evil.example\n';
+  const threats = createThreatList({ now: () => clock, fetcher: async () => { calls++; if (!body) throw new Error('offline'); return new Response(body); } });
+  assert.deepEqual(await threats(), ['evil.example']);
+  assert.deepEqual(await threats(), ['evil.example']);
+  assert.equal(calls, 1);
+  clock = 13 * 3600000;
+  body = '';
+  assert.deepEqual(await threats(), ['evil.example']);
+  assert.equal(calls, 2);
 });
