@@ -13463,9 +13463,9 @@ const agentsWorkspace = (() => {
       const view=vulnView,data=view.data;
       if(view.loading&&!data?.available)return '<p class="agent-software-empty" role="status">Analyse des logiciels installés avec les avis du CERT-FR… Cela peut durer une vingtaine de secondes.</p>';
       if(view.error)return '<p class="agent-software-empty" role="alert">'+esc(view.error)+'</p>';
-      if(!data?.available)return '<p class="agent-software-empty">'+(data?.reason==='no-software'?'Aucun inventaire de logiciels reçu pour l’instant : l’analyse commence dès que l’agent l’a envoyé.':'Analyse non lancée.')+'</p><p class="agent-software-empty"><button type="button" class="agent-fix" data-vuln-refresh>Analyser maintenant</button></p>';
+      if(!data?.available)return '<p class="agent-software-empty">'+(data?.reason==='no-software'?'Aucun inventaire de logiciels reçu pour l’instant : l’analyse commence dès que l’agent l’a envoyé.':'Analyse non lancée.')+'</p>';
       const findings=data.findings||[],matching=findings.filter(item=>item.applicability==='version-in-range').length;
-      const head='<div class="agent-vuln-summary" data-tone="'+(matching?'bad':findings.length?'warn':'good')+'"><div><strong>'+(matching?matching+' avis concernent les versions installées':findings.length?findings.length+' avis à vérifier':'Aucun avis ne correspond')+'</strong><p>'+esc(data.message||'')+'</p><small>Source : CERT-FR (ANSSI) · analyse du '+esc(timestamp(Date.parse(data.checkedAt)||Date.now()))+' · '+(data.productsTotal||0)+' produit'+((data.productsTotal||0)>1?'s':'')+' identifié'+((data.productsTotal||0)>1?'s':'')+(data.status==='partial'?' · analyse partielle':'')+'</small></div><button type="button" class="agent-fix" data-vuln-refresh '+(view.loading?'disabled':'')+'>'+(view.loading?'Analyse…':'Relancer l’analyse')+'</button></div>';
+      const head='<div class="agent-vuln-summary" data-tone="'+(matching?'bad':findings.length?'warn':'good')+'"><div><strong>'+(matching?matching+' avis concernent les versions installées':findings.length?findings.length+' avis à vérifier':'Aucun avis ne correspond')+'</strong><p>'+esc(data.message||'')+'</p><small>Source : CERT-FR (ANSSI) · analyse du '+esc(timestamp(Date.parse(data.checkedAt)||Date.now()))+' · '+(data.productsTotal||0)+' produit'+((data.productsTotal||0)>1?'s':'')+' identifié'+((data.productsTotal||0)>1?'s':'')+(data.status==='partial'?' · analyse partielle':'')+'</small></div></div>';
       if(!findings.length)return head;
       return head;
     }
@@ -13474,15 +13474,15 @@ const agentsWorkspace = (() => {
       const agent=agents.find(row=>row.id===detailAgentId);
       if(!agent||agent.local||!can('edr.read',agent)||!workspaceModules.allows('edr'))return;
       if(vulnView.id!==agent.id)vulnView={id:agent.id,loading:false,error:'',data:null,at:0,cachedAt:0};
-      const onTab=detailTab==='software';
+      const onTab=detailTab==='software',inventory=softwareView.id===agent.id?softwareView.data?.collectedAt||0:0;
       if(vulnView.loading)return;
       // Everywhere else only the cache is read (cheap), so the score can include vulnerabilities once an analysis exists.
       if(!onTab){if(Date.now()-vulnView.cachedAt<300000)return;}
-      else if(!force&&vulnView.data?.available&&Date.now()-vulnView.at<600000){paintVulns();return;}
+      else if(!force&&vulnView.data?.available&&vulnView.inventory===inventory&&Date.now()-vulnView.at<300000){paintVulns();return;}
       vulnView.loading=true;if(onTab)paintVulns();const id=agent.id,before=JSON.stringify(vulnView.data?.findings?.length??null);
       try{const data=await WolfGuardCloud.agentRequest('edr/vulnerabilities?id='+encodeURIComponent(id)+(onTab?(force?'&refresh=1':''):'&cached=1'),undefined,{signal});if(vulnView.id===id){if(onTab||data.available)vulnView.data=data;vulnView.error='';}}
       catch(error){if(vulnView.id===id&&!signal.aborted&&onTab)vulnView.error='Analyse indisponible : '+error.message;}
-      finally{if(vulnView.id===id){vulnView.loading=false;if(onTab)vulnView.at=Date.now();else vulnView.cachedAt=Date.now();}if(live()){if(onTab)paintVulns();if(before!==JSON.stringify(vulnView.data?.findings?.length??null))renderDetails();}}
+      finally{if(vulnView.id===id){vulnView.loading=false;if(onTab){vulnView.at=Date.now();vulnView.inventory=inventory;}else vulnView.cachedAt=Date.now();}if(live()){if(onTab)paintVulns();if(before!==JSON.stringify(vulnView.data?.findings?.length??null))renderDetails();}}
     }
     // Timeline: alerts, protection and conformity changes, actions asked of the agent, in one list.
     let timelineView={id:null,loading:false,error:'',events:[],commands:[],next:null,filter:'all',loaded:false,selected:new Set(),query:''},timelinePreset='';
@@ -13688,7 +13688,8 @@ const agentsWorkspace = (() => {
         +(analysed?'<button type="button" class="agent-chip" data-software-risk aria-pressed="'+!!view.onlyRisk+'">Avec avis de sécurité ('+withAdvisories+')</button>':'')
         +'<span>'+rows.length+' sur '+data.total+' logiciel'+(data.total>1?'s':'')+(data.truncated?' (liste limitée à '+data.items.length+')':'')+'</span><span>Relevé du '+esc(timestamp(data.collectedAt))+'</span></div>'
         +(rows.length?'<div class="agent-software-table" role="table"><div class="agent-software-head" role="row"><span>Logiciel</span><span>Version</span><span>Éditeur</span><span>Sécurité</span></div>'+rows.map(item=>item.list.length?'<details class="agent-sw-risk" data-risk="'+(item.bad?'bad':'warn')+'"><summary role="row" class="agent-sw-line">'+cells(item)+'</summary>'+item.list.map(advisoryHTML).join('')+'</details>':'<div role="row">'+cells(item)+'</div>').join('')+'</div>':'<p class="agent-software-empty">Aucun logiciel ne correspond.</p>')
-        +(orphans.length?'<details class="agent-sw-orphans"><summary>'+orphans.length+' autre'+(orphans.length>1?'s':'')+' avis sans logiciel exactement identifié</summary>'+orphans.map(item=>'<div class="agent-sw-orphan"><strong>'+esc(item.product)+(item.version?' '+esc(item.version):'')+'</strong>'+advisoryHTML(item)+'</div>').join('')+'</details>':'');
+        +(orphans.length?'<details class="agent-sw-orphans"><summary>'+orphans.length+' autre'+(orphans.length>1?'s':'')+' avis sans logiciel exactement identifié</summary>'+orphans.map(item=>'<div class="agent-sw-orphan"><strong>'+esc(item.product)+(item.version?' '+esc(item.version):'')+'</strong>'+advisoryHTML(item)+'</div>').join('')+'</details>':'')
+        +'<p class="agent-software-foot"><button type="button" class="agent-fix" data-vuln-refresh '+(vulnView.loading?'disabled':'')+'>'+(vulnView.loading?'Analyse…':'Relancer l’analyse')+'</button></p>';
     }
     function paintSoftware(){const host=find('[data-agent-software]');if(!host)return;const typing=document.activeElement?.hasAttribute?.('data-software-search');host.innerHTML=softwareHTML();if(typing){const input=host.querySelector('[data-software-search]');input?.focus({preventScroll:true});input?.setSelectionRange(input.value.length,input.value.length);}}
     async function syncSoftware(){
@@ -13699,7 +13700,7 @@ const agentsWorkspace = (() => {
         softwareView.loading=true;paintSoftware();const id=agent.id;
         try{const data=await WolfGuardCloud.agentRequest('edr/software?id='+encodeURIComponent(id),undefined,{signal});if(softwareView.id===id){softwareView.data=data;softwareView.error='';}}
         catch(error){if(softwareView.id===id&&!signal.aborted)softwareView.error='Inventaire indisponible : '+error.message;}
-        finally{if(softwareView.id===id){softwareView.loading=false;softwareView.at=Date.now();}if(live())paintSoftware();}
+        finally{if(softwareView.id===id){softwareView.loading=false;softwareView.at=Date.now();}if(live()){paintSoftware();syncVulns();}}
       }else paintSoftware();
     }
     function renderDetails() {
