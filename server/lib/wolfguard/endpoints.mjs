@@ -377,9 +377,8 @@ export async function handleEndpointAPI(request, env, now, h) {
     if (reusable) {
       const kept = await open(saved.result_cipher, agent.id + ':endpoint-vulnerabilities');
       // A failed consultation is never reused: the next request asks the CERT-FR again.
-      // A partial one is only kept a quarter of an hour, so that the table completes itself.
-      if (kept.status !== 'unavailable' && (kept.status !== 'partial' || now - saved.checked_at < 900000 || url.searchParams.get('cached') === '1'))
-        return json({ available: true, cached: true, ...kept });
+      // A partial result (more than 20 products or bulletins) does not complete by itself: it is kept like a full one.
+      if (kept.status !== 'unavailable') return json({ available: true, cached: true, ...kept });
     }
     if (url.searchParams.get('cached') === '1') return json({ available: false, reason: 'not-computed' });
     const inventory = await open(software.software_cipher, agent.id + ':endpoint-software');

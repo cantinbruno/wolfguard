@@ -44,7 +44,7 @@ def infra():
     c.arrow([(1070, 560), (1290, 560), (1290, 970), (1360, 970)], '', 'violet', dashed=True)
     c.tag(1290, 850, ['mise à jour', 'des agents', 'SHA-256'], 'violet')
     c.arrow([(1745, 920), (1745, 532), (1700, 532), (1700, 520)], '', 'green')
-    c.tag(1745, 735, ['contact toutes les 15 min', 'jeton d\'agent · rapport + consignes'], 'green')
+    c.tag(1745, 735, ['contact toutes les 30 s (petit parc)', 'jeton d\'agent · rapport + consignes'], 'green')
     c.arrow([(1730, 385), (1760, 385)], '', 'amber', both=True)
     return c
 
@@ -91,7 +91,7 @@ def agent_api():
         ('msg', 'a', 'g', 'jeton d\'agent propre au poste', {'dashed': True, 'tone': 'green'}),
         ('end', '', ''),
         ('gap', 0.3),
-        ('frame', 'Cycle de contact : toutes les 15 minutes au repos', 0),
+        ('frame', 'Cycle de contact : 30 s (petit parc) à 15 min (200 postes)', 0),
         ('msg', 'g', 'a', 'POST /api/agent/poll + rapport (inventaire, protection)', {'tone': 'green'}),
         ('msg', 'a', 'd', 'last_seen, état, consignes en attente', {'tone': 'amber'}),
         ('msg', 'a', 'g', 'consignes : scan, synchro forcée, politique, mise à jour', {'dashed': True, 'tone': 'green'}),
@@ -99,7 +99,7 @@ def agent_api():
         ('gap', 0.3),
         ('frame', 'Action demandée depuis le site', 0),
         ('msg', 'n', 'a', '« Forcer la synchronisation » / lancer un scan', {'tone': 'blue'}),
-        ('note', 'a', 'Mise en attente : prise en compte au prochain contact\n(15 minutes au plus tard)'),
+        ('note', 'a', 'Mise en attente : prise en compte au prochain contact\n(30 s aujourd\'hui, 15 min au plus avec 200 postes)'),
         ('msg', 'g', 'a', 'contact suivant : récupère la consigne', {'tone': 'green'}),
         ('msg', 'g', 'a', 'résultat de l\'action', {'tone': 'green'}),
         ('note', 'a', 'Le poste est « en ligne » s\'il a contacté il y a moins de 16 minutes'),
@@ -121,7 +121,7 @@ def distance():
         ('frame', 'Demande', 0),
         ('msg', 'n', 'a', 'demande Bureau / Terminal / Fichiers (droit de section)', {'tone': 'blue'}),
         ('note', 'a', 'Session en attente. Avant l\'accord, l\'API\nrefuse tout échange pour les trois modes.'),
-        ('msg', 'g', 'a', 'prochain contact (15 min au plus tard)', {'tone': 'green'}),
+        ('msg', 'g', 'a', 'prochain contact (30 s aujourd\'hui)', {'tone': 'green'}),
         ('msg', 'a', 'g', 'demande de session, un seul mode', {'dashed': True, 'tone': 'green'}),
         ('end', '', ''),
         ('gap', 0.3),
@@ -132,7 +132,7 @@ def distance():
         ('end', '', ''),
         ('gap', 0.3),
         ('frame', 'Session (20 minutes)', 0),
-        ('msg', 'g', 'a', 'contact toutes les 4 s : image, sortie de terminal, fichiers', {'tone': 'green'}),
+        ('msg', 'g', 'a', 'bureau : échange toutes les 32 ms · terminal et fichiers : 0,5 s', {'tone': 'green'}),
         ('msg', 'a', 'n', 'flux vers l\'administrateur', {'dashed': True, 'tone': 'blue'}),
         ('msg', 'n', 'a', 'clavier, souris, commandes (événements contrôlés)', {'tone': 'blue'}),
         ('msg', 'a', 'g', 'relais vers le poste', {'dashed': True, 'tone': 'green'}),
@@ -145,57 +145,35 @@ def distance():
 
 
 def rythme():
-    c = Canvas(2000, 1100, "Rythme des agents", "Ligne de temps : comment un poste se manifeste, et pourquoi une action peut mettre jusqu'à 15 minutes à être prise en compte.")
-    x0, x1 = 360, 1900
-    scale = (x1 - x0) / 60  # 60 minutes
-    def X(m):
-        return x0 + m * scale
-    # axe
-    c.add(f'<line x1="{x0}" y1="990" x2="{x1}" y2="990" stroke="#334766" stroke-width="3"/>')
-    for m in range(0, 61, 5):
-        c.add(f'<line x1="{X(m)}" y1="982" x2="{X(m)}" y2="998" stroke="#334766" stroke-width="2"/>')
-        c.label(X(m), 1028, f'{m} min', 17, MUTED, False, 'middle')
-    rows = [(190, 'Au repos', 'green'), (400, 'Action demandée', 'amber'), (620, 'Travail en cours', 'blue'), (850, 'Poste affiché', 'violet')]
-    for y, name, tone in rows:
-        col = TONES[tone][0]
-        c.add(f'<rect x="40" y="{y - 52}" width="290" height="104" rx="14" fill="{TONES[tone][1]}" stroke="{col}" stroke-width="2.5"/>')
-        c.label(60, y + 8, name, 22, INK, True)
-        c.add(f'<line x1="{x0}" y1="{y}" x2="{x1}" y2="{y}" stroke="{col}" stroke-opacity=".3" stroke-width="2"/>')
-    # repos : un contact par quart d'heure
-    for m in (0, 15, 30, 45, 60):
-        c.add(f'<circle cx="{X(m)}" cy="190" r="14" fill="#0f9d63"/>')
-    c.label(X(7.5), 150, 'un contact toutes les 15 min', 19, INK, True, 'middle')
-    c.label(X(37.5), 150, 'rapport + récupération des consignes', 18, MUTED, False, 'middle')
-    # action : clic à 7 min, prise en compte à 15
-    c.add(f'<circle cx="{X(7)}" cy="400" r="14" fill="#c27803"/>')
-    c.label(X(7), 365, 'clic sur « Forcer la synchronisation »', 18, INK, True, 'middle')
-    c.add(f'<line x1="{X(7)}" y1="400" x2="{X(15)}" y2="400" stroke="#c27803" stroke-width="4" stroke-dasharray="10 8"/>')
-    c.add(f'<circle cx="{X(15)}" cy="400" r="14" fill="#0f9d63"/>')
-    c.label(X(11), 440, 'attente : le serveur ne peut pas appeler le poste', 18, MUTED, False, 'middle')
-    c.label(X(15) - 14, 365, 'prise en compte', 18, INK, True)
-    c.note(X(24), 372, 520, ['**Au plus 15 minutes d\'attente.**', 'Une action demandée juste après un contact', 'attend presque un quart d\'heure.'], 'amber', 17)
-    # travail : dense
-    for m in [x * 0.5 for x in range(int(20 * 2), int(34 * 2))]:
-        c.add(f'<circle cx="{X(m)}" cy="620" r="5" fill="#2563eb"/>')
-    c.add(f'<circle cx="{X(15)}" cy="620" r="14" fill="#0f9d63"/>')
-    c.label(X(15), 585, 'contact', 17, INK, False, 'middle')
-    c.add(f'<rect x="{X(20)}" y="590" width="{X(34) - X(20)}" height="60" rx="10" fill="none" stroke="#2563eb" stroke-width="2.5"/>')
-    c.label(X(27), 575, 'scan, bureau, terminal, fichiers, IA : contact toutes les 4 s', 18, INK, True, 'middle')
-    c.add(f'<rect x="{X(34)}" y="600" width="{X(36) - X(34)}" height="40" rx="8" fill="#eaf1ff" stroke="#2563eb" stroke-dasharray="6 5"/>')
-    c.label(X(35), 675, '+ 2 min', 17, MUTED, False, 'middle')
-    for m in (45, 60):
-        c.add(f'<circle cx="{X(m)}" cy="620" r="14" fill="#0f9d63"/>')
-    c.label(X(52.5), 600, 'retour au rythme de 15 min', 18, MUTED, False, 'middle')
-    # statut : en ligne 16 min
-    for m in (0, 15, 30):
-        c.add(f'<rect x="{X(m)}" y="830" width="{16 * scale}" height="40" rx="10" fill="#e5f7ee" stroke="#0f9d63" stroke-width="2"/>')
-    c.label(X(8), 857, 'en ligne', 17, INK, True, 'middle')
-    c.add(f'<rect x="{X(46)}" y="830" width="{14 * scale}" height="40" rx="10" fill="#fde9ec" stroke="#d1394a" stroke-width="2"/>')
-    c.label(X(53), 857, 'hors ligne', 17, INK, True, 'middle')
-    c.label(X(46), 905, 'contact manqué à 45 min : le poste passe hors ligne à 46 min', 17, MUTED, False, 'start')
-    c.add(f'<path d="M{X(45) - 10} 610l20 20m0 -20l-20 20" stroke="#d1394a" stroke-width="4"/>')
-    c.add(f'<line x1="{X(30)}" y1="770" x2="{X(30)}" y2="830" stroke="#7c4dff" stroke-width="2" stroke-dasharray="4 4"/>')
-    c.label(X(31), 800, 'dernier contact', 17, MUTED)
+    c = Canvas(2000, 1180, "Rythme des agents", "Le serveur fixe le rythme de chaque poste selon la taille du parc : 4,5 secondes par poste, entre 30 secondes et 15 minutes. À chaque cycle, deux contacts : les consignes et le relevé de protection.")
+    # graphique : intervalle selon le nombre de postes
+    gx0, gx1, gy0, gy1 = 160, 1180, 220, 700
+    c.label(48, 180, 'Intervalle entre deux contacts, selon le nombre de postes', 24, INK, True)
+    def GX(n):
+        return gx0 + (n / 200) * (gx1 - gx0)
+    def GY(sec):
+        return gy1 - (sec / 900) * (gy1 - gy0)
+    c.add(f'<line x1="{gx0}" y1="{gy1}" x2="{gx1}" y2="{gy1}" stroke="#334766" stroke-width="2.5"/>')
+    c.add(f'<line x1="{gx0}" y1="{gy0}" x2="{gx0}" y2="{gy1}" stroke="#334766" stroke-width="2.5"/>')
+    for n in (0, 50, 100, 150, 200):
+        c.add(f'<line x1="{GX(n)}" y1="{gy1}" x2="{GX(n)}" y2="{gy1 + 10}" stroke="#334766" stroke-width="2"/>')
+        c.label(GX(n), gy1 + 38, f'{n} postes', 16, MUTED, False, 'middle')
+    for sec, text in ((0, '0'), (300, '5 min'), (600, '10 min'), (900, '15 min')):
+        c.add(f'<line x1="{gx0}" y1="{GY(sec)}" x2="{gx1}" y2="{GY(sec)}" stroke="#c9d3e6" stroke-width="1.5"/>')
+        c.label(gx0 - 14, GY(sec) + 6, text, 16, MUTED, False, 'end')
+    pts = ' '.join(f'{GX(n)},{GY(min(900, max(30, 4.5 * max(1, n))))}' for n in range(0, 201, 2))
+    c.add(f'<polyline points="{pts}" fill="none" stroke="#0f9d63" stroke-width="5" stroke-linejoin="round"/>')
+    c.add(f'<circle cx="{GX(3)}" cy="{GY(30)}" r="11" fill="#c27803" stroke="#fff" stroke-width="3"/>')
+    c.label(GX(3) + 22, GY(30) - 18, 'aujourd\'hui : 3 postes → un cycle toutes les 30 s', 18, INK, True)
+    c.label(GX(200) - 6, GY(900) - 16, '200 postes → 15 min', 17, INK, True, 'end')
+    c.note(1240, 220, 710, ['**Budget fixe.** Le parc fait à peu près le même', 'nombre de cycles par jour, quelle que soit sa taille.', 'Mais chaque cycle compte deux contacts', '(consignes + relevé de protection) : environ', '38 000 requêtes par jour, plus du tiers du quota', 'gratuit de 100 000.'], 'amber', 17)
+    c.note(1240, 470, 710, ['**En ligne** = contact reçu depuis moins de 16 minutes.', 'Une action demandée depuis le site part au cycle', 'suivant : 30 secondes aujourd\'hui, jusqu\'à', '15 minutes avec 200 postes.'], 'blue', 17)
+    # rythmes pendant le travail
+    c.label(48, 800, 'Pendant un travail, le rythme accélère', 24, INK, True)
+    rows = [('Au repos', '30 s à 15 min selon le parc', 'green'), ('Scan en cours', 'un contact toutes les 2 à 4 s', 'blue'), ('Terminal, fichiers', 'navigateur : toutes les 0,5 s', 'violet'), ('Bureau à distance', 'agent : 32 ms · navigateur : 40 ms', 'red')]
+    for i, (title, sub, tone) in enumerate(rows):
+        c.box(48 + i * 480, 840, 440, 130, title, [sub], tone, 18, 21)
+    c.note(48, 1010, 1900, ['**Point d\'attention :** une prise en main du bureau de 20 minutes peut consommer à elle seule une grande partie du quota du jour (requêtes et lignes écrites), car chaque image du bureau passe par la base.'], 'red', 18)
     return c
 
 
@@ -351,9 +329,9 @@ def donnees():
 
 
 def limites():
-    c = Canvas(2000, 1350, "Hébergement gratuit : budget et limites", "Cloudflare gratuit impose des plafonds. Ce schéma montre ce que consomme chaque acteur, et la chaîne d'une coupure.")
+    c = Canvas(2000, 1380, "Hébergement gratuit : budget et limites", "Cloudflare gratuit impose des plafonds. Ce schéma montre ce que consomme chaque acteur, et la chaîne d'une coupure.")
     c.label(48, 170, 'Requêtes par jour (plafond 100 000)', 26, INK, True)
-    items = [('1 poste, au repos (96 contacts)', 96, 'green'), ('1 navigateur ouvert 24 h (vérif. + présence)', 12096, 'blue'), ('1 poste en travail continu (4 s)', 21600, 'amber')]
+    items = [('3 postes au repos (2 contacts / 30 s)', 17280, 'green'), ('1 navigateur ouvert 24 h (vérif. + présence)', 12096, 'blue'), ('page Postes ouverte 24 h (≈ 4 appels / 10 s)', 34560, 'amber'), ('1 prise en main du bureau de 20 min (estimé)', 24000, 'red')]
     y = 220
     for label, n, tone in items:
         col = TONES[tone][0]
@@ -363,22 +341,22 @@ def limites():
         c.add(f'<rect x="700" y="{y}" width="{w}" height="36" rx="18" fill="{col}"/>')
         c.label(1720, y + 26, f'{n:,}'.replace(',', ' '), 21, INK, True)
         y += 62
-    c.note(48, 420, 1900, ['**Pourquoi 15 minutes :** à 4 s en permanence, un seul poste dépenserait 21 600 requêtes par jour. Le contrôle de version « ?have= » rend les vérifications du navigateur presque gratuites en calcul.'], 'blue', 18)
+    c.note(48, 482, 1900, ['**Rythme adaptatif :** 4,5 s par poste, entre 30 s et 15 min, deux contacts par cycle. Le contrôle de version « ?have= » rend les vérifications du navigateur presque gratuites en calcul, mais chaque appel compte dans le quota.'], 'blue', 18)
     # chaîne de coupure
-    c.label(48, 550, 'Chaîne d\'une coupure (message « Connexion au stockage partagé impossible »)', 26, INK, True)
+    c.label(48, 600, 'Chaîne d\'une coupure (message « Connexion au stockage partagé impossible »)', 26, INK, True)
     steps = [('Enregistrement lourd', 'le coffre (3,5 Mo) est\nrelu, filtré, rechiffré', 'amber'), ('Calcul trop long', 'dépasse le plafond\nCPU du plan gratuit', 'red'), ('503 exceededCpu', 'Cloudflare coupe la\nrequête sans en-têtes', 'red'), ('Navigateur', 'erreur réseau →\nmessage d\'erreur', 'blue'), ('Retour à la normale', 'attendre ≈ 1 minute\npuis réessayer', 'green')]
     x = 48
     for i, (t, sub, tone) in enumerate(steps):
-        c.box(x, 600, 330, 170, t, sub.split('\n'), tone, 18, 21)
+        c.box(x, 640, 330, 170, t, sub.split('\n'), tone, 18, 21)
         if i < len(steps) - 1:
-            c.arrow([(x + 330, 685), (x + 372, 685)], '', 'slate')
+            c.arrow([(x + 330, 725), (x + 372, 725)], '', 'slate')
         x += 372
     # mesures
-    c.label(48, 850, 'Réponses apportées', 26, INK, True)
-    c.box(48, 890, 600, 250, 'Moins de requêtes lourdes', ['Vérification de version : réponse 204', '« inchangé » sans ouvrir le coffre', 'Agents : un contact toutes les 15 min'], 'green')
-    c.box(700, 890, 600, 250, 'Moins de calcul par requête', ['Décodage base64 natif de la plateforme', 'Un seul instantané précédent', 'Objets en blocs, écriture atomique'], 'blue')
-    c.box(1352, 890, 600, 250, 'Si ça ne suffit pas', ['Réduire la taille du coffre', '(vieux historiques, pièces jointes)', 'Aucun passage au payant'], 'amber')
-    c.note(48, 1190, 1900, ['**Mesuré le 2 décembre (24 h, 3 postes) :** D1 a écrit 18 707 lignes sur 100 000 permises et en a lu 365 730 sur 5 millions. Le plafond partagé de 100 000 requêtes par jour vaut pour tout le compte Cloudflare, y compris le compteur de visites du site public.'], 'blue', 18)
+    c.label(48, 880, 'Réponses apportées', 26, INK, True)
+    c.box(48, 920, 600, 250, 'Moins de requêtes lourdes', ['Vérification de version : réponse 204', '« inchangé » sans ouvrir le coffre', 'Agents : rythme selon la taille du parc'], 'green')
+    c.box(700, 920, 600, 250, 'Moins de calcul par requête', ['Décodage base64 natif de la plateforme', 'Un seul instantané précédent', 'Objets en blocs, écriture atomique'], 'blue')
+    c.box(1352, 920, 600, 250, 'Si ça ne suffit pas', ['Réduire la taille du coffre', '(vieux historiques, pièces jointes)', 'Aucun passage au payant'], 'amber')
+    c.note(48, 1210, 1900, ['**Mesuré le 2 décembre (24 h, 3 postes) :** D1 a écrit 18 707 lignes sur 100 000 permises et en a lu 365 730 sur 5 millions.', 'Le plafond de 100 000 requêtes par jour vaut pour tout le compte Cloudflare, y compris le compteur de visites du site public.'], 'blue', 18)
     return c
 
 
@@ -417,7 +395,7 @@ def depannage():
     # colonne 2
     decision(440, 410, 320, 140, 'Dernier contact\n> 16 minutes ?')
     c.arrow([(600, 360), (600, 410)], '', 'slate')
-    action(440, 610, 320, 76, 'Attendre le prochain contact\n(15 min)', 'green')
+    action(440, 610, 320, 76, 'Attendre le prochain contact\n(30 s à 15 min)', 'green')
     c.arrow([(600, 550), (600, 610)], 'non', 'green', size=15)
     action(440, 730, 320, 100, 'Poste éteint ou service arrêté :\nvérifier l\'agent sur le poste', 'amber')
     c.arrow([(760, 480), (800, 480), (800, 780), (760, 780)], 'oui', 'red', size=15, label_at=0.5)
