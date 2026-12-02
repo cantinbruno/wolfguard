@@ -178,7 +178,7 @@ async function main(){
     // The administrator component keeps itself up to date (it cannot be updated by the user's agent): after a verified
     // refresh of its own files it stops with a failure code and the service manager starts it again on the new code.
     const updater=client.origin===API&&process.getuid?.()===0?createAutoUpdater({install:installProtectionUpdate}):null;let refreshed=false;
-    await runEndpointProtection(client,{signal:cancel.signal,onReport:async()=>{
+    await runEndpointProtection(client,{signal:cancel.signal,baseline:true,onReport:async()=>{
       const marker=process.env.WOLFGUARD_PROTECTION_MARKER;if(marker&&path.isAbsolute(marker)){await writeFile(marker,JSON.stringify({agentId:credential.id,at:Date.now()}),{mode:0o644});await chmod(marker,0o644);}
       if(updater&&!refreshed&&await updater({signal:cancel.signal,onStatus:message=>console.log(message)})){refreshed=true;cancel.abort();}
     }});

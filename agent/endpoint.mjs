@@ -162,8 +162,10 @@ export async function interruptionEvent(file,now=Date.now(),read=readFile){
 async function writeRunState(file,clean){
   try{await mkdir(path.dirname(file),{recursive:true});await writeFile(file,JSON.stringify({lastAt:Date.now(),clean}),{mode:0o600});}catch{}
 }
-export async function runEndpointProtection(client,{signal,onStatus=()=>{},collect=collectEndpoint,execute=executeEndpointAction,intervalMs=30000,onReport=()=>{},antivirus=process.platform==='win32'&&collect===collectEndpoint&&execute===executeEndpointAction?getAntivirusManager():null,software=collect===collectEndpoint?collectSoftware:null,stateFile=collect===collectEndpoint?runStatePath():null}={}){
-  let softwareAt=0,softwareDigest='',softwareSentAt=0,inventorySentAt=0;
+export async function runEndpointProtection(client,{signal,baseline=false,onStatus=()=>{},collect=collectEndpoint,execute=executeEndpointAction,intervalMs=30000,onReport=()=>{},antivirus=process.platform==='win32'&&collect===collectEndpoint&&execute===executeEndpointAction?getAntivirusManager():null,software=collect===collectEndpoint?collectSoftware:null,stateFile=collect===collectEndpoint?runStatePath():null}={}){
+  let softwareAt=0,softwareDigest='',softwareSentAt=0,inventorySentAt=0,baselineAt=0,baselineNote='';
+  // The platform baseline (firewall, Defender, hardening, updates…) is applied on start and re-applied every 6 hours when the poste is in protect mode.
+  const baselineAuto=baseline===true;
   let policy={...DEFAULT_ENDPOINT_POLICY},revision=0,appliedRevision=0,lastAttempt=0;const sent=new Map();
   const alerts=protectionAlertQueue();
   if(stateFile){const event=await interruptionEvent(stateFile);if(event)alerts.push(event);await writeRunState(stateFile,false);}
@@ -196,6 +198,17 @@ export async function runEndpointProtection(client,{signal,onStatus=()=>{},colle
         }catch(error){if(signal?.aborted)break;if(error.status===401||error.status===403)throw error;}
       }
       policy=endpointPolicy(response.policy);revision=response.revision;
+      if(baselineAuto&&policy.mode==='protect'&&!pending&&Date.now()-baselineAt>(baselineAt?6*3600000:90000)){
+        baselineAt=Date.now();
+        try{
+          const result=await execute('harden',policy,{signal,antivirus});
+          // Only a real problem is reported, once: a poste without administrator rights simply cannot apply it.
+          if(result&&result.ok===false&&result.code!=='ADMIN_REQUIRED'&&result.message&&result.message!==baselineNote){
+            baselineNote=result.message;
+            alerts.push({id:createHash('sha256').update('baseline:'+baselineAt).digest('hex'),occurredAt:baselineAt,provider:'WolfGuard · protection',title:'Protection : des réglages n’ont pas pu être appliqués',detail:result.message.slice(0,500),resource:'',status:'alert',severity:'low'});
+          }else if(result?.ok)baselineNote='';
+        }catch(error){if(signal?.aborted)break;}
+      }
       await antivirus?.setPolicy(policy.mode==='protect'&&policy.realtime?'protect':'observe');
       onStatus('Relevé de protection reçu par WolfGuard.',{state:'protection-connected'});
       if(response.cancelCommand&&pending?.id===response.cancelCommand)pending.controller.abort();
