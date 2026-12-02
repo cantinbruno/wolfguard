@@ -88,6 +88,7 @@ def run():
             page.locator('[data-record-tab=webfilter]').click();web=page.locator('#agentRecord-webfilter')
             expect(web).to_contain_text('Filtrage désactivé');expect(web.locator('[data-wf-save]')).to_be_disabled()
             web.locator('[data-protection-field=wf-enabled]').check()
+            expect(web.locator('[data-protection-field=wf-dns]')).to_be_checked();expect(web.locator('[data-protection-field=wf-dns]')).to_be_enabled()
             web.locator('[data-protection-field=wf-domains]').fill('https://WWW.Bad.com/x\nworse.net')
             web.locator('[data-protection-field=wf-addresses]').fill('203.0.113.7, 198.51.100.0/24')
             expect(web.locator('[data-wf-save]')).to_be_enabled();web.locator('[data-wf-save]').click();page.locator('.app-dialog-submit').click()

@@ -18,7 +18,7 @@ export function hostsPath(platform = process.platform, env = process.env) {
 }
 export function webFilterDigest(filter) {
   const value = webFilterPolicy(filter);
-  return createHash('sha256').update(JSON.stringify([value.enabled, value.domains, value.addresses])).digest('hex');
+  return createHash('sha256').update(JSON.stringify([value.enabled, value.dns, value.domains, value.addresses])).digest('hex');
 }
 // Never cut the agent off from its own server: its host and every parent domain are left alone.
 export function isProtectedDomain(domain, protectedHosts = []) {

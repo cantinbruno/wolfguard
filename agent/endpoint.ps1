@@ -1,4 +1,4 @@
-param([ValidateSet('collect','software','fix','enable-protection','harden','quick-scan','webfilter')][string]$Operation='collect',[ValidateSet('','smb1','rdp','guest','autologon','asr-audit','asr-block')][string]$Fix='',[switch]$Deep)
+param([ValidateSet('collect','software','fix','enable-protection','harden','quick-scan','webfilter','dns')][string]$Operation='collect',[ValidateSet('','smb1','rdp','guest','autologon','asr-audit','asr-block')][string]$Fix='',[switch]$Deep)
 $ErrorActionPreference='Stop'
 [Console]::OutputEncoding=New-Object Text.UTF8Encoding($false)
 $identity=[Security.Principal.WindowsIdentity]::GetCurrent()
@@ -72,6 +72,53 @@ if($Operation -eq 'webfilter'){
     }
     @{ok=$true;count=$list.Count}|ConvertTo-Json -Compress
   }catch{@{ok=$false;code=if($_.Exception.Message -eq 'ADMIN_REQUIRED'){'ADMIN_REQUIRED'}else{'WEBFILTER_FAILED'};message='Le blocage des adresses IP a echoue sur ce poste.'}|ConvertTo-Json -Compress}
+  exit
+}
+# Local DNS filter: the poste asks WolfGuard first (127.0.0.1 / ::1) and keeps its own servers behind it, so a stopped
+# agent never leaves the poste without name resolution. 'capture' lists, 'apply' redirects, 'restore' puts the originals back.
+if($Operation -eq 'dns'){
+  try{
+    if(-not $admin){throw 'ADMIN_REQUIRED'}
+    $inputText=[Console]::In.ReadToEnd();if($inputText.Length -gt 60000){throw 'INVALID_POLICY'}
+    $data=$inputText|ConvertFrom-Json
+    $loopback=@{IPv4='127.0.0.1';IPv6='::1'}
+    function Get-DnsRows{
+      $rows=@()
+      foreach($family in 'IPv4','IPv6'){
+        foreach($entry in @(Get-DnsClientServerAddress -AddressFamily $family -ErrorAction SilentlyContinue)){
+          if($entry.InterfaceAlias -like 'Loopback*'){continue}
+          $servers=@($entry.ServerAddresses|Where-Object{$_ -and $_ -notlike 'fe80:*'})
+          if(-not $servers.Count){continue}
+          $adapter=Get-NetAdapter -InterfaceIndex $entry.InterfaceIndex -ErrorAction SilentlyContinue
+          if(-not $adapter -or $adapter.Status -ne 'Up'){continue}
+          $branch=if($family -eq 'IPv4'){'Tcpip'}else{'Tcpip6'}
+          $key='HKLM:\SYSTEM\CurrentControlSet\Services\'+$branch+'\Parameters\Interfaces\'+$adapter.InterfaceGuid
+          $static=$false;try{$static=[bool](Get-ItemProperty -Path $key -Name NameServer -ErrorAction Stop).NameServer}catch{}
+          $rows+=@{index=[int]$entry.InterfaceIndex;family=$family;servers=$servers;static=$static}
+        }
+      }
+      return ,$rows
+    }
+    if($data.action -eq 'capture'){
+      @{ok=$true;interfaces=@(Get-DnsRows)}|ConvertTo-Json -Depth 5 -Compress
+    }elseif($data.action -eq 'apply'){
+      $changed=@()
+      foreach($row in @(Get-DnsRows)){
+        if($row.servers[0] -eq $loopback[$row.family]){continue}
+        Set-DnsClientServerAddress -InterfaceIndex $row.index -ServerAddresses (@($loopback[$row.family])+@($row.servers))
+        $changed+=$row
+      }
+      Clear-DnsClientCache
+      @{ok=$true;interfaces=$changed}|ConvertTo-Json -Depth 5 -Compress
+    }elseif($data.action -eq 'restore'){
+      foreach($row in @($data.interfaces)){
+        if($row.static){Set-DnsClientServerAddress -InterfaceIndex ([int]$row.index) -ServerAddresses @($row.servers)}
+        else{Set-DnsClientServerAddress -InterfaceIndex ([int]$row.index) -ResetServerAddresses}
+      }
+      Clear-DnsClientCache
+      @{ok=$true}|ConvertTo-Json -Compress
+    }else{throw 'INVALID_POLICY'}
+  }catch{@{ok=$false;code=if($_.Exception.Message -eq 'ADMIN_REQUIRED'){'ADMIN_REQUIRED'}else{'DNS_FAILED'};message='Le filtre DNS local n a pas pu configurer les serveurs DNS de ce poste.'}|ConvertTo-Json -Compress}
   exit
 }
 if($Operation -ne 'collect'){

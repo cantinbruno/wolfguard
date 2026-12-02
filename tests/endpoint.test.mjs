@@ -170,3 +170,22 @@ test('the platform baseline is applied automatically in protect mode, re-applied
   await runEndpointProtection({async post(){if(++count>=2)stop.abort();return {revision:1,policy:{mode:'protect',realtime:true,firewall:true}};}},{signal:stop.signal,intervalMs:1,collect:async()=>snapshot(Date.now()),execute:async action=>{off.push(action);}});
   assert.deepEqual(off.filter(action=>action==='harden'),[],'never without the explicit option (tests and tools)');
 });
+
+test('the web filter reaches the hosts file only when the DNS filter is not carrying the domains, and DNS blocks ride along with the report',async()=>{
+  const webFilter={enabled:true,dns:true,domains:['bad.com'],addresses:['203.0.113.7']};
+  const run=async(dnsActive)=>{
+    const controller=new AbortController(),reports=[],hosts=[],acked=[];
+    const event={id:'dns-1',occurredAt:Date.now(),provider:'WolfGuard · filtrage web',title:'Site bloqué par le filtrage web',detail:'1 requête bloquée pour bad.com depuis 10:00.',resource:'bad.com',status:'blocked',severity:'low'};
+    const dns={async reconcile(){return {ok:true,active:dnsActive};},events(){return [event];},acknowledge(list){acked.push(...list.map(row=>row.id));},async shutdown(){}};
+    const client={origin:'https://wolfguard-api.example.workers.dev',async post(path,body){reports.push(body);if(reports.length>=2)controller.abort();return {revision:1,policy:{mode:'protect',realtime:true,firewall:true,webFilter}};}};
+    await runEndpointProtection(client,{signal:controller.signal,intervalMs:1,collect:async()=>snapshot(Date.now()),execute:async()=>({ok:true}),webfilter:async filter=>{hosts.push(filter);return {ok:true};},dns});
+    return {reports,hosts,acked};
+  };
+  const withDns=await run(true);
+  assert.ok(withDns.reports[0].events.some(row=>row.id==='dns-1'&&row.status==='blocked'));
+  assert.deepEqual(withDns.acked.includes('dns-1'),true);
+  assert.deepEqual(withDns.hosts[0].domains,[],'domains are carried by the DNS filter');
+  assert.deepEqual(withDns.hosts[0].addresses,['203.0.113.7'],'addresses always go to the firewall');
+  const without=await run(false);
+  assert.deepEqual(without.hosts[0].domains,['bad.com'],'hosts file takes over when the DNS filter is not running');
+});

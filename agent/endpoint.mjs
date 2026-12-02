@@ -1,6 +1,7 @@
 import {readFile,lstat,writeFile,mkdir} from 'node:fs/promises';
 import path from 'node:path';
 import {applyWebFilter,webFilterDigest} from './webfilter.mjs';
+import {DnsFilterController} from './dns-system.mjs';
 import {collectPosixEndpoint,executePosixEndpoint,collectPosixSoftware,hardenSummary} from './endpoint-posix.mjs';
 import {fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
@@ -163,8 +164,8 @@ export async function interruptionEvent(file,now=Date.now(),read=readFile){
 async function writeRunState(file,clean){
   try{await mkdir(path.dirname(file),{recursive:true});await writeFile(file,JSON.stringify({lastAt:Date.now(),clean}),{mode:0o600});}catch{}
 }
-export async function runEndpointProtection(client,{signal,baseline=false,onStatus=()=>{},collect=collectEndpoint,execute=executeEndpointAction,intervalMs=30000,onReport=()=>{},antivirus=process.platform==='win32'&&collect===collectEndpoint&&execute===executeEndpointAction?getAntivirusManager():null,software=collect===collectEndpoint?collectSoftware:null,stateFile=collect===collectEndpoint?runStatePath():null,webfilter=collect===collectEndpoint&&execute===executeEndpointAction?applyWebFilter:null}={}){
-  let webFilterDone='',webFilterAt=0,webFilterNote='',softwareAt=0,softwareDigest='',softwareSentAt=0,inventorySentAt=0,baselineAt=0,baselineNote='';
+export async function runEndpointProtection(client,{signal,baseline=false,onStatus=()=>{},collect=collectEndpoint,execute=executeEndpointAction,intervalMs=30000,onReport=()=>{},antivirus=process.platform==='win32'&&collect===collectEndpoint&&execute===executeEndpointAction?getAntivirusManager():null,software=collect===collectEndpoint?collectSoftware:null,stateFile=collect===collectEndpoint?runStatePath():null,webfilter=collect===collectEndpoint&&execute===executeEndpointAction?applyWebFilter:null,dns=webfilter===applyWebFilter&&stateFile?new DnsFilterController({run:fixedProcess,stateFile:path.join(path.dirname(stateFile),'dns-filter.json')}):null}={}){
+  let webFilterDone='',dnsNote='',webFilterAt=0,webFilterNote='',softwareAt=0,softwareDigest='',softwareSentAt=0,inventorySentAt=0,baselineAt=0,baselineNote='';
   // The platform baseline (firewall, Defender, hardening, updates…) is applied on start and re-applied every 6 hours when the poste is in protect mode.
   const baselineAuto=baseline===true;
   let policy={...DEFAULT_ENDPOINT_POLICY},revision=0,appliedRevision=0,lastAttempt=0;const sent=new Map();
@@ -184,10 +185,11 @@ export async function runEndpointProtection(client,{signal,baseline=false,onStat
       if(stateFile)await writeRunState(stateFile,false);
       let snapshot=await collect({signal,antivirus});
       if(snapshot.wolfguardAntivirus)snapshot={...snapshot,wolfguardAntivirus:{...snapshot.wolfguardAntivirus,commandId:pending?.id||''}};
-      const events=[...alerts.observe(snapshot),...snapshot.events.filter(row=>sent.get(row.id)!==JSON.stringify(row))].slice(0,100);
+      const dnsEvents=dns?dns.events():[];
+      const events=[...alerts.observe(snapshot),...dnsEvents,...snapshot.events.filter(row=>sent.get(row.id)!==JSON.stringify(row))].slice(0,100);
       const report=boundedEndpointReport(snapshot,events,appliedRevision);
       const response=await client.post('edr/report',report,{signal});
-      alerts.acknowledge(report.events);
+      alerts.acknowledge(report.events);dns?.acknowledge(report.events);
       for(const row of report.events)sent.set(row.id,JSON.stringify(row));while(sent.size>5000)sent.delete(sent.keys().next().value);
       await onReport();
       // Installed software: collected at most hourly, sent only when it changed (or once a day as a heartbeat).
@@ -211,13 +213,28 @@ export async function runEndpointProtection(client,{signal,baseline=false,onStat
         }catch(error){if(signal?.aborted)break;}
       }
       // Web filter: domains (hosts file) and addresses (firewall) are reconciled when the policy changes and every 6 hours.
+      let dnsActive=false;
+      if(dns){
+        try{
+          const origin=new URL(client.origin||'https://localhost').hostname.toLowerCase();
+          const state=await dns.reconcile(policy.webFilter,{protectedHosts:[origin,'wolfguard.wavetools.fr','github.com','githubusercontent.com'],signal});
+          dnsActive=state.active===true;
+          if(state.ok)dnsNote='';
+          else if(state.code!=='ADMIN_REQUIRED'&&state.message&&state.message!==dnsNote){
+            dnsNote=state.message;
+            alerts.push({id:createHash('sha256').update('dnsfilter:'+Date.now()).digest('hex'),occurredAt:Date.now(),provider:'WolfGuard · filtrage web',title:'Filtrage web : filtre DNS non démarré',detail:state.message.slice(0,500),resource:'',status:'alert',severity:'low'});
+          }
+        }catch(error){if(signal?.aborted)break;}
+      }
       if(webfilter&&!pending){
-        const digest=webFilterDigest(policy.webFilter);
+        // With the DNS filter active the domains are blocked (and logged) there; the hosts file only takes over when it is not running.
+        const effective=dnsActive?{...policy.webFilter,domains:[]}:policy.webFilter;
+        const digest=webFilterDigest(effective)+(dnsActive?':dns':'');
         if(digest!==webFilterDone||Date.now()-webFilterAt>6*3600000){
           webFilterAt=Date.now();
           try{
             const origin=new URL(client.origin||'https://localhost').hostname.toLowerCase();
-            const result=await webfilter(policy.webFilter,{run:fixedProcess,signal,protectedHosts:[origin,'wolfguard.wavetools.fr','github.com','githubusercontent.com']});
+            const result=await webfilter(effective,{run:fixedProcess,signal,protectedHosts:[origin,'wolfguard.wavetools.fr','github.com','githubusercontent.com']});
             if(result.ok||result.code==='ADMIN_REQUIRED')webFilterDone=digest;
             if(result.ok)webFilterNote='';
             else if(result.code!=='ADMIN_REQUIRED'&&result.message&&result.message!==webFilterNote){
@@ -254,5 +271,5 @@ export async function runEndpointProtection(client,{signal,baseline=false,onStat
     }catch(error){if(signal?.aborted)break;if(error.status===401||error.status===403)throw error;onStatus('La surveillance locale continue ; la remontée EDR sera retentée.',{state:'protection-offline'});}
     await delay(typeof intervalMs==='function'?intervalMs():intervalMs,undefined,{signal}).catch(()=>{});
   }
-  }finally{pending?.controller.abort();await pending?.promise;if(stateFile)await writeRunState(stateFile,true);}
+  }finally{pending?.controller.abort();await pending?.promise;await dns?.shutdown();if(stateFile)await writeRunState(stateFile,true);}
 }
