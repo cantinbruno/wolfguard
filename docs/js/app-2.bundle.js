@@ -12773,6 +12773,20 @@ window.WolfGuardAgentProtection=(()=>{
       return !draft||await appConfirm('Quitter les modifications de protection non enregistrées ?', {title:'Politique du poste',confirmLabel:'Quitter sans enregistrer'});
     }
     function button(action,label,disabled=false,danger=false){return '<button type="button" class="settings-btn'+(danger?' agent-protection-danger':'')+'" data-protection-action="'+esc(action)+'" '+(!manage()||!fresh()||historyStale||busy||disabled?'disabled':'')+'>'+label+'</button>';}
+    function webFilterHTML(){
+      const base=model.endpoint?.policy?.webFilter||{enabled:false,domains:[],addresses:[]};
+      const wf=draft?.webFilter||base,text=draft?._text||{domains:(base.domains||[]).join('\n'),addresses:(base.addresses||[]).join('\n')};
+      const editable=manage()&&!busy,capable=model.agent.capabilities?.includes('endpoint-webfilter-v1'),on=wf.enabled===true;
+      const counts=[(base.domains||[]).length,(base.addresses||[]).length];
+      let html='<section class="agent-protection-hero" data-state="'+(on?'ready':'unknown')+'"><span class="agent-protection-hero-icon" aria-hidden="true">'+settingsIcon('globe')+'</span><div class="agent-protection-hero-copy"><span class="agent-protection-hero-kicker">WolfGuard · Filtrage web</span><h3>'+(base.enabled?'Filtrage actif':'Filtrage désactivé')+'</h3><p>'+(base.enabled?counts[0]+' domaine(s) et '+counts[1]+' adresse(s) IP bloqués. ':'Aucun blocage appliqué. ')+'Ce réglage est commun à tous les postes ; chaque agent l’applique à son prochain contact (15 minutes au plus).</p></div></section>';
+      if(!capable)html+='<p class="agent-record-notice">Cet agent doit être mis à jour pour appliquer le filtrage web.</p>';
+      html+='<form class="agent-webfilter"><label class="agent-webfilter-switch"><input type="checkbox" data-protection-field="wf-enabled" '+(on?'checked ':'')+(editable?'':'disabled')+'><span>Activer le filtrage web sur les postes</span></label><div class="agent-webfilter-grid">'
+        +'<label><strong>Domaines bloqués</strong><small>Un par ligne, par exemple exemple.com. Le domaine et son « www. » sont bloqués dans tous les navigateurs.</small><textarea data-protection-field="wf-domains" rows="12" spellcheck="false" autocomplete="off" placeholder="exemple.com" '+(editable?'':'disabled')+'>'+esc(text.domains)+'</textarea></label>'
+        +'<label><strong>Adresses IP bloquées</strong><small>Une adresse ou plage CIDR par ligne (IPv4 ou IPv6), par exemple 203.0.113.7 ou 198.51.100.0/24. Le pare-feu du poste refuse tout trafic sortant vers ces adresses.</small><textarea data-protection-field="wf-addresses" rows="12" spellcheck="false" autocomplete="off" placeholder="203.0.113.7" '+(editable?'':'disabled')+'>'+esc(text.addresses)+'</textarea></label></div>';
+      if(manage())html+='<div class="agent-protection-actions"><button type="submit" class="settings-btn" data-wf-save '+(draft&&!busy?'':'disabled')+'>Enregistrer et appliquer</button>'+(draft?'<button type="button" class="settings-btn" data-discard-protection>Annuler</button>':'')+'</div>';
+      html+='</form><p class="agent-record-caption">500 entrées au plus par liste. Les domaines passent par le fichier hosts du poste, les adresses par son pare-feu (Windows Defender Firewall, nftables ou iptables, pf). Un blocage par IP ne suit pas les changements d’adresse d’un site : utilise le domaine quand tu le connais. Les adresses locales (127.x, plages trop larges) sont refusées, et le serveur WolfGuard n’est jamais bloqué. Les droits administrateur sont nécessaires sur le poste.</p>';
+      return html;
+    }
     function draw(){
       if(!live())return;
       const oldFocus=host.contains(document.activeElement)?document.activeElement:null;
@@ -12783,8 +12797,9 @@ window.WolfGuardAgentProtection=(()=>{
       const pauseQueued=commands.some(command=>command.action==='av-pause'&&['queued','running'].includes(command.status));
       const label=!known?'État à confirmer':!av?'Agent à mettre à jour':({ready:'Surveillance active',paused:'Surveillance suspendue',missing:'Installation en attente',installing:'Installation en cours',updating:'Signatures en cours',scanning:'Analyse en cours',error:'Intervention nécessaire'})[av.state]||'État à confirmer';
       let html='<div class="agent-protection-feedback"><p role="status" data-protection-feedback>'+esc(message)+'</p><p role="alert" data-protection-error>'+esc(error)+'</p></div>';
-      if(!known)html+='<p class="agent-record-notice">'+(model.stale?'Les relevés sont indisponibles. Les dernières informations ne sont plus confirmées.':'Un poste connecté et un relevé récent sont nécessaires pour envoyer une action.')+'</p>';
-      if(mode==='quarantine'){
+      if(!known&&mode!=='webfilter')html+='<p class="agent-record-notice">'+(model.stale?'Les relevés sont indisponibles. Les dernières informations ne sont plus confirmées.':'Un poste connecté et un relevé récent sont nécessaires pour envoyer une action.')+'</p>';
+      if(mode==='webfilter')html+=webFilterHTML();
+      else if(mode==='quarantine'){
         const all=av?.quarantine||[],rows=all.filter(file=>!query||[file.path,file.threat].some(value=>String(value).toLocaleLowerCase().includes(query)));
         html+='<div class="agent-quarantine-intro"><p>Les fichiers isolés sont conservés sous forme chiffrée sur ce poste. Restaurer remet le fichier à son emplacement initial ; supprimer la copie est définitif.</p><span>'+all.length+' fichier(s) affiché(s)</span></div><label class="agent-quarantine-search">Rechercher un fichier<input type="search" data-protection-field="search" placeholder="Nom, chemin ou détection…" value="'+esc(query)+'"></label><div class="agent-quarantine-list">';
         html+=rows.map(file=>'<article class="agent-quarantine-file"><div class="agent-quarantine-file-heading"><span class="agent-protection-state" data-state="'+esc(file.status)+'">'+esc(({quarantined:'En quarantaine',detected:'Déplacement non confirmé',restored:'Restauré'})[file.status]||file.status)+'</span><time>'+esc(time(file.detectedAt))+'</time></div><h4>'+esc(file.threat)+'</h4><p class="agent-quarantine-path">'+esc(file.path)+'</p>'+(file.message?'<p>'+esc(file.message)+'</p>':'')+'<div class="agent-protection-actions">'+(manage()?button('av-restore:'+file.id,'Restaurer',working||queued||file.status==='restored')+button('av-delete:'+file.id,'Supprimer la copie',working||queued,true):'<span>Consultation uniquement</span>')+'</div></article>').join('');
@@ -12801,7 +12816,7 @@ window.WolfGuardAgentProtection=(()=>{
       }
       if(host.innerHTML===html)return;
       host.innerHTML=html;
-      if(focusKey){const target=host.querySelector('[data-protection-action="'+CSS.escape(focusKey)+'"],[data-protection-field="'+CSS.escape(focusKey)+'"]');target?.focus({preventScroll:true});if(selection&&target?.type==='search')target.setSelectionRange(...selection);}
+      if(focusKey){const target=host.querySelector('[data-protection-action="'+CSS.escape(focusKey)+'"],[data-protection-field="'+CSS.escape(focusKey)+'"]');target?.focus({preventScroll:true});if(selection&&(target?.type==='search'||target?.tagName==='TEXTAREA'))target.setSelectionRange(...selection);}
     }
     function history(force=false){
       if(!active())return Promise.resolve();
@@ -12837,12 +12852,14 @@ window.WolfGuardAgentProtection=(()=>{
       finally{if(current===revision){busy=false;draw();}}
     }
     async function savePolicy(event){
-      event.preventDefault();if(!draft||busy||confirming||!manage()||!fresh())return;
+      event.preventDefault();const web=mode==='webfilter';if(!draft||busy||confirming||!manage()||!(web||fresh()))return;
       const target=id,current=revision,policy={...draft},expected=draftRevision;
-      confirming=true;try{if(!await appConfirm('Appliquer cette politique de protection au poste ?', {title:model.agent.name,confirmLabel:'Appliquer'}))return;}finally{confirming=false;}
-      if(!active()||current!==revision||target!==id||!manage()||!fresh())return;
+      if(policy._text){const lines=value=>value.split(/[\n,;\s]+/).filter(Boolean);policy.webFilter={enabled:policy.webFilter?.enabled===true,domains:lines(policy._text.domains),addresses:lines(policy._text.addresses)};}
+      delete policy._text;
+      confirming=true;try{if(!await appConfirm(web?'Appliquer ce filtrage web à tous les postes ?':'Appliquer cette politique de protection au poste ?', {title:model.agent.name,confirmLabel:'Appliquer'}))return;}finally{confirming=false;}
+      if(!active()||current!==revision||target!==id||!manage()||!(web||fresh()))return;
       busy=true;error='';draw();
-      try{const result=await request('/policy',{agentId:target,revision:expected,policy});if(!active()||current!==revision)return;draft=null;if(model.endpoint){model.endpoint.policy=result.policy;model.endpoint.revision=result.revision;}message='Politique enregistrée. L’agent doit encore confirmer son application.';await onRefresh();}
+      try{const result=await request('/policy',{agentId:target,revision:expected,policy});if(!active()||current!==revision)return;draft=null;if(model.endpoint){model.endpoint.policy=result.policy;model.endpoint.revision=result.revision;}message=web?'Filtrage web enregistré. Chaque poste l’applique à son prochain contact.':'Politique enregistrée. L’agent doit encore confirmer son application.';await onRefresh();}
       catch(problem){if(active()&&current===revision)error=problem.message;}
       finally{if(current===revision){busy=false;draw();}}
     }
@@ -12853,7 +12870,15 @@ window.WolfGuardAgentProtection=(()=>{
       if(!active()){close();return;}
       if(host!==target){host=target;host.classList.add('agent-protection-panel');
         host.onclick=event=>{const logs=event.target.closest('[data-protection-logs]');if(logs){showAgentLog(logs.dataset.protectionLogs);return;}const action=event.target.closest('[data-protection-action]');if(action&&!action.disabled){execute(action.dataset.protectionAction);return;}if(event.target.closest('[data-discard-protection]')){draft=null;draw();}};
-        host.oninput=event=>{const field=event.target.dataset.protectionField;if(field==='search'){query=event.target.value.toLocaleLowerCase();draw();return;}if(!['mode','realtime','firewall'].includes(field)||!manage()||busy)return;if(!draft){draft={...model.endpoint.policy};draftRevision=model.endpoint.revision;}draft[field]=field==='mode'?event.target.value:event.target.checked;draw();};
+        host.oninput=event=>{const field=event.target.dataset.protectionField;if(field==='search'){query=event.target.value.toLocaleLowerCase();draw();return;}
+          if(field&&field.startsWith('wf-')){
+            if(!manage()||busy)return;
+            if(!draft){draft={...(model.endpoint?.policy||{mode:'protect',realtime:true,firewall:true})};draftRevision=model.endpoint?.revision||0;draft.webFilter={...(draft.webFilter||{enabled:false,domains:[],addresses:[]})};}
+            draft._text=draft._text||{domains:(draft.webFilter.domains||[]).join('\n'),addresses:(draft.webFilter.addresses||[]).join('\n')};
+            if(field==='wf-enabled'){draft.webFilter={...draft.webFilter,enabled:event.target.checked};draw();}
+            else{draft._text[field==='wf-domains'?'domains':'addresses']=event.target.value;find('[data-wf-save]')?.removeAttribute('disabled');}
+            return;
+          }if(!['mode','realtime','firewall'].includes(field)||!manage()||busy)return;if(!draft){draft={...model.endpoint.policy};draftRevision=model.endpoint.revision;}draft[field]=field==='mode'?event.target.value:event.target.checked;draw();};
         host.onsubmit=savePolicy;
       }
       draw();history();
@@ -13374,7 +13399,7 @@ const agentsWorkspace = (() => {
     async function openHistory(id){dismissTool();if(await openDetails(id,'history'))selectRecordTab('history',true);}
     function syncProtection(){
       const agent=agents.find(row=>row.id===detailAgentId);
-      if(agent&&!agent.local&&can('edr.read',agent)&&workspaceModules.allows('edr')&&['protection','quarantine'].includes(detailTab))protectionControls.show(find(detailTab==='quarantine'?'[data-agent-quarantine]':'[data-agent-protection]'),{agent,endpoint:protections.get(agent.id),stale:stale||protectionStale},detailTab);else protectionControls.hide();
+      if(agent&&!agent.local&&can('edr.read',agent)&&workspaceModules.allows('edr')&&['protection','quarantine','webfilter'].includes(detailTab))protectionControls.show(find(detailTab==='quarantine'?'[data-agent-quarantine]':detailTab==='webfilter'?'[data-agent-webfilter]':'[data-agent-protection]'),{agent,endpoint:protections.get(agent.id),stale:stale||protectionStale},detailTab);else protectionControls.hide();
     }
     function syncJournal(){
       const agent=agents.find(item=>item.id===detailAgentId);
@@ -13693,12 +13718,12 @@ const agentsWorkspace = (() => {
       find('#agentDetailsTarget').textContent = agent.name;
       find('#agentDetailsTitle').textContent = agent.name;
       const tabs=[['overview','Vue d’ensemble','layout-dashboard'],['history','Historique','history'],['tools','Outils','wrench']];
-      if(edrAllowed&&!agent.local)tabs.splice(1,0,['protection','Protection et conformité','shield-check'],['quarantine','Quarantaine','lock'],['journal','Journal','list']);else protectionControls.close();
+      if(edrAllowed&&!agent.local)tabs.splice(1,0,['protection','Protection et conformité','shield-check'],['quarantine','Quarantaine','lock'],['webfilter','Filtrage web','globe'],['journal','Journal','list']);else protectionControls.close();
       const mergedProtection=edrAllowed&&!agent.local;
       if(!mergedProtection)tabs.splice(1,0,['compliance','Conformité','shield-check']);
       else if(detailTab==='compliance')detailTab='protection';
       if(edrAllowed&&!agent.local)tabs.splice(tabs.findIndex(([id])=>id==='history'),0,['software','Logiciels','package']);
-      const TAB_META={overview:['Poste','layout-dashboard'],compliance:['Sécurité','check-square'],vulns:['Sécurité','shield-alert'],protection:['Sécurité','shield-check'],quarantine:['Sécurité','lock'],timeline:['Activité','clock'],journal:['Activité','list'],history:['Activité','history'],software:['Inventaire','package'],tools:['Gestion','wrench'],details:['Gestion','sliders-horizontal']};
+      const TAB_META={overview:['Poste','layout-dashboard'],compliance:['Sécurité','check-square'],vulns:['Sécurité','shield-alert'],protection:['Sécurité','shield-check'],quarantine:['Sécurité','lock'],webfilter:['Sécurité','globe'],timeline:['Activité','clock'],journal:['Activité','list'],history:['Activité','history'],software:['Inventaire','package'],tools:['Gestion','wrench'],details:['Gestion','sliders-horizontal']};
       const GROUP_ORDER=['Poste','Sécurité','Activité','Inventaire','Gestion'],TAB_ORDER=Object.keys(TAB_META);
       tabs.sort((a,b)=>GROUP_ORDER.indexOf(TAB_META[a[0]]?.[0])-GROUP_ORDER.indexOf(TAB_META[b[0]]?.[0])||TAB_ORDER.indexOf(a[0])-TAB_ORDER.indexOf(b[0]));
       for(const tab of tabs)if(TAB_META[tab[0]])tab[2]=TAB_META[tab[0]][1];
@@ -13737,7 +13762,7 @@ const agentsWorkspace = (() => {
               </section></div>`)}</section>
           ${edrAllowed&&!agent.local?'':''}
           ${edrAllowed&&!agent.local?'<section '+panel('software')+'><div class="agent-record-page-heading"><h3>Logiciels installés</h3></div><div data-agent-vulns></div><div data-agent-software></div></section>':''}
-          ${edrAllowed&&!agent.local?'<section '+panel('protection')+'><div class="agent-record-page-heading"><h3>Protection du poste</h3></div><div data-agent-protection></div></section><section '+panel('quarantine')+'><div class="agent-record-page-heading"><h3>Quarantaine</h3></div><div data-agent-quarantine></div></section><section '+panel('journal')+'><div class="agent-record-page-heading"><h3>Journal du poste</h3></div><div data-agent-timeline></div></section>':''}
+          ${edrAllowed&&!agent.local?'<section '+panel('protection')+'><div class="agent-record-page-heading"><h3>Protection du poste</h3></div><div data-agent-protection></div></section><section '+panel('quarantine')+'><div class="agent-record-page-heading"><h3>Quarantaine</h3></div><div data-agent-quarantine></div></section><section '+panel('webfilter')+'><div class="agent-record-page-heading"><h3>Filtrage web</h3></div><div data-agent-webfilter></div></section><section '+panel('journal')+'><div class="agent-record-page-heading"><h3>Journal du poste</h3></div><div data-agent-timeline></div></section>':''}
           <section ${panel('history')}><div data-agent-history></div></section>
           <section ${panel('tools')} class="agent-record-tools">
             <div class="agent-record-page-heading"><h3>Outils et diagnostics</h3></div>
@@ -17408,6 +17433,7 @@ const SETTINGS_ICON_PATHS = {
   "trash-2": '<path d="M3 6h18M9 6V4h6v2M5 6l1 14h12l1-14M10 10v6M14 10v6"/>',
   "shield": '<path d="M12 3 4 6v7c0 4 4 7 8 9 4-2 8-5 8-9V6z"/>',
   "shield-alert": '<path d="M12 3 4 6v7c0 4 4 7 8 9 4-2 8-5 8-9V6zM12 8v5m0 3h.01"/>',
+  "globe": '<circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>',
   "clock": '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   "list": '<path d="M9 6h12M9 12h12M9 18h12M3 6h.01M3 12h.01M3 18h.01"/>',
   "server": '<rect x="3" y="3" width="18" height="7" rx="2"/><rect x="3" y="14" width="18" height="7" rx="2"/><path d="M7 6.5h.01M7 17.5h.01"/>',
