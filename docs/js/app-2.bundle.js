@@ -7933,7 +7933,7 @@ async function renderVaultCatalog(isCurrent=()=>true) {
     <div class="catalog-controls"><label class="workspace-catalog-search">${PROTOCOL_ICONS.search}<input id="workspaceLocalSearch" type="search" maxlength="200" aria-label="Rechercher dans le coffre" placeholder="Rechercher dans le coffre" value="${esc(view.query)}">${collectionSearchClearHTML('clearWorkspaceSearch')}</label>
       <label class="catalog-select"><span>Tri</span><select id="workspaceCatalogSort"><option value="title" ${view.sort === 'title' ? 'selected' : ''}>Titre A–Z</option><option value="recent" ${view.sort === 'recent' ? 'selected' : ''}>Modification récente</option></select></label>
     </div>
-    <div class="workspace-catalog-scroll">${view.layout === 'list' ? '<div class="catalog-vault-columns" aria-hidden="true"><span>Accès</span><span>Dossier</span><span>Protection</span><span>Actions</span></div>' : ''}<div id="workspaceCatalogItems" class="workspace-catalog-items ${view.layout === 'cards' ? 'is-grid' : 'is-list'}"></div><div id="workspaceCatalogEmpty" class="workspace-catalog-empty" hidden></div></div>
+    <div class="workspace-catalog-scroll">${view.layout === 'list' ? '<div class="catalog-vault-columns" aria-hidden="true"><span>Accès</span><span>Identifiant</span><span>Adresse</span><span>Actions</span></div>' : ''}<div id="workspaceCatalogItems" class="workspace-catalog-items ${view.layout === 'cards' ? 'is-grid' : 'is-list'}"></div><div id="workspaceCatalogEmpty" class="workspace-catalog-empty" hidden></div></div>
   </div>`;
 
   function renderEntry(entry) {
@@ -7954,7 +7954,7 @@ async function renderVaultCatalog(isCurrent=()=>true) {
     };
     node.querySelector('.catalog-vault-name').append(copyButton('le nom',item.title));
     const values=document.createElement('div');values.className='vault-catalog-values';
-    node.querySelector('.catalog-vault-name').after(values);
+    node.querySelector('.workspace-item-heading').after(values);
     if(!item.secretsRestricted)vaultData(item,false).then(data=>{
       if(!node.isConnected||!isCurrent()||!itemActionSessionValid(key)||(!data.url&&!data.username))return;
       for(const [kind,label,value] of [['user','l’identifiant',data.username],['url','l’adresse',data.url]]){
@@ -8104,8 +8104,7 @@ function openPasswordGenerator() {
 }
 
 function vaultCatalogItemHTML(entry) {
-  return '<div class="workspace-item-heading"><span class="workspace-item-icon catalog-vault-icon" aria-hidden="true">' + workspaceSectionIcon('vault') + '</span><div class="catalog-vault-title"><div class="catalog-vault-name"><button type="button" class="workspace-item-title">' + esc(entry.item.title || 'Sans titre') + '</button></div>' + workspaceCatalogDateHTML(entry.item) + '</div></div>' +
-    (workspaceCatalogMetaHTML(entry) || '<div class="workspace-item-meta">—</div>') + '<div class="catalog-vault-security">' + settingsIcon('lock') + '<code aria-label="Mot de passe masqu\u00e9">\u2022\u2022\u2022\u2022\u2022\u2022\u2022\u2022</code></div>';
+  return '<div class="workspace-item-heading"><span class="workspace-item-icon catalog-vault-icon" aria-hidden="true">' + workspaceSectionIcon('vault') + '</span><div class="catalog-vault-title"><div class="catalog-vault-name"><button type="button" class="workspace-item-title">' + esc(entry.item.title || 'Sans titre') + '</button></div>' + workspaceCatalogDateHTML(entry.item) + '</div></div>';
 }
 async function renderVaultWorkspace({isCurrent=()=>true}={}) {
   const home=window.WolfGuardAccess?.personalVaultHome();

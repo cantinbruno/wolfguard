@@ -183,13 +183,13 @@
 .catalog-vault-columns,
 .catalog-vault .is-list .workspace-catalog-item {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, .65fr) 130px 108px;
-  gap: 18px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) minmax(0, 1.25fr) 108px;
+  gap: 16px;
   align-items: center
 }
 
 .catalog-vault-columns {
-  padding: 11px 14px;
+  padding: 9px 14px;
   background: var(--ui-sidebar);
   border-bottom: 1px solid var(--ui-border);
   color: #9db3cc;
@@ -201,9 +201,13 @@
 }
 
 .catalog-vault .is-list .workspace-catalog-item {
-  padding: 17px 14px;
+  padding: 8px 14px;
   border-bottom: 1px solid var(--ui-border);
   border-radius: 0
+}
+
+.catalog-vault .is-list .workspace-catalog-item:hover {
+  background: color-mix(in srgb, var(--section-accent, #6fe0a6) 6%, transparent)
 }
 
 .catalog-vault .is-list .workspace-item-heading {
@@ -213,9 +217,27 @@
   gap: 12px
 }
 
-.catalog-vault .is-list .workspace-item-meta {
+.catalog-vault .is-list .vault-catalog-values {
+  display: grid;
+  grid-column: 2 / span 2;
+  grid-row: 1;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin: 0
+}
+
+.catalog-vault .is-list .vault-catalog-value[data-kind=user] {
+  grid-column: 1;
+  grid-row: 1
+}
+
+.catalog-vault .is-list .vault-catalog-value[data-kind=url] {
   grid-column: 2;
   grid-row: 1
+}
+
+.catalog-vault .is-list .vault-catalog-value[data-kind=user]>span::before {
+  content: none
 }
 
 .catalog-vault .is-list .workspace-item-actions {
@@ -228,7 +250,7 @@
 .catalog-vault-title {
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 2px;
   min-width: 0
 }
 
@@ -245,34 +267,8 @@
   height: 19px
 }
 
-.catalog-vault-security {
-  display: flex;
-  grid-column: 3;
-  grid-row: 1;
-  align-items: center;
-  gap: 9px;
-  min-width: 0;
-  color: #89cdb1;
-  font-size: .75rem
-}
-
-.catalog-vault-security svg {
-  width: 15px;
-  height: 15px;
-  flex: none
-}
-
-.catalog-vault-security code {
-  font-size: .875rem;
-  line-height: 1.4
-}
-
 .catalog-vault .is-grid .workspace-catalog-item {
-  min-height: 174px
-}
-
-.catalog-vault .is-grid .catalog-vault-security {
-  margin-top: 4px
+  min-height: 150px
 }
 
 @container workspace-pane (max-width:760px) {
@@ -282,27 +278,28 @@
 
   .catalog-vault .is-list .workspace-catalog-item {
     grid-template-columns: minmax(0, 1fr) 108px;
-    gap: 10px 14px
+    gap: 6px 14px
   }
 
-  .catalog-vault .is-list .workspace-item-heading {
+  .catalog-vault .is-list .vault-catalog-values {
     grid-column: 1;
-    grid-row: 1
+    grid-row: 2;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px
   }
 
-  .catalog-vault .is-list .workspace-item-meta {
+  .catalog-vault .is-list .vault-catalog-value[data-kind] {
     grid-column: 1;
-    grid-row: 2
+    grid-row: auto
   }
 
-  .catalog-vault .is-list .catalog-vault-security {
-    grid-column: 1;
-    grid-row: 3
+  .catalog-vault .is-list .vault-catalog-values:empty {
+    display: none
   }
 
   .catalog-vault .is-list .workspace-item-actions {
     grid-column: 2;
-    grid-row: 1/span 3
+    grid-row: 1/span 2
   }
 }
 
@@ -355,7 +352,7 @@
 .catalog-vault-name,.vault-catalog-value{display:flex;align-items:center;gap:8px;min-width:0}
 .catalog-vault-name .workspace-item-title{flex:0 1 auto;min-width:0;width:auto;text-align:left;overflow-wrap:anywhere}
 .vault-catalog-values{min-width:0}
-.vault-catalog-values:empty{display:none}
+.catalog-vault .is-grid .vault-catalog-values:empty{display:none}
 .vault-catalog-value{font-size:.75rem}
 .vault-catalog-value span{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ui-muted)}
 .catalog-vault .vault-catalog-copy{flex:none;min-height:26px;padding:3px 6px;font-size:.75rem;line-height:18px;color:var(--ui-muted);background:transparent;border-color:transparent;border-radius:4px}
@@ -374,5 +371,5 @@
 .catalog-vault-name .vault-copy-icon:disabled, .vault-catalog-value .vault-copy-icon:disabled { opacity: .35 }
 .catalog-vault-name .vault-copy-icon[data-state=done], .vault-catalog-value .vault-copy-icon[data-state=done] { color: #6fe0a6; border-color: #6fe0a6 }
 .catalog-vault-name .vault-copy-icon[data-state=failed], .vault-catalog-value .vault-copy-icon[data-state=failed] { color: #ff9aa4; border-color: #ff9aa4 }
-.vault-catalog-values { gap: 6px; margin-top: 8px }
+.vault-catalog-values { gap: 4px; margin-top: 6px }
 .vault-catalog-value { min-height: 26px }
