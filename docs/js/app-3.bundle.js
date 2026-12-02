@@ -42,11 +42,11 @@ const workspaceRights = (() => {
     const model = () => WolfGuardPermissions;
     const request = (path, value) => WolfGuardCloud.agentRequest(path, value, { signal });
     root.classList.add('users-manager', 'rights-manager');
-    root.innerHTML = `<header class="settings-panel-head users-manager-heading"><div><div class="settings-heading">${settingsIcon('shield-check')}<h3>Droits</h3></div><p>Choisis un groupe, puis règle ce qu’il peut faire dans chaque section. Chaque personne reçoit un seul groupe, dans l’onglet Comptes.</p></div><div class="actions"><button type="button" class="settings-btn primary" id="wgRightsNewGroup">${settingsIcon('plus')}Nouveau groupe</button></div></header>
+    root.innerHTML = `<header class="settings-panel-head users-manager-heading"><div><div class="settings-heading">${settingsIcon('shield-check')}<h3>Droits</h3></div><p>Choisis un groupe, puis règle ce qu’il peut faire dans chaque section. Chaque personne reçoit un seul groupe, dans l’onglet Comptes.</p></div></header>
       <p id="wgRightsMessage" role="status" class="access-feedback"></p>
-      <div class="rights-layout"><aside class="rights-groups" aria-label="Groupes"><div id="wgRightsList" class="rights-group-list"><p>Chargement…</p></div></aside>
+      <div class="rights-layout"><aside class="rights-groups" aria-label="Groupes"><div class="rights-groups-bar"><span>Groupes</span><button type="button" class="rights-tool" id="wgRightsNewGroup" aria-label="Nouveau groupe" title="Nouveau groupe">${settingsIcon('plus')}</button><details class="rights-menu" id="wgRightsMenu"><summary class="rights-tool" aria-label="Actions du groupe sélectionné" title="Actions du groupe sélectionné">⋮</summary><div><button type="button" class="settings-btn" data-rights-op="rename">Renommer</button><button type="button" class="settings-btn" data-rights-op="duplicate">Dupliquer</button><button type="button" class="settings-btn access-danger" data-rights-op="remove">Supprimer</button></div></details></div><div id="wgRightsList" class="rights-group-list"><p>Chargement…</p></div></aside>
       <section class="rights-detail" id="wgRightsDetail" aria-label="Droits du groupe" hidden>
-        <header class="rights-detail-head"><div><span class="users-eyebrow">GROUPE</span><h4 id="wgRightsName"></h4><p id="wgRightsMembers" class="access-help"></p></div><div class="actions"><button type="button" class="settings-btn" data-rights-op="rename">Renommer</button><button type="button" class="settings-btn" data-rights-op="duplicate">Dupliquer</button><button type="button" class="settings-btn access-danger" data-rights-op="remove">Supprimer</button></div></header>
+        <header class="rights-detail-head"><div><span class="users-eyebrow">GROUPE</span><h4 id="wgRightsName"></h4><p id="wgRightsMembers" class="access-help"></p></div></header>
         <div class="rights-legend" aria-hidden="true"><span data-level="deny">Invisible : la section n’apparaît pas</span><span data-level="read">Lecture : consulter seulement</span><span data-level="write">Écriture : tout faire</span></div>
         <div id="wgRightsRows" class="rights-rows"></div>
         <div class="rights-save-bar" id="wgRightsSaveBar" hidden><div><strong>Modifications en attente</strong><p>Les membres du groupe devront se reconnecter.</p><p id="wgRightsBarMessage" role="alert" class="access-error"></p></div><div class="actions"><button type="button" class="settings-btn" id="wgRightsCancel">Annuler</button><button type="button" class="settings-btn primary" id="wgRightsSave">Enregistrer</button></div></div>
@@ -113,7 +113,7 @@ const workspaceRights = (() => {
 
     function renderList() {
       const groups = [...builtIn(), ...businessGroups()];
-      find('#wgRightsList').innerHTML = groups.map(group => `<button type="button" class="rights-group-row" data-rights-group="${esc(group.id)}" aria-pressed="${group.id === selected}"><strong>${esc(label(group))}</strong><small>${group.memberIds.length} membre(s)</small></button>`).join('') || '<p class="access-empty">Aucun groupe. Crée-en un pour commencer.</p>';
+      find('#wgRightsList').innerHTML = groups.map(group => `<button type="button" class="rights-group-row" data-rights-group="${esc(group.id)}" aria-pressed="${group.id === selected}"><strong>${esc(label(group))}</strong><small title="${group.memberIds.length} membre(s)">${group.memberIds.length}<span class="rights-sr"> membre(s)</span></small></button>`).join('') || '<p class="access-empty">Aucun groupe. Crée-en un pour commencer.</p>';
     }
 
     function renderRows() {
@@ -136,13 +136,15 @@ const workspaceRights = (() => {
       const group = current();
       renderList();
       find('#wgRightsDetail').hidden = !group;
+      find('#wgRightsMenu').open = false;
+      find('#wgRightsMenu').hidden = !group || group.presetKind === 'owner';
       if (!group) { draft = null; original = ''; return; }
       draft = structuredClone(group.policy);
       original = normalized(group.policy);
       const locked = frozen(group);
       find('#wgRightsDetail').dataset.locked = String(locked);
       find('#wgRightsDetail').dataset.kind = group.presetKind || 'custom';
-      for (const button of find('#wgRightsDetail').querySelectorAll('[data-rights-op]')) button.hidden = !!group.preset && (group.presetKind === 'owner' || button.dataset.rightsOp !== 'duplicate');
+      for (const button of find('#wgRightsMenu').querySelectorAll('[data-rights-op]')) button.hidden = !!group.preset && (group.presetKind === 'owner' || button.dataset.rightsOp !== 'duplicate');
       find('#wgRightsName').textContent = label(group);
       const names = users.filter(user => group.memberIds.includes(user.id)).map(user => user.username);
       find('#wgRightsMembers').textContent = names.length ? 'Membres : ' + names.join(', ') : 'Aucun membre. Attribue ce groupe à une personne dans l’onglet Comptes.';
@@ -216,10 +218,11 @@ const workspaceRights = (() => {
       if (name !== null) await structural('create', { name }, 'Groupe créé sans droits : règle ses niveaux ci-contre.');
     };
 
-    find('#wgRightsDetail').addEventListener('click', async event => {
+    find('#wgRightsMenu').addEventListener('click', async event => {
       const button = event.target.closest('[data-rights-op]');
       const group = current();
       if (!button || !group) return;
+      find('#wgRightsMenu').open = false;
       const op = button.dataset.rightsOp;
       if (op === 'rename') {
         const name = await appPrompt('Nom du groupe', group.name, { title: 'Renommer', confirmLabel: 'Enregistrer' });
@@ -232,6 +235,10 @@ const workspaceRights = (() => {
         if (await appConfirm('Supprimer le groupe « ' + group.name + ' » ?', { title: 'Supprimer le groupe', confirmLabel: 'Supprimer', danger: true })) await structural('remove', { id: group.id }, 'Groupe supprimé.');
       }
     }, { signal });
+
+    // The actions menu closes on an outside click or Escape.
+    document.addEventListener('click', event => { const menu = find('#wgRightsMenu'); if (menu && !menu.contains(event.target)) menu.open = false; }, { signal });
+    find('#wgRightsMenu').addEventListener('keydown', event => { if (event.key === 'Escape') { event.stopPropagation(); find('#wgRightsMenu').open = false; find('#wgRightsMenu summary').focus(); } }, { signal });
 
     find('#wgRightsCancel').onclick = () => {
       if (busy) return;
