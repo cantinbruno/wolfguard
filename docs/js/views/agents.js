@@ -605,9 +605,16 @@ const agentsWorkspace = (() => {
     function timelineListHTML(rows){
       const view=timelineView,agent=agents.find(row=>row.id===view.id),canManage=can('edr.manage',agent),canAck=can('edr.acknowledge',agent);
       if(!rows.length)return '<p class="agent-activity-empty">'+(view.query?'Aucun événement ne correspond à la recherche.':'Aucun événement pour ce filtre.')+'</p>';
+      // One line per event: time, title and a short summary; everything technical opens on click.
+      let day='';
       return '<ol class="agent-activity-list agent-timeline-list">'+rows.map(row=>{
-        const source=[row.provider,row.resource].filter(Boolean).join(' · '),long=(row.detail||'').length>220||(row.resource||'').length>80;
-        return '<li data-tone="'+row.tone+'">'+(row.key&&canManage?'<input type="checkbox" class="agent-row-select" data-timeline-select="'+esc(row.key)+'" '+(view.selected.has(row.key)?'checked':'')+' aria-label="Sélectionner « '+esc(row.title)+' »">':'<span class="agent-row-select"></span>')+'<i aria-hidden="true"></i><div><strong>'+esc(row.title)+'</strong>'+(source?'<small>'+esc(source.slice(0,160))+'</small>':'')+(row.detail?'<small>'+esc(row.detail.slice(0,220))+'</small>':'')+(long?'<details class="agent-row-detail"><summary>Détails complets</summary><p>'+esc(row.detail||'')+'</p>'+(row.resource?'<p><code>'+esc(row.resource)+'</code></p>':'')+'</details>':'')+'</div><span class="agent-activity-badge" data-tone="'+(row.tone==='warn'?'info':row.tone)+'">'+esc(row.badge)+'</span><time>'+esc(timestamp(row.at))+'</time>'
+        const date=new Date(row.at),label=date.toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long',year:'numeric'}),newDay=label!==day;
+        day=label;
+        const summary=String(row.detail||row.resource||'').replace(/^(Observation comportementale à examiner, sans verdict de malveillance|État signalé par le relevé de protection du poste)\.\s*/,'').slice(0,160);
+        const full=[row.detail,row.resource!==row.detail?row.resource:'',row.provider?'Source : '+row.provider:''].filter(Boolean);
+        return '<li data-tone="'+row.tone+'"'+(newDay?' data-day="'+esc(label.charAt(0).toUpperCase()+label.slice(1))+'"':'')+'>'+(row.key&&canManage?'<input type="checkbox" class="agent-row-select" data-timeline-select="'+esc(row.key)+'" '+(view.selected.has(row.key)?'checked':'')+' aria-label="Sélectionner « '+esc(row.title)+' »">':'<span class="agent-row-select"></span>')+'<i aria-hidden="true"></i><time datetime="'+date.toISOString()+'" title="'+esc(timestamp(row.at))+'">'+esc(date.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'}))+'</time>'
+          +'<details class="agent-row-detail"><summary><strong>'+esc(row.title)+'</strong><small>'+esc(summary)+'</small></summary>'+full.map(text=>'<p>'+esc(text)+'</p>').join('')+'</details>'
+          +(row.badge==='Info'?'<span></span>':'<span class="agent-activity-badge" data-tone="'+(row.tone==='warn'?'info':row.tone)+'">'+esc(row.badge)+'</span>')
           +(row.key&&(canManage||canAck)?'<details class="agent-row-menu"><summary aria-label="Actions sur cet événement">⋯</summary><div>'+(row.key&&!row.acknowledged&&canAck?'<button type="button" data-timeline-ack-one="'+esc(row.key)+'">Acquitter</button>':'')+(canManage?'<button type="button" data-timeline-delete-one="'+esc(row.key)+'">Supprimer cette ligne</button><button type="button" data-timeline-ignore="'+esc(row.key)+'" data-ignore-scope="agent">Ignorer ce type sur ce poste</button><button type="button" data-timeline-ignore="'+esc(row.key)+'" data-ignore-scope="all">Ignorer ce type sur tous les postes</button>':'')+'</div></details>':'')+'</li>';
       }).join('')+'</ol>';
     }
