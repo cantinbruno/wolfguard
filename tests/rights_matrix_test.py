@@ -7,7 +7,7 @@ def run():
     with account_ui() as (owner,context,origin,errors):
         invitation=invite(owner,'matrix-member@example.test');viewer=context().new_page();activate(viewer,invitation,'matrix-member@example.test')
         owner.locator('#wgUserInvitationClose').click()
-        owner.locator('#settings-tab-rights').click();expect(owner.locator('#wgRightsList')).to_contain_text('Aucun groupe')
+        owner.locator('#settings-tab-rights').click();expect(owner.locator('#wgRightsList')).to_contain_text('Propriétaire');expect(owner.locator('#wgRightsList')).to_contain_text('Par défaut')
         assert owner.locator('#settings-tab-groups').count()==0
         # One group: name it, set two sections, nothing is saved until the button; leaving asks first.
         owner.locator('#wgRightsNewGroup').click();owner.locator('.app-dialog-input').fill('Support');owner.locator('.app-dialog-submit').click()
@@ -30,7 +30,7 @@ def run():
         # Comptes: exactly one group per person, no effective-rights block.
         owner.locator('#settings-tab-users').click()
         row=owner.locator('[data-user-row]').filter(has_text='matrix-member@example.test');select=row.locator('select.accounts-group-select')
-        expect(select.locator('option')).to_have_count(4)  # no group yet, administrator, Support, Autre
+        expect(select.locator('option')).to_have_count(5)  # no group yet, administrator, default, Support, Autre
         assert select.input_value()==''
         expect(owner.locator('#settings-users')).not_to_contain_text('Droits effectifs')
         select.select_option(label='Support');owner.locator('.app-dialog-submit').click()

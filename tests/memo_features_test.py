@@ -39,8 +39,12 @@ def run():
                 page.evaluate("state.item=null;state.folder=null;renderWorkspace()")
                 with page.expect_file_chooser() as chooser:page.get_by_role('button',name='Importer un fichier Markdown ou texte').click()
                 chooser.value.set_files(str(file))
-            page.wait_for_function("async()=>(await all('items')).some(item=>item.title==='Plan PRA nocturne')",timeout=10000)
-            imported=page.evaluate("async()=>(await all('items')).find(item=>item.title==='Plan PRA nocturne')")
+            # wait_for_function does not await an async predicate (a promise is always truthy): poll instead.
+            imported=None
+            for _ in range(50):
+                imported=page.evaluate("async()=>(await all('items')).find(item=>item.title==='Plan PRA nocturne')||null")
+                if imported:break
+                page.wait_for_timeout(200)
             assert '<h1>Plan PRA nocturne</h1>' in imported['content'] and '<strong>une</strong>' in imported['content'] and '<li>API</li>' in imported['content'],imported['content']
             # enregistrer comme modèle
             page.evaluate("openItem('m-export')");page.get_by_role('button',name='Enregistrer comme modèle').click()

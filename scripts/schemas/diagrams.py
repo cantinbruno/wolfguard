@@ -53,7 +53,7 @@ def connexion():
     c = Canvas(2000, 1500, "Connexion et session", "Du lien privé jusqu'à l'espace ouvert, puis la vie de la session. Séquence des échanges entre le navigateur, GitHub Pages, l'API et la base.")
     bottom = c.sequence([('n', 'Navigateur', 260), ('p', 'GitHub Pages', 700), ('a', 'API Worker', 1200), ('d', 'Base D1', 1700)], [
         ('frame', '1 · Garde du lien privé', 0),
-        ('msg', 'n', 'p', 'GET wolfguard.wavetools.fr/?access=… (page chiffrée)', {'tone': 'blue'}),
+        ('msg', 'n', 'p', 'GET wolfguard.wavetools.fr/#access=… (clé jamais envoyée)', {'tone': 'blue'}),
         ('msg', 'p', 'n', 'HTML + scripts à empreinte SRI sha384', {'dashed': True, 'tone': 'blue'}),
         ('msg', 'n', 'a', 'POST /api/entry : clé du lien privé', {'tone': 'blue'}),
         ('msg', 'a', 'd', 'compare avec ENTRY_LINK_HASH, essais par IP', {'tone': 'amber'}),
@@ -132,7 +132,7 @@ def distance():
         ('end', '', ''),
         ('gap', 0.3),
         ('frame', 'Session (20 minutes)', 0),
-        ('msg', 'g', 'a', 'bureau : échange toutes les 32 ms · terminal et fichiers : 0,5 s', {'tone': 'green'}),
+        ('msg', 'g', 'a', 'bureau : 4 échanges/s au plus (1/s au repos) · terminal et fichiers : 0,5 s', {'tone': 'green'}),
         ('msg', 'a', 'n', 'flux vers l\'administrateur', {'dashed': True, 'tone': 'blue'}),
         ('msg', 'n', 'a', 'clavier, souris, commandes (événements contrôlés)', {'tone': 'blue'}),
         ('msg', 'a', 'g', 'relais vers le poste', {'dashed': True, 'tone': 'green'}),
@@ -145,7 +145,7 @@ def distance():
 
 
 def rythme():
-    c = Canvas(2000, 1180, "Rythme des agents", "Le serveur fixe le rythme de chaque poste selon la taille du parc : 4,5 secondes par poste, entre 30 secondes et 15 minutes. À chaque cycle, deux contacts : les consignes et le relevé de protection.")
+    c = Canvas(2000, 1180, "Rythme des agents", "Le serveur fixe le rythme de chaque poste selon la taille du parc : 4,5 secondes par poste, entre 30 secondes et 15 minutes. Le relevé de protection, plus lourd, part toutes les 5 minutes au repos.")
     # graphique : intervalle selon le nombre de postes
     gx0, gx1, gy0, gy1 = 160, 1180, 220, 700
     c.label(48, 180, 'Intervalle entre deux contacts, selon le nombre de postes', 24, INK, True)
@@ -166,14 +166,14 @@ def rythme():
     c.add(f'<circle cx="{GX(3)}" cy="{GY(30)}" r="11" fill="#c27803" stroke="#fff" stroke-width="3"/>')
     c.label(GX(3) + 22, GY(30) - 18, 'aujourd\'hui : 3 postes → un cycle toutes les 30 s', 18, INK, True)
     c.label(GX(200) - 6, GY(900) - 16, '200 postes → 15 min', 17, INK, True, 'end')
-    c.note(1240, 220, 710, ['**Budget fixe.** Le parc fait à peu près le même', 'nombre de cycles par jour, quelle que soit sa taille.', 'Mais chaque cycle compte deux contacts', '(consignes + relevé de protection) : environ', '38 000 requêtes par jour, plus du tiers du quota', 'gratuit de 100 000.'], 'amber', 17)
+    c.note(1240, 220, 710, ['**Budget fixe.** Le parc fait à peu près le même', 'nombre de contacts par jour, quelle que soit sa taille :', 'environ 19 000 au plus, plus un relevé de', 'protection toutes les 5 minutes par poste au repos', '(tout de suite si une action l\'attend).', '« Vu à l\'instant » n\'est écrit qu\'une fois toutes les 2 min.'], 'amber', 17)
     c.note(1240, 470, 710, ['**En ligne** = contact reçu depuis moins de 16 minutes.', 'Une action demandée depuis le site part au cycle', 'suivant : 30 secondes aujourd\'hui, jusqu\'à', '15 minutes avec 200 postes.'], 'blue', 17)
     # rythmes pendant le travail
     c.label(48, 800, 'Pendant un travail, le rythme accélère', 24, INK, True)
-    rows = [('Au repos', '30 s à 15 min selon le parc', 'green'), ('Scan en cours', 'un contact toutes les 2 à 4 s', 'blue'), ('Terminal, fichiers', 'navigateur : toutes les 0,5 s', 'violet'), ('Bureau à distance', 'agent : 32 ms · navigateur : 40 ms', 'red')]
+    rows = [('Au repos', '30 s à 15 min selon le parc', 'green'), ('Scan en cours', 'un contact toutes les 2 à 4 s', 'blue'), ('Terminal, fichiers', 'navigateur : toutes les 0,5 s', 'violet'), ('Bureau à distance', '4 images/s au plus, 1/s si rien ne bouge', 'red')]
     for i, (title, sub, tone) in enumerate(rows):
         c.box(48 + i * 480, 840, 440, 130, title, [sub], tone, 18, 21)
-    c.note(48, 1010, 1900, ['**Point d\'attention :** une prise en main du bureau de 20 minutes peut consommer à elle seule une grande partie du quota du jour (requêtes et lignes écrites), car chaque image du bureau passe par la base.'], 'red', 18)
+    c.note(48, 1010, 1900, ['**Prise en main :** une image n\'est envoyée que si l\'écran a changé, au plus 4 par seconde. Une session reste coûteuse : un avertissement s\'affiche si le quota du jour dépasse 70 %.'], 'red', 18)
     return c
 
 
@@ -331,7 +331,7 @@ def donnees():
 def limites():
     c = Canvas(2000, 1380, "Hébergement gratuit : budget et limites", "Cloudflare gratuit impose des plafonds. Ce schéma montre ce que consomme chaque acteur, et la chaîne d'une coupure.")
     c.label(48, 170, 'Requêtes par jour (plafond 100 000)', 26, INK, True)
-    items = [('3 postes au repos (2 contacts / 30 s)', 17280, 'green'), ('1 navigateur ouvert 24 h (vérif. + présence)', 12096, 'blue'), ('page Postes ouverte 24 h (≈ 4 appels / 10 s)', 34560, 'amber'), ('1 prise en main du bureau de 20 min (estimé)', 24000, 'red')]
+    items = [('3 postes au repos (contact 30 s + relevé 5 min)', 9504, 'green'), ('1 navigateur ouvert 24 h (vérif. + présence)', 12096, 'blue'), ('page Postes visible 24 h (≈ 4 appels / 30 s)', 11520, 'amber'), ('1 prise en main du bureau de 20 min (estimé)', 6000, 'red')]
     y = 220
     for label, n, tone in items:
         col = TONES[tone][0]
@@ -341,7 +341,7 @@ def limites():
         c.add(f'<rect x="700" y="{y}" width="{w}" height="36" rx="18" fill="{col}"/>')
         c.label(1720, y + 26, f'{n:,}'.replace(',', ' '), 21, INK, True)
         y += 62
-    c.note(48, 482, 1900, ['**Rythme adaptatif :** 4,5 s par poste, entre 30 s et 15 min, deux contacts par cycle. Le contrôle de version « ?have= » rend les vérifications du navigateur presque gratuites en calcul, mais chaque appel compte dans le quota.'], 'blue', 18)
+    c.note(48, 482, 1900, ['**Rythme adaptatif :** 4,5 s par poste, entre 30 s et 15 min ; relevé de protection toutes les 5 min au repos. Une page Postes cachée n\'interroge plus le serveur. Routes publiques limitées à 30 appels par minute et par adresse.'], 'blue', 18)
     # chaîne de coupure
     c.label(48, 600, 'Chaîne d\'une coupure (message « Connexion au stockage partagé impossible »)', 26, INK, True)
     steps = [('Enregistrement lourd', 'le coffre (3,5 Mo) est\nrelu, filtré, rechiffré', 'amber'), ('Calcul trop long', 'dépasse le plafond\nCPU du plan gratuit', 'red'), ('503 exceededCpu', 'Cloudflare coupe la\nrequête sans en-têtes', 'red'), ('Navigateur', 'erreur réseau →\nmessage d\'erreur', 'blue'), ('Retour à la normale', 'attendre ≈ 1 minute\npuis réessayer', 'green')]

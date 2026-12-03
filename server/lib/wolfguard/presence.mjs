@@ -1,5 +1,6 @@
-// Agents contact the server every 15 minutes (a few seconds apart only while they work), so
-// "online" means "reached the server recently", and queued work waits for the next contact.
+// Agents contact the server at the rhythm below (a few seconds apart only while they work) and send their heavier
+// protection report every 5 minutes at rest; "online" means "reached the server recently", and queued work waits for
+// the next contact (a waiting protection action wakes the report at once).
 export const AGENT_POLL_MS = 15 * 60 * 1000;
 // The server tells each agent how often to come back. A small fleet is polled often, so the site is nearly live;
 // the interval grows with the fleet so that the free D1 and Workers limits (100,000 writes and requests a day)

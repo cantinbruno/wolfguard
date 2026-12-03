@@ -63,7 +63,7 @@ def run():
             assert page.evaluate("async()=>(await all('items')).filter(item=>['memo','procedure','personal','command','report','template'].includes(item.type)&&!item.deletedAt&&('sources'in item||'references'in item)).length")==0
             assert page.evaluate("async()=>buildMemoCitationCleanup({items:await all('items')}).operations.length")==0
             assert not page.evaluate("async()=>!!(await get('items','tech-netsec-v3-report-stp-guard'))")
-            assert page.locator('.workspace-section-button').count()==4
+            assert page.locator('.workspace-section-button').count()==5
             expect(page.locator('.workspace-section-button[data-section=vault]')).to_have_count(1)
             assert page.locator('#richEditor').count()==0
             print('PASS: interface originale, navigation originale, bibliotheque complete fournie')
