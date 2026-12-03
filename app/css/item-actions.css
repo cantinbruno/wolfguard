@@ -76,20 +76,6 @@
   flex-shrink: 0
 }
 
-.command-sheet-row {
-  grid-template-columns: minmax(0, .95fr) minmax(0, 1.05fr) 128px !important
-}
-
-.command-sheet-command code {
-  min-width: 0;
-  overflow-wrap: anywhere
-}
-
-.command-hero pre {
-  padding-right: 0;
-  padding-top: 0
-}
-
 .is-list .workspace-catalog-item {
   grid-template-columns: minmax(140px, 1fr) minmax(0, 1.2fr) minmax(90px, .7fr) 114px
 }
@@ -106,27 +92,6 @@
   height: 32px
 }
 
-.protocol-card .item-action-button.primary {
-  background: var(--protocol);
-  border-color: var(--protocol);
-  color: #211a08
-}
-
-.protocol-card .item-action-button.item-delete-btn {
-  background: #2a171b;
-  border-color: #553039;
-  color: #ff9aa4
-}
-
-.protocol-card .item-action-button.item-delete-btn:hover {
-  background: #3a1d23;
-  border-color: #78424d
-}
-
-.protocol-table col:nth-child(5) {
-  width: 128px
-}
-
 @container workspace-pane (max-width:600px) {
   .is-list .workspace-catalog-item {
     grid-template-columns: minmax(0, 1fr)
@@ -138,17 +103,9 @@
   }
 }
 
-@container protocol-pane (max-width:760px) {
-  .protocol-table tr {
-    grid-template-columns: 52px minmax(0, 1fr) 104px
-  }
-}
 
-@media(max-width:900px) {
-  .command-sheet-row {
-    grid-template-columns: minmax(0, 1fr) 128px !important
-  }
-}
+
+
 
 @media(max-width:760px) {
   .is-list .workspace-catalog-item {
@@ -158,10 +115,6 @@
   .is-list .workspace-item-actions {
     grid-column: 1;
     grid-row: auto
-  }
-
-  .protocol-table tr {
-    grid-template-columns: 52px minmax(0, 1fr) 104px
   }
 }
 

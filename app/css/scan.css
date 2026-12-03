@@ -564,11 +564,6 @@
   color: #9cd7bd
 }
 
-.scan-state.is-closed {
-  background: #322728;
-  color: #dbb4af
-}
-
 .scan-state.is-no-response {
   background: #352d1c;
   color: #d8c18b
@@ -580,24 +575,9 @@
   color: #d9b2d0
 }
 
-.scan-state.is-observed {
-  background: #1a2e48;
-  color: #aacbea
-}
-
 .scan-state.is-listening {
   background: #16342e;
   color: #9cd7bd
-}
-
-.scan-state.is-bound {
-  background: #16313b;
-  color: #9dced9
-}
-
-.scan-state.is-connection {
-  background: #2a2944;
-  color: #c5bce9
 }
 
 .scan-table.is-passive {
@@ -1598,13 +1578,7 @@
     flex-basis: 100%
   }
 }
-.wgscan-history-panel{display:grid;gap:8px}
-.wgscan-history-row{display:flex;align-items:center;gap:12px;padding:11px 14px;border:1px solid var(--ui-border);border-radius:10px;background:var(--ui-sidebar);color:var(--ui-text);cursor:pointer;text-align:left}
-.wgscan-history-row:hover{border-color:var(--ui-accent)}
-.wgscan-history-row strong{font-size:.75rem}
-.wgscan-history-row small{margin-left:auto;color:var(--ui-muted);font-size:.75rem}
-.wgscan-history-row .wgscan-badge{flex:none}
-@media(max-width:600px){.wgscan-history-row{flex-wrap:wrap}}
+
 /* Radial network map */
 .wgscan-net-ring{fill:none;stroke:currentColor;stroke-opacity:.12;stroke-dasharray:4 7}
 .wgscan-net-background circle:last-of-type{}
@@ -1615,15 +1589,7 @@
 .wgscan-net-node-label{font-size:.75rem;fill:var(--ui-muted);font-family:ui-monospace,monospace}
 .wgscan-network-node circle{transition:stroke-width .15s ease}
 .wgscan-network-node:hover circle{stroke-width:3}
-.wgscan-metrics article{border-radius:14px}
-.wgscan-metrics strong{font-size:1.625rem;letter-spacing:-.5px}
-.wgscan-metrics article:nth-child(1){border-left:3px solid #7fb5e8}
-.wgscan-metrics article:nth-child(2){border-left:3px solid #9de3c4}
-.wgscan-metrics article:nth-child(3){border-left:3px solid #efcd9a}
-.wgscan-metrics article:nth-child(4){border-left:3px solid #e0a76a}
 .wgscan-badge{font-variant-numeric:tabular-nums}
-.wgscan-table-wrap table tbody tr:hover{background:color-mix(in srgb,var(--ui-accent) 6%,transparent)}
-.wgscan-table-wrap td code{font-size:.75rem}
 .certfr-recap{display:flex;gap:8px;margin:12px 0}
 .certfr-recap-head{display:flex;gap:8px;flex-wrap:wrap}
 .certfr-pill{display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:999px;border:1px solid var(--ui-border);background:var(--ui-page);font-size:.75rem}

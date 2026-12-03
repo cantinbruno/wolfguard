@@ -36,33 +36,6 @@
   font-size: .75rem;
 }
 
-.connection-steps {
-  display: grid;
-  gap: 9px;
-  margin: 18px 0;
-}
-
-.connection-step {
-  display: grid;
-  grid-template-columns: 26px 1fr;
-  gap: 10px;
-  align-items: start;
-  padding: 10px 12px;
-  border: 1px solid #263142;
-  border-radius: 10px;
-  background: #0e141d;
-}
-
-.connection-step b {
-  display: grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  background: #1c2a3e;
-  font-size: .75rem;
-}
-
 .connection-status {
   margin-top: 12px;
   min-height: 18px;
@@ -190,20 +163,6 @@ body::after {
   box-shadow: 0 24px 80px rgba(0, 0, 0, .34);
 }
 
-.connection-badge {
-  width: 56px;
-  height: 56px;
-  display: grid;
-  place-items: center;
-  border-radius: 16px;
-  background: linear-gradient(135deg, #4c73ff, #6bd7ff);
-  color: white;
-  font-weight: 900;
-  letter-spacing: .04em;
-  margin-bottom: 16px;
-  box-shadow: 0 10px 30px rgba(76, 115, 255, .25);
-}
-
 .connection-card h1 {
   margin: 0 0 8px;
   font-size: 1.75rem;
@@ -215,13 +174,6 @@ body::after {
   color: #afbdd0;
   line-height: 1.6;
   font-size: .8125rem;
-}
-
-.connection-note {
-  margin-top: 12px;
-  color: #7fd0a8;
-  font-size: .75rem;
-  letter-spacing: .01em;
 }
 
 .connection-status {
@@ -319,11 +271,6 @@ body::after {
     radial-gradient(circle at center, rgba(88, 208, 255, .09), transparent 60%);
   background-size: 40px 40px, 40px 40px, 100% 100%;
   opacity: .52;
-}
-
-/* V4.2.4 - Gate cleanup / visible background / working button */
-.connection-badge {
-  display: none !important
 }
 
 html,
@@ -432,12 +379,6 @@ body {
   color: #b7c4d5 !important;
   font-size: .875rem !important;
   line-height: 1.65 !important;
-}
-
-.connection-note {
-  margin-top: 14px !important;
-  color: #87d9ac !important;
-  font-size: .75rem !important;
 }
 
 .connection-actions {

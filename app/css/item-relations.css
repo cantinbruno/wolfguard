@@ -141,15 +141,6 @@
   grid-column: 1/-1
 }
 
-.template-preview>.item-relations {
-  max-width: 1000px;
-  margin: 24px auto 0
-}
-
-.template-preview:has(>.item-relations) {
-  display: block
-}
-
 .memo-paper .item-related-link,
 .procedure-document .item-related-link,
 .paper .item-related-link {

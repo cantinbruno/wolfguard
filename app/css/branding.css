@@ -52,30 +52,6 @@
   scrollbar-width: thin
 }
 
-.dashboard-head {
-  justify-content: flex-start;
-  gap: 0
-}
-
-.dashboard-head img {
-  display: none !important
-}
-
-.dashboard-heading {
-  min-width: 0
-}
-
-.dashboard-heading h1 {
-  font-size: 1.375rem;
-  line-height: 1.3;
-  overflow-wrap: anywhere
-}
-
-.dashboard-heading p {
-  font-size: .75rem;
-  overflow-wrap: anywhere
-}
-
 .settings-title-logo.wolf-logo {
   --brand-mark-size: 40px;
   display: none !important;

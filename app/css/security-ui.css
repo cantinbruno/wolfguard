@@ -197,23 +197,7 @@
 #agentToolHost .wgscan[data-layout] .scan-setup-heading h2 { font-size: 1rem; }
 #agentToolHost .wgscan[data-layout] .scan-setup .wgscan-field input { min-height: 42px; font-size: .875rem; }
 #agentToolHost .remote-connect { padding: 20px; border-radius: 10px; background: var(--ui-surface); }
-#agentToolHost > .edr-workspace { max-width: 1120px; margin: 0 auto; border: 0; background: transparent; }
-#agentToolHost .edr-metrics { gap: 0; margin: 12px 0 18px; border: 1px solid var(--security-line); border-radius: 10px; overflow: hidden; background: var(--ui-surface); }
-#agentToolHost .edr-metrics article { gap: 8px; padding: 16px 18px; border: 0; border-radius: 0; box-shadow: none; background: transparent; }
-#agentToolHost .edr-metrics article + article { border-left: 1px solid var(--security-line); }
-#agentToolHost .edr-metrics strong { font-size: 1.5625rem; letter-spacing: -.5px; color: var(--ui-text); }
-#agentToolHost .edr-detail { background: transparent; }
-#agentToolHost .edr-detail-heading h2 { margin: 6px 0 16px; font-size: 1.3125rem; }
-#agentToolHost .edr-checks { gap: 0; border: 1px solid var(--security-line); border-radius: 9px; overflow: hidden; background: var(--ui-surface); }
-#agentToolHost .edr-checks > div { padding: 14px 16px; border: 0; border-radius: 0; background: transparent; }
-#agentToolHost .edr-checks > div:nth-child(even) { border-left: 1px solid var(--security-line); }
-#agentToolHost .edr-checks > div:nth-child(n+3) { border-top: 1px solid var(--security-line); }
-#agentToolHost .edr-policy { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px 24px; padding: 20px 0; border: 0; border-top: 1px solid var(--security-line); border-bottom: 1px solid var(--security-line); border-radius: 0; }
 #agentToolHost .edr-policy > :is(h3, p) { grid-column: 1 / -1; }
-#agentToolHost .edr-policy > label:not(.edr-checkbox) { grid-column: 1 / -1; max-width: 600px; }
-#agentToolHost #edrPolicySave { grid-column: 1 / -1; justify-self: start; padding: 9px 16px; border-color: var(--ui-border); background: var(--ui-raised); color: var(--ui-text); }
-#agentToolHost .edr-post-actions { flex-wrap: wrap; gap: 10px; }
-#agentToolHost .edr-events-heading { margin-top: 24px; }
 
 /* One security policy, with a shared list of machines. */
 .users-manager .permission-matrix { gap: 0; }
@@ -230,10 +214,8 @@
 .permission-agent-scope { padding-top: 16px; border-top: 1px solid var(--ui-border); }
 .permission-agent-scope h6 { margin: 0; font-size: .75rem; font-weight: 600; }
 .permission-agent-scope > p { margin: 6px 0 12px; }
-.permission-security .permission-agent-modes { display: flex; flex-wrap: wrap; gap: 10px 20px; }
 .users-manager .permission-editor .permission-security .permission-agent-modes label,
 .users-manager .permission-editor .permission-security .permission-agent-list label { display: flex; align-items: center; gap: 9px; margin: 0; min-height: 36px; font-size: .75rem; line-height: 1.5; cursor: pointer; }
-.permission-agent-modes label { white-space: nowrap; }
 #wgPermissionForm .permission-security input:is([type=radio], [type=checkbox]) { flex: none; width: 16px; height: 16px; min-width: 16px; margin: 0; padding: 0; accent-color: #a6cbea; }
 .permission-security input:focus-visible, .permission-security summary:focus-visible { outline: 2px solid #a6cbea; outline-offset: 3px; }
 .permission-agent-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 18px; max-height: 190px; overflow: auto; margin: 10px 0; padding: 10px 12px; border: 1px solid var(--ui-border); border-radius: 7px; scrollbar-width: thin; }
@@ -262,10 +244,6 @@
   .agents-modal .agent-manager-machine-row { gap: 8px; padding: 12px; }
   .agents-modal .agent-manager-machine-details dl { gap: 12px; }
   #agentToolHost { padding: 18px; }
-  #agentToolHost .edr-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  #agentToolHost .edr-metrics article { padding: 14px; }
-  #agentToolHost .edr-metrics article:nth-child(odd) { border-left: 0; }
-  #agentToolHost .edr-metrics article:nth-child(n+3) { border-top: 1px solid var(--security-line); }
 }
 @media (max-width: 440px) {
   .users-manager .permission-row-levels button { padding: 7px 5px; font-size: .75rem; }
@@ -290,5 +268,4 @@
   #agentToolHost .scan-setup-heading { padding: 18px 16px 0; }
   #agentToolHost .scan-setup-fields { padding: 18px 16px; }
   #agentToolHost .scan-setup-footer { padding: 16px; }
-  #agentToolHost .edr-policy { grid-template-columns: minmax(0, 1fr); }
 }

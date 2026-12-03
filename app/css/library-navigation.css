@@ -310,20 +310,6 @@
   display: none !important
 }
 
-.library-navigation .protocol-families {
-  padding: 10px 8px
-}
-
-.library-navigation .protocol-family-filter {
-  padding-left: 8px;
-  padding-right: 8px
-}
-
-.library-navigation .protocol-family-filter:focus-visible {
-  outline: 2px solid var(--section-accent);
-  outline-offset: -2px
-}
-
 .settings-sidebar {
   --section-accent: var(--settings-accent);
   --muted: var(--ui-muted);

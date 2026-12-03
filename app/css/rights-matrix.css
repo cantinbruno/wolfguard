@@ -1,6 +1,5 @@
 /* Écran « Droits » : liste des groupes à gauche, niveaux par section à droite. */
 .rights-manager{--rights-line:var(--ui-border,#2c4056);padding-bottom:12px}
-.users-manager .link-button{background:none;border:0;padding:0;color:var(--users-accent,#adc8e8);text-decoration:underline;cursor:pointer;font:inherit}
 .rights-layout{display:grid;grid-template-columns:minmax(190px,26%) minmax(0,1fr);gap:18px;align-items:start;min-width:0}
 .rights-groups{position:sticky;top:0;min-width:0}
 .rights-groups{border:1px solid var(--rights-line);border-radius:12px;background:var(--ui-sidebar,#101c2b)}
@@ -30,8 +29,6 @@
 .rights-legend{display:flex;flex-wrap:wrap;gap:8px 16px;margin:14px 0 8px;font-size:.75rem;color:var(--ui-muted,#8793a8)}
 .rights-legend span::before{content:'';display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;background:#6b7a90}
 .rights-legend [data-level=read]::before{background:#5f87b3}.rights-legend [data-level=write]::before{background:#3ecf8e}
-.rights-bulk{display:flex;align-items:center;gap:10px;font-size:.75rem;color:var(--ui-muted,#8793a8);margin-bottom:6px}
-.rights-bulk select{padding:6px 8px;border:1px solid var(--rights-line);border-radius:7px;background:var(--ui-page,#0b1420);color:var(--ui-text,#e6edf6);font:inherit;font-size:.8125rem}
 .rights-rows{display:grid}
 .rights-band{margin:18px 0 4px;padding:8px 0 0;font-size:.75rem;text-transform:uppercase;letter-spacing:.05em;color:var(--ui-muted,#8793a8);border-top:3px solid var(--workspace-library,#9edcff)}
 .rights-band[data-kind="Sécurité"],.rights-band[data-kind="Postes"]{border-top-color:var(--workspace-edr,#f3dc78);color:var(--workspace-edr,#f3dc78)}

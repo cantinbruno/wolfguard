@@ -355,8 +355,6 @@
 .catalog-vault .is-grid .vault-catalog-values:empty{display:none}
 .vault-catalog-value{font-size:.75rem}
 .vault-catalog-value span{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ui-muted)}
-.catalog-vault .vault-catalog-copy{flex:none;min-height:26px;padding:3px 6px;font-size:.75rem;line-height:18px;color:var(--ui-muted);background:transparent;border-color:transparent;border-radius:4px}
-.catalog-vault .vault-catalog-copy:hover:enabled{color:var(--section-accent);background:var(--ui-raised);border-color:var(--ui-border)}
 .catalog-vault .is-list .workspace-catalog-item{padding-block:12px}
 
 /* Copy icons beside the name, identifier and address: same size, same alignment, always readable. */

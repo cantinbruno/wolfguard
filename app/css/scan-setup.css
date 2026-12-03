@@ -12,7 +12,6 @@
 .wgscan[data-phase="ready"] .scan-report-strip { display: none; }
 .wgscan:is([data-phase="results"], [data-phase="loading"]) .scan-setup { display: none; }
 .wgscan[data-phase="results"] .wgscan-heading { max-width: none; }
-.wgscan[data-layout] #wgScanNew { min-height: 40px; font-size: .8125rem; padding: 9px 14px; }
 .wgscan #wgScanCancel { margin-top: 8px; font-size: .8125rem; }
 .wgscan .scan-setup {
   max-width: 900px;
@@ -61,7 +60,6 @@
 .wgscan[data-layout] .scan-setup #wgScanAgentHost #wgAgentStop { min-height: 40px; font-size: .75rem; }
 .wgscan[data-layout] .scan-setup #wgScanAgentHost :is(#wgAgentStatus, #wgAgentLaunchHint, #wgAgentProgress, .wgscan-agent-history) { grid-column: 1/-1; grid-row: auto; justify-self: stretch; margin: 0; padding: 0; border: 0; font-size: .75rem; line-height: 1.7; }
 .wgscan[data-layout] .scan-setup #wgScanAgentHost .scan-launch-hint { color: var(--ws-muted); }
-.wgscan[data-layout] .scan-setup #wgScanAgentHost .wgscan-agent-history summary { font-size: .75rem; }
 .wgscan:is([data-phase="loading"], [data-phase="error"]) .scan-output { max-width: 900px; margin: 0 auto; }
 .wgscan:is([data-phase="loading"], [data-phase="error"]) .scan-review-layout { display: block; }
 .wgscan:is([data-phase="loading"], [data-phase="error"]) .scan-review-summary { display: none; }
