@@ -8,7 +8,10 @@ function captureActivation(){
   const match=/^#activate=([a-f0-9]{64})$/.exec(location.hash);
   if(match){activation=match[1];history.replaceState(null,'',location.pathname+location.search);}
 }
-if(enabled){const match=/^#account=([a-f0-9]{64})$/.exec(location.hash);if(match){accountTicket=match[1];history.replaceState(null,'',location.pathname+location.search);}captureActivation();window.addEventListener('hashchange',captureActivation);}
+// The private-link key lives in the fragment (#access=…); an invitation adds &account=…. The ticket is taken and
+// removed from the address, the key stays so that a reload still opens the private entry.
+const linkKey=/^#access=([a-f0-9]{64})/.exec(globalThis.location?.hash||'')?.[1]||/^\?access=([a-f0-9]{64})$/.exec(globalThis.location?.search||'')?.[1]||'';
+if(enabled){const match=/^#(?:access=[a-f0-9]{64}&)?account=([a-f0-9]{64})$/.exec(location.hash);if(match){accountTicket=match[1];history.replaceState(null,'',location.pathname+location.search+(linkKey&&!location.search?'#access='+linkKey:''));}captureActivation();window.addEventListener('hashchange',captureActivation);}
 export const isInitialized = () => initialized;
 export const canActivate = () => !!activation;
 export const hasSession = () => !!token;
@@ -64,7 +67,7 @@ async function request(path,{method='GET',body,headers={},anonymous=false,signal
 // It travels in the JSON body: no extra header means no CORS difference with an
 // API that has not been updated yet, which simply ignores the field.
 const ENTRY_ROUTES=new Set(['login','setup','account/inspect','account/complete']);
-const entryKey=()=>/^\?access=([a-f0-9]{64})$/.exec(globalThis.location?.search||'')?.[1];
+const entryKey=()=>/^#access=([a-f0-9]{64})/.exec(globalThis.location?.hash||'')?.[1]||/^\?access=([a-f0-9]{64})$/.exec(globalThis.location?.search||'')?.[1]||linkKey||undefined;
 const post = async(path,value,options={}) => (await request(path,{...options,method:'POST',body:JSON.stringify(options.anonymous&&ENTRY_ROUTES.has(path)&&entryKey()?{...value,entry:entryKey()}:value),headers:{'Content-Type':'application/json',...options.headers}})).data;
 export async function status(){const {data}=await request('status',{anonymous:true});initialized=!!data.initialized;return initialized;}
 function acceptIdentity(data){

@@ -34,7 +34,7 @@ const workspaceUsers=(()=>{
       try{return await appConfirm('Quitter la saisie du compte sans l’enregistrer ?',{title:'Modifications en cours',confirmLabel:'Quitter sans enregistrer'});}finally{confirming=false;}
     };
     function showInvitation(invitation,username){
-      const url=new URL(location.href);url.hash='account='+invitation.ticket;find('#wgUserInvitationLink').value=url.href;invitation.ticket='';
+      const url=new URL(location.href),key=/^#access=([a-f0-9]{64})/.exec(url.hash)?.[1]||url.searchParams.get('access');if(url.searchParams.has('access'))url.searchParams.delete('access');url.hash=(key?'access='+key+'&':'')+'account='+invitation.ticket;find('#wgUserInvitationLink').value=url.href;invitation.ticket='';
       find('#wgUserInvitationEmail').href='mailto:'+encodeURIComponent(username||'')+'?subject='+encodeURIComponent('Votre accès WolfGuard')+'&body='+encodeURIComponent('Voici votre lien personnel WolfGuard :\n'+url.href+'\nValable 24 h, une seule utilisation.\n');
       find('#wgUserInvitationHelp').textContent='Valable jusqu’au '+date(invitation.expiresAt)+'.';
       find('#wgUserInvitationEmail').hidden=!username;find('#wgUserInvitation').dataset.invitationId=invitation.id||'';find('#wgUserInvitation').hidden=false;find('#wgUserInvitation').scrollIntoView({block:'nearest'});find('#wgUserInvitationCopy').focus();
