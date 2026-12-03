@@ -70,6 +70,8 @@ window.websiteWorkspace = (() => {
     menu: '<path d="M4 6h16M4 12h16M4 18h10"/>', image: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m21 16-5-5-8 8"/>',
     seo: '<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3M8 11h6M11 8v6"/>', rocket: '<path d="M5 15c-1.5 1-2 4-2 6 2 0 5-.5 6-2M12 15l-3-3a15 15 0 0 1 11-9 15 15 0 0 1-9 11Z"/><circle cx="15" cy="9" r="1.2"/>',
     clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>', plug: '<path d="M12 22v-5M9 8V2M15 8V2M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/>',
+    desktop: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>', tablet: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M11 18h2"/>', mobile: '<rect x="7" y="3" width="10" height="18" rx="2"/><path d="M11 18h2"/>',
+    layers: '<path d="m12 3 9 5-9 5-9-5Z"/><path d="m3 13 9 5 9-5"/>', sliders: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>', chart: '<path d="M4 20h16M7 20v-7M12 20V5M17 20v-10"/>',
     plus: '<path d="M12 5v14M5 12h14"/>', x: '<path d="M18 6 6 18M6 6l12 12"/>', trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/>',
     up: '<path d="m6 15 6-6 6 6"/>', down: '<path d="m6 9 6 6 6-6"/>', external: '<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
     undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>', upload: '<path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/>',
@@ -954,18 +956,19 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
   }
   const dropPreviews = () => { st.previewKey++; $('#websiteSiteFrame')?.removeAttribute('srcdoc'); };
 
-  function studioHTML() {
+  function studioBarHTML() {
     const pages = pagePaths();
-    if (!pages.length) return '<p class="wb-muted wb-pad">Chargement du site…</p>';
+    if (!pages.length) return '';
     if (!pages.includes(st.page)) st.page = pages.includes('index.html') ? 'index.html' : pages[0];
-    const devices = [['desktop', 'Ordinateur'], ['tablet', 'Tablette'], ['mobile', 'Mobile']].map(([id, label]) => `<button type="button" class="wb-btn wb-small" data-device="${id}" aria-pressed="${st.device === id}">${label}</button>`).join('');
-    const options = pageOptions();
-    const tabs = [['element', 'Élément', 'zap'], ['plan', 'Plan', 'menu'], ['texts', 'Textes', 'type'], ['menu', 'Menu', 'menu'], ['settings', 'Page', 'page']];
-    return `<div class="wb-studio"><section class="wb-previewcol"><div class="wb-studiobar"><select id="websitePreviewPage" aria-label="Page affichée">${options}</select>
+    const devices = [['desktop', 'Ordinateur', 'desktop'], ['tablet', 'Tablette', 'tablet'], ['mobile', 'Mobile', 'mobile']].map(([id, label, icon]) => `<button type="button" data-device="${id}" title="${label}" aria-label="${label}" aria-pressed="${st.device === id}">${ic(icon)}</button>`).join('');
+    return `<div class="wb-studiobar"><select id="websitePreviewPage" aria-label="Page affichée">${pageOptions()}</select>
       <span class="wb-devices" role="group" aria-label="Taille de l’aperçu">${devices}</span>
-      <span class="wb-tools"><button type="button" class="wb-btn wb-small wb-icon" data-act="undo-page" title="Annuler" aria-label="Annuler" ${canUndo() && !readOnlyEditing() ? '' : 'disabled'}>${ic('undo')}</button><button type="button" class="wb-btn wb-small wb-icon wb-flip" data-act="redo-page" title="Rétablir" aria-label="Rétablir" ${canRedo() && !readOnlyEditing() ? '' : 'disabled'}>${ic('undo')}</button></span></div>
-      <section class="wb-previewpane wb-bigpreview" data-device="${st.device}"><p id="websitePreviewState" class="wb-previewstate">Préparation de l’aperçu…</p><iframe id="websiteSiteFrame" title="Aperçu du site" referrerpolicy="no-referrer"></iframe></section></section>
-      <aside class="wb-inspector" aria-label="Modifier"><nav class="wb-paneltabs">${tabs.map(([id, label, icon]) => `<button type="button" data-panel="${id}" aria-pressed="${st.panel === id}">${ic(icon)}${label}</button>`).join('')}</nav><div class="wb-panelbody" id="websitePanel">${inspectorBody()}</div></aside></div>`;
+      <span class="wb-tools"><button type="button" class="wb-btn wb-icon" data-act="undo-page" title="Annuler" aria-label="Annuler" ${canUndo() && !readOnlyEditing() ? '' : 'disabled'}>${ic('undo')}</button><button type="button" class="wb-btn wb-icon wb-flip" data-act="redo-page" title="Rétablir" aria-label="Rétablir" ${canRedo() && !readOnlyEditing() ? '' : 'disabled'}>${ic('undo')}</button></span></div>`;
+  }
+  function studioHTML() {
+    if (!pagePaths().length) return '<p class="wb-muted wb-pad">Chargement du site…</p>';
+    return `<div class="wb-studio"><section class="wb-previewpane wb-bigpreview" data-device="${st.device}"><p id="websitePreviewState" class="wb-previewstate">Préparation de l’aperçu…</p><iframe id="websiteSiteFrame" title="Aperçu du site" referrerpolicy="no-referrer"></iframe></section>
+      <aside class="wb-inspector" aria-label="Modifier"><div class="wb-panelbody" id="websitePanel">${inspectorBody()}</div></aside></div>`;
   }
   function inspectorBody() {
     const doc = st.docs.get(st.page);
@@ -1020,7 +1023,7 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
   }
   function elementHTML(doc) {
     const el = selEl();
-    if (!el) return `<div class="wb-insp-empty"><p><strong>Clique sur un élément de la page</strong> pour le modifier : un titre, un texte, une image, un bouton…</p><p class="wb-muted">Clique une seconde fois sur un texte pour l’écrire directement dans la page. Ctrl + clic suit un lien. Le menu et le pied de page se modifient dans Outils → Menu et pied de page.</p></div>${paletteHTML('Ajouter à la fin de la page')}`;
+    if (!el) return `<div class="wb-insp-empty"><p><strong>Clique sur un élément de la page</strong> pour le modifier : un titre, un texte, une image, un bouton…</p><p class="wb-muted">Clique une seconde fois sur un texte pour l’écrire directement dans la page. Ctrl + clic suit un lien. Le menu et le pied de page se modifient avec « Menu », à droite.</p></div>${paletteHTML('Ajouter à la fin de la page')}`;
     const tag = el.tagName, link = tag === 'A' ? el : el.closest('a'), textIndex = editIndex(el), simpleText = textIndex >= 0 && simple(el);
     const edit = !readOnlyEditing();
     const parts = [`<div class="wb-insp-head"><div><strong>${esc(kindOf(el))}</strong><small>&lt;${esc(tag.toLowerCase())}&gt;${el.id ? ' #' + esc(el.id) : ''}</small></div>${el.parentElement && el.parentElement !== doc.body ? `<button type="button" class="wb-btn wb-small" data-act="sel-parent" title="Sélectionner l’élément qui contient celui-ci">${ic('up')}Parent</button>` : ''}</div>`];
@@ -1415,25 +1418,29 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
       <ol class="wb-versions">${st.versions.map((version, index) => `<li><span class="wb-avatar">${index === 0 ? ic('check') : esc((version.commit.author?.name || '?').slice(0, 1).toUpperCase())}</span><div><strong>${esc(versionName(version))}</strong><small>${esc(date(version.commit.author?.date))} · ${esc(ago(version.commit.author?.date))}</small></div><button type="button" class="wb-btn wb-small wb-icon" data-rename="${esc(version.sha)}" title="Renommer cette version" aria-label="Renommer cette version">${ic('pencil')}</button>${index === 0 ? '<span class="wb-tag" data-tone="good">en ligne</span>' : readOnly() ? '' : `<button type="button" class="wb-btn wb-small" data-restore="${esc(version.sha)}" data-when="${esc(date(version.commit.author?.date))}">${ic('undo')}Revenir ici</button>`}</li>`).join('')}</ol></section>`;
   }
 
-  const RAIL = [['studio', 'Aperçu', 'eye'], ['pages', 'Pages', 'page'], ['images', 'Médias du site', 'image'], ['search', 'Rechercher et remplacer', 'type'], ['versions', 'Versions', 'clock'], ['home', 'Tableau de bord', 'rocket']];
-  const TOOLS = [['home', 'Tableau de bord', 'rocket'], ['pages', 'Toutes les pages', 'page'], ['menu', 'Menu et pied de page', 'menu'], ['images', 'Images', 'image'], ['search', 'Rechercher et remplacer', 'type'], ['publish', 'Publier', 'rocket'], ['versions', 'Versions', 'clock']];
+  // One menu, on the right edge: the tools of the page being edited, then the rest of the site.
+  const PAGE_MENU = [['element', 'Élément', 'zap'], ['plan', 'Plan', 'layers'], ['texts', 'Textes', 'type'], ['menu', 'Menu', 'menu'], ['settings', 'Réglages', 'sliders']];
+  const SITE_MENU = [['pages', 'Pages', 'page'], ['images', 'Médias', 'image'], ['search', 'Chercher', 'seo'], ['versions', 'Versions', 'clock'], ['home', 'Bilan', 'chart']];
+  function sideMenuHTML() {
+    const item = (attribute, [id, label, icon], active) => `<button type="button" ${attribute}="${id}" ${active}>${ic(icon)}<span>${label}</span></button>`;
+    return `<nav class="wb-menu" aria-label="Menu du site"><p>Page</p>${PAGE_MENU.map(entry => item('data-panel', entry, `aria-pressed="${st.view === 'studio' && st.panel === entry[0]}"`)).join('')}<p>Site</p>${SITE_MENU.map(entry => item('data-view', entry, `aria-current="${st.view === entry[0]}"`)).join('')}</nav>`;
+  }
   function html() {
     if (!st.config || st.setup) return setupHTML();
     const status = st.pages?.status, tone = status === 'built' ? 'good' : status === 'errored' ? 'bad' : 'warn';
     const body = st.view === 'studio' ? studioHTML() : st.view === 'menu' ? menuHTML() : st.view === 'images' ? imagesHTML() : st.view === 'publish' ? publishHTML() : st.view === 'versions' ? versionsHTML() : st.view === 'search' ? searchHTML() : st.view === 'home' ? homeHTML() : pagesHTML();
     const inTools = st.view !== 'studio';
     const banner = readOnlyEditing() ? `<p class="wb-banner">${ic('plug')}Lecture seule : ton compte peut consulter le site mais pas le modifier.</p>` : !allowed('website.publish') ? `<p class="wb-banner">${ic('plug')}Tu peux préparer des modifications, mais ton compte n’a pas le droit de publier.</p>` : readOnly() ? `<p class="wb-banner">${ic('plug')}Il manque le jeton GitHub pour publier : tu peux déjà tout modifier et voir le résultat. <a href="${esc(tokenLink())}" target="_blank" rel="noopener noreferrer">Créer un jeton</a></p>` : '';
-    return `<div class="wb" data-view="${st.view}"><header class="wb-top"><div class="wb-brand"><span class="wb-logo">${workspaceSectionIcon('website')}</span><div><span class="wb-eyebrow">SITE WEB</span><h1>${esc(st.pages?.cname || st.config.repo)}</h1></div></div>
-
-      <div class="wb-top-actions"><span class="wb-pill" data-tone="${tone}">${esc(status ? ({built: 'En ligne', building: 'Mise en ligne…', errored: 'Erreur'})[status] || '—' : 'État inconnu')}</span>
-      ${st.pages?.html_url ? `<a class="wb-btn" href="${esc(st.pages.html_url)}" target="_blank" rel="noopener noreferrer">${ic('external')}Site en ligne</a>` : ''}
-      <button type="button" class="wb-btn wb-icon" data-act="refresh" title="Actualiser" aria-label="Actualiser" ${st.busy ? 'disabled' : ''}>${ic('refresh')}</button>
+    const state = status ? ({built: 'En ligne', building: 'Mise en ligne…', errored: 'Erreur'})[status] || '—' : 'État inconnu';
+    const name = esc(st.pages?.cname || st.config.repo);
+    const site = st.pages?.html_url ? `<a class="wb-site" data-tone="${tone}" href="${esc(st.pages.html_url)}" target="_blank" rel="noopener noreferrer" title="${esc(state)} · ouvrir le site"><i></i><b>${name}</b>${ic('external')}</a>` : `<span class="wb-site" data-tone="${tone}" title="${esc(state)}"><i></i><b>${name}</b></span>`;
+    return `<div class="wb" data-view="${st.view}"><header class="wb-top">${site}${st.view === 'studio' ? studioBarHTML() : ''}
+      <div class="wb-top-actions"><button type="button" class="wb-btn wb-icon" data-act="refresh" title="Actualiser" aria-label="Actualiser" ${st.busy ? 'disabled' : ''}>${ic('refresh')}</button>
       ${st.config.readOnly ? `<button type="button" class="wb-btn" data-act="connect">${ic('plug')}Connecter GitHub</button>` : ''}
       <button type="button" class="wb-btn" data-act="discard-all" data-discard hidden>${ic('undo')}Annuler les modifications</button>
       <button type="button" class="wb-btn wb-primary" data-view="publish" data-pub-btn>${ic('rocket')}Publier <b class="wb-badge" data-pub-count hidden></b></button></div></header>
-      <div class="wb-body wb-slimrail"><nav class="wb-rail wb-rail-slim" aria-label="Sections du site">${RAIL.map(([id, label, icon]) => `<button type="button" data-view="${id}" title="${label}" aria-label="${label}" aria-current="${st.view === id}">${ic(icon)}<span>${label.split(' ')[0]}</span></button>`).join('')}${st.config.readOnly ? `<button type="button" data-act="connect" title="Connecter GitHub" aria-label="Connecter GitHub" class="wb-rail-end">${ic('plug')}<span>Jeton</span></button>` : ''}</nav>
-      <main class="wb-main" id="websiteMain" data-view="${st.view}">${banner}
-      ${st.status ? `<p class="wb-ok" role="status">${esc(st.status)}</p>` : ''}${st.failure ? `<p class="wb-error" role="alert">${esc(st.failure)}</p>` : ''}${st.failure && st.tokenProblem ? `<div class="wb-row"><a class="wb-btn wb-primary" href="${esc(tokenLink())}" target="_blank" rel="noopener noreferrer">${ic('external')}1. Créer un jeton avec les bons droits</a><button type="button" class="wb-btn" data-act="connect">${ic('plug')}2. Coller le nouveau jeton</button></div>` : ''}${st.busy ? `<div class="wb-progress" aria-hidden="true"></div><p class="wb-muted" role="status">${esc(st.busy)}</p>` : ''}${body}</main></div></div>`;
+      <div class="wb-body"><main class="wb-main" id="websiteMain" data-view="${st.view}">${banner}
+      ${st.status ? `<p class="wb-ok" role="status">${esc(st.status)}</p>` : ''}${st.failure ? `<p class="wb-error" role="alert">${esc(st.failure)}</p>` : ''}${st.failure && st.tokenProblem ? `<div class="wb-row"><a class="wb-btn wb-primary" href="${esc(tokenLink())}" target="_blank" rel="noopener noreferrer">${ic('external')}1. Créer un jeton avec les bons droits</a><button type="button" class="wb-btn" data-act="connect">${ic('plug')}2. Coller le nouveau jeton</button></div>` : ''}${st.busy ? `<div class="wb-progress" aria-hidden="true"></div><p class="wb-muted" role="status">${esc(st.busy)}</p>` : ''}${body}</main>${sideMenuHTML()}</div></div>`;
   }
 
   // ---------- painting ----------
@@ -1500,7 +1507,7 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
       if (data.fmt) { toggleFormat(data.fmt); return; }
       if (data.imgOp) { transformSelImage(data.imgOp); return; }
       if (data.color) { setStyle('color', data.color); return; }
-      if (data.panel) { st.panel = data.panel; refreshPanel(true); return; }
+      if (data.panel) { st.panel = data.panel; if (st.view === 'studio') refreshPanel(true); else { st.view = 'studio'; st.status = ''; st.failure = ''; paint(); } return; }
       if (data.device) { st.device = data.device; const pane = $('.wb-previewpane'); if (pane) pane.dataset.device = data.device; for (const button of document.querySelectorAll('[data-device]')) button.setAttribute('aria-pressed', String(button.dataset.device === data.device)); return; }
       if (data.openMenu !== undefined) { st.view = 'studio'; st.panel = 'menu'; st.sel = -1; paint(); return; }
       if (data.pageSeo) { st.page = data.pageSeo; st.view = 'studio'; st.panel = 'settings'; st.sel = -1; paint(); return; }
