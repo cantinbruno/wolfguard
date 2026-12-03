@@ -57,12 +57,14 @@ def run():
                 expect(page.locator('#main-frame-error')).to_be_visible()
                 assert page.locator('#keypad,#app,#entry-message').count()==0
             wrong=('0' if key[0]!='0' else '1')+key[1:]
-            for suffix in ['', '?access=incorrect','?access='+wrong,'?access='+key+'&extra=1','index.html?access='+key,'#access='+key]:missing(suffix)
+            for suffix in ['', '?access=incorrect','?access='+wrong,'?access='+key+'&extra=1','index.html?access='+key,'#access=incorrect','?x=1#access='+key]:missing(suffix)
             response=context.request.get(url+'inconnu?access='+key)
             assert response.status==404 and response.body()==(ROOT/'docs/404.html').read_bytes()
             missing('inconnu?access='+key)
+            # The former form still opens and is rewritten to the fragment form, never sent to the host again.
             page.goto(url+'?access='+key)
             ready()
+            assert page.evaluate('location.search')=='' and page.evaluate('location.hash')=='#access='+key
             assert page.locator('script:not([integrity]),link[rel=stylesheet]:not([integrity])').count()==0
             page.keyboard.type('01234567')
             expect(page.locator('#lock .access-heading h2')).to_have_text('Confirmer le code')
