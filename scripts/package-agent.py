@@ -123,9 +123,42 @@ def package():
     if '--check' in sys.argv:
         if not version_file.exists() or version_file.read_text(encoding='utf8')!=version_source:raise ValueError('Version agent differente des sources autorisees')
     else:version_file.write_text(version_source,encoding='utf8')
+    check='--check' in sys.argv
+    released=ROOT/'app/downloads/agent-release.json'
+    def signed(path):
+        return subprocess.run(['node',str(ROOT/'scripts/agent-release-key.mjs'),'verify',str(path)],cwd=ROOT,capture_output=True).returncode==0
+    def entries(data):
+        with ZipFile(io.BytesIO(data)) as archive:return {info.filename:archive.read(info) for info in archive.infolist()}
+    # A published release is kept as it is while the sources have not changed: the same sources compress to different
+    # bytes from one Python version to another, and only the owner's PC can sign a new release.
+    def published(folder):
+        path=ROOT/folder/'downloads/agent-release.json'
+        if not path.exists():return None
+        release=json.loads(path.read_text(encoding='utf8'))
+        files=release.get('files') or {}
+        if release.get('version')!=version or len(files)!=4 or not signed(path):return None
+        for name,digest in files.items():
+            target=ROOT/folder/'downloads'/name
+            if not target.exists() or hashlib.sha256(target.read_bytes()).hexdigest()!=digest:return None
+        return release
     payload=source_archive()
     validate_windows_scripts(payload)
-    binary=executable(payload,'--check' in sys.argv)
+    expected={'WolfGuard-Agent-Windows.zip':entries(payload),'WolfGuard-Agent-Linux.zip':entries(source_archive(POSIX_FILES)),'WolfGuard-Agent-macOS.zip':entries(source_archive(POSIX_FILES))}
+    def same_sources(folder):
+        for name,wanted in expected.items():
+            found=entries((ROOT/folder/'downloads'/name).read_bytes())
+            if name=='WolfGuard-Agent-Windows.zip' and found.pop('WolfGuard-Agent.exe',None)!=(ROOT/folder/'downloads'/EXE.name).read_bytes():return False
+            if found!=wanted:return False
+        return True
+    if check:
+        for folder in ['app','docs']:
+            if not published(folder):raise ValueError('Version publique agent invalide ou non signee : '+folder)
+            if not same_sources(folder):raise ValueError('Archive agent differente des seules sources autorisees : '+folder)
+        return
+    if published('app') and same_sources('app'):
+        print('Agent publie inchange : archives et signature conservees.')
+        return
+    binary=executable(payload,False)
     buffer=io.BytesIO()
     with ZipFile(io.BytesIO(payload)) as source,ZipFile(buffer,'w',compression=ZIP_DEFLATED,compresslevel=9) as archive:
         for info in source.infolist():archive.writestr(info,source.read(info))
@@ -135,29 +168,13 @@ def package():
     packages={'WolfGuard-Agent-Windows.zip':data,'WolfGuard-Agent-Linux.zip':source_archive(POSIX_FILES),'WolfGuard-Agent-macOS.zip':source_archive(POSIX_FILES)}
     integrity={name:hashlib.sha256(data).hexdigest() for name,data in packages.items()};integrity[EXE.name]=hashlib.sha256(binary).hexdigest()
     release={'version':version,'files':integrity}
-    released=ROOT/'app/downloads/agent-release.json'
-    def signed(path):
-        return subprocess.run(['node',str(ROOT/'scripts/agent-release-key.mjs'),'verify',str(path)],cwd=ROOT,capture_output=True).returncode==0
-    if '--check' in sys.argv:
-        for name in ['app','docs']:
-            for filename,payload in packages.items():
-                archive=ROOT/name/'downloads'/filename
-                if not archive.exists() or archive.read_bytes()!=payload:raise ValueError('Archive agent differente des seules sources autorisees : '+name+'/'+filename)
-            published=json.loads((ROOT/name/'downloads/agent-release.json').read_text(encoding='utf8'))
-            if {key:published.get(key) for key in ('version','files')}!=release:raise ValueError('Version publique agent invalide')
-            if not signed(ROOT/name/'downloads/agent-release.json'):raise ValueError('Version publique agent non signee')
-        return
-    # The release is signed with the owner's key (scripts/agent-release-key.mjs). An unchanged release keeps its
-    # signature, so a build on a machine without the key (CI) produces the same files.
-    previous=json.loads(released.read_text(encoding='utf8')) if released.exists() else {}
-    if {key:previous.get(key) for key in ('version','files')}==release and signed(released):release['signature']=previous['signature']
-    else:
-        pending=ROOT/'app/downloads/agent-release.unsigned.json'
-        pending.write_text(json.dumps(release,sort_keys=True),encoding='utf8')
-        try:result=subprocess.run(['node',str(ROOT/'scripts/agent-release-key.mjs'),'sign',str(pending)],cwd=ROOT,capture_output=True,text=True)
-        finally:pending.unlink()
-        if result.returncode!=0 or not result.stdout.strip():raise ValueError('Signature de la version agent impossible : '+result.stderr.strip()[-300:])
-        release['signature']=result.stdout.strip()
+    # The release is signed with the owner's key (scripts/agent-release-key.mjs).
+    pending=ROOT/'app/downloads/agent-release.unsigned.json'
+    pending.write_text(json.dumps(release,sort_keys=True),encoding='utf8')
+    try:result=subprocess.run(['node',str(ROOT/'scripts/agent-release-key.mjs'),'sign',str(pending)],cwd=ROOT,capture_output=True,text=True)
+    finally:pending.unlink()
+    if result.returncode!=0 or not result.stdout.strip():raise ValueError('Signature de la version agent impossible : '+result.stderr.strip()[-300:])
+    release['signature']=result.stdout.strip()
     for filename,payload in packages.items():
         output=ROOT/'app/downloads'/filename
         output.parent.mkdir(parents=True,exist_ok=True)

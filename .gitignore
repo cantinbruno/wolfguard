@@ -31,3 +31,4 @@ backups/
 maintenance/
 server/standalone/wrangler.toml
 .wrangler/
+dist/

@@ -9,7 +9,7 @@ async function fixture(){
   const directory=path.join(root,'private-antivirus');await mkdir(directory);
   const engine={paths:async()=>({version:'installed-fixture'}),signatures:async()=>({version:'current-signatures',at:Date.now()}),scan:async()=>{throw new Error('Scanner must not run in this diagnostic');}};
   const create=extra=>new AntivirusManager({directory,scope:[root],engine,store:{prepare:async()=>{},list:async()=>[]},run:async()=>'',...extra});
-  return {root,directory,create,async close(){assert.ok(root.startsWith(base+path.sep));await rm(root,{recursive:true,force:true});}};
+  return {root,directory,create,async close(){assert.ok(root.startsWith(base+path.sep));await rm(root,{recursive:true,force:true,maxRetries:10,retryDelay:100});}};
 }
 
 test('the Windows system drive is in scope immediately, even before a signature update discovers disks',{skip:process.platform!=='win32'},()=>{

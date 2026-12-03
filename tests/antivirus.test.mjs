@@ -18,7 +18,7 @@ async function fixture(){
     return '';
   };
   const store=new AntivirusStore(path.join(root,'quarantine'),{run});await store.prepare();
-  return {root,targets,store,run,async close(){assert.ok(root.startsWith(parent+path.sep));assert.equal((await lstat(root)).isSymbolicLink(),false);await rm(root,{recursive:true,force:true});}};
+  return {root,targets,store,run,async close(){assert.ok(root.startsWith(parent+path.sep));assert.equal((await lstat(root)).isSymbolicLink(),false);await rm(root,{recursive:true,force:true,maxRetries:10,retryDelay:100});}};
 }
 test('quarantine encrypts confirmed bytes and restores without overwriting an existing file',async()=>{
   const f=await fixture();try{

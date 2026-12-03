@@ -8,7 +8,7 @@
   "scripts": {
     "lint": "eslint . --max-warnings=0",
     "test": "node --test tests/security.test.mjs",
-    "check": "wrangler deploy --dry-run --outdir dist --config standalone/wrangler.example.toml",
+    "check": "wrangler deploy --dry-run --outdir ../dist --config standalone/wrangler.example.toml",
     "deploy": "cd standalone && wrangler deploy",
     "format": "npx --yes prettier@3.3.3 --write \"lib/wolfguard/!(threat-seed).mjs\""
   },
