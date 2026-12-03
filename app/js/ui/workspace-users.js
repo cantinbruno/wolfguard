@@ -41,7 +41,7 @@ const workspaceUsers=(()=>{
     }
     // Group choices: the automatic administrator group, then the groups created in the Droits tab.
     const choices=()=>{if(!groups)return [];return [...['admin','default'].map(kind=>groups.groups.find(group=>group.presetKind===kind)).filter(Boolean),...groups.groups.filter(group=>!group.preset)];}
-    const presetLabel=group=>group.presetKind==='admin'?'Administrateur':group.presetKind==='default'?'Par défaut':group.name;;
+    const presetLabel=group=>group.presetKind==='admin'?'Administrateur':group.presetKind==='default'?'Default':group.name;;
     const groupOf=user=>choices().find(group=>group.memberIds.includes(user.id));
     const groupName=user=>{const group=groupOf(user);return group?presetLabel(group):(user.permissions?.accessGroup?.names||[])[0]||'';};
     function groupCell(user){

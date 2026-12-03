@@ -7,7 +7,7 @@ def run():
     with account_ui() as (owner,context,origin,errors):
         invitation=invite(owner,'matrix-member@example.test');viewer=context().new_page();activate(viewer,invitation,'matrix-member@example.test')
         owner.locator('#wgUserInvitationClose').click()
-        owner.locator('#settings-tab-rights').click();expect(owner.locator('#wgRightsList')).to_contain_text('Propriétaire');expect(owner.locator('#wgRightsList')).to_contain_text('Par défaut')
+        owner.locator('#settings-tab-rights').click();expect(owner.locator('#wgRightsList')).to_contain_text('Propriétaire');expect(owner.locator('#wgRightsList')).to_contain_text('Default')
         assert owner.locator('#settings-tab-groups').count()==0
         # One group: name it, set two sections, nothing is saved until the button; leaving asks first.
         owner.locator('#wgRightsNewGroup').click();owner.locator('.app-dialog-input').fill('Support');owner.locator('.app-dialog-submit').click()
