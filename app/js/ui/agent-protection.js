@@ -71,7 +71,10 @@ window.WolfGuardAgentProtection=(()=>{
         html+='<p class="agent-record-caption">Tout le poste est surveillé : chaque fichier nouveau ou modifié sur les disques est analysé en quelques secondes (programmes, scripts, documents et archives en premier), pendant qu’un parcours de fond examine progressivement les fichiers déjà présents. Les protections du système restent actives. Les signatures sont vérifiées chaque heure. Le poste contacte WolfGuard toutes les 30 secondes à 15 minutes selon la taille du parc : une action ou une synchronisation forcée est prise en compte à son prochain contact (15 minutes au plus), puis le poste passe en rythme rapide le temps de la tâche.</p></section>';
         html+=model.extra||'';
       }
-      if(host.innerHTML===html)return;
+      // Compare with what was last written, not with host.innerHTML (the browser rewrites it): an unchanged panel is
+      // left alone, so scrolling a long list is never interrupted by a rebuild.
+      if(host.wgHTML===html&&host.firstChild)return;
+      host.wgHTML=html;
       host.innerHTML=html;
       if(focusKey){const target=host.querySelector('[data-protection-action="'+CSS.escape(focusKey)+'"],[data-protection-field="'+CSS.escape(focusKey)+'"]');target?.focus({preventScroll:true});if(selection&&(target?.type==='search'||target?.tagName==='TEXTAREA'))target.setSelectionRange(...selection);}
     }
@@ -130,6 +133,7 @@ window.WolfGuardAgentProtection=(()=>{
         host.oninput=event=>{const field=event.target.dataset.protectionField;if(field==='search'){query=event.target.value.toLocaleLowerCase();draw();return;}
           if(field&&field.startsWith('wf-')){
             if(!manage()||busy)return;
+            host.wgHTML='';
             if(!draft){draft={...(model.endpoint?.policy||{mode:'protect',realtime:true,firewall:true})};draftRevision=model.endpoint?.revision||0;draft.webFilter={...(draft.webFilter||{enabled:true,threats:true,phishing:true,domains:[],addresses:[],allow:[]})};}
             draft._text=draft._text||{domains:(draft.webFilter.domains||[]).join('\n'),addresses:(draft.webFilter.addresses||[]).join('\n'),allow:(draft.webFilter.allow||[]).join('\n')};
             if(field==='wf-enabled'){draft.webFilter={...draft.webFilter,enabled:event.target.checked};draw();}
