@@ -24,6 +24,9 @@ def run():
         open_security(owner)
         # Right-click on a poste or on its section switches its protection off and back on.
         row=owner.locator('[data-agent-row]').first;expect(row).to_be_visible(timeout=20000)
+        owner.locator('#agentsFiltersMenu summary').click();expect(owner.locator('#agentsPlatform')).to_be_visible()
+        owner.screenshot(path=str(ROOT/'.cache/agents-toolbar.png'),animations='disabled')
+        owner.keyboard.press('Escape');expect(owner.locator('#agentsPlatform')).to_be_hidden()
         row.locator('[data-fleet-agent]').first.click(button='right');owner.locator('[data-fleet-action="protection:off"]').click();owner.locator('.app-dialog-submit').click()
         expect(row).to_contain_text('Désactivée',timeout=20000)
         owner.locator('[data-group-toggle]').first.click(button='right');owner.locator('[data-section-action=protection-on]').click();owner.locator('.app-dialog-submit').click()
