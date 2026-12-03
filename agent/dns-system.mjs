@@ -181,6 +181,8 @@ export function createSystemDns({ platform = process.platform, run, stateFile, s
 // Known malware domains (URLhaus, filtered by the malware-filter project). Too large for the shared policy, so each
 // agent downloads it, keeps a copy beside its DNS state and refreshes it every 12 hours.
 export const THREAT_LIST_URL = 'https://malware-filter.gitlab.io/malware-filter/urlhaus-filter-domains.txt';
+// Known phishing domains (OpenPhish, IPThreat and PhishTank, filtered by the same project).
+export const PHISHING_LIST_URL = 'https://malware-filter.gitlab.io/malware-filter/phishing-filter-domains.txt';
 export function parseThreatList(text) {
   const domains = new Set();
   for (const line of String(text).split('\n')) {
@@ -192,20 +194,21 @@ export function parseThreatList(text) {
   }
   return [...domains];
 }
-export function createThreatList({ file, fetcher = fetch, now = () => Date.now(), maxBytes = 5_000_000 } = {}) {
+export function createThreatList({ file, url = THREAT_LIST_URL, fetcher = fetch, now = () => Date.now(), maxBytes = 5_000_000 } = {}) {
   let domains = null,
     next = 0;
-  return async function threats({ signal } = {}) {
+  const threats = async function threats({ signal } = {}) {
     if (domains === null) domains = file ? parseThreatList(await readFile(file, 'utf8').catch(() => '')) : [];
     if (now() < next) return domains;
     try {
       const limit = AbortSignal.timeout(20000);
-      const response = await fetcher(THREAT_LIST_URL, { signal: signal ? AbortSignal.any([signal, limit]) : limit, redirect: 'error' });
+      const response = await fetcher(url, { signal: signal ? AbortSignal.any([signal, limit]) : limit, redirect: 'error' });
       if (!response.ok) throw new Error('HTTP ' + response.status);
       const body = await response.text();
       const fresh = body.length <= maxBytes ? parseThreatList(body) : [];
       if (!fresh.length) throw new Error('empty or oversized list');
       domains = fresh;
+      threats.updatedAt = now();
       next = now() + 12 * 3600000;
       if (file) await writeFile(file, fresh.join('\n'), { mode: 0o600 }).catch(() => {});
     } catch {
@@ -214,11 +217,16 @@ export function createThreatList({ file, fetcher = fetch, now = () => Date.now()
     }
     return domains;
   };
+  threats.updatedAt = 0;
+  return threats;
 }
+// A domain is allowed when it, or one of its parents, is in the exception list.
+export const isAllowed = (domain, allow) => allow.some(item => domain === item || domain.endsWith('.' + item));
 
 export class DnsFilterController {
-  constructor({ platform = process.platform, run, stateFile, system = createSystemDns({ platform, run, stateFile }), filter = new DnsFilter(), now = () => Date.now(), refreshMs = 5 * 60000, threats = stateFile ? createThreatList({ file: stateFile + '.threats' }) : async () => [] } = {}) {
-    Object.assign(this, { platform, system, filter, now, refreshMs, threats });
+  constructor({ platform = process.platform, run, stateFile, system = createSystemDns({ platform, run, stateFile }), filter = new DnsFilter(), now = () => Date.now(), refreshMs = 5 * 60000, threats = stateFile ? createThreatList({ file: stateFile + '.threats' }) : async () => [], phishing = stateFile ? createThreatList({ file: stateFile + '.phishing', url: PHISHING_LIST_URL }) : async () => [] } = {}) {
+    Object.assign(this, { platform, system, filter, now, refreshMs, threats, phishing });
+    this.counts = { domains: 0, threats: 0, phishing: 0, addresses: 0, listAt: 0 };
     this.running = false;
     this.lastApply = 0;
     this.recovered = false;
@@ -231,7 +239,7 @@ export class DnsFilterController {
   }
   // Brings the filter in line with the policy. Returns { ok, active, code?, message? }.
   async reconcile(webFilter, { protectedHosts = [], signal } = {}) {
-    const wanted = webFilter?.enabled === true && webFilter.dns !== false && (webFilter.domains?.length || webFilter.addresses?.length || webFilter.threats !== false);
+    const wanted = webFilter?.enabled === true && webFilter.dns !== false && (webFilter.domains?.length || webFilter.addresses?.length || webFilter.threats !== false || webFilter.phishing !== false);
     if (!wanted) {
       if (this.running) await this.stop();
       else if (!this.recovered) {
@@ -240,9 +248,20 @@ export class DnsFilterController {
       }
       return { ok: true, active: false };
     }
-    const known = webFilter.threats !== false ? await this.threats({ signal }) : [];
+    const allow = webFilter.allow || [],
+      own = webFilter.domains || [],
+      malware = webFilter.threats !== false ? await this.threats({ signal }) : [],
+      phishing = webFilter.phishing !== false ? await this.phishing({ signal }) : [];
+    const keep = domain => !isProtectedDomain(domain, protectedHosts) && !isAllowed(domain, allow);
+    this.counts = {
+      domains: own.filter(keep).length,
+      threats: malware.filter(keep).length,
+      phishing: phishing.filter(keep).length,
+      addresses: (webFilter.addresses || []).length,
+      listAt: Math.max(this.threats.updatedAt || 0, this.phishing.updatedAt || 0)
+    };
     this.filter.configure({
-      domains: [...(webFilter.domains || []), ...known].filter(domain => !isProtectedDomain(domain, protectedHosts)),
+      domains: [...own, ...malware, ...phishing].filter(keep),
       addresses: webFilter.addresses || []
     });
     try {

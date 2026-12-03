@@ -18,7 +18,7 @@ export function hostsPath(platform = process.platform, env = process.env) {
 }
 export function webFilterDigest(filter) {
   const value = webFilterPolicy(filter);
-  return createHash('sha256').update(JSON.stringify([value.enabled, value.dns, value.domains, value.addresses])).digest('hex');
+  return createHash('sha256').update(JSON.stringify([value.enabled, value.dns, value.domains, value.addresses, value.allow || []])).digest('hex');
 }
 // Never cut the agent off from its own server: its host and every parent domain are left alone.
 export function isProtectedDomain(domain, protectedHosts = []) {
@@ -121,7 +121,10 @@ async function windowsFirewall(addresses, { run, signal }) {
 export async function applyWebFilter(filter, { platform = process.platform, run, signal, protectedHosts = [], hostsFile = hostsPath(platform), uid = process.getuid?.() } = {}) {
   const policy = webFilterPolicy(filter);
   const active = policy.enabled === true;
-  const domains = active ? policy.domains.map(webFilterDomain).filter(domain => domain && !isProtectedDomain(domain, protectedHosts)) : [];
+  const allow = policy.allow || [],
+    domains = active
+      ? policy.domains.map(webFilterDomain).filter(domain => domain && !isProtectedDomain(domain, protectedHosts) && !allow.some(item => domain === item || domain.endsWith('.' + item)))
+      : [];
   const addresses = active ? policy.addresses.map(webFilterAddress).filter(Boolean) : [];
   if (platform !== 'win32' && uid !== 0 && !process.env.WOLFGUARD_WEBFILTER_TEST)
     return { ok: false, code: 'ADMIN_REQUIRED', message: 'Le filtrage web nécessite le composant de protection avec les droits administrateur.' };
