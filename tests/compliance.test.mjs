@@ -61,9 +61,9 @@ test('contact, anti-ransomware rules and vulnerabilities are scored from their o
   assert.equal(by(ok, 'vulns').status, 'pass');
   const audit = evaluate({...healthy, posture: {...healthy.posture, asrMode: 'audit'}}, now, ctx);
   assert.equal(by(audit, 'asr').status, 'warn');
-  assert.equal(by(audit, 'asr').fix.action, 'fix-asr-block');
+  assert.ok(!by(audit, 'asr').fix, 'switched from the record, not by a one-off fix');
   const off = evaluate({...healthy, posture: {...healthy.posture, asrMode: 'off'}}, now, ctx);
-  assert.equal(by(off, 'asr').fix.action, 'fix-asr-audit');
+  assert.equal(by(off, 'asr').status, 'warn');
   const silent = evaluate(healthy, now, {lastSeen: now - 3 * 86400000});
   assert.equal(by(silent, 'contact').status, 'fail');
   assert.match(by(silent, 'contact').detail, /3 j/);
