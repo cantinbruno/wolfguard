@@ -1,4 +1,4 @@
-param([ValidateSet('collect','software','fix','enable-protection','harden','quick-scan','webfilter','dns')][string]$Operation='collect',[ValidateSet('','smb1','rdp','guest','autologon','asr-audit','asr-block')][string]$Fix='',[switch]$Deep)
+param([ValidateSet('collect','software','fix','enable-protection','harden','quick-scan','webfilter','dns')][string]$Operation='collect',[ValidateSet('','smb1','rdp','guest','autologon','asr-audit','asr-block','asr-off')][string]$Fix='',[switch]$Deep,[switch]$NoAsr)
 $ErrorActionPreference='Stop'
 [Console]::OutputEncoding=New-Object Text.UTF8Encoding($false)
 $identity=[Security.Principal.WindowsIdentity]::GetCurrent()
@@ -13,12 +13,12 @@ if($Operation -eq 'fix'){
       'rdp'{Set-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server' -Name fDenyTSConnections -Value 1;Disable-NetFirewallRule -DisplayGroup 'Remote Desktop','Bureau à distance' -ErrorAction SilentlyContinue;$message='Bureau à distance désactivé.'}
       'guest'{Disable-LocalUser -Name Guest -ErrorAction Stop;$message='Compte invité désactivé.'}
       'autologon'{Set-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon' -Name AutoAdminLogon -Value '0';Remove-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon' -Name DefaultPassword -ErrorAction SilentlyContinue;$message='Ouverture de session automatique désactivée.'}
-      {$_ -in 'asr-audit','asr-block'}{
+      {$_ -in 'asr-audit','asr-block','asr-off'}{
         $status=Get-MpComputerStatus -ErrorAction Stop
         if(-not $status.AMServiceEnabled -or [string]$status.AMRunningMode -in @('Passive','SxS Passive Mode','EDR Block Mode','Not running')){throw 'DEFENDER_INACTIVE'}
-        $action=if($Fix -eq 'asr-block'){'Enabled'}else{'AuditMode'}
+        $action=if($Fix -eq 'asr-block'){'Enabled'}elseif($Fix -eq 'asr-off'){'Disabled'}else{'AuditMode'}
         Add-MpPreference -AttackSurfaceReductionRules_Ids $asrRules -AttackSurfaceReductionRules_Actions @($asrRules|ForEach-Object{$action}) -ErrorAction Stop
-        $message=if($Fix -eq 'asr-block'){'Règles anti-ransomware en blocage.'}else{'Règles anti-ransomware en mode audit.'}
+        $message=if($Fix -eq 'asr-block'){'Règles anti-ransomware en blocage.'}elseif($Fix -eq 'asr-off'){'Règles anti-ransomware désactivées.'}else{'Règles anti-ransomware en mode audit.'}
       }
       default{throw 'UNKNOWN_FIX'}
     }
@@ -37,7 +37,7 @@ if($Operation -eq 'harden'){
     if($defender){
       Add-Step 'Microsoft Defender' {Set-MpPreference -DisableRealtimeMonitoring $false -DisableBehaviorMonitoring $false -DisableIOAVProtection $false -DisableScriptScanning $false -DisableBlockAtFirstSeen $false -MAPSReporting Advanced -SubmitSamplesConsent SendSafeSamples -PUAProtection Enabled -CloudBlockLevel High -CheckForSignaturesBeforeRunningScan $true -ErrorAction Stop;'temps réel, cloud, PUA'}
       Add-Step 'Protection réseau' {Set-MpPreference -EnableNetworkProtection Enabled -ErrorAction Stop;'activée'}
-      Add-Step 'Règles anti-ransomware' {Add-MpPreference -AttackSurfaceReductionRules_Ids $asrRules -AttackSurfaceReductionRules_Actions @($asrRules|ForEach-Object{'Enabled'}) -ErrorAction Stop;'en blocage'}
+      if(-not $NoAsr){Add-Step 'Règles anti-ransomware' {Add-MpPreference -AttackSurfaceReductionRules_Ids $asrRules -AttackSurfaceReductionRules_Actions @($asrRules|ForEach-Object{'Enabled'}) -ErrorAction Stop;'en blocage'}}
     }else{[void]$steps.Add(@{name='Microsoft Defender';ok=$true;detail='inactif : un autre antivirus est en service'})}
     Add-Step 'SMBv1' {Set-SmbServerConfiguration -EnableSMB1Protocol $false -Force -Confirm:$false;'désactivé'}
     Add-Step 'Compte invité' {$guest=Get-LocalUser -Name Guest -ErrorAction SilentlyContinue;if($guest -and $guest.Enabled){Disable-LocalUser -Name Guest};'désactivé'}

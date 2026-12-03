@@ -72,7 +72,7 @@ export async function executeEndpointAction(action,policy=DEFAULT_ENDPOINT_POLIC
   if(action==='harden'){
     if(platform!=='win32')return executePosixEndpoint(action,policy,{platform,run,signal});
     let result;
-    try{result=JSON.parse(await run('powershell.exe',['-NoLogo','-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',fileURLToPath(new URL('./endpoint.ps1',import.meta.url)),'-Operation','harden'],{signal,timeout:120000,maxBytes:32000}));}
+    try{result=JSON.parse(await run('powershell.exe',['-NoLogo','-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',fileURLToPath(new URL('./endpoint.ps1',import.meta.url)),'-Operation','harden',...(policy?.asr===false?['-NoAsr']:[])],{signal,timeout:120000,maxBytes:32000}));}
     catch{return {ok:false,code:'ACTION_FAILED',message:'La configuration de la protection n’a pas pu être confirmée par Windows.'};}
     if(result?.ok===false)return result;
     const steps=Array.isArray(result?.steps)?result.steps:[];
@@ -166,7 +166,7 @@ async function writeRunState(file,clean){
   try{await mkdir(path.dirname(file),{recursive:true});await writeFile(file,JSON.stringify({lastAt:Date.now(),clean}),{mode:0o600});}catch{}
 }
 export async function runEndpointProtection(client,{signal,wakeHandler=null,baseline=false,onStatus=()=>{},collect=collectEndpoint,execute=executeEndpointAction,intervalMs=30000,onReport=()=>{},antivirus=process.platform==='win32'&&collect===collectEndpoint&&execute===executeEndpointAction?getAntivirusManager():null,software=collect===collectEndpoint?collectSoftware:null,stateFile=collect===collectEndpoint?runStatePath():null,webfilter=collect===collectEndpoint&&execute===executeEndpointAction?applyWebFilter:null,dns=webfilter===applyWebFilter&&stateFile?new DnsFilterController({run:fixedProcess,stateFile:path.join(path.dirname(stateFile),'dns-filter.json')}):null}={}){
-  let webFilterReport=null,dnsCode='',hostsCode='',webFilterDone='',dnsNote='',webFilterAt=0,webFilterNote='',softwareAt=0,softwareDigest='',softwareSentAt=0,inventorySentAt=0,baselineAt=0,baselineNote='';
+  let webFilterReport=null,dnsCode='',hostsCode='',webFilterDone='',dnsNote='',webFilterAt=0,webFilterNote='',softwareAt=0,softwareDigest='',softwareSentAt=0,inventorySentAt=0,baselineAt=0,baselineNote='',asrApplied=null;
   // The platform baseline (firewall, Defender, hardening, updates…) is applied on start and re-applied every 6 hours when the poste is in protect mode.
   const baselineAuto=baseline===true;
   let policy={...DEFAULT_ENDPOINT_POLICY},revision=0,appliedRevision=0,lastAttempt=0;const sent=new Map();
@@ -214,6 +214,11 @@ export async function runEndpointProtection(client,{signal,wakeHandler=null,base
             alerts.push({id:createHash('sha256').update('baseline:'+baselineAt).digest('hex'),occurredAt:baselineAt,provider:'WolfGuard · protection',title:'Protection : des réglages n’ont pas pu être appliqués',detail:result.message.slice(0,500),resource:'',status:'alert',severity:'low'});
           }else if(result?.ok)baselineNote='';
         }catch(error){if(signal?.aborted)break;}
+      }
+      // Anti-ransomware rules: a switch made on the poste record is applied at the next contact, without waiting for the baseline.
+      if(baselineAuto&&process.platform==='win32'&&policy.mode==='protect'&&!pending&&policy.asr!==asrApplied){
+        if(asrApplied!==null||policy.asr===false)try{await execute(policy.asr===false?'fix-asr-off':'fix-asr-block',policy,{signal,antivirus});}catch(error){if(signal?.aborted)break;}
+        asrApplied=policy.asr;
       }
       // Web filter: domains (hosts file) and addresses (firewall) are reconciled when the policy changes and every 6 hours.
       let dnsActive=false;

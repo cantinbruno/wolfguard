@@ -73,7 +73,7 @@ def run():
         owner.screenshot(path=str(ROOT/'.cache/agent-software.png'),animations='disabled')
         # Anti-ransomware rules are offered as a fix; unreachable agents are flagged from their last contact.
         expect(owner.locator('[data-check-id=asr]')).to_have_attribute('data-status','warn')
-        owner.locator('[data-record-tab=protection]').click();expect(owner.locator('[data-check-id=asr] [data-agent-fix=fix-asr-block]')).to_be_enabled()
+        owner.locator('[data-record-tab=protection]').click();expect(owner.locator('[data-check-id=asr] [data-asr-toggle=off]')).to_be_enabled()
         expect(owner.locator('[data-check-id=contact]')).to_have_attribute('data-status','pass')
         # Vulnerabilities: installed software matched against the (stubbed) CERT-FR bulletins.
         owner.locator('[data-record-tab=software]').click();owner.locator('[data-software-search]').fill('')

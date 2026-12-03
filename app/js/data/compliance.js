@@ -43,8 +43,8 @@ function evaluateCompliance(snapshot, now = Date.now(), context = {}) {
     const mode = posture?.asrMode;
     if (!posture || mode === 'unknown' || !mode) add('asr', 'protection', 'Règles anti-ransomware Windows', 2, 'unknown', 'Windows Defender n’est pas l’antivirus actif, ou l’état n’est pas lisible.', 'Ces règles ne concernent que Defender.');
     else if (mode === 'block') add('asr', 'protection', 'Règles anti-ransomware Windows', 2, 'pass', 'Les règles de réduction de surface d’attaque bloquent.');
-    else if (mode === 'audit') add('asr', 'protection', 'Règles anti-ransomware Windows', 2, 'warn', 'Les règles enregistrent sans bloquer (mode audit).', 'Passe en blocage après quelques jours sans faux positif.', {action: 'fix-asr-block', label: 'Passer en blocage', needs: 'remediation', warning: 'Des macros ou scripts légitimes peuvent être bloqués.'});
-    else add('asr', 'protection', 'Règles anti-ransomware Windows', 2, 'warn', 'Les règles anti-ransomware ne sont pas activées.', 'Commence par le mode audit.', {action: 'fix-asr-audit', label: 'Activer en audit', needs: 'remediation'});
+    else if (mode === 'audit') add('asr', 'protection', 'Règles anti-ransomware Windows', 2, 'warn', 'Les règles enregistrent sans bloquer (mode audit).');
+    else add('asr', 'protection', 'Règles anti-ransomware Windows', 2, 'warn', 'Les règles anti-ransomware ne sont pas activées.');
   }
   if (known) {
     const threats = Number.isSafeInteger(snapshot.activeThreats) ? snapshot.activeThreats : 0;
