@@ -36,7 +36,7 @@ window.WolfGuardAgentProtection=(()=>{
     }
     function webFilterSwitchHTML(){
       if(!model.endpoint)return '';
-      if(model.endpoint.policy?.mode==='observe')return '<div class="agent-webfilter-row"><div><strong>Protection désactivée pour tout le parc</strong><span>Réactive-la depuis le haut de la page Sécurité.</span></div></div>';
+      if(model.endpoint.policy?.mode==='observe')return '<div class="agent-webfilter-row"><div><strong>Protection désactivée sur ce poste</strong><span>Réactive-la par un clic droit sur le poste ou sa section, dans la liste.</span></div></div>';
       const on=model.endpoint.policy?.webFilter?.enabled!==false;
       return '<div class="agent-webfilter-row"><div><strong>Filtrage web</strong><span>'+(on?'Activé sur ce poste':'Désactivé sur ce poste')+'</span></div>'+(manage()?'<button type="button" class="settings-btn" data-webfilter-toggle="'+(on?'off':'on')+'" '+(busy?'disabled':'')+'>'+(on?'Désactiver':'Activer')+'</button>':'')+'</div>';
     }

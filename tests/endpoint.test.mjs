@@ -202,11 +202,12 @@ test('the web filter is on for every poste and can be switched off one poste at 
     assert.equal(await served(),false);
     assert.equal((await s.api('edr/webfilter',{agentId:agent.id,enabled:true},s.owner.token)).status,200);
     assert.equal((await read(agent.id)).enabled,true);
-    // Switching the whole protection off stops the filter on every poste.
-    const row=(await (await s.api('edr',undefined,s.owner.token)).json()).endpoints.find(item=>item.id===agent.id);
-    assert.equal((await s.api('edr/policy',{agentId:agent.id,revision:row.revision,policy:{...row.policy,mode:'observe',realtime:false}},s.owner.token)).status,200);
-    assert.equal((await read(agent.id)).enabled,false);
-    assert.equal((await read(other.id)).enabled,false);
-    assert.equal(await served(),false);
+    // Switching a poste's whole protection off suspends its filter and antivirus watch, not the others'.
+    assert.equal((await s.api('edr/protection',{agentId:agent.id,enabled:false},s.owner.token)).status,200);
+    const reply=(await (await s.agentAPI('edr/report',snapshot(s.clock()),agent)).json()).policy;
+    assert.deepEqual([reply.mode,reply.realtime,reply.webFilter.enabled],['observe',false,false]);
+    assert.equal((await read(other.id)).enabled,true);
+    assert.equal((await s.api('edr/protection',{agentId:agent.id,enabled:true},s.owner.token)).status,200);
+    assert.equal(await served(),true);
   }finally{s.env.DB.db.close();}
 });
