@@ -90,14 +90,6 @@ export async function handleRemoteAPI(request, env, now, h) {
     )
       fail(409, 'Mets à jour l’agent pour demander l’accord obligatoire sur le poste distant.');
     const id = h.random(16);
-    if (
-      await env.DB.prepare(
-        "SELECT id FROM ai_jobs WHERE agent_id=? AND status IN ('queued','running') AND expires_at>?"
-      )
-        .bind(agent.id, now)
-        .first()
-    )
-      fail(409, 'Une réponse IA est en cours sur ce poste. Attends sa fin.');
     const inserted = await env.DB.prepare(
       "INSERT INTO remote_sessions(id,agent_id,generation,owner_hash,status,created_at,expires_at,viewer_until,agent_until,mode,transfer_seq) SELECT ?,?,?,?,'requested',?,?,?,0,?,0 WHERE NOT EXISTS(SELECT 1 FROM scan_jobs WHERE agent_id=? AND status IN ('queued','running')) ON CONFLICT DO NOTHING RETURNING id"
     )

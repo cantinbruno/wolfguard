@@ -26,8 +26,6 @@ import { matchesOTP, consumeOTP, requiresMFA, prepareOTPEnrollment, confirmOTPEn
 import { seal as sealRecord, open as openRecord } from './access.mjs';
 import { userPolicy } from './permission-store.mjs';
 import { toBase64, fromBase64 } from './object-store.mjs';
-import { handleChatAPI } from './chat-api.mjs';
-import { handleChatHistory } from './chat-history.mjs';
 import {
   deliveryMaterial,
   canonicalMaterial,
@@ -981,9 +979,7 @@ export async function handleAPI(request, env, clock = Date.now) {
         path.startsWith('/api/agent/') ||
         path.startsWith('/api/remote/') ||
         path === '/api/scans' ||
-        path.startsWith('/api/scans/') ||
-        path === '/api/ai' ||
-        path.startsWith('/api/ai/')
+        path.startsWith('/api/scans/')
       ) {
         response = await handleAgentAPI(request, env, now, {
           fail,
@@ -1011,18 +1007,6 @@ export async function handleAPI(request, env, clock = Date.now) {
             issueSession,
             digest,
             purgeVault: id => purgePersonalVault(id, env)
-          });
-        else if (path === '/api/chat/history' || path.startsWith('/api/chat/history/'))
-          response = await handleChatHistory(request, env, now, session, {
-            fail,
-            json,
-            body: () => smallJSON(request, 160 * 1024)
-          });
-        else if (path === '/api/chat/settings' || path === '/api/chat/completions')
-          response = await handleChatAPI(request, env, now, session, {
-            fail,
-            json,
-            body: () => smallJSON(request, 80 * 1024)
           });
         else if (path === '/api/website/stats' || path === '/api/website/origins' || path === '/api/website/log')
           response = await handleWebsiteAPI(request, env, now, session, { fail, json, body: () => smallJSON(request, 2048) });

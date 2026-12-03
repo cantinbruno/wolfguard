@@ -71,7 +71,7 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - name: Vulnérabilités connues des dépendances de production
         run: npm audit --omit=dev --audit-level=high
-      - run: npx tsc --noEmit -p .
       - run: npm run lint
-      - run: node --test tests/security.test.mjs
-      - run: npm run build
+      - run: npm test
+      - name: Compilation du Worker (sans déploiement)
+        run: npm run check
