@@ -63,7 +63,7 @@ test('large authorized permission and audit records encrypt without argument-sta
 test('the permission API prevents a temporary administrator from extending their own account',async()=>{
   const s=await setup();
   try{
-    await s.initialize();const owner=await s.login('proprietaire@example.invalid','09876543');
+    await s.initialize();const owner=await s.login('owner@example.test','09876543');
     const member=await s.createMember('temporary-admin@example.test','12345678',owner.token);
     const policy=profilePolicy('admin');policy.expiresAt=s.clock()+30000;
     const initial=s.env.DB.db.prepare('SELECT permission_revision FROM users WHERE id=?').get(member.user.id).permission_revision;
@@ -92,7 +92,7 @@ async function remote(s,mode){
 test('file and terminal leases cannot be reused as desktop transports; normal file and terminal exchanges still work',async()=>{
   const s=await setup();
   try{
-    await s.initialize();s.auth=await s.login('proprietaire@example.invalid','09876543');
+    await s.initialize();s.auth=await s.login('owner@example.test','09876543');
     for(const mode of ['files','terminal']){
       const r=await remote(s,mode),base={id:r.session.id,lease:r.lease};
       const exchange=await r.call('remote/'+(mode==='files'?'files/exchange':'terminal/exchange'),{...base,status:'active'});
@@ -109,7 +109,7 @@ test('file and terminal leases cannot be reused as desktop transports; normal fi
 test('logout immediately removes remote frames, pending input, commands and authorization',async()=>{
   const s=await setup();
   try{
-    await s.initialize();s.auth=await s.login('proprietaire@example.invalid','09876543');
+    await s.initialize();s.auth=await s.login('owner@example.test','09876543');
     const r=await remote(s,'desktop'),id=r.session.id;
     assert.equal((await r.call('remote/exchange',{id,lease:r.lease,status:'active',ack:0,frame:{width:1,height:1,jpeg:'/9j/2Q=='}})).status,200);
     assert.equal((await s.api('remote/input',{id,seq:1,events:[{type:'text',text:'queued'}]},s.auth.token)).status,200);
@@ -125,11 +125,11 @@ test('logout immediately removes remote frames, pending input, commands and auth
 test('explicitly expired tokens are refused and never revived by the next legitimate login',async()=>{
   const s=await setup();
   try{
-    await s.initialize();const owner=await s.login('proprietaire@example.invalid','09876543');
+    await s.initialize();const owner=await s.login('owner@example.test','09876543');
     const hash=createHash('sha256').update(owner.token).digest('hex');
     s.env.DB.db.prepare('UPDATE sessions SET expires_at=? WHERE token_hash=?').run(s.clock()-1,hash);
     assert.equal((await s.api('me',undefined,owner.token)).status,401);
-    const fresh=await s.login('proprietaire@example.invalid','09876543');
+    const fresh=await s.login('owner@example.test','09876543');
     assert.notEqual(fresh.token,owner.token);
     assert.equal((await s.api('me',undefined,owner.token)).status,401);
     assert.equal((await s.api('me',undefined,fresh.token)).status,200);

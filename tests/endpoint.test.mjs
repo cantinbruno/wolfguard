@@ -8,7 +8,7 @@ import {collectPosixEndpoint} from '../agent/endpoint-posix.mjs';
 
 const snapshot=(now,extra={})=>({collectedAt:now,platform:'win32',provider:'Microsoft Defender',supported:true,canEnforce:true,antivirus:'enabled',realtime:'enabled',firewall:'enabled',signatures:'enabled',activeThreats:0,events:[],wolfguardAntivirus:{version:1,capable:true,installed:true,enabled:true,state:'ready',signatureAt:now,signatureVersion:'fixture',quarantine:[]},...extra});
 async function fixture(){
-  const s=await setup();await s.initialize();s.owner=await s.login('proprietaire@example.invalid','09876543');
+  const s=await setup();await s.initialize();s.owner=await s.login('owner@example.test','09876543');
   s.agentAPI=(path,data,agent)=>s.api('agent/'+path,data,null,{Authorization:'Agent '+agent.token});
   s.pair=async(platform='win32')=>{const ticket=await(await s.api('agents/pair',{},s.owner.token)).json();const agent=await(await s.api('agent/enroll',{code:ticket.code,name:'Poste '+platform,platform})).json();assert.ok(agent.token);await s.agentAPI('poll',{capabilities:['endpoint-protection-v1','network-scan-v3']},agent);return agent;};
   return s;

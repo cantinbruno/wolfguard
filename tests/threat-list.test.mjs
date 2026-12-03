@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {createHash} from 'node:crypto';
+import {createHash,createHmac} from 'node:crypto';
 import {matchesNetwork,parseNetwork,threatList,threatMatch} from '../server/lib/wolfguard/threat-list.mjs';
 import {handleAPI} from '../server/lib/wolfguard/core.mjs';
 
@@ -28,14 +28,14 @@ test('a malformed replacement never overwrites a valid source',async()=>{
 });
 
 test('blocked private entry is indistinguishable from an unknown URL, even with the right entry key',async()=>{
-  const key='a'.repeat(64),env={ENTRY_LINK_HASH:createHash('sha256').update(key).digest('hex'),AUTH_PEPPER:'1'.repeat(64),DB:{prepare(){return {bind(){return this;},async first(){return {id:'blocked'};}};}}};
+  const key='a'.repeat(64),env={ENTRY_LINK_HASH:createHash('sha256').update(key).digest('hex'),AUTH_PEPPER:'1'.repeat(64),DB:{prepare(){return {bind(){return this;},async first(){return {id:'blocked'};},async all(){return {results:[{ip_hash:createHmac('sha256',Buffer.from('1'.repeat(64),'hex')).update('WolfGuard access IP v1:192.0.2.1').digest('hex')}]};}};}}};
   const response=await handleAPI(new Request('https://backend.test/api/entry',{method:'POST',headers:{Authorization:'Bearer '+key,'CF-Connecting-IP':'192.0.2.1'}}),env);
   assert.equal(response.status,404);assert.deepEqual(await response.json(),{error:'Adresse inconnue.'});
 });
 
 test('reputation blocks private entry for IPv4 and IPv6 while ignoring spoofed forwarding headers',async()=>{
   const now=Date.now(),key='b'.repeat(64),list={sources:['v4','v6'].map(family=>({url:'https://www.spamhaus.org/drop/drop_'+family+'.json',timestamp:Math.floor(now/1000),copyright:'Synthetic source',networks:[{cidr:family==='v4'?'192.0.2.0/24':'2001:db8::/32',sblid:'SBL-test'}]}))};
-  const env={LOCAL_TEST_ORIGIN:'https://backend.test',ENTRY_LINK_HASH:createHash('sha256').update(key).digest('hex'),AUTH_PEPPER:'1'.repeat(64),BUCKET:{async get(){return {body:JSON.stringify(list)};}},DB:{prepare(){return {bind(){return this;},async first(){return null;}};}}};
+  const env={LOCAL_TEST_ORIGIN:'https://backend.test',ENTRY_LINK_HASH:createHash('sha256').update(key).digest('hex'),AUTH_PEPPER:'1'.repeat(64),BUCKET:{async get(){return {body:JSON.stringify(list)};}},DB:{prepare(){return {bind(){return this;},async first(){return null;},async all(){return {results:[]};}};}}};
   const call=ip=>handleAPI(new Request('https://backend.test/api/entry',{method:'POST',headers:{Authorization:'Bearer '+key,'CF-Connecting-IP':ip,'X-Forwarded-For':'192.0.2.10'}}),env);
   for(const ip of ['192.0.2.10','2001:db8::10','::ffff:c000:20a']){const response=await call(ip);assert.equal(response.status,404);assert.deepEqual(await response.json(),{error:'Adresse inconnue.'});}
   assert.equal((await call('198.51.100.1')).status,204);

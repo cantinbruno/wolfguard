@@ -570,7 +570,7 @@ const agentsWorkspace = (() => {
       if(view.error)return '<p class="agent-software-empty" role="alert">'+esc(view.error)+'</p>';
       if(!data?.available)return '<p class="agent-software-empty">'+(data?.reason==='no-software'?'Aucun inventaire de logiciels reçu pour l’instant : l’analyse commence dès que l’agent l’a envoyé.':'Analyse non lancée.')+'</p>';
       const findings=data.findings||[],matching=findings.filter(item=>item.applicability==='version-in-range').length;
-      const head='<div class="agent-vuln-summary" data-tone="'+(matching?'bad':findings.length?'warn':'good')+'"><div><strong>'+(matching?matching+' avis concernent les versions installées':findings.length?findings.length+' avis à vérifier':'Aucun avis ne correspond')+'</strong><p>'+esc(data.message||'')+'</p><small>Source : CERT-FR (ANSSI) · analyse du '+esc(timestamp(Date.parse(data.checkedAt)||Date.now()))+' · '+(data.productsTotal||0)+' produit'+((data.productsTotal||0)>1?'s':'')+' identifié'+((data.productsTotal||0)>1?'s':'')+(data.status==='partial'?' · analyse partielle':'')+'</small></div></div>';
+      const head='<div class="agent-vuln-summary" data-tone="'+(matching?'bad':findings.length?'warn':'good')+'"><div><strong>'+(matching?matching+' avis concernent les versions installées':findings.length?findings.length+' avis à vérifier':'Aucun avis ne correspond')+'</strong><p>'+esc(data.message||'')+'</p><small>Source : CERT-FR (ANSSI) · analyse du '+esc(timestamp(Date.parse(data.checkedAt)||Date.now()))+' · '+(data.productsTotal||0)+' produit'+((data.productsTotal||0)>1?'s':'')+' identifié'+((data.productsTotal||0)>1?'s':'')+(Number.isSafeInteger(data.nextOffset)?' · analyse en cours : '+data.nextOffset+' produits examinés sur '+(data.productsTotal||0):data.status==='partial'?' · analyse partielle':'')+'</small></div></div>';
       if(!findings.length)return head;
       return head;
     }
@@ -583,11 +583,11 @@ const agentsWorkspace = (() => {
       if(vulnView.loading)return;
       // Everywhere else only the cache is read (cheap), so the score can include vulnerabilities once an analysis exists.
       if(!onTab){if(Date.now()-vulnView.cachedAt<300000)return;}
-      else if(!force&&vulnView.data?.available&&vulnView.inventory===inventory&&Date.now()-vulnView.at<300000){paintVulns();return;}
+      else if(!force&&vulnView.data?.available&&!Number.isSafeInteger(vulnView.data.nextOffset)&&vulnView.inventory===inventory&&Date.now()-vulnView.at<300000){paintVulns();return;}
       vulnView.loading=true;if(onTab)paintVulns();const id=agent.id,before=JSON.stringify(vulnView.data?.findings?.length??null);
       try{const data=await WolfGuardCloud.agentRequest('edr/vulnerabilities?id='+encodeURIComponent(id)+(onTab?(force?'&refresh=1':''):'&cached=1'),undefined,{signal});if(vulnView.id===id){if(onTab||data.available)vulnView.data=data;vulnView.error='';}}
       catch(error){if(vulnView.id===id&&!signal.aborted&&onTab)vulnView.error='Analyse indisponible : '+error.message;}
-      finally{if(vulnView.id===id){vulnView.loading=false;if(onTab){vulnView.at=Date.now();vulnView.inventory=inventory;}else vulnView.cachedAt=Date.now();}if(live()){if(onTab)paintVulns();if(before!==JSON.stringify(vulnView.data?.findings?.length??null))renderDetails();}}
+      finally{if(vulnView.id===id){vulnView.loading=false;if(onTab){vulnView.at=Date.now();vulnView.inventory=inventory;if(Number.isSafeInteger(vulnView.data?.nextOffset)&&!vulnView.error)setTimeout(()=>{if(live()&&detailTab==='software'&&vulnView.id===id)syncVulns();},1500);}else vulnView.cachedAt=Date.now();}if(live()){if(onTab)paintVulns();if(before!==JSON.stringify(vulnView.data?.findings?.length??null))renderDetails();}}
     }
     // Timeline: alerts, protection and conformity changes, actions asked of the agent, in one list.
     let timelineView={id:null,loading:false,error:'',events:[],commands:[],next:null,filter:'all',loaded:false,selected:new Set(),query:''},timelinePreset='';
@@ -943,6 +943,8 @@ const agentsWorkspace = (() => {
       if (!live()) return;
       // A skipped tick must not end the automatic refresh: look again in ten seconds.
       if (busy || selecting || revoking || bulkBusy || groupsBusy || dragged.length) { clearTimeout(timer); timer = setTimeout(refresh, 10000); return; }
+      // A hidden tab asks nothing: the list is refreshed as soon as the tab is shown again.
+      if (document.hidden) { clearTimeout(timer); timer = null; return; }
       loadPending();
       busy = true; find('#agentsRefresh').disabled = true; find('#agentDetailsRefresh').disabled = true;
       root.dataset.refreshing = 'true';
@@ -982,7 +984,7 @@ const agentsWorkspace = (() => {
         stale = true; find('#agentsStatus').textContent = error.message + ' La disponibilité des postes n’est plus confirmée.';
       } finally {
         busy = false;
-        if (live()) { root.dataset.refreshing = 'false'; find('.agents-table-scroll').setAttribute('aria-busy', 'false'); find('#agentsRefresh').disabled = false; find('#agentDetailsRefresh').disabled = false; draw(); if(!bulkBusy&&!stale&&!releaseStale)WolfGuardAgentUpdates.automatic(agents,{onChange:()=>{if(live())draw();}}); clearTimeout(timer); timer = setTimeout(refresh, 10000); }
+        if (live()) { root.dataset.refreshing = 'false'; find('.agents-table-scroll').setAttribute('aria-busy', 'false'); find('#agentsRefresh').disabled = false; find('#agentDetailsRefresh').disabled = false; draw(); if(!bulkBusy&&!stale&&!releaseStale)WolfGuardAgentUpdates.automatic(agents,{onChange:()=>{if(live())draw();}}); clearTimeout(timer); timer = setTimeout(refresh, 30000); }
       }
     }
     find('#agentsSearch').oninput = event => { query = event.target.value.trim(); draw(); };
@@ -1029,6 +1031,7 @@ const agentsWorkspace = (() => {
       await groupChange(()=>groups.assign(ids,id),ids.length+' poste(s) déplacé(s) vers '+groups.name(id)+'. Droits de la section appliqués.');
     },{signal});
     root.addEventListener('dragend',clearDrag,{signal});
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && live() && !timer) refresh(); }, {signal});
     find('#agentsRefresh').onclick = async () => { await refresh(); if (live()) appNotify('Liste actualisée à ' + new Date().toLocaleTimeString('fr-FR') + '. Les postes se reconnectent d’eux-mêmes, toutes les 30 secondes à 15 minutes selon leur nombre.'); };
     find('#agentsMobileSort').onchange=event=>{sort=event.target.value;draw();};
     find('#agentsMobileDirection').onclick=()=>{descending=!descending;draw();};
@@ -1215,7 +1218,7 @@ const agentsWorkspace = (() => {
         if(selected?.id===id){selected=null;try{await setSetting('scanAgentId','');}catch{}dismissTool();}
         dismissDetails(true);draw();find('#agentsStatus').textContent='Accès de « '+agent.name+' » révoqué.';
       }catch(error){if(live())revokeError={id,message:error.message};}
-      finally{revoking=false;if(live()){renderDetails();if(detailAgentId===id)find('[data-record-revoke]')?.focus({preventScroll:true});clearTimeout(timer);timer=setTimeout(refresh,10000);}}
+      finally{revoking=false;if(live()){renderDetails();if(detailAgentId===id)find('[data-record-revoke]')?.focus({preventScroll:true});clearTimeout(timer);timer=setTimeout(refresh,30000);}}
     }
     find('#agentDetailsBody').addEventListener('keydown',event=>{
       const tab=event.target.closest('[data-record-tab]');if(!tab||!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End'].includes(event.key))return;

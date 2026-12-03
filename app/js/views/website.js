@@ -739,7 +739,7 @@ const websiteWorkspace = (() => {
     try {
       let text = st.drafts.get(path)?.text ?? await readText(path);
       text = text.replace(new RegExp('\\n?' + COUNTER_START.replace(/[*/]/g, '\\$&') + '[\\s\\S]*?' + COUNTER_END.replace(/[*/]/g, '\\$&') + '\\n?'), '\n');
-      if (enable) text = text.replace(/\s*$/, '\n') + COUNTER_START + "\n;(function(){try{fetch('" + WolfGuardCloud.API_ORIGIN + "/api/website/hit',{method:'POST',mode:'no-cors',keepalive:true,headers:{'Content-Type':'text/plain'},body:JSON.stringify({p:location.pathname,r:document.referrer})});}catch(e){}})();\n" + COUNTER_END + '\n';
+      if (enable) text = text.replace(/\s*$/, '\n') + COUNTER_START + "\n;(function(){try{var k='wg-hit:'+location.pathname;if(sessionStorage.getItem(k))return;sessionStorage.setItem(k,'1');fetch('" + WolfGuardCloud.API_ORIGIN + "/api/website/hit',{method:'POST',mode:'no-cors',keepalive:true,headers:{'Content-Type':'text/plain'},body:JSON.stringify({p:location.pathname,r:document.referrer})});}catch(e){}})();\n" + COUNTER_END + '\n';
       await WolfGuardCloud.agentRequest('website/origins', enable ? {origin} : {origin, remove: true});
       setDraft(path, {kind: 'text', text}, '');
       st.status = enable ? 'Compteur activé. Publie pour qu’il commence à compter les visites.' : 'Compteur désactivé. Publie pour retirer le script du site.';

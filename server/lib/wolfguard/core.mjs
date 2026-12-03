@@ -3,6 +3,8 @@ import { handleAgentAPI } from './agents.mjs';
 import { scanSpec } from './scan-spec.mjs';
 import {
   addressContext,
+  throttleKey,
+  throttleScope,
   assertAddressAllowed,
   connectionStatement,
   rememberConnection,
@@ -778,7 +780,7 @@ export async function handleAPI(request, env, clock = Date.now) {
   if (!env.BUCKET && env.DB) env.BUCKET = d1ObjectStore(env.DB, clock);
   const origin = request.headers.get('Origin'),
     own = new URL(request.url).origin;
-  const allowed = new Set(['https://wolfguard.wavetools.fr', 'https://cantinbruno.github.io', own]);
+  const allowed = new Set(['https://wolfguard.wavetools.fr', own]);
   // Loopback is enabled only in a local test environment, never hosted config.
   if (env.LOCAL_TEST_ORIGIN) allowed.add(env.LOCAL_TEST_ORIGIN);
   const cors = origin && allowed.has(origin);
@@ -791,6 +793,24 @@ export async function handleAPI(request, env, clock = Date.now) {
     // The visit beacon comes from the owner's own website (another origin); it is checked against the registered origins.
     const beacon = new URL(request.url).pathname === '/api/website/hit';
     if (origin && !cors && !beacon) fail(403, 'Origine non autorisée.');
+    // Routes reachable without a session are limited per address (or IPv6 /64): 30 calls a minute, the visit counter
+    // apart. A flood then costs no database work; it still counts in the daily request quota of the Worker.
+    const publicPath = new URL(request.url).pathname;
+    if (
+      env.PUBLIC_LIMIT &&
+      request.method !== 'OPTIONS' &&
+      (beacon ||
+        ['/api/entry', '/api/login', '/api/setup', '/api/status', '/api/share/open'].includes(publicPath) ||
+        publicPath.startsWith('/api/account/') ||
+        publicPath.startsWith('/api/agent/enroll'))
+    ) {
+      const scope = throttleScope((await addressContext(request, env)).ip) || 'unknown';
+      const { success } = await env.PUBLIC_LIMIT.limit({ key: (beacon ? 'hit:' : 'public:') + scope });
+      if (!success) {
+        if (beacon) return new Response(null, { status: 204 });
+        fail(429, 'Trop de demandes depuis cette adresse. Réessaie dans une minute.', { retryAfter: 60 });
+      }
+    }
     if (request.method === 'OPTIONS') response = new Response(null, { status: 204 });
     else if (beacon && env.DB) response = await handleSiteHit(request, env, clock());
     else if (new URL(request.url).pathname === '/api/entry') {
@@ -815,7 +835,7 @@ export async function handleAPI(request, env, clock = Date.now) {
       const path = new URL(request.url).pathname,
         now = clock();
       const access = await addressContext(request, env),
-        throttle = { key: 'ip:' + (access.hash || 'unknown'), ip: access.ip };
+        throttle = { key: await throttleKey(request, env), ip: access.ip };
       const verify = (code, env2, now2, verifier, pinVerifier) =>
         verifyPIN(code, env2, now2, verifier, pinVerifier, throttle);
       // Pre-login routes require the private-link key as well, so the API address
@@ -895,7 +915,20 @@ export async function handleAPI(request, env, clock = Date.now) {
                 return (await confirmOTPEnrollment(user, otp, env, now)) || false;
               }
               if (user.otp_secret_cipher && otp === undefined) return { user, partial: true };
-              if (user.disabled_at === null && !(await consumeOTP(user, otp, env, now))) return false;
+              // The personal code was right: wrong Authenticator codes are also counted for the account itself, whatever
+              // the address, and 10 of them lock the account's second step for 15 minutes.
+              const accountKey = 'account:' + user.id,
+                lock = await env.DB.prepare('SELECT failures,blocked_until FROM login_throttle WHERE key=?').bind(accountKey).first();
+              if (lock && lock.blocked_until > now) return false;
+              if (user.disabled_at === null && !(await consumeOTP(user, otp, env, now))) {
+                await env.DB.prepare(
+                  'INSERT INTO login_throttle(key,failures,blocked_until,lease_until,updated_at) VALUES(?,1,0,0,?) ON CONFLICT(key) DO UPDATE SET failures=failures+1,blocked_until=CASE WHEN failures+1>=10 THEN ? ELSE blocked_until END,updated_at=?'
+                )
+                  .bind(accountKey, now, now + 15 * 60000, now)
+                  .run();
+                return false;
+              }
+              if (lock) await env.DB.prepare('DELETE FROM login_throttle WHERE key=?').bind(accountKey).run();
               if (lookup && !user.pin_lookup)
                 await env.DB.prepare('UPDATE users SET pin_lookup=? WHERE id=? AND pin_lookup IS NULL')
                   .bind(lookup, user.id)

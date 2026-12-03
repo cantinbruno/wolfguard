@@ -28,7 +28,7 @@ test('group levels are deny by default, cannot forge assignments and bound deleg
 
 test('bootstrap refuses a concurrent permission edit without activating a partial migration',async()=>{
   const s=await setup();try{
-    await s.initialize();s.owner=await s.login('proprietaire@example.invalid','09876543');
+    await s.initialize();s.owner=await s.login('owner@example.test','09876543');
     await s.createMember('concurrent-group@example.test','12345678',s.owner.token);
     const prepare=s.env.DB.prepare.bind(s.env.DB);let raced=false;
     s.env.DB.prepare=sql=>{if(!raced&&sql.startsWith('INSERT INTO fleet_groups')){raced=true;s.env.DB.db.exec("UPDATE users SET permission_revision=permission_revision+1 WHERE role='member'");}return prepare(sql);};
@@ -40,7 +40,7 @@ test('bootstrap refuses a concurrent permission edit without activating a partia
 
 test('machine sections create, rename and remove their read/write access groups',async()=>{
   const s=await setup();try{
-    await s.initialize();s.owner=await s.login('proprietaire@example.invalid','09876543');const member=await s.createMember('section-groups@example.test','12345678',s.owner.token);
+    await s.initialize();s.owner=await s.login('owner@example.test','09876543');const member=await s.createMember('section-groups@example.test','12345678',s.owner.token);
     let response=await s.api('agents/groups/bootstrap',{legacy:{}},s.owner.token);assert.equal(response.status,200);let fleet=await response.json();
     response=await s.api('users/groups/bootstrap',{},s.owner.token);assert.equal(response.status,200);let access=await response.json();assert.ok(access.groups.some(group=>group.name==='GG_Acces_Sans_section_lecture'));
     response=await s.api('agents/groups/create',{name:'Bureau Paris',revision:fleet.revision},s.owner.token);assert.equal(response.status,200,await response.clone().text());fleet=await response.json();const section=fleet.groups.find(group=>group.name==='Bureau Paris');
@@ -53,7 +53,7 @@ test('machine sections create, rename and remove their read/write access groups'
 
 test('shared group CRUD and moves enforce access in direct APIs and cancel issued remote/scans',async()=>{
   const s=await setup();try{
-    await s.initialize();s.owner=await s.login('proprietaire@example.invalid','09876543');
+    await s.initialize();s.owner=await s.login('owner@example.test','09876543');
     const pair=async name=>{const ticket=await(await s.api('agents/pair',{},s.owner.token)).json();const result=await s.api('agent/enroll',{code:ticket.code,name,platform:'win32'});assert.equal(result.status,200);const agent=await result.json();await s.api('agent/poll',{capabilities:['remote-consent-v1','network-scan-v3','network-target-v1','remote-terminal-v1','endpoint-protection-v1']},null,{Authorization:'Agent '+agent.token});return agent;};
     const a=await pair('Synthetic A'),b=await pair('Synthetic B');
     const member=await s.createMember('group-reader@example.test','12345678',s.owner.token);

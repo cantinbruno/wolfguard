@@ -1,5 +1,5 @@
 import { openWorkspaceKey } from './workspace-key.mjs';
-import { can, canRecord, recordLevel, recordSection, isVaultHome } from './permissions.mjs';
+import { can, canRecord, recordLevel, recordSection, isVaultHome, folderById } from './permissions.mjs';
 const encoder = new TextEncoder(),
   decoder = new TextDecoder('utf-8', { fatal: true });
 // Multi-megabyte payloads go through these on every request: the platform's native codec is used when it
@@ -129,7 +129,8 @@ async function rewrap(blob, from, to, stable = false) {
   }
 }
 const secretFields = ['vaultBlobEnc', 'passwordEnc', 'username', 'password', 'url', 'host', 'notes', 'custom'];
-export const same = (a, b) => JSON.stringify(stable(a)) === JSON.stringify(stable(b));
+// Unchanged records of a partial save are the very same objects: no need to serialise them to compare.
+export const same = (a, b) => a === b || JSON.stringify(stable(a)) === JSON.stringify(stable(b));
 function stable(value) {
   if (Array.isArray(value)) return value.map(stable);
   if (value && typeof value === 'object')
@@ -324,7 +325,7 @@ export async function mergeScopedWorkspace(source, visible, wanted, user, master
                 break;
               }
               seen.add(parent);
-              parent = source.folders.find(f => f.id === parent)?.parentId;
+              parent = folderById(source.folders, parent)?.parentId;
             }
           }
       }
@@ -376,10 +377,12 @@ export async function mergeScopedWorkspace(source, visible, wanted, user, master
   }
   // Preferences remain local for members. Shared settings are owner-controlled.
   if (user.role === 'admin') output.settings = structuredClone(wanted.settings);
-  const knownActivity = new Set(source.activity.map(row => row.id));
+  const knownActivity = new Set(source.activity.map(row => row.id)),
+    // Activity of a record created in this very save is kept too (it is in the output, the user just created it).
+    createdIds = new Set(wanted.items.filter(row => !visibleIds.has(row.id) && output.items.some(item => item.id === row.id)).map(row => row.id));
   output.activity.push(
     ...wanted.activity
-      .filter(row => !knownActivity.has(row.id) && visibleIds.has(row.itemId))
+      .filter(row => !knownActivity.has(row.id) && (visibleIds.has(row.itemId) || createdIds.has(row.itemId)))
       .map(row => structuredClone(row))
   );
   const folderMap = new Map(output.folders.map(row => [row.id, row]));

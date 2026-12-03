@@ -5582,7 +5582,7 @@ globalThis.WolfGuardAgentRemoval=(()=>{
       const set=(status,message)=>{Object.assign(own,{status,message});onChange(own);};
       try{
         await WolfGuardCloud.agentRequest('agents/revoke',{id:agent.id});
-        set('launched','« '+agent.name+' » est retiré de WolfGuard. L’agent se désinstalle tout seul sur le poste à son prochain contact, dans les 15 minutes au plus.');
+        set('launched','« '+agent.name+' » est retiré de WolfGuard. L’agent se désinstalle tout seul sur le poste à son prochain contact (30 secondes à 15 minutes selon la taille du parc).');
       }catch(error){set('failed',error.message);}
       finally{own.running=false;onChange(own);}
       return own;
@@ -12748,7 +12748,7 @@ window.WolfGuardFleetGroups=(()=>{
 /* js/ui/agent-protection.js */
 'use strict';
 
-// Agents contact the server every 15 minutes (see server/lib/wolfguard/presence.mjs): a poste is reachable for
+// Agents contact the server every 30 s to 15 minutes depending on the fleet size (see server/lib/wolfguard/presence.mjs): a poste is reachable for
 // 16 minutes after its last contact and its report stays fresh for one more minute.
 const AGENT_REACHABLE_MS=16*60*1000,AGENT_REPORT_FRESH_MS=17*60*1000;
 
@@ -12777,7 +12777,7 @@ window.WolfGuardAgentProtection=(()=>{
       const wf=draft?.webFilter||base,text=draft?._text||{domains:(base.domains||[]).join('\n'),addresses:(base.addresses||[]).join('\n')};
       const editable=manage()&&!busy,capable=model.agent.capabilities?.includes('endpoint-webfilter-v1'),on=wf.enabled===true;
       const counts=[(base.domains||[]).length,(base.addresses||[]).length];
-      let html='<section class="agent-protection-hero" data-state="'+(on?'ready':'unknown')+'"><span class="agent-protection-hero-icon" aria-hidden="true">'+settingsIcon('globe')+'</span><div class="agent-protection-hero-copy"><span class="agent-protection-hero-kicker">WolfGuard · Filtrage web</span><h3>'+(base.enabled?'Filtrage actif':'Filtrage désactivé')+'</h3><p>'+(base.enabled?(base.threats!==false&&base.dns!==false?'Domaines malveillants connus, ':'')+counts[0]+' domaine(s) ajouté(s) et '+counts[1]+' adresse(s) IP bloqués. ':'Aucun blocage appliqué. ')+'Ce réglage est commun à tous les postes ; chaque agent l’applique à son prochain contact (15 minutes au plus).</p></div></section>';
+      let html='<section class="agent-protection-hero" data-state="'+(on?'ready':'unknown')+'"><span class="agent-protection-hero-icon" aria-hidden="true">'+settingsIcon('globe')+'</span><div class="agent-protection-hero-copy"><span class="agent-protection-hero-kicker">WolfGuard · Filtrage web</span><h3>'+(base.enabled?'Filtrage actif':'Filtrage désactivé')+'</h3><p>'+(base.enabled?(base.threats!==false&&base.dns!==false?'Domaines malveillants connus, ':'')+counts[0]+' domaine(s) ajouté(s) et '+counts[1]+' adresse(s) IP bloqués. ':'Aucun blocage appliqué. ')+'Ce réglage est commun à tous les postes ; chaque agent l’applique à son prochain contact (30 secondes à 15 minutes selon la taille du parc).</p></div></section>';
       if(!capable)html+='<p class="agent-record-notice">Cet agent doit être mis à jour pour appliquer le filtrage web.</p>';
       else if(!model.agent.capabilities?.includes('endpoint-dnsfilter-v1'))html+='<p class="agent-record-notice">Cet agent bloque les sites mais sans filtre DNS ni journal des blocages : une mise à jour est nécessaire pour les obtenir.</p>';
       html+='<form class="agent-webfilter"><label class="agent-webfilter-switch"><input type="checkbox" data-protection-field="wf-enabled" '+(on?'checked ':'')+(editable?'':'disabled')+'><span>Activer le filtrage web sur les postes</span></label><label class="agent-webfilter-switch agent-webfilter-sub"><input type="checkbox" data-protection-field="wf-dns" '+(wf.dns!==false?'checked ':'')+(editable&&on?'':'disabled')+'><span>Filtre DNS local avec journal des blocages<small>Chaque site bloqué (sous-domaines compris) et chaque nom qui pointe vers une adresse bloquée apparaissent dans le Journal du poste. Recommandé.</small></span></label><label class="agent-webfilter-switch agent-webfilter-sub"><input type="checkbox" data-protection-field="wf-threats" '+(wf.threats!==false?'checked ':'')+(editable&&on&&wf.dns!==false?'':'disabled')+'><span>Bloquer les domaines malveillants connus<small>Liste publique URLhaus des sites diffusant des logiciels malveillants, mise à jour toutes les 12 heures par chaque poste. Nécessite le filtre DNS.</small></span></label><div class="agent-webfilter-grid">'
@@ -12811,7 +12811,7 @@ window.WolfGuardAgentProtection=(()=>{
         html+='<section class="agent-protection-hero" data-state="'+tone+'"><span class="agent-protection-hero-icon" aria-hidden="true">'+settingsIcon(av?.state==='error'||!known?'shield-alert':'shield-check')+'</span><div class="agent-protection-hero-copy"><span class="agent-protection-hero-kicker">WolfGuard Antivirus</span><h3>'+esc(label)+'</h3>'+(heroText?'<p>'+esc(heroText)+'</p>':'')+'</div></section><div class="agent-protection-tiles">'+tiles.map(([name,value])=>'<div class="agent-protection-tile"><small>'+name+'</small><strong>'+esc(String(value))+'</strong></div>').join('')+'</div>';
         if(av?.scope?.length)html+='<p class="agent-protection-description"><strong>Disques surveillés</strong> '+av.scope.map(path=>'<code>'+esc(path)+'</code>').join(' ')+'</p>';
         if(av&&manage())html+='<div class="agent-protection-actions">'+(!av.installed?button('av-install','Réessayer l’installation',working||queued)+(working?button('av-pause','Annuler l’opération',pauseQueued):''):button('av-quick','Analyse rapide',working||queued)+button('av-test','Tester la protection (EICAR)',working||queued||!av.enabled)+button('av-scan','Analyser les disques',working||queued)+button('av-update','Actualiser les signatures',working||queued)+button(av.enabled?'av-pause':'av-resume',av.enabled?'Suspendre la surveillance':'Activer la surveillance',av.enabled?pauseQueued:working||queued||row?.policy.mode==='observe'))+button('refresh','Forcer la synchronisation',queued)+(model.agent.capabilities?.includes('agent-logs-v1')?button('collect-logs','Récupérer le journal',queued):'')+'</div>';
-        html+='<p class="agent-record-caption">Tout le poste est surveillé : chaque fichier nouveau ou modifié sur les disques est analysé en quelques secondes (programmes, scripts, documents et archives en premier), pendant qu’un parcours de fond examine progressivement les fichiers déjà présents. Les protections du système restent actives. Les signatures sont vérifiées chaque heure. Le poste contacte WolfGuard toutes les 15 minutes : une action ou une synchronisation forcée est prise en compte à son prochain contact (15 minutes au plus), puis le poste passe en rythme rapide le temps de la tâche.</p></section>';
+        html+='<p class="agent-record-caption">Tout le poste est surveillé : chaque fichier nouveau ou modifié sur les disques est analysé en quelques secondes (programmes, scripts, documents et archives en premier), pendant qu’un parcours de fond examine progressivement les fichiers déjà présents. Les protections du système restent actives. Les signatures sont vérifiées chaque heure. Le poste contacte WolfGuard toutes les 30 secondes à 15 minutes selon la taille du parc : une action ou une synchronisation forcée est prise en compte à son prochain contact (15 minutes au plus), puis le poste passe en rythme rapide le temps de la tâche.</p></section>';
         html+=model.extra||'';
       }
       if(host.innerHTML===html)return;
@@ -13465,7 +13465,7 @@ const agentsWorkspace = (() => {
       if(view.error)return '<p class="agent-software-empty" role="alert">'+esc(view.error)+'</p>';
       if(!data?.available)return '<p class="agent-software-empty">'+(data?.reason==='no-software'?'Aucun inventaire de logiciels reçu pour l’instant : l’analyse commence dès que l’agent l’a envoyé.':'Analyse non lancée.')+'</p>';
       const findings=data.findings||[],matching=findings.filter(item=>item.applicability==='version-in-range').length;
-      const head='<div class="agent-vuln-summary" data-tone="'+(matching?'bad':findings.length?'warn':'good')+'"><div><strong>'+(matching?matching+' avis concernent les versions installées':findings.length?findings.length+' avis à vérifier':'Aucun avis ne correspond')+'</strong><p>'+esc(data.message||'')+'</p><small>Source : CERT-FR (ANSSI) · analyse du '+esc(timestamp(Date.parse(data.checkedAt)||Date.now()))+' · '+(data.productsTotal||0)+' produit'+((data.productsTotal||0)>1?'s':'')+' identifié'+((data.productsTotal||0)>1?'s':'')+(data.status==='partial'?' · analyse partielle':'')+'</small></div></div>';
+      const head='<div class="agent-vuln-summary" data-tone="'+(matching?'bad':findings.length?'warn':'good')+'"><div><strong>'+(matching?matching+' avis concernent les versions installées':findings.length?findings.length+' avis à vérifier':'Aucun avis ne correspond')+'</strong><p>'+esc(data.message||'')+'</p><small>Source : CERT-FR (ANSSI) · analyse du '+esc(timestamp(Date.parse(data.checkedAt)||Date.now()))+' · '+(data.productsTotal||0)+' produit'+((data.productsTotal||0)>1?'s':'')+' identifié'+((data.productsTotal||0)>1?'s':'')+(Number.isSafeInteger(data.nextOffset)?' · analyse en cours : '+data.nextOffset+' produits examinés sur '+(data.productsTotal||0):data.status==='partial'?' · analyse partielle':'')+'</small></div></div>';
       if(!findings.length)return head;
       return head;
     }
@@ -13478,11 +13478,11 @@ const agentsWorkspace = (() => {
       if(vulnView.loading)return;
       // Everywhere else only the cache is read (cheap), so the score can include vulnerabilities once an analysis exists.
       if(!onTab){if(Date.now()-vulnView.cachedAt<300000)return;}
-      else if(!force&&vulnView.data?.available&&vulnView.inventory===inventory&&Date.now()-vulnView.at<300000){paintVulns();return;}
+      else if(!force&&vulnView.data?.available&&!Number.isSafeInteger(vulnView.data.nextOffset)&&vulnView.inventory===inventory&&Date.now()-vulnView.at<300000){paintVulns();return;}
       vulnView.loading=true;if(onTab)paintVulns();const id=agent.id,before=JSON.stringify(vulnView.data?.findings?.length??null);
       try{const data=await WolfGuardCloud.agentRequest('edr/vulnerabilities?id='+encodeURIComponent(id)+(onTab?(force?'&refresh=1':''):'&cached=1'),undefined,{signal});if(vulnView.id===id){if(onTab||data.available)vulnView.data=data;vulnView.error='';}}
       catch(error){if(vulnView.id===id&&!signal.aborted&&onTab)vulnView.error='Analyse indisponible : '+error.message;}
-      finally{if(vulnView.id===id){vulnView.loading=false;if(onTab){vulnView.at=Date.now();vulnView.inventory=inventory;}else vulnView.cachedAt=Date.now();}if(live()){if(onTab)paintVulns();if(before!==JSON.stringify(vulnView.data?.findings?.length??null))renderDetails();}}
+      finally{if(vulnView.id===id){vulnView.loading=false;if(onTab){vulnView.at=Date.now();vulnView.inventory=inventory;if(Number.isSafeInteger(vulnView.data?.nextOffset)&&!vulnView.error)setTimeout(()=>{if(live()&&detailTab==='software'&&vulnView.id===id)syncVulns();},1500);}else vulnView.cachedAt=Date.now();}if(live()){if(onTab)paintVulns();if(before!==JSON.stringify(vulnView.data?.findings?.length??null))renderDetails();}}
     }
     // Timeline: alerts, protection and conformity changes, actions asked of the agent, in one list.
     let timelineView={id:null,loading:false,error:'',events:[],commands:[],next:null,filter:'all',loaded:false,selected:new Set(),query:''},timelinePreset='';
@@ -13838,6 +13838,8 @@ const agentsWorkspace = (() => {
       if (!live()) return;
       // A skipped tick must not end the automatic refresh: look again in ten seconds.
       if (busy || selecting || revoking || bulkBusy || groupsBusy || dragged.length) { clearTimeout(timer); timer = setTimeout(refresh, 10000); return; }
+      // A hidden tab asks nothing: the list is refreshed as soon as the tab is shown again.
+      if (document.hidden) { clearTimeout(timer); timer = null; return; }
       loadPending();
       busy = true; find('#agentsRefresh').disabled = true; find('#agentDetailsRefresh').disabled = true;
       root.dataset.refreshing = 'true';
@@ -13877,7 +13879,7 @@ const agentsWorkspace = (() => {
         stale = true; find('#agentsStatus').textContent = error.message + ' La disponibilité des postes n’est plus confirmée.';
       } finally {
         busy = false;
-        if (live()) { root.dataset.refreshing = 'false'; find('.agents-table-scroll').setAttribute('aria-busy', 'false'); find('#agentsRefresh').disabled = false; find('#agentDetailsRefresh').disabled = false; draw(); if(!bulkBusy&&!stale&&!releaseStale)WolfGuardAgentUpdates.automatic(agents,{onChange:()=>{if(live())draw();}}); clearTimeout(timer); timer = setTimeout(refresh, 10000); }
+        if (live()) { root.dataset.refreshing = 'false'; find('.agents-table-scroll').setAttribute('aria-busy', 'false'); find('#agentsRefresh').disabled = false; find('#agentDetailsRefresh').disabled = false; draw(); if(!bulkBusy&&!stale&&!releaseStale)WolfGuardAgentUpdates.automatic(agents,{onChange:()=>{if(live())draw();}}); clearTimeout(timer); timer = setTimeout(refresh, 30000); }
       }
     }
     find('#agentsSearch').oninput = event => { query = event.target.value.trim(); draw(); };
@@ -13924,6 +13926,7 @@ const agentsWorkspace = (() => {
       await groupChange(()=>groups.assign(ids,id),ids.length+' poste(s) déplacé(s) vers '+groups.name(id)+'. Droits de la section appliqués.');
     },{signal});
     root.addEventListener('dragend',clearDrag,{signal});
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && live() && !timer) refresh(); }, {signal});
     find('#agentsRefresh').onclick = async () => { await refresh(); if (live()) appNotify('Liste actualisée à ' + new Date().toLocaleTimeString('fr-FR') + '. Les postes se reconnectent d’eux-mêmes, toutes les 30 secondes à 15 minutes selon leur nombre.'); };
     find('#agentsMobileSort').onchange=event=>{sort=event.target.value;draw();};
     find('#agentsMobileDirection').onclick=()=>{descending=!descending;draw();};
@@ -14110,7 +14113,7 @@ const agentsWorkspace = (() => {
         if(selected?.id===id){selected=null;try{await setSetting('scanAgentId','');}catch{}dismissTool();}
         dismissDetails(true);draw();find('#agentsStatus').textContent='Accès de « '+agent.name+' » révoqué.';
       }catch(error){if(live())revokeError={id,message:error.message};}
-      finally{revoking=false;if(live()){renderDetails();if(detailAgentId===id)find('[data-record-revoke]')?.focus({preventScroll:true});clearTimeout(timer);timer=setTimeout(refresh,10000);}}
+      finally{revoking=false;if(live()){renderDetails();if(detailAgentId===id)find('[data-record-revoke]')?.focus({preventScroll:true});clearTimeout(timer);timer=setTimeout(refresh,30000);}}
     }
     find('#agentDetailsBody').addEventListener('keydown',event=>{
       const tab=event.target.closest('[data-record-tab]');if(!tab||!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End'].includes(event.key))return;
@@ -14873,7 +14876,7 @@ const websiteWorkspace = (() => {
     try {
       let text = st.drafts.get(path)?.text ?? await readText(path);
       text = text.replace(new RegExp('\\n?' + COUNTER_START.replace(/[*/]/g, '\\$&') + '[\\s\\S]*?' + COUNTER_END.replace(/[*/]/g, '\\$&') + '\\n?'), '\n');
-      if (enable) text = text.replace(/\s*$/, '\n') + COUNTER_START + "\n;(function(){try{fetch('" + WolfGuardCloud.API_ORIGIN + "/api/website/hit',{method:'POST',mode:'no-cors',keepalive:true,headers:{'Content-Type':'text/plain'},body:JSON.stringify({p:location.pathname,r:document.referrer})});}catch(e){}})();\n" + COUNTER_END + '\n';
+      if (enable) text = text.replace(/\s*$/, '\n') + COUNTER_START + "\n;(function(){try{var k='wg-hit:'+location.pathname;if(sessionStorage.getItem(k))return;sessionStorage.setItem(k,'1');fetch('" + WolfGuardCloud.API_ORIGIN + "/api/website/hit',{method:'POST',mode:'no-cors',keepalive:true,headers:{'Content-Type':'text/plain'},body:JSON.stringify({p:location.pathname,r:document.referrer})});}catch(e){}})();\n" + COUNTER_END + '\n';
       await WolfGuardCloud.agentRequest('website/origins', enable ? {origin} : {origin, remove: true});
       setDraft(path, {kind: 'text', text}, '');
       st.status = enable ? 'Compteur activé. Publie pour qu’il commence à compter les visites.' : 'Compteur désactivé. Publie pour retirer le script du site.';
@@ -17614,6 +17617,7 @@ async function openSettings(initialTab = 'account') {
           <section id="settingsWeight" class="settings-weight" aria-live="polite"><p>Calcul de ce qui pèse dans l’espace…</p></section>
           <section id="settingsStorageUsage" aria-live="polite"><p>Chargement de la répartition des espaces…</p></section>
           <section class="settings-transfer" aria-labelledby="settingsTransferTitle"><h4 id="settingsTransferTitle">Importer et exporter</h4><p>Transférez vos mémos et accès autorisés dans un fichier chiffré avec un code de transfert. L’import ajoute des copies et conserve les fiches existantes.</p><div class="actions"><button type="button" class="settings-btn" id="exportDataBtn">${settingsIcon('download')}Exporter</button><button type="button" class="settings-btn" id="importDataBtn">${settingsIcon('upload')}Importer</button><input type="file" id="importDataFile" accept=".json,application/json" hidden></div><p id="dataTransferStatus" role="status" aria-live="polite"></p></section>
+          ${typeof WolfGuardStorage!=='undefined'&&WolfGuardStorage.clearCopies?'<section class="settings-transfer" aria-labelledby="settingsCopiesTitle"><h4 id="settingsCopiesTitle">Copies de secours de cet appareil</h4><p>Ce navigateur garde quelques anciennes copies chiffrées de l’espace (avant une migration ou une synchronisation). Elles sont effacées d’elles-mêmes après 30 jours ; efface-les maintenant si cet ordinateur est partagé.</p><div class="actions"><button type="button" class="settings-btn" id="clearLocalCopiesBtn">'+settingsIcon('trash-2')+'Effacer les copies de cet appareil</button></div><p id="clearLocalCopiesStatus" role="status" aria-live="polite"></p></section>':''}
           <div class="settings-file-actions">
             <button type="button" class="settings-btn primary" id="saveBaseBtn" ${connected?'':'disabled'} title="${connected?'Enregistrer dans le fichier connecté':'Écriture directe indisponible pour cette connexion'}">${settingsIcon('save')}Enregistrer</button>
             <button type="button" class="settings-btn" id="reloadBaseBtn">${settingsIcon('refresh-cw')}Recharger</button>
@@ -17737,6 +17741,8 @@ async function openSettings(initialTab = 'account') {
 
 function bindDataTransfer(dialog) {
   const exportButton=dialog.querySelector('#exportDataBtn'),importButton=dialog.querySelector('#importDataBtn'),picker=dialog.querySelector('#importDataFile'),status=dialog.querySelector('#dataTransferStatus');
+  const clearCopies=dialog.querySelector('#clearLocalCopiesBtn');
+  if(clearCopies)clearCopies.onclick=async()=>{const note=dialog.querySelector('#clearLocalCopiesStatus');if(!await appConfirm('Effacer les anciennes copies chiffrées gardées par ce navigateur ? Ton espace et ses données ne changent pas.',{title:'Copies de secours',confirmLabel:'Effacer'}))return;try{await WolfGuardStorage.clearCopies();note.textContent='Copies effacées de cet appareil.';}catch(error){note.textContent=error.message;}};
   const access=window.WolfGuardAccess;
   exportButton.disabled=typeof webWorkspace==='undefined'||!!access&&!['library.export','vault.export'].some(key=>access.can(key));
   importButton.disabled=typeof webWorkspace==='undefined'||!!access&&!['library.create','vault.create'].some(key=>access.can(key));
@@ -17944,7 +17950,7 @@ const workspaceJournal=(()=>{
   const LABELS={
     'login':'Connexion','login-failed':'Code ou OTP incorrect','logout':'Déconnexion',
     'ip-blocked':'Adresse IP bloquée','ip-unblocked':'Adresse IP débloquée',
-    'session-revoked':'Session déconnectée','share-created':'Lien de partage créé','share-opened':'Lien de partage ouvert','website':'Site web','error':'Erreur du serveur'
+    'session-revoked':'Session déconnectée','share-created':'Lien de partage créé','share-opened':'Lien de partage ouvert','website':'Site web','access-refused':'Accès refusé','error':'Erreur du serveur'
   };
   const LEVELS={info:'Information',warning:'Avertissement',error:'Erreur'};
   let generation=0,controller=null,mountedRoot=null;
@@ -17957,8 +17963,10 @@ const workspaceJournal=(()=>{
     if(Number.isSafeInteger(d.hours))parts.push('valable '+d.hours+' h');
     if(Number.isSafeInteger(d.failures))parts.push(d.failures+' échec'+(d.failures>1?'s':'')+' de suite');
     if(Number.isSafeInteger(d.disconnected)&&d.disconnected)parts.push(d.disconnected+' session'+(d.disconnected>1?'s':'')+' fermée'+(d.disconnected>1?'s':''));
+    if(d.reason)parts.push(({blocked:'adresse bloquée dans Connexions',spamhaus:'adresse de la liste Spamhaus DROP'})[d.reason]||d.reason);
     if(d.reference)parts.push('référence '+d.reference);
     if(d.path)parts.push(d.path);
+    if(d.message)parts.push((d.name&&d.name!=='Error'?d.name+' : ':'')+d.message);
     if(d.action){const names={publish:'a publié le site',restore:'est revenu à une version précédente',rename:'a renommé une version','counter-on':'a activé le compteur de visites','counter-off':'a désactivé le compteur de visites'};parts.push(names[d.action]||d.action);}
     if(d.summary)parts.push(d.summary);
     if(Number.isSafeInteger(d.pages)&&d.pages)parts.push(d.pages+' fichier'+(d.pages>1?'s':''));

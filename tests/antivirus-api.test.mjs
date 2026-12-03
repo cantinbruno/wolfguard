@@ -5,7 +5,7 @@ import {profilePolicy} from '../server/lib/wolfguard/permissions.mjs';
 const native=(now,extra={})=>({collectedAt:now,platform:'win32',provider:'Microsoft Defender',supported:true,canEnforce:true,antivirus:'enabled',realtime:'enabled',firewall:'enabled',signatures:'enabled',events:[],...extra});
 const antivirus=now=>({version:1,capable:true,installed:true,enabled:true,state:'ready',engineVersion:'ClamAV fixture',signatureVersion:'123',signatureAt:now,quarantine:[],scope:['C:\\Users\\Fixture\\Downloads']});
 async function fixture(){
-  const s=await setup();await s.initialize();s.owner=await s.login('proprietaire@example.invalid','09876543');
+  const s=await setup();await s.initialize();s.owner=await s.login('owner@example.test','09876543');
   const ticket=await(await s.api('agents/pair',{},s.owner.token)).json();s.agent=await(await s.api('agent/enroll',{code:ticket.code,name:'Antivirus fixture',platform:'win32'})).json();
   s.agentAPI=(route,data)=>s.api('agent/'+route,data,null,{Authorization:'Agent '+s.agent.token});
   await s.agentAPI('poll',{capabilities:['endpoint-protection-v1']});

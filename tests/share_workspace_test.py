@@ -34,7 +34,7 @@ def run():
             setup=api('setup',{'code':'99887766'},headers={'X-WG-Activation':'b'*64})
             serialized=json.dumps(encrypted['envelope']).encode()
             api('vault',encrypted['envelope'],setup['token'],'PUT',{'X-WG-Version':'0','X-WG-Size':str(len(serialized))})
-            api('users/initialize',{'username':'proprietaire@example.invalid','code':CODE,'oldCode':'99887766','workspace':encrypted['workspace'],'version':1},setup['token'])
+            api('users/initialize',{'username':'owner@example.test','code':CODE,'oldCode':'99887766','workspace':encrypted['workspace'],'version':1},setup['token'])
             owner.reload();ready(owner);owner.locator('#lock').focus();owner.keyboard.type(CODE)
             expect(owner.locator('#app')).to_be_visible(timeout=20000);owner.wait_for_function('()=>!document.querySelector("#app").inert')
             owner.locator('.workspace-section-button[data-section=vault]').click();owner.wait_for_function('()=>!sectionTransition.active')

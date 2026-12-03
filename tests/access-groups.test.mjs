@@ -6,7 +6,7 @@ import {open,seal} from '../server/lib/wolfguard/access.mjs';
 
 test('section access groups combine, default to invisible and preserve previous policies',async()=>{
   const s=await setup();try{
-    await s.initialize();s.owner=await s.login('proprietaire@example.invalid','09876543');
+    await s.initialize();s.owner=await s.login('owner@example.test','09876543');
     const first=await s.createMember('first-group@example.test','12345678',s.owner.token),second=await s.createMember('second-group@example.test','12345679',s.owner.token);
     for(const member of [first,second])assert.equal((await s.api('users/permissions',{id:member.user.id,revision:1,policy:profilePolicy('observer')},s.owner.token)).status,200);
     assert.equal((await s.api('agents/groups/bootstrap',{legacy:{}},s.owner.token)).status,200);
@@ -33,7 +33,7 @@ test('section access groups combine, default to invisible and preserve previous 
 
 test('existing single memberships upgrade once to cumulative section groups',async()=>{
   const s=await setup();try{
-    await s.initialize();s.owner=await s.login('proprietaire@example.invalid','09876543');const member=await s.createMember('legacy-groups@example.test','12345678',s.owner.token);
+    await s.initialize();s.owner=await s.login('owner@example.test','09876543');const member=await s.createMember('legacy-groups@example.test','12345678',s.owner.token);
     assert.equal((await s.api('agents/groups/bootstrap',{legacy:{}},s.owner.token)).status,200);let state=await(await s.api('users/groups/bootstrap',{},s.owner.token)).json();const preserved=state.groups.find(group=>group.memberIds.includes(member.user.id));
     const row=s.env.DB.db.prepare('SELECT * FROM access_groups WHERE id=1').get(),legacy=await open(row.config_cipher,'WolfGuard access groups v1',s.env);legacy.members={[member.user.id]:preserved.id};delete legacy.memberships;delete legacy.model;legacy.groups=[{id:'default',name:'Invités',policy:profilePolicy('guest')},preserved];
     s.env.DB.db.prepare('UPDATE access_groups SET config_cipher=? WHERE id=1').run(await seal(legacy,'WolfGuard access groups v1',s.env));state=await(await s.api('users/groups',undefined,s.owner.token)).json();assert.equal(state.prepared,false);

@@ -216,6 +216,7 @@ export function observedProducts(report) {
   products.sort((a, b) => (a.family.startsWith('generic:') ? 1 : 0) - (b.family.startsWith('generic:') ? 1 : 0));
   return {
     products: products.slice(0, 20),
+    all: products,
     total: products.length,
     unidentified: rows.filter(row => !row?.product && row?.transport !== 'AUDIT').length
   };
@@ -306,13 +307,14 @@ async function fetchJSON(env, url, limit, deadline) {
     clearTimeout(timer);
   }
 }
+let catalogChecked = 0;
 async function catalog(env, now, deadline) {
   const saved = await readCache(env, CATALOG);
   if (
     saved?.version === VERSION &&
     Array.isArray(saved.entries) &&
     now - saved.fetchedAt >= 0 &&
-    now - saved.fetchedAt < HOUR
+    (now - saved.fetchedAt < HOUR || (now - catalogChecked >= 0 && now - catalogChecked < HOUR && now - saved.fetchedAt < 24 * HOUR))
   )
     return { ...saved, stale: false };
   try {
@@ -335,7 +337,16 @@ async function catalog(env, now, deadline) {
       fetchedAt: now,
       entries: values.flat().sort((a, b) => b.modifiedAt.localeCompare(a.modifiedAt))
     };
-    await writeCache(env, CATALOG, value);
+    // The catalogue (several megabytes) is rewritten only when a bulletin appeared or changed; otherwise only its
+    // check time moves, which is kept in this isolate.
+    const unchanged =
+      saved?.version === VERSION &&
+      Array.isArray(saved.entries) &&
+      saved.entries.length === value.entries.length &&
+      saved.entries[0]?.reference === value.entries[0]?.reference &&
+      saved.entries[0]?.modifiedAt === value.entries[0]?.modifiedAt;
+    if (unchanged && now - saved.fetchedAt < 24 * HOUR) catalogChecked = now;
+    else await writeCache(env, CATALOG, value);
     return { ...value, stale: false };
   } catch (error) {
     if (
@@ -348,8 +359,13 @@ async function catalog(env, now, deadline) {
     throw error;
   }
 }
-export async function consultCERTFR(report, env, now = Date.now()) {
-  const observed = observedProducts(report),
+// A poste can hold far more products than one consultation can examine: `offset` selects the batch of 20 products to
+// examine, and `nextOffset` tells the caller where the next batch starts (null once every product was examined).
+export async function consultCERTFR(report, env, now = Date.now(), { offset = 0 } = {}) {
+  const observedAll = observedProducts(report),
+    start = Number.isSafeInteger(offset) && offset > 0 && offset < observedAll.total ? offset : 0,
+    observed = { ...observedAll, products: observedAll.all.slice(start, start + 20) },
+    nextOffset = start + 20 < observedAll.total ? start + 20 : null,
     base = {
       provider: 'CERT-FR',
       api: ORIGIN + '/openapi',
@@ -363,7 +379,9 @@ export async function consultCERTFR(report, env, now = Date.now()) {
       candidates: 0,
       omitted: 0,
       failures: 0,
-      stale: false
+      stale: false,
+      offset: start,
+      nextOffset
     };
   if (!observed.products.length)
     return {
@@ -415,7 +433,8 @@ export async function consultCERTFR(report, env, now = Date.now()) {
   const saved = await readCache(env, DETAILS),
     details = saved?.version === VERSION && saved.entries && typeof saved.entries === 'object' ? saved.entries : {};
   const entries = [...selected.values()];
-  let cursor = 0;
+  let cursor = 0,
+    detailsChanged = false;
   await Promise.all(
     Array.from({ length: Math.min(4, entries.length) }, async () => {
       while (cursor < entries.length) {
@@ -433,6 +452,7 @@ export async function consultCERTFR(report, env, now = Date.now()) {
             bulletin = normalizeBulletin(raw, entry.kind, entry.modifiedAt);
             if (bulletin.reference !== entry.reference) throw new Error('Référence incohérente.');
             details[entry.reference] = { modifiedAt: entry.modifiedAt, fetchedAt: now, bulletin };
+            detailsChanged = true;
           } catch {
             base.failures++;
             continue;
@@ -470,7 +490,8 @@ export async function consultCERTFR(report, env, now = Date.now()) {
     keep.push(entry);
     cacheBytes += size;
   }
-  await writeCache(env, DETAILS, { version: VERSION, entries: Object.fromEntries(keep) });
+  // The bulletin cache (up to 4 MB) is rewritten only when this analysis fetched a new or updated bulletin.
+  if (detailsChanged) await writeCache(env, DETAILS, { version: VERSION, entries: Object.fromEntries(keep) });
   base.findings.sort(
     (a, b) =>
       (a.applicability === 'version-in-range' ? 0 : 1) - (b.applicability === 'version-in-range' ? 0 : 1) ||
@@ -492,7 +513,7 @@ export async function consultCERTFR(report, env, now = Date.now()) {
     ...base,
     status: base.stale
       ? 'stale'
-      : base.failures || base.omitted || base.findingsOmitted || observed.total > 20
+      : base.failures || base.omitted || base.findingsOmitted || nextOffset !== null
         ? 'partial'
         : 'ready',
     message: base.findings.length

@@ -11,12 +11,15 @@ import { userPolicy } from './permission-store.mjs';
 import { objectJSON } from './request.mjs';
 import { REACHABLE_MS, WAKE_MS, pollIntervalSeconds } from './presence.mjs';
 const encode = new TextEncoder();
+// "Online" means a contact within the last 16 minutes: the contact time is written at most every 2 minutes,
+// which removes most of the database writes of a fleet polling every 30 seconds.
+const LAST_SEEN_WRITE_MS = 2 * 60 * 1000;
 const MAX_RESULT = 1024 * 1024,
   LEASE_MS = 30000,
   PAIRING_TTL_MS = 60 * 60 * 1000,
   ENROLL_WINDOW_MS = 15 * 60 * 1000,
-  // A request waits for the owner's answer; this is only a safety net so forgotten requests do not pile up for ever.
-  ENROLL_REQUEST_TTL_MS = 30 * 24 * 3600 * 1000;
+  // A request waits for the owner's answer for 24 hours at most, then disappears.
+  ENROLL_REQUEST_TTL_MS = 24 * 3600 * 1000;
 export async function handleAgentAPI(request, env, now, h) {
   const { fail, json, random, digest, authorize, storageKey } = h,
     path = new URL(request.url).pathname;
@@ -59,11 +62,16 @@ export async function handleAgentAPI(request, env, now, h) {
   async function agentAuth() {
     const token = /^Agent ([a-f0-9]{64})$/.exec(request.headers.get('Authorization') || '')?.[1];
     if (!token) fail(401, 'Agent non associé.');
-    const row = await env.DB.prepare(
-      'UPDATE scan_agents SET last_seen=? WHERE token_hash=? AND revoked_at IS NULL AND generation=(SELECT generation FROM vault WHERE id=1) RETURNING *'
+    const tokenHash = await digest(token);
+    let row = await env.DB.prepare(
+      'SELECT * FROM scan_agents WHERE token_hash=? AND revoked_at IS NULL AND generation=(SELECT generation FROM vault WHERE id=1)'
     )
-      .bind(now, await digest(token))
+      .bind(tokenHash)
       .first();
+    if (row && !(row.last_seen > now - LAST_SEEN_WRITE_MS)) {
+      await env.DB.prepare('UPDATE scan_agents SET last_seen=? WHERE id=? AND revoked_at IS NULL').bind(now, row.id).run();
+      row = { ...row, last_seen: now };
+    }
     if (!row) {
       // A retired agent that knows how to remove itself is told so, once it proves it holds the retired credential.
       // Older agents keep the plain 401 they have always received.
@@ -78,6 +86,13 @@ export async function handleAgentAPI(request, env, now, h) {
     return row;
   }
   const validId = value => typeof value === 'string' && /^[a-f0-9]{32}$/.test(value);
+  // A retired poste leaves nothing behind: last report, software list, CERT-FR results, its own rules and journal.
+  const forgetEndpointData = id =>
+    env.DB.batch(
+      ['endpoint_states', 'endpoint_software', 'endpoint_vulnerabilities', 'endpoint_ignore_rules', 'endpoint_events', 'endpoint_commands'].map(table =>
+        env.DB.prepare('DELETE FROM ' + table + ' WHERE agent_id=?').bind(id)
+      )
+    );
   const remoteHelpers = { ...h, body, seal, open, agentAuth };
   if (path === '/api/edr' || path.startsWith('/api/edr/') || path.startsWith('/api/agent/edr/'))
     return handleEndpointAPI(request, env, now, remoteHelpers);
@@ -138,7 +153,7 @@ export async function handleAgentAPI(request, env, now, h) {
     };
   }
   // Enrollment by approval: the poste asks to join without any code, the owner approves it in the Agents page.
-  // Nothing is usable until an authorised account approves; the request expires after 15 minutes.
+  // Nothing is usable until an authorised account approves; the request expires after 24 hours.
   if (path === '/api/agent/enroll/request' && request.method === 'POST') {
     const { name, platform } = await body(2000);
     if (typeof name !== 'string' || !name.trim() || name.length > 100 || !['win32', 'linux', 'darwin'].includes(platform))
@@ -489,8 +504,10 @@ export async function handleAgentAPI(request, env, now, h) {
       await env.DB.prepare('UPDATE scan_agents SET token_hash=?,last_seen=? WHERE id=?')
         .bind(await digest(token), now, keep.id)
         .run();
-      for (const other of same.slice(1))
+      for (const other of same.slice(1)) {
         await env.DB.prepare('UPDATE scan_agents SET revoked_at=? WHERE id=? AND revoked_at IS NULL').bind(now, other.id).run();
+        await forgetEndpointData(other.id);
+      }
       await env.DB.prepare('UPDATE scan_enroll_requests SET agent_id=?,token_cipher=? WHERE id=?')
         .bind(keep.id, await seal({ token }, id + ':enroll'), id)
         .run();
@@ -578,6 +595,7 @@ export async function handleAgentAPI(request, env, now, h) {
     )
       .bind(now, id)
       .run();
+    await forgetEndpointData(id);
     return json({ ok: true });
   }
   if (path === '/api/scans' && request.method === 'POST') {

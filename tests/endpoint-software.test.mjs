@@ -66,7 +66,7 @@ test('an agent sends its software list; managers read it on demand, once changed
   const s = await setup();
   try {
     await s.initialize();
-    const owner = await s.login('proprietaire@example.invalid', '09876543');
+    const owner = await s.login('owner@example.test', '09876543');
     const agentAPI = (route, data, agent) => s.api('agent/' + route, data, null, {Authorization: 'Agent ' + agent.token});
     const ticket = await (await s.api('agents/pair', {}, owner.token)).json();
     const agent = await (await s.api('agent/enroll', {code: ticket.code, name: 'Poste logiciels', platform: 'win32'})).json();
@@ -93,7 +93,7 @@ test('a fix is only queued for an agent that announced remediation, and only fro
   const s = await setup();
   try {
     await s.initialize();
-    const owner = await s.login('proprietaire@example.invalid', '09876543');
+    const owner = await s.login('owner@example.test', '09876543');
     const agentAPI = (route, data, agent) => s.api('agent/' + route, data, null, {Authorization: 'Agent ' + agent.token});
     const ticket = await (await s.api('agents/pair', {}, owner.token)).json();
     const agent = await (await s.api('agent/enroll', {code: ticket.code, name: 'Poste correction', platform: 'win32'})).json();
@@ -149,7 +149,7 @@ test('installed software is matched against CERT-FR bulletins, cached per softwa
   const s = await setup();
   try {
     await s.initialize();
-    const owner = await s.login('proprietaire@example.invalid', '09876543');
+    const owner = await s.login('owner@example.test', '09876543');
     const agentAPI = (route, data, agent) => s.api('agent/' + route, data, null, {Authorization: 'Agent ' + agent.token});
     const ticket = await (await s.api('agents/pair', {}, owner.token)).json();
     const agent = await (await s.api('agent/enroll', {code: ticket.code, name: 'Poste vulnerable', platform: 'win32'})).json();
@@ -200,7 +200,7 @@ test('a legitimate kind of event can be ignored for one poste or for all, and th
   const s = await setup();
   try {
     await s.initialize();
-    const owner = await s.login('proprietaire@example.invalid', '09876543');
+    const owner = await s.login('owner@example.test', '09876543');
     const agentAPI = (route, data, agent) => s.api('agent/' + route, data, null, {Authorization: 'Agent ' + agent.token});
     const enroll = async name => {
       const ticket = await (await s.api('agents/pair', {}, owner.token)).json();
@@ -245,7 +245,7 @@ test('the security policy is one for every poste, and the server records the pub
   const s = await setup();
   try {
     await s.initialize();
-    const owner = await s.login('proprietaire@example.invalid', '09876543');
+    const owner = await s.login('owner@example.test', '09876543');
     const agentAPI = (route, data, agent, headers = {}) => s.api('agent/' + route, data, null, {Authorization: 'Agent ' + agent.token, ...headers});
     const enroll = async name => {
       const ticket = await (await s.api('agents/pair', {}, owner.token)).json();
@@ -323,7 +323,7 @@ test('the full protection command is only queued for an agent that announced it'
   const s = await setup();
   try {
     await s.initialize();
-    const owner = await s.login('proprietaire@example.invalid', '09876543');
+    const owner = await s.login('owner@example.test', '09876543');
     const agentAPI = (route, data, agent) => s.api('agent/' + route, data, null, {Authorization: 'Agent ' + agent.token});
     const ticket = await (await s.api('agents/pair', {}, owner.token)).json();
     const agent = await (await s.api('agent/enroll', {code: ticket.code, name: 'Poste socle', platform: 'win32'})).json();

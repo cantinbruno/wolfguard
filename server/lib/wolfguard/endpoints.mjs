@@ -1,4 +1,4 @@
-import { accessibleAgent } from './agent-access.mjs';
+import { accessibleAgent, administrator } from './agent-access.mjs';
 import { can, requirePermission } from './permissions.mjs';
 import { userPolicy } from './permission-store.mjs';
 import { REACHABLE_MS, REPORT_FRESH_MS, WAKE_MS } from './presence.mjs';
@@ -284,6 +284,18 @@ export async function handleEndpointAPI(request, env, now, h) {
   await retainRecentLogs(env, now);
   if (!canReadEndpoints(user, now))
     fail(403, 'Ton compte ne peut pas consulter la protection des postes.', { code: 'PERMISSION_DENIED' });
+  // Settings shared by every poste (protection policy, rules for all postes) need the right on every poste.
+  const manageEveryPoste = async () => {
+    if (administrator(user, now)) return;
+    const rows = await env.DB.prepare('SELECT id FROM scan_agents WHERE generation=? AND revoked_at IS NULL')
+      .bind(session.generation)
+      .all();
+    for (const row of rows.results)
+      if (!(await accessibleAgent(env, user, row.id, now, 'edr.manage')))
+        fail(403, 'Ce réglage s’applique à tous les postes : il faut le droit d’administrer la protection de chacun.', {
+          code: 'PERMISSION_DENIED'
+        });
+  };
   const permit = async (id, action = 'agents.read') => {
     if (!idOK(id)) fail(400, 'Poste invalide.');
     if (!(await accessibleAgent(env, user, id, now, action)))
@@ -372,27 +384,46 @@ export async function handleEndpointAPI(request, env, now, h) {
       .first();
     if (!software) return json({ available: false, reason: 'no-software' });
     const saved = await env.DB.prepare('SELECT * FROM endpoint_vulnerabilities WHERE agent_id=?').bind(agent.id).first();
-    const reusable =
-      saved && url.searchParams.get('refresh') !== '1' && saved.fingerprint === software.fingerprint && now - saved.checked_at < 6 * 3600000;
-    if (reusable) {
-      const kept = await open(saved.result_cipher, agent.id + ':endpoint-vulnerabilities');
-      // A failed consultation is never reused: the next request asks the CERT-FR again.
-      // A partial result (more than 20 products or bulletins) does not complete by itself: it is kept like a full one.
-      if (kept.status !== 'unavailable') return json({ available: true, cached: true, ...kept });
-    }
-    if (url.searchParams.get('cached') === '1') return json({ available: false, reason: 'not-computed' });
+    const refresh = url.searchParams.get('refresh') === '1',
+      kept = saved && saved.fingerprint === software.fingerprint ? await open(saved.result_cipher, agent.id + ':endpoint-vulnerabilities') : null;
+    // A consultation examines 20 products at a time. While batches remain, each request examines the next one and adds
+    // its findings to the stored result; a complete result (or a failed one) is then kept for six hours.
+    const continuing = !refresh && kept && kept.status !== 'unavailable' && Number.isSafeInteger(kept.nextOffset) && now - saved.checked_at < 6 * 3600000;
+    if (!refresh && kept && kept.status !== 'unavailable' && !continuing && now - saved.checked_at < 6 * 3600000)
+      return json({ available: true, cached: true, ...kept });
+    if (url.searchParams.get('cached') === '1')
+      return kept && kept.status !== 'unavailable' ? json({ available: true, cached: true, ...kept }) : json({ available: false, reason: 'not-computed' });
     const inventory = await open(software.software_cipher, agent.id + ':endpoint-software');
-    const result = await consultCERTFR(
+    let result = await consultCERTFR(
       { software: inventory.items.slice(0, 250).map(row => ({ name: row.name, version: row.version, source: 'Inventaire du poste' })) },
       env,
-      now
+      now,
+      { offset: continuing ? kept.nextOffset : 0 }
     );
-    if (result.status === 'unavailable') return json({ available: true, cached: false, ...result });
+    if (result.status === 'unavailable') return json({ available: true, cached: false, ...(continuing ? kept : result) });
+    if (continuing) {
+      const seen = new Set(kept.findings.map(item => item.reference + '|' + item.product + '|' + item.version)),
+        findings = [...kept.findings, ...result.findings.filter(item => !seen.has(item.reference + '|' + item.product + '|' + item.version))]
+          .sort((a, b) => (a.applicability === 'version-in-range' ? 0 : 1) - (b.applicability === 'version-in-range' ? 0 : 1))
+          .slice(0, 150);
+      result = {
+        ...result,
+        products: [...kept.products, ...result.products],
+        findings,
+        findingsTotal: (kept.findingsTotal || kept.findings.length) + result.findings.length,
+        bulletinsExamined: kept.bulletinsExamined + result.bulletinsExamined,
+        candidates: kept.candidates + result.candidates,
+        omitted: kept.omitted + result.omitted,
+        failures: kept.failures + result.failures,
+        status: result.nextOffset !== null ? 'partial' : kept.failures + result.failures || kept.omitted + result.omitted ? 'partial' : 'ready'
+      };
+    }
+    if (result.findings.length && result.findings.length === result.findingsTotal) result.findingsOmitted = 0;
     await env.DB.prepare(
       `INSERT INTO endpoint_vulnerabilities(agent_id,fingerprint,checked_at,result_cipher) VALUES(?,?,?,?)
       ON CONFLICT(agent_id) DO UPDATE SET fingerprint=excluded.fingerprint,checked_at=excluded.checked_at,result_cipher=excluded.result_cipher`
     )
-      .bind(agent.id, software.fingerprint, now, await seal(result, agent.id + ':endpoint-vulnerabilities'))
+      .bind(agent.id, software.fingerprint, continuing ? saved.checked_at : now, await seal(result, agent.id + ':endpoint-vulnerabilities'))
       .run();
     return json({ available: true, cached: false, ...result });
   }
@@ -494,14 +525,17 @@ export async function handleEndpointAPI(request, env, now, h) {
   if (path === '/api/edr/ignore/remove') {
     requirePermission(user, 'edr.manage', fail, now);
     if (!idOK(data.id)) fail(400, 'Règle invalide.');
+    const rule = await env.DB.prepare("SELECT agent_id FROM endpoint_ignore_rules WHERE id=? AND agent_id IN (?, '*')").bind(data.id, agent.id).first();
+    if (rule?.agent_id === '*') await manageEveryPoste();
     await env.DB.prepare("DELETE FROM endpoint_ignore_rules WHERE id=? AND agent_id IN (?, '*')").bind(data.id, agent.id).run();
     return json({ ok: true });
   }
   if (path === '/api/edr/ignore') {
     requirePermission(user, 'edr.manage', fail, now);
     if (!/^[a-f0-9]{64}$/.test(data.key || '')) fail(400, 'Événement invalide.');
-    const scope = data.scope === 'all' ? 'all' : 'agent',
-      source = await env.DB.prepare('SELECT * FROM endpoint_events WHERE agent_id=? AND event_key=?').bind(agent.id, data.key).first();
+    const scope = data.scope === 'all' ? 'all' : 'agent';
+    if (scope === 'all') await manageEveryPoste();
+    const source = await env.DB.prepare('SELECT * FROM endpoint_events WHERE agent_id=? AND event_key=?').bind(agent.id, data.key).first();
     if (!source) fail(404, 'Événement introuvable.');
     const event = await open(source.event_cipher, agent.id + ':endpoint-event:' + source.event_key),
       fingerprint = await eventFingerprint(event),
@@ -548,6 +582,7 @@ export async function handleEndpointAPI(request, env, now, h) {
     requirePermission(current.user, 'edr.manage', fail, now);
     if (!(await accessibleAgent(env, current.user, agent.id, now, 'edr.manage')))
       fail(403, 'Le périmètre de postes a changé.');
+    await manageEveryPoste();
     const result = await env.DB.prepare(
       `INSERT INTO endpoint_global_policy(id,revision,policy_cipher,updated_by,updated_at)
       SELECT 1,1,?,?,? WHERE ?=0 AND NOT EXISTS(SELECT 1 FROM endpoint_global_policy WHERE id=1)`

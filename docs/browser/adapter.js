@@ -44,6 +44,7 @@ const webWorkspace = (() => {
     state.vaultKey = result.key; sessionAccessCode = '';
     topNavigation.refresh?.();
     updateMFAIndicator();
+    storage.pruneCopies?.().catch(()=>{});
   }
   async function resumeAfterReload() {
     let claimed = false;
@@ -596,7 +597,7 @@ const webWorkspace = (() => {
       workspace=await cryptography.workspaceMaterial(password,result.salt);
       const material=await cryptography.importWorkspaceMaterial(workspace);
       await cryptography.openWithKey(result.envelope,material.key,material.salt);
-      await cloud.initializeUsers({username:cloud.currentUser()?.id?cloud.currentUser().username:'proprietaire@example.invalid',code:password,oldCode:password,workspace});
+      await cloud.initializeUsers({username:cloud.currentUser()?.id?cloud.currentUser().username:'',code:password,oldCode:password,workspace});
     }finally{if(workspace)workspace.key='';}
   }
   async function authenticate(event) {

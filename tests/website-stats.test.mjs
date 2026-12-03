@@ -5,7 +5,7 @@ import {setup} from './endpoint-fixture.mjs';
 test('the visit counter only counts registered origins, keeps no personal data and reports totals to the owner',async()=>{
   const s=await setup();try{
     await s.initialize();
-    const owner=await s.login('proprietaire@example.invalid','09876543');
+    const owner=await s.login('owner@example.test','09876543');
     const site='https://www.example-site.fr',hit=(path,referrer,origin=site,country='FR')=>s.api('website/hit',{p:path,r:referrer},null,{Origin:origin,'CF-IPCountry':country});
     assert.equal((await hit('/')).status,204);
     let stats=await(await s.api('website/stats?days=30',undefined,owner.token)).json();assert.equal(stats.total,0,'an unregistered site is ignored');

@@ -10,7 +10,15 @@ const encoder = new TextEncoder();
 const codeOK = value => typeof value === 'string' && /^[0-9]{8}$/.test(value);
 const bytes = value => Uint8Array.from(value.match(/../g) || [], n => parseInt(n, 16));
 const hex = value => [...new Uint8Array(value)].map(n => n.toString(16).padStart(2, '0')).join('');
-export const OWNER_EMAIL = 'proprietaire@example.invalid';
+// The owner's sign-in address is never written in the (public) source: it comes from the OWNER_EMAIL secret when
+// one is set (first installation), otherwise from the owner account itself, decrypted from the database.
+export async function ownerEmail(env) {
+  const configured = normalizeUsername(env.OWNER_EMAIL || '');
+  if (configured) return configured;
+  const row = await env.DB.prepare('SELECT u.id,u.name_cipher FROM users u JOIN vault v ON v.id=1 AND v.owner_user_id=u.id').first();
+  return row ? open(row.name_cipher, 'WolfGuard users v1:name:' + row.id, env) : null;
+}
+const OWNER_MISSING = 'Adresse du compte propriétaire inconnue : configure le secret OWNER_EMAIL du serveur.';
 export function normalizeUsername(value) {
   if (typeof value !== 'string') return null;
   const email = value.trim().toLowerCase(),
@@ -33,6 +41,8 @@ export function normalizeUsername(value) {
 export async function provisionOwnerAccount(env, now) {
   const vault = await env.DB.prepare('SELECT * FROM vault WHERE id=1').first();
   if (!vault || vault.users_enabled || vault.owner_user_id || !vault.object_key) return;
+  const OWNER_EMAIL = await ownerEmail(env);
+  if (!OWNER_EMAIL) return;
   const id = hex(crypto.getRandomValues(new Uint8Array(16))),
     nameHash = await usernameHash(OWNER_EMAIL, env);
   await env.DB.batch([
@@ -46,9 +56,15 @@ export async function provisionOwnerAccount(env, now) {
 }
 // Bind the original administrator to the owner's requested email once. Preserve
 // its ID, verifier, data and session; revoke any other former administrator.
+// Once the owner account is bound it never comes unbound: later requests of this isolate skip the check.
+const ownerBound = new WeakSet();
 export async function ensureOwnerAccount(env, now) {
+  if (ownerBound.has(env.DB)) return;
   const vault = await env.DB.prepare('SELECT users_enabled,owner_user_id FROM vault WHERE id=1').first();
+  if (vault?.users_enabled && vault.owner_user_id) ownerBound.add(env.DB);
   if (!vault?.users_enabled || vault.owner_user_id) return;
+  const OWNER_EMAIL = await ownerEmail(env);
+  if (!OWNER_EMAIL) throw new Error('Owner account unavailable');
   const nameHash = await usernameHash(OWNER_EMAIL, env);
   const owner = await env.DB.prepare(
     "SELECT id FROM users WHERE name_hash=? OR role='admin' ORDER BY CASE WHEN name_hash=? THEN 0 ELSE 1 END,created_at,id LIMIT 1"
@@ -253,8 +269,10 @@ export async function handleUsersAPI(request, env, now, session, h) {
   if (path === '/api/users/initialize' && request.method === 'POST') {
     if (vault.users_enabled) fail(409, 'Les utilisateurs sont déjà configurés. Recharge la connexion.');
     const data = await body(),
-      name = normalizeUsername(data.username);
-    if (name !== OWNER_EMAIL) fail(400, 'Le compte administrateur est réservé à ' + OWNER_EMAIL + '.');
+      OWNER_EMAIL = await ownerEmail(env),
+      name = normalizeUsername(data.username) || OWNER_EMAIL;
+    if (!OWNER_EMAIL) fail(409, OWNER_MISSING);
+    if (name !== OWNER_EMAIL) fail(400, 'Le compte administrateur est réservé au compte propriétaire.');
     if (!codeOK(data.code) || (!vault.owner_user_id && data.code === data.oldCode))
       fail(400, 'Choisis un nouveau code administrateur de 8 chiffres, différent de l’ancien code commun.');
     if (!validMaterial(data.workspace) || data.version !== vault.version || !vault.object_key)
@@ -365,7 +383,8 @@ export async function handleUsersAPI(request, env, now, session, h) {
     return json({ users, invitations: invitations.results });
   }
   if (request.method !== 'POST') fail(404, 'Adresse utilisateur inconnue.');
-  const data = await body();
+  const data = await body(),
+    OWNER_EMAIL = await ownerEmail(env);
   let initialPolicy = profilePolicy('guest');
   if (['/api/users/create', '/api/users/invite'].includes(path) && data.profile !== undefined) {
     try {
@@ -405,7 +424,7 @@ export async function handleUsersAPI(request, env, now, session, h) {
   if (path === '/api/users/create') {
     const name = normalizeUsername(data.username),
       role = 'member';
-    if (data.role !== undefined && data.role !== 'member') fail(403, 'Seul ' + OWNER_EMAIL + ' est administrateur.');
+    if (data.role !== undefined && data.role !== 'member') fail(403, 'Seul le compte propriétaire est administrateur.');
     if (name === OWNER_EMAIL) fail(409, 'Cette adresse est réservée au compte administrateur.');
     if (!name) fail(400, 'Vérifie l’adresse mail.');
     if (data.code !== undefined) fail(400, 'Le code doit être choisi par l’utilisateur à sa première connexion.');
@@ -450,9 +469,9 @@ export async function handleUsersAPI(request, env, now, session, h) {
     if (name !== oldName) requirePermission(session.user, 'users.edit', fail, now);
     if (disabled !== (target.disabled_at !== null)) requirePermission(session.user, 'users.disable', fail, now);
     if (isOwner && (name !== OWNER_EMAIL || disabled || (data.role !== undefined && data.role !== 'admin')))
-      fail(409, 'Le compte administrateur ' + OWNER_EMAIL + ' est protégé.');
+      fail(409, 'Le compte propriétaire est protégé.');
     if (!isOwner && (name === OWNER_EMAIL || (data.role !== undefined && data.role !== 'member')))
-      fail(403, 'Seul ' + OWNER_EMAIL + ' est administrateur.');
+      fail(403, 'Seul le compte propriétaire est administrateur.');
     const duplicate = await findUser(name, env);
     if (duplicate && duplicate.id !== target.id) fail(409, 'Ce nom d’utilisateur est déjà utilisé.');
     const updated = await env.DB.prepare(
@@ -503,7 +522,7 @@ export async function handleUsersAPI(request, env, now, session, h) {
     return json({ ok: true, reconnect: target.id === session.user.id });
   }
   if (path === '/api/users/delete') {
-    if (isOwner) fail(409, 'Le compte administrateur ' + OWNER_EMAIL + ' est protégé.');
+    if (isOwner) fail(409, 'Le compte propriétaire est protégé.');
     await revokeUserSessions(env, target.id, now);
     await h.purgeVault(target.id);
     const removed = await env.DB.prepare(
