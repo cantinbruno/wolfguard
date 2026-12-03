@@ -15,7 +15,7 @@ async function fixture(){
     async scan(batch){return batch.map(snapshot=>{scanned.push(path.basename(snapshot.path));return snapshot.bytes.toString().includes('EICAR-STANDARD')?{snapshot,status:'infected',threat:'Win.Test.EICAR_HDB-1'}:{snapshot,status:'clean'};});}};
   const manager=new AntivirusManager({directory:path.join(root,'antivirus'),platform:'linux',home,temporary:path.join(home,'tmp'),engine,store,run:async()=>'',scope:[home]});
   await manager.load();manager.enabled=true;
-  return {root,home,manager,store,scanned,async close(){manager.stopRealtime();await rm(root,{recursive:true,force:true});}};
+  return {root,home,manager,store,scanned,async close(){manager.stopRealtime();await rm(root,{recursive:true,force:true,maxRetries:10,retryDelay:100});}};
 }
 test('files that appear in the risky folders are scanned at once and a threat is isolated',async()=>{
   const f=await fixture();try{

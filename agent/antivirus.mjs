@@ -318,7 +318,8 @@ export class AntivirusManager{
       while(Date.now()<until){
         signal?.throwIfAborted();
         const row=(await this.store.list()).find(item=>!known.has(item.id)&&path.resolve(item.path)===file);
-        if(row){const seconds=Math.max(1,Math.round((this.clock()-started)/1000));return row.status==='quarantined'?{ok:true,message:'Test réussi : fichier EICAR détecté (' +row.threat+') et mis en quarantaine en '+seconds+' s.'}:{ok:false,message:'Fichier EICAR détecté mais non isolé : '+(row.message||'quarantaine non confirmée')};}
+        // 'detected' without a message means the isolation is still running: wait for its outcome.
+        if(row&&!(row.status==='detected'&&!row.message)){const seconds=Math.max(1,Math.round((this.clock()-started)/1000));return row.status==='quarantined'?{ok:true,message:'Test réussi : fichier EICAR détecté (' +row.threat+') et mis en quarantaine en '+seconds+' s.'}:{ok:false,message:'Fichier EICAR détecté mais non isolé : '+(row.message||'quarantaine non confirmée')};}
         const present=await stat(file).then(()=>true,()=>false);
         if(!present&&++vanished>=8)return {ok:false,message:'Le fichier de test a disparu avant l’analyse WolfGuard : une autre protection (Microsoft Defender) l’a supprimé en premier. Les deux protections sont donc actives.'};
         await new Promise(resolve=>setTimeout(resolve,1000));

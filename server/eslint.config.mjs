@@ -3,7 +3,7 @@ import js from '@eslint/js';
 import globals from 'globals';
 
 export default [
-  { ignores: ['dist/**', '.wrangler/**', 'node_modules/**', 'lib/wolfguard/threat-seed.mjs'] },
+  { ignores: ['**/dist/**', '**/.wrangler/**', '**/node_modules/**', 'lib/wolfguard/threat-seed.mjs'] },
   js.configs.recommended,
   {
     files: ['**/*.mjs'],

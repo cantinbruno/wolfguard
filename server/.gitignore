@@ -10,7 +10,7 @@
 !/.yarn/versions/
 
 # Generated builds and framework state
-/dist/
+dist/
 /.next/
 /.vinext/
 /out/
