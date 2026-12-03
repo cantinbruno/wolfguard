@@ -18,7 +18,7 @@ class Bucket {
   async get(key){const data=this.objects.get(key);return data?{...data,body:new Response(data.value).body}:null;}
   async delete(key){this.objects.delete(key);}
 }
-const env={DB:new D1(),BUCKET:new Bucket(),AUTH_PEPPER:'1'.repeat(64),WORKSPACE_KEY_ENCRYPTION_KEY:'4'.repeat(64),STORAGE_KEY:'2'.repeat(64),BOOTSTRAP_HASH:createHash('sha256').update('b'.repeat(64)).digest('hex'),LOCAL_TEST_ORIGIN:process.env.WG_TEST_ORIGIN||'http://127.0.0.1:4178'};
+const env={DB:new D1(),BUCKET:new Bucket(),OWNER_EMAIL:'owner@example.test',AUTH_PEPPER:'1'.repeat(64),WORKSPACE_KEY_ENCRYPTION_KEY:'4'.repeat(64),STORAGE_KEY:'2'.repeat(64),BOOTSTRAP_HASH:createHash('sha256').update('b'.repeat(64)).digest('hex'),LOCAL_TEST_ORIGIN:process.env.WG_TEST_ORIGIN||'http://127.0.0.1:4178'};
 if(process.env.WG_TEST_CHAT_API==='1')env.CHAT_TEST_FETCH=async(_url,options)=>{
   const data=JSON.parse(options.body);
   if(options.headers.Authorization.includes('invalid'))return Response.json({error:'secret provider detail'},{status:401});
@@ -55,7 +55,7 @@ const server=createServer(async(req,res)=>{
       if(!vault.users_enabled){
         const id='a'.repeat(32),now=Date.now()+offset;
         const material={key:pbkdf2Sync(fixtureCode,Buffer.from(snapshot.salt,'base64'),600000,32,'sha256').toString('base64'),salt:snapshot.salt};
-        env.DB.db.prepare("INSERT INTO users (id,name_hash,name_cipher,role,pin_salt,pin_hash,created_at,updated_at,last_login) VALUES (?,?,?,'admin',?,?,?,?,?)").run(id,await usernameHash('cantin.bruno@gmx.fr',env),await seal('cantin.bruno@gmx.fr','WolfGuard users v1:name:'+id,env),vault.pin_salt,vault.pin_hash,now,now,now);
+        env.DB.db.prepare("INSERT INTO users (id,name_hash,name_cipher,role,pin_salt,pin_hash,created_at,updated_at,last_login) VALUES (?,?,?,'admin',?,?,?,?,?)").run(id,await usernameHash('owner@example.test',env),await seal('owner@example.test','WolfGuard users v1:name:'+id,env),vault.pin_salt,vault.pin_hash,now,now,now);
         env.DB.db.prepare('UPDATE vault SET users_enabled=1,workspace_key_cipher=?').run(await seal(material,'WolfGuard users v1:workspace-key',env));
         env.DB.db.prepare('UPDATE sessions SET user_id=?,user_version=1').run(id);
       }

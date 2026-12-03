@@ -23,7 +23,7 @@ def run():
         page.locator('#globalSearch').fill('');page.locator('#globalSearch').press('Escape')
         page.locator('#settingsBtn').click()
         page.locator('#settings-tab-account').click()
-        expect(page.locator('#settings-account')).to_contain_text('cantin.bruno@gmx.fr')
+        expect(page.locator('#settings-account')).to_contain_text('owner@example.test')
         page.locator('#accountStorageBtn').click()
         expect(page.locator('#settingsStorageUsage')).to_contain_text('Répartition de tous les comptes', timeout=15000)
         page.locator('#settings-tab-interface').click()

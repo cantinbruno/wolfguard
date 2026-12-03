@@ -113,9 +113,6 @@ export const endpointIgnoreRules=sqliteTable('endpoint_ignore_rules',{
 export const endpointGlobalPolicy=sqliteTable('endpoint_global_policy',{
  id:integer('id').primaryKey(),revision:integer('revision').notNull(),policyCipher:text('policy_cipher').notNull(),updatedBy:text('updated_by').notNull(),updatedAt:integer('updated_at').notNull()
 });
-export const endpointPolicies=sqliteTable('endpoint_policies',{
- agentId:text('agent_id').primaryKey().references(()=>scanAgents.id,{onDelete:'cascade'}),revision:integer('revision').notNull(),policyCipher:text('policy_cipher').notNull(),updatedBy:text('updated_by').notNull(),updatedAt:integer('updated_at').notNull()
-});
 export const endpointEvents=sqliteTable('endpoint_events',{
  agentId:text('agent_id').notNull().references(()=>scanAgents.id,{onDelete:'cascade'}),eventKey:text('event_key').notNull(),occurredAt:integer('occurred_at').notNull(),receivedAt:integer('received_at').notNull(),status:text('status').notNull(),severity:text('severity').notNull(),eventCipher:text('event_cipher').notNull(),acknowledgedAt:integer('acknowledged_at'),acknowledgedBy:text('acknowledged_by')
 },table=>[primaryKey({columns:[table.agentId,table.eventKey]}),index('endpoint_events_agent_time').on(table.agentId,table.occurredAt),index('endpoint_events_open').on(table.agentId,table.status,table.acknowledgedAt)]);

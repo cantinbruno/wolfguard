@@ -396,6 +396,26 @@ export function recordSection(record, kind = 'items') {
       ? 'vault'
       : 'library';
 }
+// Folder lookups by id run for every record of a projection: an index (id → position) is built once per folder list
+// and checked against the list itself, so a list changed in place is re-indexed instead of returning stale folders.
+const folderIndexes = new WeakMap();
+export function folderById(folders, id) {
+  if (!Array.isArray(folders) || !id) return undefined;
+  const build = () => {
+    const positions = new Map();
+    folders.forEach((row, position) => row && !positions.has(row.id) && positions.set(row.id, position));
+    const value = { length: folders.length, positions };
+    folderIndexes.set(folders, value);
+    return value;
+  };
+  let index = folderIndexes.get(folders);
+  if (!index || index.length !== folders.length) index = build();
+  let position = index.positions.get(id);
+  if (position !== undefined && folders[position]?.id === id) return folders[position];
+  // Unknown id or a list changed in place: index again once, exactly like a linear search would see it.
+  position = build().positions.get(id);
+  return position === undefined ? undefined : folders[position];
+}
 export const vaultHomeId = id => 'vault-user-' + id;
 export const isVaultHome = id => typeof id === 'string' && /^vault-user-[a-f0-9]{32}$/.test(id);
 export function isInPersonalVault(user, record, kind, folders) {
@@ -408,7 +428,7 @@ export function isInPersonalVault(user, record, kind, folders) {
     if (id === home) return true;
     if (seen.has(id)) return false;
     seen.add(id);
-    const folder = folders.find(row => row.id === id);
+    const folder = folderById(folders, id);
     if (!folder || recordSection(folder, 'folders') !== 'vault' || isVaultHome(id)) return false;
     id = folder.parentId;
   }
@@ -434,7 +454,7 @@ export function recordLevel(user, record, kind, folders, now = Date.now()) {
           scoped = scope.folders[id];
           break;
         }
-        id = folders.find(row => row.id === id)?.parentId;
+        id = folderById(folders, id)?.parentId;
       }
     }
   }

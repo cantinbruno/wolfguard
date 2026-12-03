@@ -138,6 +138,36 @@ async function preserveAtKey(envelope,key,replace) {
 }
 async function preserve(envelope,pending=false) {return preserveAtKey(envelope,pending?'cloud-pending':'cloud-original',pending);}
 async function preserveOrganization(envelope,version=1) {return preserveAtKey(envelope,version>=5?'memo-consolidation-before-v1':version>=4?'procedure-technology-before-v1':version>=3?'memo-form-cleanup-before-v3':version>=2?'memo-cleanup-before-v2':'memo-organization-before',false);}
+// Old encrypted safety copies (before migrations, before a synchronisation) are kept 30 days from the day this
+// browser first saw them, then deleted. clearCopies() deletes them at once (Settings > Données).
+const COPY_KEYS=['cloud-original','cloud-pending','github-recovery','memo-organization-before','memo-cleanup-before-v2','memo-form-cleanup-before-v3','procedure-technology-before-v1','memo-consolidation-before-v1'];
+async function pruneCopies(maxAge=30*86400000,now=Date.now()) {
+  const database=await connect();
+  return new Promise((resolve,reject)=>{
+    const transaction=database.transaction('encrypted','readwrite'),store=transaction.objectStore('encrypted');let removed=0;
+    for(const key of COPY_KEYS){
+      const copy=store.get(key);
+      copy.onsuccess=()=>{
+        const seen=store.get('copy-seen:'+key);
+        seen.onsuccess=()=>{
+          const at=seen.result;
+          if(copy.result===undefined){if(at!==undefined)store.delete('copy-seen:'+key);}
+          else if(!Number.isSafeInteger(at))store.put(now,'copy-seen:'+key);
+          else if(now-at>maxAge){store.delete(key);store.delete('copy-seen:'+key);removed++;}
+        };
+      };
+    }
+    transaction.oncomplete=()=>resolve(removed);transaction.onabort=()=>reject(new Error('Nettoyage des copies locales impossible.'));
+  });
+}
+async function clearCopies() {
+  const database=await connect();
+  return new Promise((resolve,reject)=>{
+    const transaction=database.transaction('encrypted','readwrite'),store=transaction.objectStore('encrypted');
+    for(const key of COPY_KEYS){store.delete(key);store.delete('copy-seen:'+key);}
+    transaction.oncomplete=()=>resolve();transaction.onabort=()=>reject(new Error('Effacement des copies locales impossible.'));
+  });
+}
 async function recoveries() {
   const database=await connect();
   return new Promise((resolve,reject)=>{
@@ -148,5 +178,5 @@ async function recoveries() {
   });
 }
 
-return Object.freeze({connect,read,write,cacheShared,readAttempts,registerFailure,resetAttempts,blockAttempts,readRecovery,preserve,preserveOrganization,recoveries});
+return Object.freeze({connect,read,write,cacheShared,readAttempts,registerFailure,resetAttempts,blockAttempts,readRecovery,preserve,preserveOrganization,pruneCopies,clearCopies,recoveries});
 })();

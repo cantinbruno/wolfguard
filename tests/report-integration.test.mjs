@@ -40,7 +40,7 @@ test('storage measures private homes separately and never exposes another accoun
 
 test('storage API authenticates requests and limits ordinary users to their own vault',async()=>{
   const s=await setup();try{
-    assert.equal((await s.api('storage/usage')).status,401);await s.initialize();const owner=await s.login('cantin.bruno@gmx.fr','09876543');await s.createMember('storage@example.test','12345678',owner.token);const member=await s.login('storage@example.test','12345678');
+    assert.equal((await s.api('storage/usage')).status,401);await s.initialize();const owner=await s.login('owner@example.test','09876543');await s.createMember('storage@example.test','12345678',owner.token);const member=await s.login('storage@example.test','12345678');
     const result=await s.api('storage/usage',undefined,member.token);assert.equal(result.status,200,await result.clone().text());const usage=await result.json();assert.equal(usage.accounts.length,1);assert.equal(usage.accounts[0].name,'storage@example.test');assert.ok(!JSON.stringify(usage).includes('cantin.bruno'));const full=await(await s.api('storage/usage',undefined,owner.token)).json();assert.equal(full.accounts.length,2);assert.equal(full.administrator,true);
   }finally{s.env.DB.db.close();}
 });
@@ -61,7 +61,7 @@ test('retention removes logs older than 30 days and preserves recent and active 
 
 test('rights changes preserve more than 2000 recent audit events for the full thirty days',async()=>{
   const s=await setup();try{
-    await s.initialize();const owner=await s.login('cantin.bruno@gmx.fr','09876543'),member=await s.createMember('audit-volume@example.test','12345678',owner.token),db=s.env.DB.db;
+    await s.initialize();const owner=await s.login('owner@example.test','09876543'),member=await s.createMember('audit-volume@example.test','12345678',owner.token),db=s.env.DB.db;
     const insert=db.prepare('INSERT INTO permission_audit(id,created_at,details_cipher) VALUES (?,?,?)');
     db.exec('BEGIN');for(let i=0;i<2100;i++)insert.run('recent-'+i,s.clock(),'synthetic-preserved-ciphertext');insert.run('too-old',s.clock()-LOG_RETENTION_MS-1,'expired');db.exec('COMMIT');
     s.advance(3600001);
@@ -76,7 +76,7 @@ test('rights changes preserve more than 2000 recent audit events for the full th
 
 test('legacy Windows telemetry, including previously stored Defender state, never proves WolfGuard coverage',async()=>{
   const s=await setup();try{
-    await s.initialize();const owner=await s.login('cantin.bruno@gmx.fr','09876543'),ticket=await(await s.api('agents/pair',{},owner.token)).json(),agent=await(await s.api('agent/enroll',{code:ticket.code,name:'Legacy protection fixture',platform:'win32'})).json();
+    await s.initialize();const owner=await s.login('owner@example.test','09876543'),ticket=await(await s.api('agents/pair',{},owner.token)).json(),agent=await(await s.api('agent/enroll',{code:ticket.code,name:'Legacy protection fixture',platform:'win32'})).json();
     const legacy={collectedAt:s.clock(),platform:'win32',provider:'Microsoft Defender',supported:true,canEnforce:true,antivirus:'enabled',realtime:'enabled',firewall:'enabled',signatures:'enabled',activeThreats:0,events:[]};
     const normalized=endpointSnapshot(legacy,s.clock());assert.equal(normalized.antivirus,'unknown');assert.equal(endpointHealth(legacy,true,s.clock()),'unknown');
     s.env.DB.db.prepare('INSERT INTO endpoint_states(agent_id,generation,collected_at,received_at,snapshot_cipher) VALUES (?,?,?,?,?)').run(agent.id,s.env.DB.db.prepare('SELECT generation FROM vault WHERE id=1').get().generation,s.clock(),s.clock(),await seal(legacy,'WolfGuard agent v1:'+agent.id+':endpoint-state',s.env));
@@ -100,7 +100,7 @@ test('the application journal records logins, failures and IP blocks, is readabl
   const s=await setup();try{
     await s.initialize();
     assert.equal((await s.api('login',{code:'00000000'})).status,401);s.advance(5001);
-    const owner=await s.login('cantin.bruno@gmx.fr','09876543'),member=(await s.createMember('journal-member@example.test','12345678',owner.token),await s.login('journal-member@example.test','12345678'));
+    const owner=await s.login('owner@example.test','09876543'),member=(await s.createMember('journal-member@example.test','12345678',owner.token),await s.login('journal-member@example.test','12345678'));
     assert.equal((await s.api('access/block',{ip:'198.51.100.77'},owner.token)).status,200);
     assert.equal((await s.api('logs',undefined,member.token)).status,403);
     const response=await s.api('logs',undefined,owner.token);assert.equal(response.status,200);
@@ -109,7 +109,7 @@ test('the application journal records logins, failures and IP blocks, is readabl
     assert.equal(events.find(event=>event.kind==='ip-blocked').details.ip,'198.51.100.77');
     assert.ok(!JSON.stringify(s.env.DB.db.prepare('SELECT * FROM app_logs').all()).includes('198.51.100.77'),'details are encrypted at rest');
     s.advance(LOG_RETENTION_MS+3600001);
-    const later=await s.login('cantin.bruno@gmx.fr','09876543');
+    const later=await s.login('owner@example.test','09876543');
     const recent=(await(await s.api('logs',undefined,later.token)).json()).events;
     assert.ok(recent.every(event=>event.createdAt>=s.clock()-LOG_RETENTION_MS),'events older than 30 days are removed');
   }finally{s.env.DB.db.close();}

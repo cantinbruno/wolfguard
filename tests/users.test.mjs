@@ -12,7 +12,7 @@ import {profilePolicy} from '../server/lib/wolfguard/permissions.mjs';
 
 test('remote chat uses a fixed model without an agent and keeps the provider key server-side',async()=>{
   const s=await setup();try{
-    await s.initialize();const owner=await s.login('cantin.bruno@gmx.fr','09876543');
+    await s.initialize();const owner=await s.login('owner@example.test','09876543');
     const added=await s.createMember('api-chat@example.test','12345678',owner.token);let member=await s.login('api-chat@example.test','12345678');
     assert.equal((await s.api('chat/settings')).status,401);
     assert.equal((await s.api('chat/settings',undefined,member.token)).status,403);
@@ -51,7 +51,7 @@ test('remote chat uses a fixed model without an agent and keeps the provider key
 
 test('chat histories are private per user, encrypted, resumable and only the admin can purge them',async()=>{
   const s=await setup();try{
-    await s.initialize();const owner=await s.login('cantin.bruno@gmx.fr','09876543');
+    await s.initialize();const owner=await s.login('owner@example.test','09876543');
     const added=await s.createMember('chat@example.test','12345678',owner.token),member=await s.login('chat@example.test','12345678');
     assert.equal((await s.api('chat/history')).status,401);
     assert.equal((await s.api('chat/history',undefined,member.token)).status,403);
@@ -86,7 +86,7 @@ test('chat histories are private per user, encrypted, resumable and only the adm
 
 test('a purge racing history encryption prevents the old write from committing',async()=>{
   const s=await setup();try{
-    await s.initialize();const owner=await s.login('cantin.bruno@gmx.fr','09876543');
+    await s.initialize();const owner=await s.login('owner@example.test','09876543');
     const prepare=s.env.DB.prepare.bind(s.env.DB);let intercepted=false;
     s.env.DB.prepare=sql=>{const statement=prepare(sql);if(sql.startsWith('INSERT INTO chat_conversations')){const run=statement.run.bind(statement);statement.run=async()=>{intercepted=true;assert.equal((await s.api('chat/history/purge',{confirm:'DELETE_ALL_CHAT_HISTORY'},owner.token)).status,200);return run();};}return statement;};
     const response=await s.api('chat/history/save',{id:'c'.repeat(32),epoch:0,revision:0,messages:[{role:'user',content:'Effacer'},{role:'assistant',content:'Ancienne réponse'}]},owner.token);
@@ -102,14 +102,14 @@ class D1{
 }
 async function setup(){
   let now=Date.now();const objects=new Map();
-  const env={DB:new D1(),BUCKET:{async put(key,body,options){objects.set(key,{value:await new Response(body).arrayBuffer(),...options});},async get(key){const row=objects.get(key);return row?{...row,body:new Response(row.value).body}:null;},async delete(key){objects.delete(key);}},AUTH_PEPPER:'1'.repeat(64),WORKSPACE_KEY_ENCRYPTION_KEY:'4'.repeat(64),STORAGE_KEY:'2'.repeat(64),BOOTSTRAP_HASH:createHash('sha256').update('b'.repeat(64)).digest('hex')};
+  const env={DB:new D1(),BUCKET:{async put(key,body,options){objects.set(key,{value:await new Response(body).arrayBuffer(),...options});},async get(key){const row=objects.get(key);return row?{...row,body:new Response(row.value).body}:null;},async delete(key){objects.delete(key);}},OWNER_EMAIL:'owner@example.test',AUTH_PEPPER:'1'.repeat(64),WORKSPACE_KEY_ENCRYPTION_KEY:'4'.repeat(64),STORAGE_KEY:'2'.repeat(64),BOOTSTRAP_HASH:createHash('sha256').update('b'.repeat(64)).digest('hex')};
   const api=(path,body,token,headers={})=>handleAPI(new Request('https://test.invalid/api/'+path,{method:body===undefined?'GET':'POST',headers:{Origin:'https://wolfguard.wavetools.fr','Content-Type':'application/json','CF-Connecting-IP':'192.0.2.1',...(token?{Authorization:'Bearer '+token}:{}),...headers},...(body===undefined?{}:{body:JSON.stringify(body)})}),env,()=>now);
   const owner=await(await api('setup',{code:'07942685'},null,{'X-WG-Activation':'b'.repeat(64)})).json();
   const payload={version:2,items:[{id:'private-note',type:'memo',title:'Shared',content:'<p>Preserved</p>'}],folders:[],settings:[],activity:[]};
   const encrypted=await create(payload,'07942685'),serialized=JSON.stringify(encrypted.envelope);
   const upload=await handleAPI(new Request('https://test.invalid/api/vault',{method:'PUT',headers:{Authorization:'Bearer '+owner.token,'X-WG-Version':'0','X-WG-Size':String(Buffer.byteLength(serialized))},body:serialized}),env,()=>now);assert.equal(upload.status,200);
   const material=await workspaceMaterial('07942685',encrypted.salt);
-  const initialize=()=>api('users/initialize',{username:'cantin.bruno@gmx.fr',code:'09876543',oldCode:'07942685',workspace:material,version:1},owner.token);
+  const initialize=()=>api('users/initialize',{username:'owner@example.test',code:'09876543',oldCode:'07942685',workspace:material,version:1},owner.token);
   const login=async(username,code)=>{const response=await api('login',{username,code});assert.equal(response.status,200,await response.clone().text());return response.json();};
   const createMember=async(username,code,token)=>{const response=await api('users/create',{username},token);assert.equal(response.status,201,await response.clone().text());const result=await response.json();assert.equal((await api('account/complete',{ticket:result.invitation.ticket,username,code})).status,200);return result;};
   return{env,api,owner,initialize,login,createMember,encrypted,payload,material,clock:()=>now,advance:ms=>{now+=ms;}};
@@ -117,7 +117,7 @@ async function setup(){
 
 test('the opened copy is kept between requests: reads stay correct and a save primes the next one',async()=>{
   const s=await setup();try{
-    await s.initialize();const login=await s.login('CANTIN.BRUNO@GMX.FR','09876543');const imported=await importWorkspaceMaterial(login.workspace);
+    await s.initialize();const login=await s.login('OWNER@EXAMPLE.TEST','09876543');const imported=await importWorkspaceMaterial(login.workspace);
     const original=s.env.BUCKET.get.bind(s.env.BUCKET);let reads=0;s.env.BUCKET.get=key=>{reads++;return original(key);};
     const fetchVault=async()=>{const r=await s.api('vault',undefined,login.token);assert.equal(r.status,200);return{version:Number(r.headers.get('X-WG-Version')),opened:await openWithKey(await r.json(),imported.key,imported.salt)};};
     const first=await fetchVault();const afterFirst=reads;assert.ok(afterFirst>=1);
@@ -137,7 +137,7 @@ test('the opened copy is kept between requests: reads stay correct and a save pr
 
 test('a partial save applies only the changed records, with the same permission checks as a full save',async()=>{
   const s=await setup();try{
-    await s.initialize();const login=await s.login('CANTIN.BRUNO@GMX.FR','09876543');const imported=await importWorkspaceMaterial(login.workspace);
+    await s.initialize();const login=await s.login('OWNER@EXAMPLE.TEST','09876543');const imported=await importWorkspaceMaterial(login.workspace);
     const fetchVault=async(token=login.token,key=imported.key,salt=imported.salt)=>{const r=await s.api('vault',undefined,token);assert.equal(r.status,200);return{version:Number(r.headers.get('X-WG-Version')),opened:await openWithKey(await r.json(),key,salt)};};
     const first=await fetchVault();
     const send=async(token,key,salt,version,revision,patch)=>{const sealed=await sealWorkspace({settings:[],settingsDelete:[],folders:[],foldersDelete:[],activity:[],activityDelete:[],items:[],itemsDelete:[],version:2,patch:1,...patch},key,salt,revision);const body=JSON.stringify(sealed);
@@ -166,7 +166,7 @@ test('a partial save applies only the changed records, with the same permission 
 
 test('partial saves append to a journal instead of rewriting the copy, survive a cold start and fold back into a full copy',async()=>{
   const s=await setup();try{
-    await s.initialize();const login=await s.login('CANTIN.BRUNO@GMX.FR','09876543');const imported=await importWorkspaceMaterial(login.workspace);
+    await s.initialize();const login=await s.login('OWNER@EXAMPLE.TEST','09876543');const imported=await importWorkspaceMaterial(login.workspace);
     const puts=[];const put=s.env.BUCKET.put.bind(s.env.BUCKET);s.env.BUCKET.put=(key,...rest)=>{puts.push(key);return put(key,...rest);};
     const fetchVault=async(api=s.api)=>{const r=await api('vault',undefined,login.token);assert.equal(r.status,200,await r.clone().text());return{version:Number(r.headers.get('X-WG-Version')),opened:await openWithKey(await r.json(),imported.key,imported.salt)};};
     const patchSave=async(version,revision,items,extra={},sender=handleAPI)=>{const sealed=await sealWorkspace({settings:[],settingsDelete:[],folders:[],foldersDelete:[],activity:[],activityDelete:[],itemsDelete:[],version:2,patch:1,items,...extra},imported.key,imported.salt,revision);const body=JSON.stringify(sealed);
@@ -201,23 +201,23 @@ test('partial saves append to a journal instead of rewriting the copy, survive a
 
 test('a repeated account login reuses an unexpired session and renews its four-hour idle deadline',async()=>{
   const s=await setup();try{
-    await s.initialize();const first=await s.login('cantin.bruno@gmx.fr','09876543');
+    await s.initialize();const first=await s.login('owner@example.test','09876543');
     const hash=createHash('sha256').update(first.token).digest('hex');
     const deadline=s.env.DB.db.prepare('SELECT expires_at FROM sessions WHERE token_hash=?').get(hash).expires_at;
     s.advance(3*3600000);
-    const repeated=await s.login('cantin.bruno@gmx.fr','09876543');
+    const repeated=await s.login('owner@example.test','09876543');
     assert.equal(repeated.token,first.token);
     assert.equal(s.env.DB.db.prepare('SELECT expires_at FROM sessions WHERE token_hash=?').get(hash).expires_at,deadline+3*3600000);
     s.advance(4*3600000);
     assert.equal((await s.api('me',undefined,first.token)).status,401);
-    const next=await s.login('cantin.bruno@gmx.fr','09876543');assert.notEqual(next.token,first.token);
+    const next=await s.login('owner@example.test','09876543');assert.notEqual(next.token,first.token);
   }finally{s.env.DB.db.close();}
 });
 
 test('a login overlapping a newer heartbeat reuses the session without shortening its deadline',async()=>{
   const s=await setup();let release;
   try{
-    await s.initialize();const owner=await s.login('cantin.bruno@gmx.fr','09876543');
+    await s.initialize();const owner=await s.login('owner@example.test','09876543');
     s.advance(1000);
     const prepare=s.env.DB.prepare.bind(s.env.DB);
     let notify,paused=false;
@@ -230,7 +230,7 @@ test('a login overlapping a newer heartbeat reuses the session without shortenin
       }
       return statement;
     };
-    const login=s.login('cantin.bruno@gmx.fr','09876543');
+    const login=s.login('owner@example.test','09876543');
     await entered;s.advance(57);
     assert.equal((await s.api('touch',{},owner.token,{'X-WG-Activity':'3'})).status,200);
     const renewed=s.env.DB.db.prepare('SELECT active_at,expires_at FROM sessions').get();
@@ -245,19 +245,19 @@ test('first admin migration retains the encrypted workspace, requires a distinct
   const s=await setup();try{
     const old=await(await s.api('login',{code:'07942685'})).json();
     const result=await s.initialize();assert.equal(result.status,200);const admin=await result.json();assert.equal(admin.user.role,'admin');
-    const login=await s.login('CANTIN.BRUNO@GMX.FR','09876543');const imported=await importWorkspaceMaterial(login.workspace);
+    const login=await s.login('OWNER@EXAMPLE.TEST','09876543');const imported=await importWorkspaceMaterial(login.workspace);
     assert.equal(imported.key.extractable,false);assert.deepEqual((await openWithKey(await(await s.api('vault',undefined,login.token)).json(),imported.key,imported.salt)).payload.items,s.payload.items.map(item=>({...item,accessLevel:'write'})));
     assert.equal((await s.api('touch',{},old.token)).status,401);
     assert.equal((await s.api('login',{code:'07942685'})).status,401);
     assert.equal((await s.api('users/initialize',{username:'takeover'},login.token)).status,409);
     const disk=JSON.stringify(s.env.DB.db.prepare('SELECT * FROM users').all())+JSON.stringify(s.env.DB.db.prepare('SELECT workspace_key_cipher FROM vault').get());
-    for(const value of ['cantin.bruno@gmx.fr','09876543',s.material.key])assert.ok(!disk.includes(value));
+    for(const value of ['owner@example.test','09876543',s.material.key])assert.ok(!disk.includes(value));
   }finally{s.env.DB.db.close();}
 });
 
 test('members have independent credentials and can read the workspace but cannot manage users, sessions or associations',async()=>{
   const s=await setup();try{
-    await s.initialize();const owner=await s.login('cantin.bruno@gmx.fr','09876543');
+    await s.initialize();const owner=await s.login('owner@example.test','09876543');
     await s.createMember('Alice@example.test','12345678',owner.token);
     const member=await s.login('alice@example.test','12345678');assert.equal(member.user.username,'alice@example.test');
     assert.equal((await s.api('vault',undefined,member.token)).status,200);assert.equal((await s.api('agents',undefined,member.token)).status,200);
@@ -268,7 +268,7 @@ test('members have independent credentials and can read the workspace but cannot
 
 test('admin can disable, enable, rename, reset and remove a user without changing shared data or other accounts',async()=>{
   const s=await setup();try{
-    await s.initialize();const owner=await s.login('cantin.bruno@gmx.fr','09876543');
+    await s.initialize();const owner=await s.login('owner@example.test','09876543');
     const added=await s.createMember('alice@example.test','12345678',owner.token),id=added.user.id;
     const member=await s.login('alice@example.test','12345678');
     assert.equal((await s.api('users/update',{id,username:'alice@example.test',role:'member',disabled:true},owner.token)).status,200);
@@ -284,7 +284,7 @@ test('admin can disable, enable, rename, reset and remove a user without changin
 
 test('personal code changes retain the non-extractable workspace key and revoke only that account sessions',async()=>{
   const s=await setup();try{
-    await s.initialize();const owner=await s.login('cantin.bruno@gmx.fr','09876543');
+    await s.initialize();const owner=await s.login('owner@example.test','09876543');
     await s.createMember('alice@example.test','12345678',owner.token);
     const a=await s.login('alice@example.test','12345678'),b=await s.login('alice@example.test','12345678');
     const response=await s.api('users/change-code',{oldCode:'12345678',code:'23456789'},a.token);assert.equal(response.status,200);const changed=await response.json();
@@ -295,7 +295,7 @@ test('personal code changes retain the non-extractable workspace key and revoke 
 });
 
 test('email identifiers are validated and normalized without accepting legacy names',()=>{
-  assert.equal(normalizeUsername(' CANTIN.BRUNO@GMX.FR '),'cantin.bruno@gmx.fr');
+  assert.equal(normalizeUsername(' OWNER@EXAMPLE.TEST '),'owner@example.test');
   assert.equal(normalizeUsername('alice+wolf@example.test'),'alice+wolf@example.test');
   for(const name of ['admin','alice','a@@example.test','a@localhost','a..b@example.test','.a@example.test','a@-example.test','a@example..test','a@ex ample.test','a\n@example.test'])assert.equal(normalizeUsername(name),null,name);
 });
@@ -303,14 +303,14 @@ test('email identifiers are validated and normalized without accepting legacy na
 test('the owner is the sole immutable administrator and every other account remains a member',async()=>{
   const s=await setup();try{
     assert.equal((await s.api('users/initialize',{username:'other@example.test',code:'09876543',oldCode:'07942685',workspace:s.material,version:1},s.owner.token)).status,400);
-    await s.initialize();const owner=await s.login('cantin.bruno@gmx.fr','09876543'),id=owner.user.id;
+    await s.initialize();const owner=await s.login('owner@example.test','09876543'),id=owner.user.id;
     assert.equal((await s.api('users/create',{username:'second@example.test',code:'87654321',role:'admin'},owner.token)).status,403);
-    assert.equal((await s.api('users/create',{username:'cantin.bruno@gmx.fr',code:'87654321'},owner.token)).status,409);
+    assert.equal((await s.api('users/create',{username:'owner@example.test',code:'87654321'},owner.token)).status,409);
     assert.equal((await s.api('users/create',{username:'not-an-email',code:'87654321'},owner.token)).status,400);
     const member=await(await s.api('users/create',{username:'second@example.test'},owner.token)).json();assert.equal(member.user.role,'member');
     assert.equal((await s.api('users/update',{id:member.user.id,username:'second@example.test',role:'admin',disabled:false},owner.token)).status,403);
-    assert.equal((await s.api('users/update',{id:member.user.id,username:'cantin.bruno@gmx.fr',role:'member',disabled:false},owner.token)).status,403);
-    for(const change of [{username:'other@example.test',role:'admin',disabled:false},{username:'cantin.bruno@gmx.fr',role:'member',disabled:false},{username:'cantin.bruno@gmx.fr',role:'admin',disabled:true}])assert.equal((await s.api('users/update',{id,...change},owner.token)).status,409);
+    assert.equal((await s.api('users/update',{id:member.user.id,username:'owner@example.test',role:'member',disabled:false},owner.token)).status,403);
+    for(const change of [{username:'other@example.test',role:'admin',disabled:false},{username:'owner@example.test',role:'member',disabled:false},{username:'owner@example.test',role:'admin',disabled:true}])assert.equal((await s.api('users/update',{id,...change},owner.token)).status,409);
     assert.equal((await s.api('users/delete',{id},owner.token)).status,409);
     assert.equal(s.env.DB.db.prepare("SELECT COUNT(*) n FROM users WHERE role='admin'").get().n,1);
   }finally{s.env.DB.db.close();}
@@ -324,10 +324,10 @@ test('the previous first admin is renamed once, retaining its code and data; oth
     const otherId='b'.repeat(32),otherToken='c'.repeat(64),otherHash=createHash('sha256').update(otherToken).digest('hex');
     s.env.DB.db.prepare("INSERT INTO users(id,name_hash,name_cipher,role,pin_salt,pin_hash,created_at,updated_at) SELECT ?,?,?,'admin',pin_salt,pin_hash,created_at+1,updated_at FROM users WHERE id=?").run(otherId,await usernameHash('other@example.test',s.env),await seal('other@example.test','WolfGuard users v1:name:'+otherId,s.env),ownerId);
     s.env.DB.db.prepare('INSERT INTO sessions(token_hash,generation,expires_at,active_at,user_id,user_version) SELECT ?,generation,expires_at,active_at,?,user_version FROM sessions LIMIT 1').run(otherHash,otherId);
-    const me=await(await s.api('me',undefined,s.owner.token)).json();assert.equal(me.user.id,ownerId);assert.equal(me.user.username,'cantin.bruno@gmx.fr');assert.equal(me.user.role,'admin');
+    const me=await(await s.api('me',undefined,s.owner.token)).json();assert.equal(me.user.id,ownerId);assert.equal(me.user.username,'owner@example.test');assert.equal(me.user.role,'admin');
     assert.equal((await s.api('touch',{},otherToken)).status,401);
     const former=await s.login('other@example.test','09876543');assert.equal(former.user.role,'member');assert.equal((await s.api('access',undefined,former.token)).status,403);
-    assert.equal((await s.login('cantin.bruno@gmx.fr','09876543')).user.id,ownerId);
+    assert.equal((await s.login('owner@example.test','09876543')).user.id,ownerId);
     assert.equal(s.env.DB.db.prepare('SELECT version,owner_user_id FROM vault').get().version,1);
     assert.equal(s.env.DB.db.prepare("SELECT COUNT(*) n FROM users WHERE role='admin'").get().n,1);
   }finally{s.env.DB.db.close();}
@@ -340,9 +340,9 @@ test('provisioning creates exactly one owner from the existing verifier; first l
     const rows=s.env.DB.db.prepare('SELECT * FROM users').all();assert.equal(rows.length,1);assert.equal(rows[0].role,'admin');assert.equal(rows[0].pin_hash,before.pin_hash);assert.equal(rows[0].pin_salt,before.pin_salt);
     assert.equal(s.env.DB.db.prepare('SELECT owner_user_id FROM vault').get().owner_user_id,rows[0].id);
     assert.equal((await s.api('login',{code:'07942685'})).status,200);
-    const owner=await s.login('cantin.bruno@gmx.fr','07942685');assert.equal(owner.usersEnabled,false);assert.equal(owner.user.id,rows[0].id);
-    const response=await s.api('users/initialize',{username:'cantin.bruno@gmx.fr',code:'07942685',oldCode:'07942685',workspace:s.material,version:1},owner.token);assert.equal(response.status,200);
-    const active=await s.login('cantin.bruno@gmx.fr','07942685');assert.equal(active.usersEnabled,true);assert.notDeepEqual(active.workspace,s.material);
+    const owner=await s.login('owner@example.test','07942685');assert.equal(owner.usersEnabled,false);assert.equal(owner.user.id,rows[0].id);
+    const response=await s.api('users/initialize',{username:'owner@example.test',code:'07942685',oldCode:'07942685',workspace:s.material,version:1},owner.token);assert.equal(response.status,200);
+    const active=await s.login('owner@example.test','07942685');assert.equal(active.usersEnabled,true);assert.notDeepEqual(active.workspace,s.material);
     assert.equal((await s.api('touch',{},s.owner.token)).status,401);
     const after=s.env.DB.db.prepare('SELECT * FROM vault').get();assert.equal(after.object_key,before.object_key);assert.equal(after.version,before.version);assert.equal(after.generation,before.generation);
     await s.api('status');assert.equal(s.env.DB.db.prepare('SELECT COUNT(*) n FROM users').get().n,1);
@@ -351,8 +351,8 @@ test('provisioning creates exactly one owner from the existing verifier; first l
 
 test('only one of two concurrent first logins can bind the key; the losing session is revoked',async()=>{
   const s=await setup();try{
-    await s.api('status');const a=await s.login('cantin.bruno@gmx.fr','07942685'),b=await s.login('cantin.bruno@gmx.fr','07942685');
-    const data={username:'cantin.bruno@gmx.fr',code:'07942685',oldCode:'07942685',workspace:s.material,version:1};
+    await s.api('status');const a=await s.login('owner@example.test','07942685'),b=await s.login('owner@example.test','07942685');
+    const data={username:'owner@example.test',code:'07942685',oldCode:'07942685',workspace:s.material,version:1};
     const result=await Promise.all([s.api('users/initialize',data,a.token),s.api('users/initialize',data,b.token)]);
     assert.deepEqual(result.map(r=>r.status).sort(),[200,429]);
     assert.equal(s.env.DB.db.prepare('SELECT COUNT(*) n FROM sessions').get().n,1);
@@ -362,7 +362,7 @@ test('only one of two concurrent first logins can bind the key; the losing sessi
 
 test('admin supplies only an email; a one-time invitation lets its user choose the code and unlock the common base',async()=>{
   const s=await setup();try{
-    await s.initialize();const owner=await s.login('cantin.bruno@gmx.fr','09876543');
+    await s.initialize();const owner=await s.login('owner@example.test','09876543');
     assert.equal((await s.api('users/create',{username:'new@example.test',code:'12345678'},owner.token)).status,400);
     const response=await s.api('users/create',{username:'new@example.test'},owner.token);assert.equal(response.status,201);const added=await response.json(),ticket=added.invitation.ticket;
     assert.equal(added.user.credentialPending,true);assert.match(ticket,/^[a-f0-9]{64}$/);
@@ -381,7 +381,7 @@ test('admin supplies only an email; a one-time invitation lets its user choose t
 
 test('reset immediately revokes sessions and the old code, invalidates previous links, and requires a new user-chosen code',async()=>{
   const s=await setup();try{
-    await s.initialize();const owner=await s.login('cantin.bruno@gmx.fr','09876543'),added=await s.createMember('alice@example.test','12345678',owner.token),id=added.user.id;
+    await s.initialize();const owner=await s.login('owner@example.test','09876543'),added=await s.createMember('alice@example.test','12345678',owner.token),id=added.user.id;
     const member=await s.login('alice@example.test','12345678');
     assert.equal((await s.api('users/reset-code',{id,code:'23456789'},owner.token)).status,400);
     const reset=await(await s.api('users/reset-code',{id},owner.token)).json();assert.match(reset.invitation.ticket,/^[a-f0-9]{64}$/);
@@ -396,7 +396,7 @@ test('reset immediately revokes sessions and the old code, invalidates previous 
 
 test('expired, disabled, deleted or concurrently consumed invitations never grant access',async()=>{
   const s=await setup();try{
-    await s.initialize();const owner=await s.login('cantin.bruno@gmx.fr','09876543');
+    await s.initialize();const owner=await s.login('owner@example.test','09876543');
     const add=async name=>(await(await s.api('users/create',{username:name},owner.token)).json());
     const disabled=await add('disabled@example.test');await s.api('users/update',{id:disabled.user.id,username:'disabled@example.test',disabled:true},owner.token);
     assert.equal((await s.api('account/inspect',{ticket:disabled.invitation.ticket})).status,410);
@@ -412,7 +412,7 @@ test('expired, disabled, deleted or concurrently consumed invitations never gran
 
 test('an unbound invitation creates a member with their chosen email and code exactly once',async()=>{
   const s=await setup();try{
-    await s.initialize();const owner=await s.login('cantin.bruno@gmx.fr','09876543');
+    await s.initialize();const owner=await s.login('owner@example.test','09876543');
     assert.equal((await s.api('users/invite',{})).status,401);
     const response=await s.api('users/invite',{},owner.token);assert.equal(response.status,201);
     const {invitation}=await response.json(),ticket=invitation.ticket;
@@ -421,7 +421,7 @@ test('an unbound invitation creates a member with their chosen email and code ex
     const listed=await(await s.api('users',undefined,owner.token)).json();assert.equal(listed.invitations[0].id,invitation.id);assert.ok(!JSON.stringify(listed).includes(ticket));
     for(let i=0;i<2;i++)assert.deepEqual(await(await s.api('account/inspect',{ticket})).json(),{expiresAt:invitation.expiresAt});
     for(const data of [{username:'invalid',code:'12345678'},{username:'member@example.test',code:'short'}])assert.equal((await s.api('account/complete',{ticket,...data})).status,400);
-    assert.equal((await s.api('account/complete',{ticket,username:'cantin.bruno@gmx.fr',code:'12345678'})).status,409);
+    assert.equal((await s.api('account/complete',{ticket,username:'owner@example.test',code:'12345678'})).status,409);
     assert.equal((await s.api('account/inspect',{ticket})).status,200);
     assert.equal((await s.api('account/complete',{ticket,username:' MEMBER@EXAMPLE.TEST ',code:'12345678',role:'admin'})).status,200);
     const member=await s.login('member@example.test','12345678');assert.equal(member.user.role,'member');assert.notDeepEqual(member.workspace,s.material);assert.equal(member.user.permissions.admin,false);assert.equal(Object.values(member.user.permissions.sections).every(level=>level==='deny'),true);
@@ -436,7 +436,7 @@ test('an unbound invitation creates a member with their chosen email and code ex
 
 test('unbound invitations reject replay races, cancellation and expiry and roll back on failure',async()=>{
   const s=await setup();try{
-    await s.initialize();const owner=await s.login('cantin.bruno@gmx.fr','09876543');
+    await s.initialize();const owner=await s.login('owner@example.test','09876543');
     const invite=async()=>(await(await s.api('users/invite',{},owner.token)).json()).invitation;
     const race=await invite(),emails=['race-a@example.test','race-b@example.test'];
     const responses=await Promise.all(emails.map(username=>s.api('account/complete',{ticket:race.ticket,username,code:'12345678'})));
@@ -457,7 +457,7 @@ test('unbound invitations reject replay races, cancellation and expiry and roll 
 
 test('unbound invitation issuance and redemption respect the account limit',async()=>{
   const s=await setup();try{
-    await s.initialize();const owner=await s.login('cantin.bruno@gmx.fr','09876543');
+    await s.initialize();const owner=await s.login('owner@example.test','09876543');
     const {invitation}=await(await s.api('users/invite',{},owner.token)).json();
     const seed=s.env.DB.db.prepare("INSERT INTO users(id,name_hash,name_cipher,role,pin_salt,pin_hash,created_at,updated_at) VALUES (?,?,?,'member','salt','hash',0,0)");
     for(let i=0;i<99;i++){const id=i.toString(16).padStart(32,'0');seed.run(id,'synthetic-'+i,await seal('synthetic-'+i+'@example.test','WolfGuard users v1:name:'+id,s.env));}
@@ -470,7 +470,7 @@ test('unbound invitation issuance and redemption respect the account limit',asyn
 
 test('identical codes select the account by its own MFA and reject replay or ambiguous factors',async()=>{
   const s=await setup();try{
-    await s.initialize();const owner=await s.login('cantin.bruno@gmx.fr','09876543');
+    await s.initialize();const owner=await s.login('owner@example.test','09876543');
     const a=await s.createMember('alice@example.test','12345678',owner.token),b=await s.createMember('bob@example.test','12345678',owner.token);
     const secrets=[encodeSecret(new Uint8Array(20).fill(1)),encodeSecret(new Uint8Array(20).fill(2))];
     for(const [i,account] of [a,b].entries())s.env.DB.db.prepare('UPDATE users SET otp_secret_cipher=? WHERE id=?').run(await seal(secrets[i],'WolfGuard OTP v1:'+account.user.id,s.env),account.user.id);
@@ -491,8 +491,8 @@ test('TOTP matches RFC 6238 SHA-1 vectors including dates beyond 2038, with limi
 
 test('Authenticator enrollment, encrypted secrets, OTP gates, replay protection and recovery codes',async()=>{
   const s=await setup();try{
-    await s.initialize();const owner=await s.login('cantin.bruno@gmx.fr','09876543');
-    const other=await s.login('cantin.bruno@gmx.fr','09876543');
+    await s.initialize();const owner=await s.login('owner@example.test','09876543');
+    const other=await s.login('owner@example.test','09876543');
     const setupResponse=await s.api('users/otp/setup',{code:'09876543'},owner.token);assert.equal(setupResponse.status,200);
     const enrollment=await setupResponse.json();assert.match(enrollment.secret,/^[A-Z2-7]{32}$/);assert.match(enrollment.uri,/^otpauth:\/\/totp\//);
     let step=Math.floor(s.clock()/30000),otp=await otpAt(enrollment.secret,step);
@@ -517,7 +517,7 @@ test('Authenticator enrollment, encrypted secrets, OTP gates, replay protection 
 });
 test('changing phones keeps mandatory MFA active until a verified atomic replacement and rotates recovery codes',async()=>{
   const s=await setup();try{
-    await s.initialize();const owner=await s.login('cantin.bruno@gmx.fr','09876543');
+    await s.initialize();const owner=await s.login('owner@example.test','09876543');
     const initial=await(await s.api('users/otp/setup',{code:'09876543'},owner.token)).json();
     const enabled=await(await s.api('users/otp/enable',{code:'09876543',otp:await otpAt(initial.secret,Math.floor(s.clock()/30000))},owner.token)).json();
     s.env.MFA_REQUIRED='1';
@@ -544,7 +544,7 @@ test('changing phones keeps mandatory MFA active until a verified atomic replace
 });
 test('phone replacement cancels, expires and supersedes pending tickets without changing the active factor',async()=>{
   const s=await setup();try{
-    await s.initialize();const owner=await s.login('cantin.bruno@gmx.fr','09876543');
+    await s.initialize();const owner=await s.login('owner@example.test','09876543');
     const setup=await(await s.api('users/otp/setup',{code:'09876543'},owner.token)).json();
     const {recoveryCodes}=await(await s.api('users/otp/enable',{code:'09876543',otp:await otpAt(setup.secret,Math.floor(s.clock()/30000))},owner.token)).json();
     const before=s.env.DB.db.prepare('SELECT otp_secret_cipher FROM users WHERE id=?').get(owner.user.id).otp_secret_cipher;
@@ -564,7 +564,7 @@ test('phone replacement cancels, expires and supersedes pending tickets without 
 
 test('mandatory MFA enrolls every account before issuing a session and each new session verifies its own factor',async()=>{
   const s=await setup();try{
-    await s.initialize();const legacy=await s.login('cantin.bruno@gmx.fr','09876543');
+    await s.initialize();const legacy=await s.login('owner@example.test','09876543');
     s.env.MFA_REQUIRED='1';
     assert.equal((await s.api('me',undefined,legacy.token)).status,401);
     const count=s.env.DB.db.prepare('SELECT COUNT(*) n FROM sessions').get().n;
@@ -599,7 +599,7 @@ test('mandatory MFA enrolls every account before issuing a session and each new 
 
 test('OTP setup expires, rejects wrong passwords and cannot be managed for another user',async()=>{
   const s=await setup();try{
-    await s.initialize();const owner=await s.login('cantin.bruno@gmx.fr','09876543');
+    await s.initialize();const owner=await s.login('owner@example.test','09876543');
     await s.createMember('alice@example.test','12345678',owner.token);const member=await s.login('alice@example.test','12345678');
     assert.equal((await s.api('users/otp/setup',{code:'00000000'},member.token)).status,401);s.advance(5001);
     const enrollment=await(await s.api('users/otp/setup',{code:'12345678',id:owner.user.id},member.token)).json();
@@ -613,7 +613,7 @@ test('OTP setup expires, rejects wrong passwords and cannot be managed for anoth
 
 test('concurrent invitations may assign the same eight digit code to separate accounts',async()=>{
   const s=await setup();try{
-    await s.initialize();const owner=await s.login('cantin.bruno@gmx.fr','09876543'),invitations=[];
+    await s.initialize();const owner=await s.login('owner@example.test','09876543'),invitations=[];
     for(const username of ['alice@example.test','bob@example.test'])invitations.push({username,...await(await s.api('users/create',{username},owner.token)).json()});
     const results=await Promise.all(invitations.map(({username,invitation})=>s.api('account/complete',{username,ticket:invitation.ticket,code:'12345678'})));
     assert.deepEqual(results.map(reply=>reply.status),[200,200]);assert.deepEqual(await(await s.api('login',{code:'12345678'})).json(),{otpRequired:true});
@@ -622,7 +622,7 @@ test('concurrent invitations may assign the same eight digit code to separate ac
 });
 test('resetting a member password retains OTP; only the owner can explicitly reset their Authenticator',async()=>{
   const s=await setup();try{
-    await s.initialize();const owner=await s.login('cantin.bruno@gmx.fr','09876543');
+    await s.initialize();const owner=await s.login('owner@example.test','09876543');
     await s.createMember('alice@example.test','12345678',owner.token);const alice=await s.login('alice@example.test','12345678');
     const setup=await(await s.api('users/otp/setup',{code:'12345678'},alice.token)).json();
     assert.equal((await s.api('users/otp/enable',{code:'12345678',otp:await otpAt(setup.secret,Math.floor(s.clock()/30000))},alice.token)).status,200);

@@ -32,7 +32,7 @@ globalThis.WolfGuardAgentRemoval=(()=>{
       const set=(status,message)=>{Object.assign(own,{status,message});onChange(own);};
       try{
         await WolfGuardCloud.agentRequest('agents/revoke',{id:agent.id});
-        set('launched','« '+agent.name+' » est retiré de WolfGuard. L’agent se désinstalle tout seul sur le poste à son prochain contact, dans les 15 minutes au plus.');
+        set('launched','« '+agent.name+' » est retiré de WolfGuard. L’agent se désinstalle tout seul sur le poste à son prochain contact (30 secondes à 15 minutes selon la taille du parc).');
       }catch(error){set('failed',error.message);}
       finally{own.running=false;onChange(own);}
       return own;

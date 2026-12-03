@@ -260,6 +260,7 @@ async function openSettings(initialTab = 'account') {
           <section id="settingsWeight" class="settings-weight" aria-live="polite"><p>Calcul de ce qui pèse dans l’espace…</p></section>
           <section id="settingsStorageUsage" aria-live="polite"><p>Chargement de la répartition des espaces…</p></section>
           <section class="settings-transfer" aria-labelledby="settingsTransferTitle"><h4 id="settingsTransferTitle">Importer et exporter</h4><p>Transférez vos mémos et accès autorisés dans un fichier chiffré avec un code de transfert. L’import ajoute des copies et conserve les fiches existantes.</p><div class="actions"><button type="button" class="settings-btn" id="exportDataBtn">${settingsIcon('download')}Exporter</button><button type="button" class="settings-btn" id="importDataBtn">${settingsIcon('upload')}Importer</button><input type="file" id="importDataFile" accept=".json,application/json" hidden></div><p id="dataTransferStatus" role="status" aria-live="polite"></p></section>
+          ${typeof WolfGuardStorage!=='undefined'&&WolfGuardStorage.clearCopies?'<section class="settings-transfer" aria-labelledby="settingsCopiesTitle"><h4 id="settingsCopiesTitle">Copies de secours de cet appareil</h4><p>Ce navigateur garde quelques anciennes copies chiffrées de l’espace (avant une migration ou une synchronisation). Elles sont effacées d’elles-mêmes après 30 jours ; efface-les maintenant si cet ordinateur est partagé.</p><div class="actions"><button type="button" class="settings-btn" id="clearLocalCopiesBtn">'+settingsIcon('trash-2')+'Effacer les copies de cet appareil</button></div><p id="clearLocalCopiesStatus" role="status" aria-live="polite"></p></section>':''}
           <div class="settings-file-actions">
             <button type="button" class="settings-btn primary" id="saveBaseBtn" ${connected?'':'disabled'} title="${connected?'Enregistrer dans le fichier connecté':'Écriture directe indisponible pour cette connexion'}">${settingsIcon('save')}Enregistrer</button>
             <button type="button" class="settings-btn" id="reloadBaseBtn">${settingsIcon('refresh-cw')}Recharger</button>
@@ -383,6 +384,8 @@ async function openSettings(initialTab = 'account') {
 
 function bindDataTransfer(dialog) {
   const exportButton=dialog.querySelector('#exportDataBtn'),importButton=dialog.querySelector('#importDataBtn'),picker=dialog.querySelector('#importDataFile'),status=dialog.querySelector('#dataTransferStatus');
+  const clearCopies=dialog.querySelector('#clearLocalCopiesBtn');
+  if(clearCopies)clearCopies.onclick=async()=>{const note=dialog.querySelector('#clearLocalCopiesStatus');if(!await appConfirm('Effacer les anciennes copies chiffrées gardées par ce navigateur ? Ton espace et ses données ne changent pas.',{title:'Copies de secours',confirmLabel:'Effacer'}))return;try{await WolfGuardStorage.clearCopies();note.textContent='Copies effacées de cet appareil.';}catch(error){note.textContent=error.message;}};
   const access=window.WolfGuardAccess;
   exportButton.disabled=typeof webWorkspace==='undefined'||!!access&&!['library.export','vault.export'].some(key=>access.can(key));
   importButton.disabled=typeof webWorkspace==='undefined'||!!access&&!['library.create','vault.create'].some(key=>access.can(key));

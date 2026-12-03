@@ -4,7 +4,7 @@ import {setup} from './endpoint-fixture.mjs';
 import {can,canRecord,normalizePolicy,profilePolicy,recordLevel,canManagePolicy} from '../server/lib/wolfguard/permissions.mjs';
 
 async function fixture(){
-  const s=await setup();await s.initialize();s.owner=await s.login('cantin.bruno@gmx.fr','09876543');
+  const s=await setup();await s.initialize();s.owner=await s.login('owner@example.test','09876543');
   const member=await s.createMember('nested@example.test','12345678',s.owner.token),other=await s.createMember('other@example.test','12345679',s.owner.token);
   await s.api('agents/groups/bootstrap',{legacy:{}},s.owner.token);let state=await(await s.api('users/groups/bootstrap',{},s.owner.token)).json();
   async function change(operation,value){const response=await s.api('users/groups/'+operation,{...value,revision:state.revision},s.owner.token);assert.equal(response.status,200,await response.clone().text());state=await response.json();return state;}

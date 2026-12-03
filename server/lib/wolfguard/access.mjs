@@ -36,6 +36,21 @@ export function requestIP(request) {
   // Cloudflare uses this shared placeholder for cross-zone Worker subrequests.
   return ip === '2a06:98c0:3600::103' ? null : ip;
 }
+// Failed codes are counted per IPv4 address, and per /64 block in IPv6: one subscriber usually holds a whole /64,
+// so changing the last half of the address must not restart the count.
+export function throttleScope(ip) {
+  if (!ip || !ip.includes(':')) return ip || null;
+  const [left, right = ''] = ip.split('::'),
+    head = left ? left.split(':') : [],
+    tail = right ? right.split(':') : [];
+  const groups = ip.includes('::') ? [...head, ...Array(Math.max(0, 8 - head.length - tail.length)).fill('0'), ...tail] : head;
+  return groups.slice(0, 4).map(group => parseInt(group || '0', 16).toString(16)).join(':') + '::/64';
+}
+export async function throttleKey(request, env) {
+  const { ip } = await addressContext(request, env),
+    scope = throttleScope(ip);
+  return scope ? 'ip:' + (await addressHash(scope, env)) : 'ip:unknown';
+}
 // One request has one edge address: compute its keyed hash once per request.
 const contexts = new WeakMap();
 export function addressContext(request, env) {
@@ -108,9 +123,38 @@ function deviceName(request) {
             : '';
   return browser + (os ? ' · ' + os : '');
 }
+// A refused address sees an unknown page (nothing to learn for a stranger), but the Journal says why, once an hour
+// per address and per reason, so a legitimate person blocked by mistake can be found and unblocked.
+const refusedLogged = new Map(),
+  refusedWindow = { start: 0, count: 0 };
+async function refuse(env, context, reason, fail) {
+  const key = (context.hash || 'unknown') + ':' + reason,
+    now = Date.now();
+  if (now - refusedWindow.start > 3600000) Object.assign(refusedWindow, { start: now, count: 0 });
+  // A flood from many addresses writes at most 20 lines an hour.
+  if (!(refusedLogged.get(key) > now - 3600000) && refusedWindow.count++ < 20) {
+    refusedLogged.set(key, now);
+    if (refusedLogged.size > 500) refusedLogged.delete(refusedLogged.keys().next().value);
+    await logEvent(env, now, { level: 'warning', kind: 'access-refused', details: { ip: context.ip, reason } });
+  }
+  fail(404, 'Adresse inconnue.');
+}
+// The list of blocked addresses is read at most every 30 seconds per isolate (and at once after a change made here).
+// Signed-in requests are checked again inside the session query, so a block always applies to them immediately.
+const blockLists = new WeakMap();
+async function blockedHashes(env) {
+  const cached = blockLists.get(env.DB),
+    now = Date.now();
+  if (cached && now - cached.at >= 0 && now - cached.at < 30000) return cached.hashes;
+  const rows = await env.DB.prepare('SELECT ip_hash FROM access_blocks').all();
+  const hashes = new Set(rows.results.map(row => row.ip_hash));
+  blockLists.set(env.DB, { at: now, hashes });
+  return hashes;
+}
+const forgetBlocks = env => blockLists.delete(env.DB);
 export async function assertAddressAllowed(env, context, fail) {
-  if (context.hash && (await env.DB.prepare('SELECT id FROM access_blocks WHERE ip_hash=?').bind(context.hash).first()))
-    fail(404, 'Adresse inconnue.');
+  if (context.hash && (await blockedHashes(env)).has(context.hash))
+    await refuse(env, context, 'blocked', fail);
   if (
     context.ip &&
     threatMatch(
@@ -118,7 +162,7 @@ export async function assertAddressAllowed(env, context, fail) {
       context.ip
     )
   )
-    fail(404, 'Adresse inconnue.');
+    await refuse(env, context, 'spamhaus', fail);
 }
 export async function connectionStatement(env, request, tokenHash, now, context) {
   return env.DB.prepare(
@@ -313,6 +357,7 @@ export async function handleAccessAPI(request, env, now, session, h) {
         'DELETE FROM sessions WHERE token_hash IN (SELECT token_hash FROM access_connections WHERE ip_hash=?)'
       ).bind(hash)
     ]);
+    forgetBlocks(env);
     await stopRemoteOwners(env, owners.results, now);
     await env.DB.prepare('DELETE FROM access_connections WHERE ip_hash=?').bind(hash).run();
     await logEvent(env, now, {
@@ -327,6 +372,7 @@ export async function handleAccessAPI(request, env, now, session, h) {
     const removed = await env.DB.prepare('DELETE FROM access_blocks WHERE id=? RETURNING ip_hash,ip_cipher')
       .bind(data.id)
       .first();
+    forgetBlocks(env);
     if (removed)
       await logEvent(env, now, {
         kind: 'ip-unblocked',

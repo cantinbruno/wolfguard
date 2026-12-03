@@ -33,7 +33,7 @@ test('the agent journal keeps recent messages, appends the Windows log tail and 
 
 test('a manager asks for the journal; the console lists it without its content and reads it on demand',async()=>{
   const s=await setup();try{
-    await s.initialize();const owner=await s.login('cantin.bruno@gmx.fr','09876543');
+    await s.initialize();const owner=await s.login('owner@example.test','09876543');
     const agentAPI=(route,data,agent)=>s.api('agent/'+route,data,null,{Authorization:'Agent '+agent.token});
     const ticket=await(await s.api('agents/pair',{},owner.token)).json();
     const agent=await(await s.api('agent/enroll',{code:ticket.code,name:'Poste journal',platform:'win32'})).json();

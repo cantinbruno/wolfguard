@@ -13,6 +13,7 @@ const KINDS = new Set([
   'share-created',
   'share-opened',
   'website',
+  'access-refused',
   'error'
 ]);
 const hex = bytes => [...bytes].map(n => n.toString(16).padStart(2, '0')).join('');

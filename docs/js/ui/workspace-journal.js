@@ -6,7 +6,7 @@ const workspaceJournal=(()=>{
   const LABELS={
     'login':'Connexion','login-failed':'Code ou OTP incorrect','logout':'Déconnexion',
     'ip-blocked':'Adresse IP bloquée','ip-unblocked':'Adresse IP débloquée',
-    'session-revoked':'Session déconnectée','share-created':'Lien de partage créé','share-opened':'Lien de partage ouvert','website':'Site web','error':'Erreur du serveur'
+    'session-revoked':'Session déconnectée','share-created':'Lien de partage créé','share-opened':'Lien de partage ouvert','website':'Site web','access-refused':'Accès refusé','error':'Erreur du serveur'
   };
   const LEVELS={info:'Information',warning:'Avertissement',error:'Erreur'};
   let generation=0,controller=null,mountedRoot=null;
@@ -19,8 +19,10 @@ const workspaceJournal=(()=>{
     if(Number.isSafeInteger(d.hours))parts.push('valable '+d.hours+' h');
     if(Number.isSafeInteger(d.failures))parts.push(d.failures+' échec'+(d.failures>1?'s':'')+' de suite');
     if(Number.isSafeInteger(d.disconnected)&&d.disconnected)parts.push(d.disconnected+' session'+(d.disconnected>1?'s':'')+' fermée'+(d.disconnected>1?'s':''));
+    if(d.reason)parts.push(({blocked:'adresse bloquée dans Connexions',spamhaus:'adresse de la liste Spamhaus DROP'})[d.reason]||d.reason);
     if(d.reference)parts.push('référence '+d.reference);
     if(d.path)parts.push(d.path);
+    if(d.message)parts.push((d.name&&d.name!=='Error'?d.name+' : ':'')+d.message);
     if(d.action){const names={publish:'a publié le site',restore:'est revenu à une version précédente',rename:'a renommé une version','counter-on':'a activé le compteur de visites','counter-off':'a désactivé le compteur de visites'};parts.push(names[d.action]||d.action);}
     if(d.summary)parts.push(d.summary);
     if(Number.isSafeInteger(d.pages)&&d.pages)parts.push(d.pages+' fichier'+(d.pages>1?'s':''));

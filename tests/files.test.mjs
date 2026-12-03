@@ -33,7 +33,7 @@ test('real file access uploads atomically, preserves existing files, downloads d
 test('authenticated file session relays encrypted bytes to the real agent and removes transient commands on stop',()=>temporary(async root=>{
   const s=await setup();let work;const controller=new AbortController();
   try{
-    await s.initialize();const owner=await s.login('cantin.bruno@gmx.fr','09876543'),ticket=await(await s.api('agents/pair',{},owner.token)).json(),agent=await(await s.api('agent/enroll',{code:ticket.code,name:'Transferts test',platform:'win32'})).json();
+    await s.initialize();const owner=await s.login('owner@example.test','09876543'),ticket=await(await s.api('agents/pair',{},owner.token)).json(),agent=await(await s.api('agent/enroll',{code:ticket.code,name:'Transferts test',platform:'win32'})).json();
     const agentAPI=async(route,data)=>{const response=await s.api('agent/'+route,data,null,{Authorization:'Agent '+agent.token});assert.equal(response.status,200,await response.clone().text());return response.json();};
     await agentAPI('poll',{capabilities:['remote-consent-v1','remote-files-v1']});
     const started=await s.api('remote/start',{agentId:agent.id,mode:'files'},owner.token);assert.equal(started.status,201);const session=await started.json(),claim=(await agentAPI('poll',{})).remote;

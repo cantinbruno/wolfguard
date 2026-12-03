@@ -10,3 +10,10 @@ workers_dev = true
 binding = "DB"
 database_name = "wolfguard-db"
 database_id = "REPLACE_WITH_D1_ID"
+
+# Per-address limits on the public routes (login, entry, visit counter, share links, poste enrolment).
+# They protect the database and the CPU budget; refused calls still count as Worker requests.
+[[ratelimits]]
+name = "PUBLIC_LIMIT"
+namespace_id = "1001"
+simple = { limit = 30, period = 60 }

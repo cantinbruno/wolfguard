@@ -36,7 +36,7 @@ def account_ui():
 
 def users(page):
     if not page.locator('.settings-modal').is_visible():page.locator('#settingsBtn').click()
-    page.locator('#settings-tab-users').click();expect(page.locator('#wgUsersList')).to_contain_text('cantin.bruno@gmx.fr')
+    page.locator('#settings-tab-users').click();expect(page.locator('#wgUsersList')).to_contain_text('owner@example.test')
 
 def invite(page,email):
     users(page);page.locator('#wgUserAdd').click();page.locator('#wgUserName').fill(email);page.locator('#wgUserSave').click();expect(page.locator('#wgUserInvitation')).to_be_visible()

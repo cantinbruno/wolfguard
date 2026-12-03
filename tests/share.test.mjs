@@ -30,7 +30,7 @@ test('one-time links: created by a signed-in user, opened once without any accou
   const s = await setup();
   try {
     await s.initialize();
-    const owner = await s.login('cantin.bruno@gmx.fr', '09876543'), db = s.env.DB.db;
+    const owner = await s.login('owner@example.test', '09876543'), db = s.env.DB.db;
     const sealed = await crypto$.seal({title: 'NAS', fields: {password: 'SHARED-SECRET-VALUE'}});
     const created = await s.api('share/create', {cipher: sealed.cipher, duration: DAY}, owner.token);
     assert.equal(created.status, 200, await created.clone().text());
@@ -59,7 +59,7 @@ test('links expire, can be revoked by their creator only, and are limited per us
   const s = await setup();
   try {
     await s.initialize();
-    const owner = await s.login('cantin.bruno@gmx.fr', '09876543');
+    const owner = await s.login('owner@example.test', '09876543');
     const {cipher} = await crypto$.seal({fields: {password: 'x'}});
     const make = async (duration = 3600000) => (await (await s.api('share/create', {cipher, duration}, owner.token)).json());
     const short = await make();

@@ -36,7 +36,7 @@ def run():
             setup=api('setup',{'code':'99887766'},headers={'X-WG-Activation':'b'*64})
             envelope=encrypted['envelope'];serialized=json.dumps(envelope).encode()
             api('vault',envelope,setup['token'],'PUT',{'X-WG-Version':'0','X-WG-Size':str(len(serialized))})
-            api('users/initialize',{'username':'cantin.bruno@gmx.fr','code':CODE,'oldCode':'99887766','workspace':encrypted['workspace'],'version':1},setup['token'])
+            api('users/initialize',{'username':'owner@example.test','code':CODE,'oldCode':'99887766','workspace':encrypted['workspace'],'version':1},setup['token'])
             owner.reload();ready(owner)
             def enter(page,code):page.locator('#lock').focus();page.keyboard.type(code)
             def enroll(page):
