@@ -538,3 +538,23 @@ html:has(.agents-tool-panel[open]) {overflow: hidden}
 .agents-filters-menu>summary::after{content:"▾";margin-left:6px}
 .agents-filters-menu>div{position:absolute;left:0;top:calc(100% + 4px);z-index:12;display:grid;gap:8px;width:230px;padding:10px;border:1px solid var(--agents-line);border-radius:8px;background:var(--ui-surface);box-shadow:0 10px 28px rgba(0,0,0,.4)}
 @media(max-width:700px){.agents-quick{flex-basis:100%;max-width:none}.agents-filters-menu>div{left:auto;right:0}}
+/* Toolbar: one height, quiet controls, a single accent on the main action. */
+.agents-group-toolbar{gap:8px;padding:10px 12px;background:var(--ui-sidebar)}
+.agents-group-toolbar .agents-quick{flex:1 1 260px;max-width:400px}
+.agents-group-toolbar :is(button,select,input,.agents-filters-menu>summary,#agentsGroupCreate,#agentsOverview){box-sizing:border-box;height:36px;min-height:36px;border:1px solid var(--agents-line);border-radius:9px;background:var(--ui-page);color:var(--ui-text);font-size:.8125rem;font-weight:500;transition:border-color .15s,background .15s}
+.agents-group-toolbar :is(button,select,.agents-filters-menu>summary):hover:not(:disabled){border-color:#6cb2f0;background:color-mix(in srgb,#6cb2f0 12%,var(--ui-page))}
+.agents-group-toolbar :is(button,select,input,summary):focus-visible{outline:2px solid #6cb2f0;outline-offset:2px}
+.agents-group-toolbar .agents-search>svg{top:11px}
+.agents-group-toolbar .agents-search input{padding-left:34px}
+.agents-group-toolbar .agents-filters-menu>summary{padding:0 12px}
+.agents-group-toolbar :is(.agents-filter-actions button,.agents-bar-icon){width:36px;padding:0;display:grid;place-items:center;flex:none}
+.agents-group-toolbar .agents-bar-icon svg{width:16px;height:16px}
+.agents-group-toolbar #agentsClearFilters:disabled{display:none}
+.agents-bar-sep{width:1px;height:22px;background:var(--agents-line);flex:none;margin:0 4px}
+.agents-group-toolbar .agents-view-label select{padding:0 10px}
+.agents-group-toolbar #agentsLayout[aria-pressed=true]{border-color:#6cb2f0;background:color-mix(in srgb,#6cb2f0 18%,var(--ui-page))}
+.agents-group-toolbar #agentsGroupCount{display:none}
+.agents-group-toolbar .agents-table-actions button{padding:0 14px}
+.agents-group-toolbar #agentsManage.agents-primary{background:#6cb2f0;border-color:#6cb2f0;color:#06223a;font-weight:600}
+.agents-group-toolbar #agentsManage.agents-primary:hover:not(:disabled){background:#8cc4f6;border-color:#8cc4f6}
+@media(max-width:700px){.agents-bar-sep{display:none}.agents-group-toolbar .agents-quick{flex-basis:100%;max-width:none}}
