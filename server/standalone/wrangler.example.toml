@@ -17,3 +17,6 @@ database_id = "REPLACE_WITH_D1_ID"
 name = "PUBLIC_LIMIT"
 namespace_id = "1001"
 simple = { limit = 30, period = 60 }
+
+# [vars]
+# CF_ACCOUNT_ID = "<compte Cloudflare>"   (jauges de consommation, avec le secret CF_ANALYTICS_TOKEN)

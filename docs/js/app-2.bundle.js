@@ -12643,7 +12643,7 @@ const remoteDesktopWorkspace=(()=>{
       if(!agent||session||ending||starting)return;starting=true;modeLayout();find('#wgRemoteConnect').disabled=true;status('Envoi de la demande…');
       try{const chosen=(await workspaceAgents.snapshot()).selected;if(chosen?.id!==agent.id)throw new Error('Le poste a changé. Vérifie le poste sélectionné avant de te connecter.');
         const result=await request('remote/start',{agentId:agent.id,...(filesMode()?{mode:'files'}:terminalMode()?{mode:'terminal'}:{})},{signal});if(!live()){request('remote/stop',{id:result.id}).catch(()=>{});return;}
-        session={id:result.id,expiresAt:result.expiresAt};lastContact=Date.now();filesInitialized=false;filesPath='';terminalSequence=0;terminalBusy=false;terminalFingerprint='';terminalSubmitting=false;terminalControls(false);find('#wgTerminalOutput').replaceChildren();sequence=0;revision=-1;lastImage=0;events=[];controlling=true;find('#wgRemoteControl').setAttribute('aria-pressed','true');find('#wgRemoteControl').textContent='Souris et clavier activés';phase('requested');status('En attente de l’accord obligatoire : accepte la popup sur le poste distant pour démarrer.');clearTimeout(timer);poll();
+        session={id:result.id,expiresAt:result.expiresAt};if(selectedMode==='desktop'&&WolfGuardCloud.isAdmin?.())WolfGuardCloud.agentRequest('service/usage').then(info=>{const u=info.usage;if(!live()||!u?.configured||u.error)return;const ratio=Math.max(u.requests/u.limits.requests,u.rowsWritten/u.limits.rowsWritten);if(ratio>=.7)appNotify('Quota gratuit du jour déjà utilisé à '+Math.round(ratio*100)+' % : une longue prise en main du bureau peut l’épuiser et couper le service jusqu’à 1 h du matin.',{kind:'warning'});}).catch(()=>{});lastContact=Date.now();filesInitialized=false;filesPath='';terminalSequence=0;terminalBusy=false;terminalFingerprint='';terminalSubmitting=false;terminalControls(false);find('#wgTerminalOutput').replaceChildren();sequence=0;revision=-1;lastImage=0;events=[];controlling=true;find('#wgRemoteControl').setAttribute('aria-pressed','true');find('#wgRemoteControl').textContent='Souris et clavier activés';phase('requested');status('En attente de l’accord obligatoire : accepte la popup sur le poste distant pour démarrer.');clearTimeout(timer);poll();
       }catch(error){if(live()){status(error.message,true);}}
       finally{starting=false;if(live()){modeLayout();await refreshAgent(true).catch(()=>{find('#wgRemoteConnect').disabled=true;});}}
     };
@@ -17810,6 +17810,19 @@ async function loadSettingsHealth(dialog){
     if(cloud?.enabled&&cloud.can?.('agents.read')){
       const snapshot=await workspaceAgents.snapshot(),online=snapshot.agents.filter(agent=>agent.online).length,total=snapshot.agents.length;
       add('Parc de postes',total&&online<total?'warn':'ok',online+' en ligne sur '+total);
+    }
+  }catch{}
+  // Backup and free quotas: shown to administrators only (the server refuses the others).
+  try{
+    if(cloud?.enabled&&(cloud.isAdmin?.()||cloud.currentUser?.()?.permissions?.admin)){
+      const info=await cloud.agentRequest('service/usage'),backup=info.backup,usage=info.usage,day=86400000;
+      if(!backup)add('Sauvegarde','warn','Aucune sauvegarde enregistrée');
+      else{const age=Date.now()-backup.at,label='Le '+new Date(backup.at).toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'})+(backup.verifiedAt?' · restauration testée le '+new Date(backup.verifiedAt).toLocaleDateString('fr-FR'):'');add('Sauvegarde',!backup.ok||age>9*day?'bad':age>8*day?'warn':'ok',backup.ok?label:'Échec : '+backup.message);}
+      if(!usage?.configured)add('Quotas Cloudflare','warn','Jeton de lecture absent (secret CF_ANALYTICS_TOKEN du Worker)');
+      else if(usage.error)add('Quotas Cloudflare','warn','Lecture impossible : '+usage.error);
+      else for(const [label,value,limit,unit] of [['Requêtes du jour',usage.requests,usage.limits.requests,''],['Lignes écrites du jour',usage.rowsWritten,usage.limits.rowsWritten,''],['Lignes lues du jour',usage.rowsRead,usage.limits.rowsRead,''],['Taille de la base',usage.databaseBytes/1048576,usage.limits.databaseBytes/1048576,' Mo']]){
+        const ratio=limit?value/limit:0;add(label,ratio>=.8?'bad':ratio>=.5?'warn':'ok',Math.round(value).toLocaleString('fr-FR')+unit+' sur '+Math.round(limit).toLocaleString('fr-FR')+unit+' ('+Math.round(ratio*100)+' %)');
+      }
     }
   }catch{}
   if(host.isConnected)host.innerHTML=rows.join('');
