@@ -3,7 +3,6 @@ import { addressContext } from './access.mjs';
 import { fleetGroupAPI, fleetState } from './fleet-groups.mjs';
 import { accessibleAgent, administrator } from './agent-access.mjs';
 import { handleEndpointAPI } from './endpoints.mjs';
-import { handleAI, claimAI, updateAI } from './ai.mjs';
 import { claimRemote, handleRemoteAPI, expireRemote } from './remote.mjs';
 import { cachedAnalysis, analyzeScan } from './certfr.mjs';
 import { can, requirePermission } from './permissions.mjs';
@@ -96,7 +95,6 @@ export async function handleAgentAPI(request, env, now, h) {
   const remoteHelpers = { ...h, body, seal, open, agentAuth };
   if (path === '/api/edr' || path.startsWith('/api/edr/') || path.startsWith('/api/agent/edr/'))
     return handleEndpointAPI(request, env, now, remoteHelpers);
-  if (path === '/api/ai' || path.startsWith('/api/ai/')) return handleAI(request, env, now, remoteHelpers);
   if (path.startsWith('/api/remote/') || path.startsWith('/api/agent/remote/'))
     return handleRemoteAPI(request, env, now, remoteHelpers);
   const changed = result => Number(result?.meta?.changes || 0) > 0;
@@ -253,7 +251,6 @@ export async function handleAgentAPI(request, env, now, h) {
   if (path.startsWith('/api/agent/')) {
     const agent = await agentAuth();
     await expire();
-    if (path === '/api/agent/ai/update') return updateAI(request, env, agent, now, remoteHelpers);
     if (path === '/api/agent/poll' && request.method === 'POST') {
       const info = await body();
       // How often this agent should come back: frequent for a small fleet, never above the free-tier budget.
@@ -281,7 +278,6 @@ export async function handleAgentAPI(request, env, now, h) {
           'remote-files-v1',
           'remote-consent-v1',
           'agent-logs-v1',
-          'ai-chat-v1',
           'endpoint-protection-v1',
           'endpoint-remediation-v1',
           'endpoint-harden-v1',
@@ -303,10 +299,6 @@ export async function handleAgentAPI(request, env, now, h) {
       if (old) return reply({ job: null });
       const remote = await claimRemote(env, agent, now, remoteHelpers);
       if (remote) return reply({ job: null, remote });
-      if (info.capabilities?.includes('ai-chat-v1')) {
-        const ai = await claimAI(env, agent, now, h);
-        if (ai) return reply({ job: null, ai });
-      }
       const candidate = await env.DB.prepare(
         "SELECT id FROM scan_jobs WHERE agent_id=? AND generation=? AND status='queued' AND expires_at>? ORDER BY created_at LIMIT 1"
       )
@@ -663,14 +655,6 @@ export async function handleAgentAPI(request, env, now, h) {
       !(await open(agent.name_cipher, agent.id + ':name')).capabilities?.includes('network-target-v1')
     )
       fail(409, 'Mets à jour l’agent depuis Paramètres → Agents pour scanner uniquement la cible IP ou FQDN indiquée.');
-    if (
-      await env.DB.prepare(
-        "SELECT id FROM ai_jobs WHERE agent_id=? AND status IN ('queued','running') AND expires_at>?"
-      )
-        .bind(agent.id, now)
-        .first()
-    )
-      fail(409, 'Une réponse IA est en cours sur ce poste. Attends sa fin.');
     const id = random(16),
       cipher = await seal(spec, id + ':spec');
     const row = await env.DB.prepare(
