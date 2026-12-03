@@ -927,6 +927,7 @@ window.workspaceSearch = new WorkspaceSearch({
       can('access.read') && {tab: 'access', title: 'Connexions', keywords: 'connexions sessions appareils adresses ip'},
       can('access.read') && {tab: 'blocking', title: 'Blocage', keywords: 'blocage adresses ip spamhaus réputation'},
       admin && {tab: 'journal', title: 'Journal', keywords: 'journal logs événements erreurs connexions échecs'},
+      {tab: 'service', title: 'État du service', keywords: 'état service serveur sauvegarde quotas santé'},
       {tab: 'about', title: 'À propos', keywords: 'à propos wolfguard'}
     ].filter(Boolean);
   }
