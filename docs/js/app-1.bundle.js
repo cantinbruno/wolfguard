@@ -13669,6 +13669,7 @@ window.WolfGuardAgentProtection=(()=>{
     }
     function webFilterSwitchHTML(){
       if(!model.endpoint)return '';
+      if(model.endpoint.policy?.mode==='observe')return '<div class="agent-webfilter-row"><div><strong>Protection désactivée pour tout le parc</strong><span>Réactive-la depuis le haut de la page Sécurité.</span></div></div>';
       const on=model.endpoint.policy?.webFilter?.enabled!==false;
       return '<div class="agent-webfilter-row"><div><strong>Filtrage web</strong><span>'+(on?'Activé sur ce poste':'Désactivé sur ce poste')+'</span></div>'+(manage()?'<button type="button" class="settings-btn" data-webfilter-toggle="'+(on?'off':'on')+'" '+(busy?'disabled':'')+'>'+(on?'Désactiver':'Activer')+'</button>':'')+'</div>';
     }
@@ -13837,7 +13838,7 @@ const agentsWorkspace = (() => {
           <div class="agents-filter-actions"><button type="button" id="agentsRefresh" aria-label="Actualiser les agents" title="Actualiser les agents">${settingsIcon('refresh-cw')}</button><button type="button" id="agentsClearFilters" title="Effacer les filtres" aria-label="Effacer les filtres">${settingsIcon('x')}</button></div>
         </div>
         <div id="agentsActiveFilters" class="agents-active-filters" aria-label="Filtres appliqués" hidden></div>
-        <div class="agents-group-toolbar"><label>Organisation<select id="agentsView"><option value="groups">Sections de postes</option><option value="flat">Tableau simple</option></select></label><button type="button" id="agentsLayout" aria-pressed="false" title="Afficher les postes en tuiles colorées ou en tableau">Tuiles</button><span id="agentsGroupCount"></span><button type="button" id="agentsGroupCreate">${settingsIcon('folder-plus')}Nouvelle section</button><button type="button" id="agentsGroupsExpand">Tout déplier</button><button type="button" id="agentsGroupsCollapse">Tout replier</button><div class="agents-heading-actions agents-table-actions"><button type="button" id="agentsOverview">${settingsIcon('layout-dashboard')}État du parc</button><button type="button" id="agentsUninstall">${settingsIcon('trash-2')}Désinstaller</button><button type="button" id="agentsPendingBtn" aria-expanded="false" aria-controls="agentsPending">${settingsIcon('clock')}Postes en attente<span class="agents-pending-count" id="agentsPendingCount" hidden>0</span></button><button type="button" id="agentsManage" class="agents-primary">${settingsIcon('plus')}Ajouter un poste</button></div></div>
+        <div class="agents-group-toolbar"><label>Organisation<select id="agentsView"><option value="groups">Sections de postes</option><option value="flat">Tableau simple</option></select></label><button type="button" id="agentsLayout" aria-pressed="false" title="Afficher les postes en tuiles colorées ou en tableau">Tuiles</button><span id="agentsGroupCount"></span><button type="button" id="agentsProtectionAll" hidden></button><button type="button" id="agentsGroupCreate">${settingsIcon('folder-plus')}Nouvelle section</button><button type="button" id="agentsGroupsExpand">Tout déplier</button><button type="button" id="agentsGroupsCollapse">Tout replier</button><div class="agents-heading-actions agents-table-actions"><button type="button" id="agentsOverview">${settingsIcon('layout-dashboard')}État du parc</button><button type="button" id="agentsUninstall">${settingsIcon('trash-2')}Désinstaller</button><button type="button" id="agentsPendingBtn" aria-expanded="false" aria-controls="agentsPending">${settingsIcon('clock')}Postes en attente<span class="agents-pending-count" id="agentsPendingCount" hidden>0</span></button><button type="button" id="agentsManage" class="agents-primary">${settingsIcon('plus')}Ajouter un poste</button></div></div>
         <div class="agents-mobile-sort"><label for="agentsMobileSort">Trier par</label><select id="agentsMobileSort">${columns.map(([field,label])=>'<option value="'+field+'">'+label+'</option>').join('')}</select><button type="button" id="agentsMobileDirection" aria-label="Inverser le sens du tri">↑</button></div>
         <div class="agents-selection-bar"><label class="agents-select-all"><input type="checkbox" id="agentsSelectAll"><span id="agentsSelectionCount" role="status" aria-live="polite">Sélectionner les postes affichés</span></label><div class="agents-selection-actions" id="agentsSelectionActions" hidden><select id="agentsBulkCommand" aria-label="Commande pour les postes sélectionnés"><option value="">Action groupée…</option><option value="update">Mettre à jour les agents</option><option value="uninstall">Désinstaller les agents</option><option value="export">Exporter la sélection en CSV</option></select><button type="button" id="agentsBulkRun" disabled>Appliquer</button><button type="button" id="agentsClearSelection">Effacer</button></div></div>
         <div class="agents-bulk-feedback" id="agentsBulkFeedback" hidden><div><p id="agentsBulkStatus" role="status" aria-live="polite"></p><button type="button" id="agentsBulkCancel" hidden>Arrêter la file</button></div><details id="agentsBulkResults" hidden><summary>Résultats par poste</summary><ul></ul></details></div>
@@ -14724,6 +14725,35 @@ const agentsWorkspace = (() => {
       } catch (error) { if (live()) find('#agentsStatus').textContent = error.message; }
       pendingBusy = false; await loadPending(); if (approve && live()) refresh();
     }, {signal});
+    // One switch for the whole fleet: « observe » suspends WolfGuard's antivirus watch, web filter and automatic
+    // settings on every poste; Windows' own antivirus and firewall are left as they are.
+    function protectionTarget() {
+      return [...protections.values()].find(row => row.capabilities?.includes('endpoint-protection-v1') && can('edr.manage', row));
+    }
+    function paintProtectionSwitch() {
+      const button = find('#agentsProtectionAll'), target = protectionTarget();
+      if (!button) return;
+      button.hidden = !target || protectionStale;
+      if (!target) return;
+      const on = target.policy?.mode !== 'observe';
+      button.dataset.state = on ? 'on' : 'off';
+      button.textContent = on ? 'Protection activée · Désactiver' : 'Protection désactivée · Activer';
+      button.title = on ? 'Désactiver la protection WolfGuard sur tous les postes' : 'Activer la protection WolfGuard sur tous les postes';
+    }
+    async function toggleFleetProtection(button) {
+      const target = protectionTarget();
+      if (!target || button.disabled) return;
+      const enable = button.dataset.state === 'off';
+      button.disabled = true;
+      try {
+        if (!await appConfirm(enable ? 'Activer la protection WolfGuard sur tous les postes ?' : 'Désactiver la protection WolfGuard sur TOUS les postes ? La surveillance antivirus et le filtrage web s’arrêtent jusqu’à réactivation.', {title: 'Protection du parc', confirmLabel: enable ? 'Activer' : 'Désactiver', danger: !enable}) || !live()) return;
+        await WolfGuardCloud.agentRequest('edr/policy', {agentId: target.id, revision: target.revision, policy: {...target.policy, mode: enable ? 'protect' : 'observe', realtime: enable, firewall: true}}, {signal});
+        appNotify('Protection ' + (enable ? 'activée' : 'désactivée') + ' : chaque poste l’applique à son prochain relevé.');
+        await refresh();
+      } catch (error) { if (live()) appNotify('Changement refusé : ' + error.message, {kind: 'warning'}); }
+      finally { button.disabled = false; }
+    }
+    find('#agentsProtectionAll').addEventListener('click', event => toggleFleetProtection(event.currentTarget), {signal});
     async function refresh() {
       if (!live()) return;
       // A skipped tick must not end the automatic refresh: look again in ten seconds.
@@ -14745,6 +14775,7 @@ const agentsWorkspace = (() => {
         if (!live()) return;
         protections = new Map((summary?.data?.endpoints || []).map(endpoint => [endpoint.id, endpoint]));
         protectionStale = !!summary?.failed;
+        paintProtectionSwitch();
         publishedRelease = release.data || null; releaseStale = !!release.failed;
         if (!data.agents.length && summary?.data?.endpoints?.length) {
           const serverTime = summary.data.serverTime || Date.now(), preferred = await setting('scanAgentId','');

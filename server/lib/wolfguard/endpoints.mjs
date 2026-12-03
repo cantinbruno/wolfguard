@@ -53,7 +53,7 @@ export async function handleEndpointAPI(request, env, now, h) {
     new Set((await env.DB.prepare('SELECT agent_id FROM endpoint_filter_off').all()).results.map(row => row.agent_id));
   const posteFilter = (policy, off) => ({
     ...policy,
-    webFilter: { ...(policy.webFilter || DEFAULT_ENDPOINT_POLICY.webFilter), enabled: !off, dns: true, threats: true, phishing: true }
+    webFilter: { ...(policy.webFilter || DEFAULT_ENDPOINT_POLICY.webFilter), enabled: !off && policy.mode !== 'observe', dns: true, threats: true, phishing: true }
   });
   async function issuerAllowed(command) {
     const row = await env.DB.prepare(
