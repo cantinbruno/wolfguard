@@ -202,11 +202,6 @@
   font-size: .75rem;
 }
 
-.scan-configuration #scanMode {
-  border-color: color-mix(in srgb, var(--scan) 40%, var(--ui-border));
-  background: var(--scan-tint);
-}
-
 .scan-configuration .scan-destination-heading {
   margin-bottom: 20px;
 }

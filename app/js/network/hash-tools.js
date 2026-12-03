@@ -117,7 +117,12 @@ const fileHashTools = (() => {
       if (signal?.aborted) throw new DOMException('Calcul annul\u00e9.', 'AbortError')
     };
     checkAborted();
-    const hasher = await hashwasm[algorithms[algorithm].factory]();
+    // The WebAssembly hashers (streamed, so multi-gigabyte files stay within memory) load on first use only.
+    const factory = algorithms[algorithm].factory;
+    if (typeof globalThis.hashwasm?.[factory] !== 'function')
+      await loadAppScript('vendor/hash-wasm-4.12.0-' + factory.slice(6).toLowerCase() + '.min.js');
+    checkAborted();
+    const hasher = await globalThis.hashwasm[factory]();
     checkAborted();
     onProgress?.({
       loaded: 0,

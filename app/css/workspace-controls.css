@@ -90,14 +90,6 @@
   container-name: workspace-pane
 }
 
-.standard-workspace .explorer-titleline {
-  display: block
-}
-
-.standard-workspace .explorer-titleline>div:last-child {
-  display: block !important
-}
-
 .standard-workspace .workspace-navigation-toggle,
 .standard-workspace .workspace-navigation-close,
 .workspace-navigation-backdrop {
@@ -401,10 +393,6 @@
   .standard-workspace .workspace-navigation-toggle,
   .standard-workspace .workspace-navigation-close {
     display: inline-grid
-  }
-
-  .standard-workspace .explorer-titleline {
-    padding-right: 30px
   }
 
   .workspace-navigation-close {

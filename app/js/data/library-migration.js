@@ -157,7 +157,10 @@ async function ensureUnifiedLibrary() {
       const field=operation.store==='settings'?'key':'id',rows=normalized[operation.store],index=rows.findIndex(row=>row[field]===operation.record[field]);
       if(index>=0)rows[index]=operation.record;else rows.push(operation.record);
     }
-    const aoe4=buildAOE4Civilizations(normalized),templates=buildMemoTemplates(normalized);
+    // The Age of Empires guides (60 KB) are loaded only for a workspace that has not received them yet.
+    const aoe4Done=Number(normalized.settings?.find(row=>row.key==='aoe4-civilizations-guide-version')?.value)>=1;
+    if(!aoe4Done&&typeof buildAOE4Civilizations!=='function')await loadAppScript('js/data/aoe4-civilizations.js');
+    const aoe4=aoe4Done?{operations:[]}:buildAOE4Civilizations(normalized),templates=buildMemoTemplates(normalized);
     if(db!==migrationDatabase||state.vaultKey!==migrationKey)throw new Error('Session modifiée pendant la préparation des référentiels.');
     const operations=[...unified.operations,...cleanupOperations,...organization.operations,...technology.operations,...consolidation.operations,...references.operations,...citations.operations,...aoe4.operations,...templates.operations];
     if (!operations.length) return;

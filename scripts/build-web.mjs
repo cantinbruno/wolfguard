@@ -92,6 +92,16 @@ html = html.replace(/<script src="js\/app\.js[^\"]*"><\/script>/, '<script src="
 // libraries and browser bundles stay separate; the original files are kept
 // for the other pages. A name declared at top level in two files of the same
 // run would change meaning once merged, so the build refuses it.
+// Files loaded on demand get the same integrity check as the others: their SHA-384 (of the bytes Pages will serve,
+// with LF line ends) is written into the loader before it is bundled.
+{
+  const loader=path.join(output,'js','ui','lazy-views.js');
+  const onDemand=['js/views/website.js','js/data/aoe4-civilizations.js',...readdirSync(path.join(output,'vendor')).filter(name=>/^hash-wasm-.*\.min\.js$/.test(name)).map(name=>'vendor/'+name)];
+  const integrity=Object.fromEntries(onDemand.map(file=>[file,'sha384-'+createHash('sha384').update(readFileSync(path.join(output,file),'utf8').split(String.fromCharCode(13,10)).join(String.fromCharCode(10))).digest('base64')]));
+  const text=readFileSync(loader,'utf8');
+  if(!text.includes('const appScriptIntegrity = {};'))throw new Error('Chargeur à la demande introuvable.');
+  writeFileSync(loader,text.replace('const appScriptIntegrity = {};','const appScriptIntegrity = '+JSON.stringify(integrity)+';'));
+}
 let bundleIndex=0;
 function bundleRuns(source,{pattern,folder,extension,tag,join}){
   return source.replace(pattern,run=>{
@@ -158,6 +168,22 @@ if (!html.includes("script-src-attr 'none'") || /\son[a-z]+\s*=/i.test(html)) th
 for (const directory of [path.join(output,'js'),path.join(output,'browser')]) {
   const check=folder=>{for(const entry of readdirSync(folder,{withFileTypes:true})) {const filename=path.join(folder,entry.name);if(entry.isDirectory())check(filename);else if(entry.name.endsWith('.js') && /(?<![\w.-])on[a-z]+="/.test(readFileSync(filename,'utf8')))throw new Error('Gestionnaire HTML exécutable : '+entry.name);}};
   check(directory);
+}
+// Publish only what a page can load: the application and the public pages, every script or style they name, and the
+// paths the scripts load on demand (written as literals such as 'js/views/website.js'). The original files merged
+// into the bundles stay in app/ for the desktop edition but are not published again in docs/.
+{
+  const needed=new Set(),pending=[];
+  const keep=file=>{const clean=file.replace(/^\.?\//,'').split(/[?#]/)[0];if(/^(?:js|css)\//.test(clean)&&!needed.has(clean)&&existsSync(path.join(output,clean))){needed.add(clean);pending.push(clean);}};
+  const pages=[html,...['agent-download.html','share.html','empreintes.html','browser/site-preview.html','browser/not-found.html'].filter(name=>existsSync(path.join(output,name))).map(name=>readFileSync(path.join(output,name),'utf8'))];
+  for(const page of pages)for(const match of page.matchAll(/(?:src|href)="([^"]+)"/g))keep(match[1]);
+  for(const name of readdirSync(path.join(output,'browser')).filter(name=>name.endsWith('.js')))for(const match of readFileSync(path.join(output,'browser',name),'utf8').matchAll(/['"`]((?:js|css)\/[\w./-]+\.(?:js|css))['"`]/g))keep(match[1]);
+  while(pending.length){const file=pending.pop();for(const match of readFileSync(path.join(output,file),'utf8').matchAll(/['"`]((?:js|css)\/[\w./-]+\.(?:js|css))['"`]/g))keep(match[1]);}
+  let removed=0;
+  const prune=folder=>{for(const entry of readdirSync(path.join(output,folder),{withFileTypes:true})){const relative=folder+'/'+entry.name;if(entry.isDirectory()){prune(relative);if(!readdirSync(path.join(output,relative)).length)rmSync(path.join(output,relative),{recursive:true});}else if(/\.(?:js|css)$/.test(entry.name)&&!needed.has(relative)){rmSync(path.join(output,relative));removed++;}}};
+  for(const folder of ['js','css'])prune(folder);
+  if(!needed.has('js/views/website.js')||!needed.has('js/data/aoe4-civilizations.js'))throw new Error('Fichier chargé à la demande absent de la publication.');
+  console.log(removed+' fichiers déjà regroupés retirés de la publication.');
 }
 // Only the private link can decrypt the live document. The key is never
 // published, and unknown paths must not redirect visitors to a working entry.

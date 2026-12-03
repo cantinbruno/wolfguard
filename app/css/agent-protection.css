@@ -16,19 +16,6 @@
 .agent-protection-actions{display:flex;gap:8px;flex-wrap:wrap;padding:14px 16px;border-top:1px solid var(--ui-border)}
 .agent-protection-actions .settings-btn{font-size:.875rem;min-height:38px;padding:8px 12px}
 .agent-protection-danger{color:#ffbdc5!important;border-color:#a65a6766!important}
-.agent-protection-policy fieldset{border:0;margin:0;padding:16px;min-width:0;display:flex;flex-direction:column;gap:15px}
-.agent-protection-policy label{display:flex;justify-content:space-between;align-items:center;gap:16px;font-size:.875rem}
-.agent-protection-policy select{min-width:160px;padding:9px 30px 9px 10px;background:var(--ui-sidebar);color:var(--ui-text);border:1px solid var(--ui-border);border-radius:6px;font-size:.875rem}
-.agent-protection-policy label.agent-protection-checkbox{justify-content:flex-start;gap:10px;line-height:1.5}
-.agent-protection-checkbox input{width:17px;height:17px;accent-color:#7fb3e4;flex:none}
-.agent-protection-policy .agent-protection-actions{padding:14px 0 0}.agent-protection-policy .agent-record-caption{margin:0}
-.agent-protection-panel .agent-record-disclosure dl{margin:0;padding:12px 16px}
-.agent-protection-panel .agent-record-disclosure dl>div{display:flex;justify-content:space-between;gap:14px;padding:10px 0;border-bottom:1px solid var(--ui-border)}
-.agent-protection-panel .agent-record-disclosure dd{margin:0;text-align:right}
-.agent-protection-history h4{font-size:1rem;margin:0 0 10px}
-.agent-protection-history>div{display:flex;justify-content:space-between;align-items:start;gap:12px;padding:12px 0;border-top:1px solid var(--ui-border)}
-.agent-protection-history strong{font-weight:550}.agent-protection-history small{display:block;line-height:1.6;margin-top:5px;font-size:.875rem;color:var(--ui-muted);overflow-wrap:anywhere}
-.agent-protection-history>div>span:first-child{min-width:0}
 .agent-quarantine-intro{display:flex;align-items:start;justify-content:space-between;gap:18px;line-height:1.7;color:var(--ui-muted)}
 .agent-quarantine-intro p{margin:0;max-width:680px}.agent-quarantine-intro>span{flex:none;padding-top:2px}
 .agent-quarantine-search{display:flex;flex-direction:column;gap:8px;color:var(--ui-text)}
@@ -41,12 +28,10 @@
 .agent-quarantine-file>p{margin:8px 16px 14px;line-height:1.6;overflow-wrap:anywhere}
 .agent-quarantine-path{font-family:Consolas,monospace;color:var(--ui-muted);font-size:.875rem}
 .agent-protection-empty{padding:24px;margin:0;text-align:center;line-height:1.7;color:var(--ui-muted);border:1px dashed var(--ui-border);border-radius:8px}
-.agent-protection-shortcuts{display:flex;gap:8px;flex-wrap:wrap;padding:0 14px 12px}.agent-protection-shortcuts .settings-btn{font-size:.875rem}
-@media(max-width:640px){.agent-quarantine-intro{flex-direction:column;gap:8px}.agent-protection-policy label{align-items:flex-start;flex-direction:column;gap:8px}.agent-protection-policy label.agent-protection-checkbox{flex-direction:row}.agent-protection-policy select{width:100%;font-size:1rem}.agent-quarantine-search input{font-size:1rem}.agent-protection-history>div{flex-direction:column}.agent-protection-panel{gap:14px}.agent-protection-actions .settings-btn{flex:1 1 auto}}
+@media(max-width:640px){.agent-quarantine-intro{flex-direction:column;gap:8px}.agent-quarantine-search input{font-size:1rem}.agent-protection-panel{gap:14px}.agent-protection-actions .settings-btn{flex:1 1 auto}}
 
 /* Agent journal viewer */
 .agent-log-view {max-height: 60vh; overflow: auto; margin: 10px 0; padding: 12px; border: 1px solid var(--ui-border); border-radius: 8px; background: var(--ui-code, #0a1421); color: var(--ui-text); font: .75rem/1.5 Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere}
-.agent-protection-history [data-protection-logs] {margin-left: auto}
 
 /* Protection tab: status banner, figures, actions, policy */
 .agent-protection-hero{display:flex;align-items:center;gap:18px;padding:20px 22px;border:1px solid var(--ui-border);border-left:5px solid #5b6b82;border-radius:12px;background:var(--ui-sidebar)}
@@ -65,16 +50,7 @@
 .agent-protection-panel>.agent-protection-actions .settings-btn:first-child:not(:disabled){background:#6cb2f0;border-color:#6cb2f0;color:#06223a;font-weight:700}
 .agent-protection-panel>.agent-protection-actions .settings-btn:disabled{opacity:.45}
 .agent-protection-panel>.agent-protection-actions .agent-protection-danger{background:color-mix(in srgb,#ff6b7a 14%,var(--ui-page))!important}
-.agent-protection-policy label.agent-protection-checkbox{padding:12px 14px;border:1px solid var(--ui-border);border-radius:10px;background:var(--ui-page)}
-.agent-protection-checkbox input{appearance:none;-webkit-appearance:none;width:38px;height:22px;border-radius:999px;background:#3a4a60;position:relative;cursor:pointer;transition:background .15s;flex:none}
-.agent-protection-checkbox input::after{content:"";position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:transform .15s}
-.agent-protection-checkbox input:checked{background:#3ecf8e}.agent-protection-checkbox input:checked::after{transform:translateX(16px)}
-.agent-protection-checkbox input:disabled{opacity:.5;cursor:default}.agent-protection-checkbox input:focus-visible{outline:2px solid #a6cbea;outline-offset:2px}
 @media(max-width:640px){.agent-protection-hero{padding:16px;gap:12px}.agent-protection-hero-icon{width:42px;height:42px}.agent-protection-hero h3{font-size:1.125rem}}
-.agent-protection-controls>header>span{font-size:.8125rem;color:var(--ui-muted)}.agent-protection-controls .agent-compliance-state{display:flex;flex-direction:column;align-items:flex-end;gap:6px}
-
-.agent-protection-harden{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin:14px 0;padding:14px 16px;border:1px solid var(--ui-border,rgba(255,255,255,.12));border-radius:14px;background:rgba(255,255,255,.03)}
-.agent-protection-harden h4{margin:0 0 4px}.agent-protection-harden p{margin:0;max-width:62ch;font-size:.8125rem;line-height:1.5;color:var(--ui-muted)}
 
 /* Filtrage web */
 .agent-webfilter{display:grid;gap:16px;margin-top:16px}

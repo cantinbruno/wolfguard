@@ -104,42 +104,6 @@
   transform: rotate(90deg)
 }
 
-.matrix-stats {
-  display: flex;
-  align-items: center;
-  gap: 28px;
-  flex-wrap: wrap;
-  padding: 14px 0;
-  border-top: 1px solid #26354a;
-  border-bottom: 1px solid #26354a;
-  color: #96a9bf;
-  font-size: .75rem
-}
-
-.matrix-stats>span {
-  display: flex;
-  align-items: center;
-  gap: 8px
-}
-
-.matrix-stats strong {
-  color: #e4ecf8;
-  font-size: .9375rem;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums
-}
-
-.matrix-stats i {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: #83c9e9
-}
-
-.matrix-stats .matrix-stat-udp i {
-  background: var(--workspace-tools)
-}
-
 .matrix-filters {
   border-top: 1px solid #26354a;
   display: grid;
@@ -207,10 +171,6 @@
   color: #99aec6;
   font-size: .75rem;
   line-height: 1.5
-}
-
-.matrix-registry-date {
-  color: #788fa9
 }
 
 .matrix-scroll {
@@ -380,15 +340,6 @@
   height: 15px
 }
 
-.matrix-source {
-  font-size: .75rem;
-  color: #8facc7
-}
-
-.matrix-source.is-personal {
-  color: #8ed3be
-}
-
 .matrix-footer {
   display: flex;
   align-items: center;
@@ -491,15 +442,6 @@
 .protocol-reference-detail .actions {
   justify-content: flex-end;
   flex-wrap: wrap
-}
-
-.matrix-reference-label {
-  display: inline-block;
-  margin-left: 10px;
-  padding-left: 10px;
-  border-left: 1px solid #35465d;
-  color: #8fc8b8;
-  font-size: .75rem
 }
 
 .matrix-quick-label {
@@ -662,36 +604,6 @@
 
 .reference-section li {
   margin: 6px 0
-}
-
-.matrix-alias {
-  display: block;
-  font-size: .75rem;
-  line-height: 1.4;
-  margin-top: 4px;
-  color: #819dbb
-}
-
-.matrix-unspecified {
-  font-size: .75rem;
-  color: #8a9fb9
-}
-
-.matrix-rfcs a {
-  display: block;
-  color: #94c6e6;
-  font-size: .75rem;
-  text-decoration: none;
-  padding: 2px 0
-}
-
-.matrix-rfcs a:hover {
-  text-decoration: underline
-}
-
-.matrix-rfcs>span {
-  font-size: .75rem;
-  color: #8b9eb8
 }
 
 .modal.protocol-reference-modal {
@@ -908,13 +820,6 @@
     width: 134px
   }
 
-  .matrix-reference-label {
-    display: block;
-    border: 0;
-    margin: 3px 0 0;
-    padding: 0
-  }
-
   .modal.protocol-reference-modal {
     padding: 18px;
     max-height: calc(100dvh - 24px)
@@ -986,15 +891,6 @@
     justify-content: flex-end
   }
 
-  .matrix-stats {
-    gap: 10px 18px;
-    font-size: .75rem
-  }
-
-  .matrix-stats strong {
-    font-size: .8125rem
-  }
-
   .matrix-filters {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 34px;
     gap: 8px;
@@ -1041,10 +937,6 @@
     width: 28px;
     min-width: 28px;
     height: 28px
-  }
-
-  .matrix-registry-date {
-    display: none
   }
 }
 

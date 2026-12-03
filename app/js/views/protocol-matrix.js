@@ -39,7 +39,10 @@ function loadProtocolRegistry() {
   if (!protocolRegistryPromise) protocolRegistryPromise = Promise.all([
     fetch('data/ports-iana.json').then(response => {
       if (!response.ok) throw new Error('Registre IANA indisponible');
-      return response.json()
+      // The registry is stored as one field list and value rows (3 times smaller); rows are rebuilt as objects here.
+      return response.json().then(data => Array.isArray(data.fields) && Array.isArray(data.rows)
+        ? {...data, entries: data.rows.map(row => Object.fromEntries(data.fields.map((field, index) => [field, row[index] ?? ''])))}
+        : data)
     }),
     fetch('data/ports-protection.json').then(async response => {
       if (!response.ok) throw new Error('Qualifications indisponibles');

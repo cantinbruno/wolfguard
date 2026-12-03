@@ -4,7 +4,7 @@
 // menu and footer, images, search-engine settings, one-click publishing and previous versions.
 // No Git vocabulary: changes pile up as "modifications en attente" and go online together when you publish.
 // The GitHub token is encrypted with the vault key and only ever sent to api.github.com.
-const websiteWorkspace = (() => {
+window.websiteWorkspace = (() => {
   const API = 'https://api.github.com';
   const KEY = 'website.config';
   const NAMES_KEY = 'website.versionNames';
