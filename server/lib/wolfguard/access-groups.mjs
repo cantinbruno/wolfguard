@@ -47,7 +47,7 @@ export function accessPresets(fleet) {
     )
   );
   // Default group: everything invisible. A new account without a group already sees nothing; this makes it explicit.
-  groups.push(preset('preset-default', 'GG_Acces_Par_defaut', guest(), 'default'));
+  groups.push(preset('preset-default', 'Default', guest(), 'default'));
   for (const [section, label] of PERMISSION_SECTIONS)
     for (const [level, suffix] of [
       ['read', 'lecture'],
@@ -145,6 +145,8 @@ function combinedPolicy(groups, now) {
 function normalizedState(config, revision) {
   return {
     ...config,
+    // The default group was renamed: stored states take the new name as soon as they are read.
+    ...(config.groups ? { groups: config.groups.map(group => (group.id === 'preset-default' ? { ...group, name: 'Default' } : group)) } : {}),
     memberships:
       config.memberships ||
       Object.fromEntries(

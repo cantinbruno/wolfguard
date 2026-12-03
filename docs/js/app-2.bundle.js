@@ -72,7 +72,7 @@ const workspaceRights = (() => {
     const normalized = policy => JSON.stringify(model().normalizePolicy(policy));
     const businessGroups = () => groupsState.groups.filter(group => !group.preset);
     const builtIn = () => [ownerGroup(), ...['admin', 'default'].map(kind => groupsState.groups.find(group => group.presetKind === kind)).filter(Boolean)];
-    const label = group => group.presetKind === 'owner' ? 'Propriétaire' : group.presetKind === 'admin' ? 'Administrateur' : group.presetKind === 'default' ? 'Par défaut' : group.name;
+    const label = group => group.presetKind === 'owner' ? 'Propriétaire' : group.presetKind === 'admin' ? 'Administrateur' : group.presetKind === 'default' ? 'Default' : group.name;
     const frozen = group => !!group?.preset && group.presetKind !== 'admin';
     // The owner account always has every right and belongs to no stored group: shown as a read-only built-in group.
     const ownerGroup = () => {
