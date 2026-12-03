@@ -449,6 +449,19 @@ async function loadSettingsHealth(dialog){
       add('Parc de postes',total&&online<total?'warn':'ok',online+' en ligne sur '+total);
     }
   }catch{}
+  // Backup and free quotas: shown to administrators only (the server refuses the others).
+  try{
+    if(cloud?.enabled&&(cloud.isAdmin?.()||cloud.currentUser?.()?.permissions?.admin)){
+      const info=await cloud.agentRequest('service/usage'),backup=info.backup,usage=info.usage,day=86400000;
+      if(!backup)add('Sauvegarde','warn','Aucune sauvegarde enregistrée');
+      else{const age=Date.now()-backup.at,label='Le '+new Date(backup.at).toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'})+(backup.verifiedAt?' · restauration testée le '+new Date(backup.verifiedAt).toLocaleDateString('fr-FR'):'');add('Sauvegarde',!backup.ok||age>9*day?'bad':age>8*day?'warn':'ok',backup.ok?label:'Échec : '+backup.message);}
+      if(!usage?.configured)add('Quotas Cloudflare','warn','Jeton de lecture absent (secret CF_ANALYTICS_TOKEN du Worker)');
+      else if(usage.error)add('Quotas Cloudflare','warn','Lecture impossible : '+usage.error);
+      else for(const [label,value,limit,unit] of [['Requêtes du jour',usage.requests,usage.limits.requests,''],['Lignes écrites du jour',usage.rowsWritten,usage.limits.rowsWritten,''],['Lignes lues du jour',usage.rowsRead,usage.limits.rowsRead,''],['Taille de la base',usage.databaseBytes/1048576,usage.limits.databaseBytes/1048576,' Mo']]){
+        const ratio=limit?value/limit:0;add(label,ratio>=.8?'bad':ratio>=.5?'warn':'ok',Math.round(value).toLocaleString('fr-FR')+unit+' sur '+Math.round(limit).toLocaleString('fr-FR')+unit+' ('+Math.round(ratio*100)+' %)');
+      }
+    }
+  }catch{}
   if(host.isConnected)host.innerHTML=rows.join('');
 }
 
