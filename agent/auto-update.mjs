@@ -1,6 +1,7 @@
 import {fixedProcess} from './network.mjs';
 import {AGENT_VERSION} from './version.mjs';
 import {UPDATE_ORIGIN,UPDATE_FILES,validateRelease,updateCommand,protectionUpdateCommand} from './update-command.mjs';
+import {verifyRelease} from './release-key.mjs';
 
 export const UPDATE_INTERVAL=5*60000, UPDATE_RETRY=15*60000;
 async function publishedRelease(signal){
@@ -8,7 +9,8 @@ async function publishedRelease(signal){
   if(!response.ok)throw new Error('Version publiée indisponible.');
   const text=await response.text();
   if(text.length>16000)throw new Error('Version publiée invalide.');
-  return validateRelease(JSON.parse(text));
+  // The release must carry the owner's signature: replaced files or fingerprints on the download site are refused.
+  return verifyRelease(validateRelease(JSON.parse(text)));
 }
 export async function installUpdate(platform,release,{signal,run=fixedProcess}={}){
   const script=updateCommand(platform,validateRelease(release));

@@ -137,7 +137,8 @@ export function protectionAlertQueue(){
         const event={id:createHash('sha256').update('protection:'+key+':'+at+':'+(++sequence)).digest('hex'),occurredAt:at,provider:'WolfGuard · état du poste',title:labels[key]+(key==='signatures'?' à actualiser':key==='wolfguard'?' en erreur':' désactivé'+(key==='realtime'?'e':'')),detail:'État signalé par le relevé de protection du poste. Fournisseur : '+snapshot.provider,resource:'',status:'alert',severity:key==='signatures'?'medium':'high'};
         active.set(key,event);pending.set(event.id,event);
       }else if(state==='enabled'&&incident){
-        const restored={...incident,status:'info',severity:'info',detail:incident.detail+' · Rétablissement confirmé le '+new Date(at).toISOString()+'.'};
+        const minutes=Math.max(1,Math.round((at-incident.occurredAt)/60000)),lasted=minutes<120?minutes+' min':Math.round(minutes/60)+' h';
+        const restored={...incident,title:String(incident.title).startsWith('Résolu : ')?incident.title:'Résolu : '+incident.title,status:'info',severity:'info',detail:incident.detail+' · Rétabli après '+lasted+', le '+new Date(at).toLocaleString('fr-FR')+'.'};
         pending.set(incident.id,restored);
         // The incident above is closed in place: no separate "restored" line in the journal.
         active.delete(key);
@@ -164,8 +165,8 @@ export async function interruptionEvent(file,now=Date.now(),read=readFile){
 async function writeRunState(file,clean){
   try{await mkdir(path.dirname(file),{recursive:true});await writeFile(file,JSON.stringify({lastAt:Date.now(),clean}),{mode:0o600});}catch{}
 }
-export async function runEndpointProtection(client,{signal,baseline=false,onStatus=()=>{},collect=collectEndpoint,execute=executeEndpointAction,intervalMs=30000,onReport=()=>{},antivirus=process.platform==='win32'&&collect===collectEndpoint&&execute===executeEndpointAction?getAntivirusManager():null,software=collect===collectEndpoint?collectSoftware:null,stateFile=collect===collectEndpoint?runStatePath():null,webfilter=collect===collectEndpoint&&execute===executeEndpointAction?applyWebFilter:null,dns=webfilter===applyWebFilter&&stateFile?new DnsFilterController({run:fixedProcess,stateFile:path.join(path.dirname(stateFile),'dns-filter.json')}):null}={}){
-  let webFilterDone='',dnsNote='',webFilterAt=0,webFilterNote='',softwareAt=0,softwareDigest='',softwareSentAt=0,inventorySentAt=0,baselineAt=0,baselineNote='';
+export async function runEndpointProtection(client,{signal,wakeHandler=null,baseline=false,onStatus=()=>{},collect=collectEndpoint,execute=executeEndpointAction,intervalMs=30000,onReport=()=>{},antivirus=process.platform==='win32'&&collect===collectEndpoint&&execute===executeEndpointAction?getAntivirusManager():null,software=collect===collectEndpoint?collectSoftware:null,stateFile=collect===collectEndpoint?runStatePath():null,webfilter=collect===collectEndpoint&&execute===executeEndpointAction?applyWebFilter:null,dns=webfilter===applyWebFilter&&stateFile?new DnsFilterController({run:fixedProcess,stateFile:path.join(path.dirname(stateFile),'dns-filter.json')}):null}={}){
+  let webFilterReport=null,dnsCode='',hostsCode='',webFilterDone='',dnsNote='',webFilterAt=0,webFilterNote='',softwareAt=0,softwareDigest='',softwareSentAt=0,inventorySentAt=0,baselineAt=0,baselineNote='';
   // The platform baseline (firewall, Defender, hardening, updates…) is applied on start and re-applied every 6 hours when the poste is in protect mode.
   const baselineAuto=baseline===true;
   let policy={...DEFAULT_ENDPOINT_POLICY},revision=0,appliedRevision=0,lastAttempt=0;const sent=new Map();
@@ -185,6 +186,8 @@ export async function runEndpointProtection(client,{signal,baseline=false,onStat
       if(stateFile)await writeRunState(stateFile,false);
       let snapshot=await collect({signal,antivirus});
       if(snapshot.wolfguardAntivirus)snapshot={...snapshot,wolfguardAntivirus:{...snapshot.wolfguardAntivirus,commandId:pending?.id||''}};
+      // What the web filter really does on this poste (state of the previous cycle), shown on the poste record.
+      if(webFilterReport)snapshot={...snapshot,webFilter:webFilterReport};
       const dnsEvents=dns?dns.events():[];
       const events=[...alerts.observe(snapshot),...dnsEvents,...snapshot.events.filter(row=>sent.get(row.id)!==JSON.stringify(row))].slice(0,100);
       const report=boundedEndpointReport(snapshot,events,appliedRevision);
@@ -218,7 +221,7 @@ export async function runEndpointProtection(client,{signal,baseline=false,onStat
         try{
           const origin=new URL(client.origin||'https://localhost').hostname.toLowerCase();
           const state=await dns.reconcile(policy.webFilter,{protectedHosts:[origin,'wolfguard.wavetools.fr','github.com','githubusercontent.com'],signal});
-          dnsActive=state.active===true;
+          dnsActive=state.active===true;dnsCode=state.ok?'':state.code||'DNS_FAILED';
           if(state.ok)dnsNote='';
           else if(state.code!=='ADMIN_REQUIRED'&&state.message&&state.message!==dnsNote){
             dnsNote=state.message;
@@ -235,6 +238,7 @@ export async function runEndpointProtection(client,{signal,baseline=false,onStat
           try{
             const origin=new URL(client.origin||'https://localhost').hostname.toLowerCase();
             const result=await webfilter(effective,{run:fixedProcess,signal,protectedHosts:[origin,'wolfguard.wavetools.fr','github.com','githubusercontent.com']});
+            hostsCode=result.ok?'':result.code||'FAILED';
             if(result.ok||result.code==='ADMIN_REQUIRED')webFilterDone=digest;
             if(result.ok)webFilterNote='';
             else if(result.code!=='ADMIN_REQUIRED'&&result.message&&result.message!==webFilterNote){
@@ -243,6 +247,12 @@ export async function runEndpointProtection(client,{signal,baseline=false,onStat
             }
           }catch(error){if(signal?.aborted)break;}
         }
+      }
+      {
+        const wf=policy.webFilter||{},counts=dns?.counts||{};
+        const state=!wf.enabled?'disabled':!dns&&!webfilter?'unsupported':dnsActive?'active':dnsCode==='ADMIN_REQUIRED'||hostsCode==='ADMIN_REQUIRED'?'admin-required':!hostsCode&&webfilter?'hosts':'dns-failed';
+        webFilterReport={state,domains:state==='active'?counts.domains||0:(wf.domains||[]).length,threats:state==='active'?counts.threats||0:0,phishing:state==='active'?counts.phishing||0:0,addresses:(wf.addresses||[]).length,listAt:counts.listAt||0,
+          message:state==='admin-required'?'Droits administrateur nécessaires sur le poste : le filtrage n’est pas appliqué.':state==='hosts'?'Filtre DNS non démarré : seuls les domaines ajoutés sont bloqués (fichier hosts), sans les listes publiques ni journal.':state==='dns-failed'?(dnsNote||webFilterNote||'Filtrage non appliqué.'):''};
       }
       await antivirus?.setPolicy(policy.mode==='protect'&&policy.realtime?'protect':'observe');
       onStatus('Relevé de protection reçu par WolfGuard.',{state:'protection-connected'});
@@ -269,7 +279,9 @@ export async function runEndpointProtection(client,{signal,baseline=false,onStat
         else onStatus('La politique de protection nécessite une intervention sur le poste.',{state:'protection-warning'});
       }
     }catch(error){if(signal?.aborted)break;if(error.status===401||error.status===403)throw error;onStatus('La surveillance locale continue ; la remontée EDR sera retentée.',{state:'protection-offline'});}
-    await delay(typeof intervalMs==='function'?intervalMs():intervalMs,undefined,{signal}).catch(()=>{});
+    // The pause ends early when the agent learns that a protection action is waiting for this poste.
+    const pause=new AbortController();wakeHandler?.(()=>pause.abort());
+    await delay(typeof intervalMs==='function'?intervalMs():intervalMs,undefined,{signal:signal?AbortSignal.any([signal,pause.signal]):pause.signal}).catch(()=>{});
   }
   }finally{pending?.controller.abort();await pending?.promise;await dns?.shutdown();if(stateFile)await writeRunState(stateFile,true);}
 }

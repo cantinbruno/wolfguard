@@ -261,7 +261,13 @@ export async function handleAgentAPI(request, env, now, h) {
         .bind(agent.generation)
         .first();
       const nextPollSeconds = pollIntervalSeconds(fleet.total);
-      const reply = value => json({ ...value, nextPollSeconds });
+      // A protection action waiting for this poste: the agent sends its protection report at once instead of waiting.
+      const endpointPending = !!(await env.DB.prepare(
+        "SELECT 1 AS waiting FROM endpoint_commands WHERE agent_id=? AND status='queued' AND expires_at>? LIMIT 1"
+      )
+        .bind(agent.id, now)
+        .first());
+      const reply = value => json({ ...value, nextPollSeconds, ...(endpointPending ? { endpointPending } : {}) });
       if (Array.isArray(info.capabilities)) {
         const capabilities = [
           'security-audit-v1',

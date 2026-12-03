@@ -198,7 +198,10 @@ try{
     $shell=$process.Name -match '^(powershell|pwsh|cmd|wscript|cscript|mshta)\.exe$'
     $office=$parent -and $parent.Name -match '^(winword|excel|powerpnt|outlook)\.exe$'
     $encoded=$process.Name -match '^(powershell|pwsh)\.exe$' -and $process.CommandLine -match '(?i)\s-(enc|encodedcommand)\s'
-    if($shell -and ($office -or $encoded) -and $process.ParentProcessId -ne $byId[$PID].ParentProcessId){
+    # Shells started by WolfGuard itself (terminal, updates, web filter) are not suspicious: their parent runs from a
+    # WolfGuardAgent folder, the user's or the machine's. Any other parent is still reported.
+    $ours=$parent -and ([string]$parent.ExecutablePath) -match '\\WolfGuardAgent\\'
+    if($shell -and ($office -or $encoded) -and -not $ours -and $process.ParentProcessId -ne $byId[$PID].ParentProcessId){
       # Exclude our own fixed inventory shell; its command uses -File, never -EncodedCommand.
       $when=if($process.CreationDate){$process.CreationDate.ToUniversalTime().ToString('o')}else{(Get-Date).ToUniversalTime().ToString('o')}
       $report.events+=@{id='wolfguard-process:'+([string]$process.ProcessId)+':'+$when;occurredAt=$when;provider='WolfGuard · surveillance système';title=if($office){'Interpréteur lancé par une application Office'}else{'Commande PowerShell encodée à vérifier'};resource=[string]$process.ExecutablePath;detail='Observation comportementale à examiner, sans verdict de malveillance. Processus : '+$process.Name+' ; parent : '+$parent.Name;status='alert';severity=if($office){'medium'}else{'low'}}

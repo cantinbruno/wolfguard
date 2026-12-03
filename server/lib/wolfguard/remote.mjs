@@ -140,7 +140,9 @@ export async function handleRemoteAPI(request, env, now, h) {
         .bind(now + 120000, row.id)
         .run();
     if (row.mode === 'terminal') return json({ ...(await describe(row)), ...(await terminalView(env, row, h)) });
-    const object = row.status === 'active' ? await env.BUCKET.get(key(row.id)) : null;
+    // The viewer says which image it already has: the image is read and sent only when a newer one exists.
+    const have = Number(data.have),
+      object = row.status === 'active' && !(Number.isSafeInteger(have) && have === row.frame_revision) ? await env.BUCKET.get(key(row.id)) : null;
     return json({
       ...(await describe(row)),
       frame: object ? await open(await object.text(), row.id + ':remote-frame') : null

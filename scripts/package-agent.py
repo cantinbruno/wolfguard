@@ -28,7 +28,7 @@ POSIX_FILES={key:value for key,value in FILES.items() if key in ['agent/agent.mj
 for name in ['install-service.mjs','self-uninstall.mjs','endpoint.mjs','endpoint-posix.mjs','webfilter.mjs','dns-filter.mjs','dns-system.mjs','inventory-posix.mjs','ai.mjs','remote.mjs','files.mjs','terminal.mjs','remote-runtime.mjs','remote-native.mjs','remote-windows.mjs','remote-windows-encoder.mjs','remote-macos.mjs','remote-linux.mjs','remote-portal.mjs','remote-dependencies.json']:
     FILES['agent/'+name]='agent/'+name
     POSIX_FILES['agent/'+name]='agent/'+name
-for name in ['topology.mjs','version.mjs','auto-update.mjs','update-command.mjs','recent-log.mjs']:
+for name in ['topology.mjs','version.mjs','auto-update.mjs','update-command.mjs','recent-log.mjs','release-key.mjs']:
     FILES['agent/'+name]='agent/'+name
     POSIX_FILES['agent/'+name]='agent/'+name
 FILES['agent/topology.ps1']='agent/topology.ps1'
@@ -137,13 +137,29 @@ def package():
     packages={'WolfGuard-Agent-Windows.zip':data,'WolfGuard-Agent-Linux.zip':source_archive(POSIX_FILES),'WolfGuard-Agent-macOS.zip':source_archive(POSIX_FILES)}
     integrity={name:hashlib.sha256(data).hexdigest() for name,data in packages.items()};integrity[EXE.name]=hashlib.sha256(binary).hexdigest()
     release={'version':version,'files':integrity}
+    released=ROOT/'app/downloads/agent-release.json'
+    def signed(path):
+        return subprocess.run(['node',str(ROOT/'scripts/agent-release-key.mjs'),'verify',str(path)],cwd=ROOT,capture_output=True).returncode==0
     if '--check' in sys.argv:
         for name in ['app','docs']:
             for filename,payload in packages.items():
                 archive=ROOT/name/'downloads'/filename
                 if not archive.exists() or archive.read_bytes()!=payload:raise ValueError('Archive agent differente des seules sources autorisees : '+name+'/'+filename)
-            if json.loads((ROOT/name/'downloads/agent-release.json').read_text(encoding='utf8'))!=release:raise ValueError('Version publique agent invalide')
+            published=json.loads((ROOT/name/'downloads/agent-release.json').read_text(encoding='utf8'))
+            if {key:published.get(key) for key in ('version','files')}!=release:raise ValueError('Version publique agent invalide')
+            if not signed(ROOT/name/'downloads/agent-release.json'):raise ValueError('Version publique agent non signee')
         return
+    # The release is signed with the owner's key (scripts/agent-release-key.mjs). An unchanged release keeps its
+    # signature, so a build on a machine without the key (CI) produces the same files.
+    previous=json.loads(released.read_text(encoding='utf8')) if released.exists() else {}
+    if {key:previous.get(key) for key in ('version','files')}==release and signed(released):release['signature']=previous['signature']
+    else:
+        pending=ROOT/'app/downloads/agent-release.unsigned.json'
+        pending.write_text(json.dumps(release,sort_keys=True),encoding='utf8')
+        try:result=subprocess.run(['node',str(ROOT/'scripts/agent-release-key.mjs'),'sign',str(pending)],cwd=ROOT,capture_output=True,text=True)
+        finally:pending.unlink()
+        if result.returncode!=0 or not result.stdout.strip():raise ValueError('Signature de la version agent impossible : '+result.stderr.strip()[-300:])
+        release['signature']=result.stdout.strip()
     for filename,payload in packages.items():
         output=ROOT/'app/downloads'/filename
         output.parent.mkdir(parents=True,exist_ok=True)
