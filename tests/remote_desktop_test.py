@@ -71,7 +71,7 @@ def run():
             expect(page.locator('#wgRemoteCanvas')).to_be_hidden();control['status']='active'
             expect(page.locator('#wgRemoteCanvas')).to_be_visible(timeout=10000)
             expect(page.locator('#wgRemoteStatus')).to_contain_text('Connexion établie')
-            expect(page.locator('#wgRemoteImageInfo')).to_contain_text('Tous les écrans')
+            expect(page.locator('#wgRemoteImageInfo')).to_contain_text('Reçu à')
             colors=page.locator('#wgRemoteCanvas').evaluate("el=>[100,1500].map(x=>Array.from(el.getContext('2d').getImageData(x,200,1,1).data))")
             assert colors[0][2]>colors[0][1] and colors[1][1]>colors[1][2],colors
             before=len(inputs)

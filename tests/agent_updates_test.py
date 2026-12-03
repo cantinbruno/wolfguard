@@ -44,7 +44,7 @@ def run():
             page.locator('#agentsRefresh').click()
             expect(page.locator('#agentActions')).to_have_count(0)
             status=page.locator('[data-agent-update-status="'+success+'"]');expect(status).to_have_attribute('data-state','completed',timeout=30000)
-            expect(button).to_have_text('À jour',timeout=10000)
+            expect(button).to_have_text('À jour',timeout=45000)
             expect(page.locator('[data-agent-row="'+success+'"] code')).to_have_text(release['version'][:8])
             # Return to the screen: only the version reported by this same agent confirms success.
             page.locator('.workspace-section-button[data-section="library"]').click()

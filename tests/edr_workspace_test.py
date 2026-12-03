@@ -54,7 +54,7 @@ def run():
             expect(page.locator('#agentRecord-protection')).to_contain_text('Surveillance active')
             page.locator('[data-record-tab=journal]').click()
             expect(page.locator('.agent-timeline-list')).to_contain_text('Accès malveillant bloqué')
-            expect(page.get_by_text('Action native confirmée',exact=True)).to_be_visible()
+            expect(page.get_by_text('Action native confirmée',exact=True).first).to_be_visible()
             page.locator('.agent-timeline-list .agent-row-menu summary').first.click();page.locator('[data-timeline-ack-one]').first.click();page.locator('.agent-timeline-list .agent-row-menu summary').first.click();expect(page.locator('[data-timeline-ack-one]')).to_have_count(0)
             page.locator('[data-record-tab=protection]').click()
             page.locator('[data-protection-action=refresh]').click();page.locator('[data-record-tab=journal]').click();expect(page.locator('.agent-timeline-list')).to_contain_text('En attente du poste');page.locator('[data-record-tab=protection]').click()

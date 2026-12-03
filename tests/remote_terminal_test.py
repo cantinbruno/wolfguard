@@ -61,17 +61,18 @@ def run():
                 page.set_viewport_size({'width':width,'height':1000 if width==1440 else 844})
                 assert page.evaluate('document.documentElement.scrollWidth<=innerWidth'),width
                 page.screenshot(path=str(ROOT/f'.cache/remote-terminal-{width}.png'),animations='disabled')
+            page.set_viewport_size({'width':1440,'height':1000})
             page.locator('#wgTerminalCancel').click();expect(page.locator('#wgTerminalCommand')).to_be_enabled(timeout=10000)
             assert cancelled==[{'id':control['id'],'seq':1}]
             page.locator('#wgTerminalCommand').press('ArrowUp');expect(page.locator('#wgTerminalCommand')).to_have_value(control['commands'][0]['command'])
             page.locator('#wgRemoteDisconnect').click();expect(page.locator('#wgRemoteSession')).to_be_hidden();assert len(stopped)==1
             page.locator('#agentToolClose').click()
-            agent['capabilities']=['auto-update-v1','remote-consent-v1','remote-desktop-v1'];page.locator('#agentsRefresh').click()
+            agent['capabilities']=['auto-update-v1','remote-consent-v1','remote-desktop-v1'];page.locator('#agentsRefresh').click();expect(page.locator('#agentsRefresh')).to_be_enabled(timeout=15000)
             page.locator('[data-fleet-agent]').click(button='right');page.locator('[data-fleet-action=tools]').click()
             expect(page.locator('[data-fleet-action=terminal]')).to_be_disabled()
             page.locator('[data-fleet-action=desktop]').click();expect(page.locator('#wgRemoteConnect')).to_be_enabled()
             page.locator('#agentToolClose').click()
-            agent['capabilities'].append('remote-terminal-v1');page.locator('#agentsRefresh').click()
+            agent['capabilities'].append('remote-terminal-v1');page.locator('#agentsRefresh').click();expect(page.locator('#agentsRefresh')).to_be_enabled(timeout=15000)
             page.locator('[data-fleet-agent]').click(button='right');page.locator('[data-fleet-action=tools]').click()
             expect(page.locator('[data-fleet-action=terminal]')).to_be_enabled()
             page.locator('[data-fleet-action=terminal]').click();expect(page.locator('#wgRemoteConnect')).to_be_enabled()

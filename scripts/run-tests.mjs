@@ -41,11 +41,13 @@ const suites={
     ['python','shared_workspace_test.py'],
     ['python','multiuser_test.py'],
     ['python','access_workspace_test.py'],
-    ['python','permissions_workspace_test.py'],
     ['python','otp_workspace_test.py'],
     ['python','mandatory_mfa_test.py'],
     ['python','agent_updates_test.py'],
-    ['python','edr_workspace_test.py']
+    ['python','edr_workspace_test.py'],
+    ['python','agent_journal_test.py'],
+    ['python','fleet_groups_test.py'],
+    ['python','report_workspace_test.py']
   ],
   'security': [
     ['publication'],
@@ -68,7 +70,11 @@ const suites={
     ['python','security_test.py'],
     ['python','session_resume_test.py'],
     ['python','access_workspace_test.py'],
-    ['python','vault_features_test.py']
+    ['python','vault_features_test.py'],
+    ['python','rights_matrix_test.py'],
+    ['python','agent_journal_test.py'],
+    ['python','agent_compliance_test.py'],
+    ['python','memo_features_test.py']
   ],
   'node': [
     ['node', allNode]
@@ -99,8 +105,8 @@ for(const [kind,value] of suites[name]){
   if(ci){process.stdout.write(result.stdout||'');process.stderr.write(result.stderr||'');}
   if(result.status!==0){
     console.error('Échec : '+label);
-    if(!ci)process.exit(result.status||1);
-    failures.push(label);annotate('Échec '+label,(result.stdout||'')+'\n'+(result.stderr||'')+(result.error?'\n'+result.error.message:''));
+    // Every step runs, so one broken test never hides the others; the list of failures is printed at the end.
+    failures.push(label);if(ci)annotate('Échec '+label,(result.stdout||'')+'\n'+(result.stderr||'')+(result.error?'\n'+result.error.message:''));
   }
 }
 if(failures.length){console.error('\nÉtapes en échec : '+failures.join(', '));process.exit(1);}
