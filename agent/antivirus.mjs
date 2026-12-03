@@ -39,6 +39,14 @@ export class AntivirusManager{
     try{await safeAncestors(filename);const info=await lstat(filename);if(!info.isFile()||info.size>16000)throw new Error('État antivirus local invalide.');const saved=JSON.parse(await readFile(filename,'utf8'));this.enabled=saved.enabled===true;this.paused=saved.paused===true||saved.paused===undefined&&saved.enabled===false;this.monitorAllowed=saved.monitorAllowed!==false;for(const key of ['lastUpdateAttempt','lastInstallAttempt'])if(Number.isSafeInteger(saved[key])&&saved[key]>=0)this[key]=saved[key];for(const key of ['lastScanAt','lastUpdateAt','scannedFiles','errors'])if(Number.isSafeInteger(saved[key])&&saved[key]>=0)this.state[key]=saved[key];}
     catch(error){if(error.code!=='ENOENT'){this.loadFailed=true;this.state.state='error';this.state.message=text(error);}}
     await this.loadAllowed();
+    await this.forgetUnwantedDetections();
+  }
+  // "Potentially unwanted" verdicts (PUA.*) are no longer looked for: they flagged ordinary programs by the way they
+  // were packed. Entries whose file never moved are forgotten (the file is still in place, only the copy is deleted);
+  // files really isolated stay in quarantine until the owner restores or deletes them.
+  async forgetUnwantedDetections(){
+    try{for(const row of await this.store.list())if(row.status==='detected'&&!row.recoveryRequired&&String(row.threat).startsWith('PUA.'))await this.store.remove(row.id);}
+    catch{ /* retried at the next start */ }
   }
   // Files the owner restored from quarantine are remembered by content: they are never isolated again on this poste.
   async loadAllowed(){

@@ -84,3 +84,12 @@ test('a file restored from quarantine is allowed on this poste and never isolate
     f.manager.allowed.clear();await f.manager.loadAllowed();assert.equal(f.manager.allowed.size,1);
   }finally{await f.close();}
 });
+test('unmoved potentially-unwanted detections are forgotten without touching the file; others are kept',async()=>{
+  const f=await fixture();try{
+    const file=path.join(f.home,'Documents','tool.exe');await writeFile(file,'ordinary program');
+    const rows=[{id:'a'.repeat(32),status:'detected',threat:'PUA.Win.Packer.MingwGcc-3'},{id:'b'.repeat(32),status:'quarantined',threat:'PUA.Win.Trojan.Xored-1'},{id:'c'.repeat(32),status:'detected',threat:'Win.Test.EICAR_HDB-1'}],removed=[];
+    f.manager.store={list:async()=>rows,remove:async id=>removed.push(id)};
+    await f.manager.forgetUnwantedDetections();
+    assert.deepEqual(removed,['a'.repeat(32)]);assert.equal(await readFile(file,'utf8'),'ordinary program');
+  }finally{await f.close();}
+});
