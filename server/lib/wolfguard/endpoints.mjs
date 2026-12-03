@@ -48,6 +48,13 @@ export async function handleEndpointAPI(request, env, now, h) {
       ? { policy: await open(row.policy_cipher, 'global:endpoint-policy'), revision: row.revision }
       : { policy: { ...DEFAULT_ENDPOINT_POLICY }, revision: 0 };
   };
+  // The web filter is always on, with its public lists; it can only be switched off poste by poste.
+  const filterOff = async () =>
+    new Set((await env.DB.prepare('SELECT agent_id FROM endpoint_filter_off').all()).results.map(row => row.agent_id));
+  const posteFilter = (policy, off) => ({
+    ...policy,
+    webFilter: { ...(policy.webFilter || DEFAULT_ENDPOINT_POLICY.webFilter), enabled: !off, dns: true, threats: true, phishing: true }
+  });
   async function issuerAllowed(command) {
     const row = await env.DB.prepare(
       'SELECT * FROM users WHERE id=? AND disabled_at IS NULL AND credential_pending=0 AND code_version=?'
@@ -266,6 +273,7 @@ export async function handleEndpointAPI(request, env, now, h) {
     }
     const result = await env.DB.batch(statements),
       policy = await policyFor();
+    policy.policy = posteFilter(policy.policy, (await filterOff()).has(agent.id));
     const claimed = await claim(
       agent,
       snapshot.canEnforce,
@@ -316,7 +324,8 @@ export async function handleEndpointAPI(request, env, now, h) {
       .bind(now - 86400000, session.generation)
       .all();
     const endpoints = [],
-      shared = await policyFor();
+      shared = await policyFor(),
+      withoutFilter = await filterOff();
     // Decode only authorized endpoints. No scan-history or report fan-out.
     for (const row of rows.results) {
       if (!(await accessibleAgent(env, user, row.id, now))) continue;
@@ -341,7 +350,7 @@ export async function handleEndpointAPI(request, env, now, h) {
         snapshot: snapshot ? { ...snapshot, events: undefined } : null,
         alerts: row.alerts,
         blocks: row.blocks,
-        policy: shared.policy,
+        policy: posteFilter(shared.policy, withoutFilter.has(row.id)),
         revision: shared.revision
       });
     }
@@ -569,6 +578,15 @@ export async function handleEndpointAPI(request, env, now, h) {
   const metadata = await open(agent.name_cipher, agent.id + ':name');
   if (!metadata.capabilities?.includes('endpoint-protection-v1'))
     fail(409, 'Mets à jour cet agent pour gérer sa protection.');
+  if (path === '/api/edr/webfilter') {
+    if (typeof data.enabled !== 'boolean') fail(400, 'Réglage de filtrage invalide.');
+    if (data.enabled) await env.DB.prepare('DELETE FROM endpoint_filter_off WHERE agent_id=?').bind(agent.id).run();
+    else
+      await env.DB.prepare('INSERT OR REPLACE INTO endpoint_filter_off(agent_id,updated_by,updated_at) VALUES(?,?,?)')
+        .bind(agent.id, user.id || '', now)
+        .run();
+    return json({ ok: true, enabled: data.enabled });
+  }
   if (path === '/api/edr/policy') {
     let policy;
     try {
