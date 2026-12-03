@@ -189,3 +189,18 @@ test('the web filter reaches the hosts file only when the DNS filter is not carr
   const without=await run(false);
   assert.deepEqual(without.hosts[0].domains,['bad.com'],'hosts file takes over when the DNS filter is not running');
 });
+
+test('the web filter is on for every poste and can be switched off one poste at a time', async () => {
+  const s=await fixture();try{
+    const agent=await s.pair(),other=await s.pair('linux');
+    const read=async id=>(await (await s.api('edr',undefined,s.owner.token)).json()).endpoints.find(row=>row.id===id).policy.webFilter;
+    const served=async()=>(await (await s.agentAPI('edr/report',snapshot(s.clock()),agent)).json()).policy.webFilter.enabled;
+    assert.equal((await read(agent.id)).enabled,true);
+    assert.equal((await s.api('edr/webfilter',{agentId:agent.id,enabled:false},s.owner.token)).status,200);
+    assert.equal((await read(agent.id)).enabled,false);
+    assert.equal((await read(other.id)).enabled,true);
+    assert.equal(await served(),false);
+    assert.equal((await s.api('edr/webfilter',{agentId:agent.id,enabled:true},s.owner.token)).status,200);
+    assert.equal((await read(agent.id)).enabled,true);
+  }finally{s.env.DB.db.close();}
+});
