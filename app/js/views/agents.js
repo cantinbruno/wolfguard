@@ -52,7 +52,7 @@ const agentsWorkspace = (() => {
           <div class="agents-filter-actions"><button type="button" id="agentsRefresh" aria-label="Actualiser les agents" title="Actualiser les agents">${settingsIcon('refresh-cw')}</button><button type="button" id="agentsClearFilters" title="Effacer les filtres" aria-label="Effacer les filtres">${settingsIcon('x')}</button></div>
         </div>
         <div id="agentsActiveFilters" class="agents-active-filters" aria-label="Filtres appliqués" hidden></div>
-        <div class="agents-group-toolbar"><label>Organisation<select id="agentsView"><option value="groups">Sections de postes</option><option value="flat">Tableau simple</option></select></label><button type="button" id="agentsLayout" aria-pressed="false" title="Afficher les postes en tuiles colorées ou en tableau">Tuiles</button><span id="agentsGroupCount"></span><button type="button" id="agentsProtectionAll" hidden></button><button type="button" id="agentsGroupCreate">${settingsIcon('folder-plus')}Nouvelle section</button><button type="button" id="agentsGroupsExpand">Tout déplier</button><button type="button" id="agentsGroupsCollapse">Tout replier</button><div class="agents-heading-actions agents-table-actions"><button type="button" id="agentsOverview">${settingsIcon('layout-dashboard')}État du parc</button><button type="button" id="agentsUninstall">${settingsIcon('trash-2')}Désinstaller</button><button type="button" id="agentsPendingBtn" aria-expanded="false" aria-controls="agentsPending">${settingsIcon('clock')}Postes en attente<span class="agents-pending-count" id="agentsPendingCount" hidden>0</span></button><button type="button" id="agentsManage" class="agents-primary">${settingsIcon('plus')}Ajouter un poste</button></div></div>
+        <div class="agents-group-toolbar"><label>Organisation<select id="agentsView"><option value="groups">Sections de postes</option><option value="flat">Tableau simple</option></select></label><button type="button" id="agentsLayout" aria-pressed="false" title="Afficher les postes en tuiles colorées ou en tableau">Tuiles</button><span id="agentsGroupCount"></span><button type="button" id="agentsGroupCreate">${settingsIcon('folder-plus')}Nouvelle section</button><button type="button" id="agentsGroupsExpand">Tout déplier</button><button type="button" id="agentsGroupsCollapse">Tout replier</button><div class="agents-heading-actions agents-table-actions"><button type="button" id="agentsOverview">${settingsIcon('layout-dashboard')}État du parc</button><button type="button" id="agentsUninstall">${settingsIcon('trash-2')}Désinstaller</button><button type="button" id="agentsPendingBtn" aria-expanded="false" aria-controls="agentsPending">${settingsIcon('clock')}Postes en attente<span class="agents-pending-count" id="agentsPendingCount" hidden>0</span></button><button type="button" id="agentsManage" class="agents-primary">${settingsIcon('plus')}Ajouter un poste</button></div></div>
         <div class="agents-mobile-sort"><label for="agentsMobileSort">Trier par</label><select id="agentsMobileSort">${columns.map(([field,label])=>'<option value="'+field+'">'+label+'</option>').join('')}</select><button type="button" id="agentsMobileDirection" aria-label="Inverser le sens du tri">↑</button></div>
         <div class="agents-selection-bar"><label class="agents-select-all"><input type="checkbox" id="agentsSelectAll"><span id="agentsSelectionCount" role="status" aria-live="polite">Sélectionner les postes affichés</span></label><div class="agents-selection-actions" id="agentsSelectionActions" hidden><select id="agentsBulkCommand" aria-label="Commande pour les postes sélectionnés"><option value="">Action groupée…</option><option value="update">Mettre à jour les agents</option><option value="uninstall">Désinstaller les agents</option><option value="export">Exporter la sélection en CSV</option></select><button type="button" id="agentsBulkRun" disabled>Appliquer</button><button type="button" id="agentsClearSelection">Effacer</button></div></div>
         <div class="agents-bulk-feedback" id="agentsBulkFeedback" hidden><div><p id="agentsBulkStatus" role="status" aria-live="polite"></p><button type="button" id="agentsBulkCancel" hidden>Arrêter la file</button></div><details id="agentsBulkResults" hidden><summary>Résultats par poste</summary><ul></ul></details></div>
@@ -75,11 +75,11 @@ const agentsWorkspace = (() => {
       const endpoint = protections.get(agent.id);
       const unknown = {health:'unknown', label:'À confirmer', alerts:null, snapshot:null, collectedAt:null};
       if (!can('edr.read') || !workspaceModules.allows('edr')) return {...unknown, label:'Accès non accordé'};
-      if (stale || protectionStale || !endpoint?.collectedAt) return unknown;
+      if (stale || protectionStale || !endpoint?.collectedAt) return endpoint?.protectionOff ? {...unknown, label:'Désactivée'} : unknown;
       const age = Date.now() - endpoint.collectedAt;
       const fresh = agent.online && age >= -300000 && age < AGENT_REPORT_FRESH_MS && (!endpoint.receivedAt || Date.now() - endpoint.receivedAt < AGENT_REPORT_FRESH_MS);
       const labels = {protected:'Protégé', attention:'À protéger', unknown:'À confirmer', unsupported:'Non intégrée'};
-      return {health:fresh && labels[endpoint.health] ? endpoint.health : 'unknown', label:fresh ? labels[endpoint.health] || labels.unknown : 'État non confirmé', alerts:Number.isSafeInteger(endpoint.alerts) && endpoint.alerts >= 0 ? endpoint.alerts : null, snapshot:fresh ? endpoint.snapshot : null, collectedAt:endpoint.collectedAt};
+      return {health:fresh && labels[endpoint.health] ? endpoint.health : 'unknown', label:endpoint.protectionOff ? 'Désactivée' : fresh ? labels[endpoint.health] || labels.unknown : 'État non confirmé', alerts:Number.isSafeInteger(endpoint.alerts) && endpoint.alerts >= 0 ? endpoint.alerts : null, snapshot:fresh ? endpoint.snapshot : null, collectedAt:endpoint.collectedAt};
     }
     function protectionHTML(agent) {
       const status = protection(agent), unavailable = reason(actions.find(action => action.id === 'edr'), agent);
@@ -203,12 +203,19 @@ const agentsWorkspace = (() => {
       document.body.append(dialog);dialog.showModal();
     }
     function openSectionMenu(section,event){
-      if(!groupsReady||!groups.canManage()||groupsBusy||bulkBusy||section.dataset.agentGroup==='ungrouped')return;
-      closeMenu();const id=section.dataset.agentGroup,box=section.getBoundingClientRect();
+      if(!groupsReady||groupsBusy||bulkBusy)return;
+      const id=section.dataset.agentGroup,box=section.getBoundingClientRect();
+      const members=agents.filter(row=>(groups.groupOf(row.id)||'ungrouped')===id),sectionName=id==='ungrouped'?'« Sans section »':'la section « '+groups.name(id)+' »';
+      const entries=[
+        ...(protectionTargets(members,false).length?[['protection-off','Désactiver la protection de la section']]:[]),
+        ...(protectionTargets(members,true).length?[['protection-on','Activer la protection de la section']]:[]),
+        ...(groups.canManage()&&id!=='ungrouped'?[['rename','Renommer'],['color','Couleur de section'],['remove','Supprimer la section']]:[])];
+      if(!entries.length)return;
+      closeMenu();
       menu=document.createElement('div');menu.className='context-menu agents-context-menu';menu.setAttribute('role','menu');menu.tabIndex=-1;
-      menu.innerHTML=[['rename','Renommer'],['color','Couleur de section'],['remove','Supprimer la section']].map(([action,label])=>'<button type="button" role="menuitem" data-section-action="'+action+'">'+label+'</button>').join('');
+      menu.innerHTML=entries.map(([action,label])=>'<button type="button" role="menuitem" data-section-action="'+action+'">'+label+'</button>').join('');
       menu.style.left=Math.max(8,Math.min(event.clientX||box.left+24,innerWidth-260))+'px';menu.style.top=Math.max(8,Math.min(event.clientY||box.bottom,innerHeight-160))+'px';
-      menu.onclick=e=>{const action=e.target.closest('[data-section-action]')?.dataset.sectionAction;if(!action)return;closeMenu();({rename:renameGroup,color:colorGroup,remove:removeGroup})[action](id);};
+      menu.onclick=e=>{const action=e.target.closest('[data-section-action]')?.dataset.sectionAction;if(!action)return;closeMenu();if(action.startsWith('protection-')){setProtection(members,action==='protection-on',sectionName);return;}({rename:renameGroup,color:colorGroup,remove:removeGroup})[action](id);};
       document.body.append(menu);menu.style.left=Math.max(8,Math.min(event.clientX||box.left+24,innerWidth-menu.offsetWidth-8))+'px';menu.style.top=Math.max(8,Math.min(event.clientY||box.bottom,innerHeight-menu.offsetHeight-8))+'px';menu.querySelector('button').focus();
     }
     async function removeGroup(id){
@@ -407,6 +414,12 @@ const agentsWorkspace = (() => {
         html+=section('ORGANISATION')+menuButton('groups','Déplacer '+(multiple?'la sélection':'ce poste')+' vers…','folder',organizationDisabled);
         html+=menuButton('select',checked.has(agent.id)?'Retirer ce poste de la sélection':'Ajouter ce poste à la sélection','check-square',bulkBusy||!!agent.local);
         if(checked.size)html+=menuButton('clear','Effacer la sélection','x',bulkBusy);
+        const toEnable=protectionTargets(targets,true).length,toDisable=protectionTargets(targets,false).length;
+        if(toEnable||toDisable){
+          html+=section('PROTECTION');
+          if(toDisable)html+=menuButton('protection:off','Désactiver la protection','shield-alert',busy||bulkBusy,multiple?toDisable+' poste(s)':'',true);
+          if(toEnable)html+=menuButton('protection:on','Activer la protection','shield-check',busy||bulkBusy,multiple?toEnable+' poste(s)':'');
+        }
         html+=section(multiple?'GESTION DES POSTES SÉLECTIONNÉS':'GESTION DU POSTE');
         for(const [command,label,icon] of [['update','Mettre à jour les agents','refresh-cw'],['export','Exporter en CSV','download'],['uninstall','Désinstaller les agents','trash-2']]){
           const eligible=targets.filter(row=>!bulkReason(command,row)).length;
@@ -433,6 +446,7 @@ const agentsWorkspace = (() => {
         if(action==='new-group'){await newGroup(ids);return;}
         if(action.startsWith('group:')){const group=action.slice(6);await groupChange(()=>groups.assign(ids,group),ids.length+' poste(s) déplacé(s) vers '+groups.name(group)+'.');return;}
         if(action.startsWith('bulk:')){await runBulk(action.slice(5),targets);return;}
+        if(action.startsWith('protection:')){await setProtection(targets,action==='protection:on',targets.length>1?'la sélection':'« '+targets[0].name+' »');return;}
         if(action==='journal'){openJournal(target);return;}
         runAction(action,target);
       };
@@ -939,35 +953,26 @@ const agentsWorkspace = (() => {
       } catch (error) { if (live()) find('#agentsStatus').textContent = error.message; }
       pendingBusy = false; await loadPending(); if (approve && live()) refresh();
     }, {signal});
-    // One switch for the whole fleet: « observe » suspends WolfGuard's antivirus watch, web filter and automatic
-    // settings on every poste; Windows' own antivirus and firewall are left as they are.
-    function protectionTarget() {
-      return [...protections.values()].find(row => row.capabilities?.includes('endpoint-protection-v1') && can('edr.manage', row));
+    // Protection of one poste, a selection or a section, from the right-click menu. Switched off, the poste is only
+    // observed: no antivirus watch, web filter or automatic settings. Windows' own antivirus and firewall stay as is.
+    function protectionTargets(rows, enable) {
+      return rows.filter(row => {
+        const endpoint = protections.get(row.id);
+        return endpoint && !protectionStale && endpoint.capabilities?.includes('endpoint-protection-v1') && !!endpoint.protectionOff === enable && can('edr.manage', row);
+      });
     }
-    function paintProtectionSwitch() {
-      const button = find('#agentsProtectionAll'), target = protectionTarget();
-      if (!button) return;
-      button.hidden = !target || protectionStale;
-      if (!target) return;
-      const on = target.policy?.mode !== 'observe';
-      button.dataset.state = on ? 'on' : 'off';
-      button.textContent = on ? 'Protection activée · Désactiver' : 'Protection désactivée · Activer';
-      button.title = on ? 'Désactiver la protection WolfGuard sur tous les postes' : 'Activer la protection WolfGuard sur tous les postes';
-    }
-    async function toggleFleetProtection(button) {
-      const target = protectionTarget();
-      if (!target || button.disabled) return;
-      const enable = button.dataset.state === 'off';
-      button.disabled = true;
+    async function setProtection(rows, enable, label) {
+      const targets = protectionTargets(rows, enable);
+      if (!targets.length) return;
+      const count = targets.length + ' poste' + (targets.length > 1 ? 's' : '');
+      if (!await appConfirm(enable ? 'Activer la protection de ' + label + ' (' + count + ') ?' : 'Désactiver la protection de ' + label + ' (' + count + ') ? La surveillance antivirus et le filtrage web s’arrêtent jusqu’à réactivation.', {title: 'Protection', confirmLabel: enable ? 'Activer' : 'Désactiver', danger: !enable}) || !live()) return;
+      let done = 0;
       try {
-        if (!await appConfirm(enable ? 'Activer la protection WolfGuard sur tous les postes ?' : 'Désactiver la protection WolfGuard sur TOUS les postes ? La surveillance antivirus et le filtrage web s’arrêtent jusqu’à réactivation.', {title: 'Protection du parc', confirmLabel: enable ? 'Activer' : 'Désactiver', danger: !enable}) || !live()) return;
-        await WolfGuardCloud.agentRequest('edr/policy', {agentId: target.id, revision: target.revision, policy: {...target.policy, mode: enable ? 'protect' : 'observe', realtime: enable, firewall: true}}, {signal});
-        appNotify('Protection ' + (enable ? 'activée' : 'désactivée') + ' : chaque poste l’applique à son prochain relevé.');
-        await refresh();
-      } catch (error) { if (live()) appNotify('Changement refusé : ' + error.message, {kind: 'warning'}); }
-      finally { button.disabled = false; }
+        for (const target of targets) { await WolfGuardCloud.agentRequest('edr/protection', {agentId: target.id, enabled: enable}, {signal}); done++; }
+        appNotify('Protection ' + (enable ? 'activée' : 'désactivée') + ' sur ' + count + ' : appliquée au prochain relevé.');
+      } catch (error) { if (live()) appNotify('Changement refusé après ' + done + ' poste(s) : ' + error.message, {kind: 'warning'}); }
+      if (live()) await refresh();
     }
-    find('#agentsProtectionAll').addEventListener('click', event => toggleFleetProtection(event.currentTarget), {signal});
     async function refresh() {
       if (!live()) return;
       // A skipped tick must not end the automatic refresh: look again in ten seconds.
@@ -989,7 +994,6 @@ const agentsWorkspace = (() => {
         if (!live()) return;
         protections = new Map((summary?.data?.endpoints || []).map(endpoint => [endpoint.id, endpoint]));
         protectionStale = !!summary?.failed;
-        paintProtectionSwitch();
         publishedRelease = release.data || null; releaseStale = !!release.failed;
         if (!data.agents.length && summary?.data?.endpoints?.length) {
           const serverTime = summary.data.serverTime || Date.now(), preferred = await setting('scanAgentId','');

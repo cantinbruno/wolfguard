@@ -22,11 +22,12 @@ def run():
         assert owner.request.post(context.backend+'/api/agent/edr/software',data=software,headers=headers).status==200
         owner.set_viewport_size({'width':1440,'height':1000})
         open_security(owner)
-        # One switch turns the whole fleet's protection off and back on.
-        switch=owner.locator('#agentsProtectionAll');expect(switch).to_have_attribute('data-state','on',timeout=20000)
-        owner.screenshot(path=str(ROOT/'.cache/fleet-protection-switch.png'),animations='disabled')
-        switch.click();owner.locator('.app-dialog-submit').click();expect(switch).to_have_attribute('data-state','off',timeout=20000)
-        switch.click();owner.locator('.app-dialog-submit').click();expect(switch).to_have_attribute('data-state','on',timeout=20000)
+        # Right-click on a poste or on its section switches its protection off and back on.
+        row=owner.locator('[data-agent-row]').first;expect(row).to_be_visible(timeout=20000)
+        row.locator('[data-fleet-agent]').first.click(button='right');owner.locator('[data-fleet-action="protection:off"]').click();owner.locator('.app-dialog-submit').click()
+        expect(row).to_contain_text('Désactivée',timeout=20000)
+        owner.locator('[data-group-toggle]').first.click(button='right');owner.locator('[data-section-action=protection-on]').click();owner.locator('.app-dialog-submit').click()
+        expect(row).not_to_contain_text('Désactivée',timeout=20000)
         owner.locator('[data-fleet-agent]').first.click();expect(owner.locator('#agentDetailsPanel')).to_be_visible()
         owner.wait_for_timeout(1500);owner.screenshot(path=str(ROOT/'.cache/agent-record-overview.png'),animations='disabled')
         owner.locator('[data-record-tab=overview]').click();owner.wait_for_timeout(500);owner.screenshot(path=str(ROOT/'.cache/agent-details.png'),animations='disabled')

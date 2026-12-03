@@ -51,9 +51,13 @@ export async function handleEndpointAPI(request, env, now, h) {
   // The web filter is always on, with its public lists; it can only be switched off poste by poste.
   const filterOff = async () =>
     new Set((await env.DB.prepare('SELECT agent_id FROM endpoint_filter_off').all()).results.map(row => row.agent_id));
-  const posteFilter = (policy, off) => ({
+  const protectionOff = async () =>
+    new Set((await env.DB.prepare('SELECT agent_id FROM endpoint_protection_off').all()).results.map(row => row.agent_id));
+  // A poste whose protection is switched off is only observed: no antivirus watch, web filter or automatic settings.
+  const postePolicy = (policy, filterIsOff, suspended) => ({
     ...policy,
-    webFilter: { ...(policy.webFilter || DEFAULT_ENDPOINT_POLICY.webFilter), enabled: !off && policy.mode !== 'observe', dns: true, threats: true, phishing: true }
+    ...(suspended ? { mode: 'observe', realtime: false } : {}),
+    webFilter: { ...(policy.webFilter || DEFAULT_ENDPOINT_POLICY.webFilter), enabled: !filterIsOff && !suspended && policy.mode !== 'observe', dns: true, threats: true, phishing: true }
   });
   async function issuerAllowed(command) {
     const row = await env.DB.prepare(
@@ -273,7 +277,7 @@ export async function handleEndpointAPI(request, env, now, h) {
     }
     const result = await env.DB.batch(statements),
       policy = await policyFor();
-    policy.policy = posteFilter(policy.policy, (await filterOff()).has(agent.id));
+    policy.policy = postePolicy(policy.policy, (await filterOff()).has(agent.id), (await protectionOff()).has(agent.id));
     const claimed = await claim(
       agent,
       snapshot.canEnforce,
@@ -325,7 +329,8 @@ export async function handleEndpointAPI(request, env, now, h) {
       .all();
     const endpoints = [],
       shared = await policyFor(),
-      withoutFilter = await filterOff();
+      withoutFilter = await filterOff(),
+      suspended = await protectionOff();
     // Decode only authorized endpoints. No scan-history or report fan-out.
     for (const row of rows.results) {
       if (!(await accessibleAgent(env, user, row.id, now))) continue;
@@ -350,7 +355,8 @@ export async function handleEndpointAPI(request, env, now, h) {
         snapshot: snapshot ? { ...snapshot, events: undefined } : null,
         alerts: row.alerts,
         blocks: row.blocks,
-        policy: posteFilter(shared.policy, withoutFilter.has(row.id)),
+        policy: postePolicy(shared.policy, withoutFilter.has(row.id), suspended.has(row.id)),
+        protectionOff: suspended.has(row.id),
         revision: shared.revision
       });
     }
@@ -578,6 +584,16 @@ export async function handleEndpointAPI(request, env, now, h) {
   const metadata = await open(agent.name_cipher, agent.id + ':name');
   if (!metadata.capabilities?.includes('endpoint-protection-v1'))
     fail(409, 'Mets à jour cet agent pour gérer sa protection.');
+  if (path === '/api/edr/protection') {
+    if (typeof data.enabled !== 'boolean') fail(400, 'Réglage de protection invalide.');
+    if (data.enabled) await env.DB.prepare('DELETE FROM endpoint_protection_off WHERE agent_id=?').bind(agent.id).run();
+    else
+      await env.DB.batch([
+        env.DB.prepare('INSERT OR REPLACE INTO endpoint_protection_off(agent_id,updated_by,updated_at) VALUES(?,?,?)').bind(agent.id, user.id || '', now),
+        env.DB.prepare("UPDATE endpoint_commands SET status='cancelled' WHERE agent_id=? AND action IN ('enable-protection','harden') AND status IN ('queued','running')").bind(agent.id)
+      ]);
+    return json({ ok: true, enabled: data.enabled });
+  }
   if (path === '/api/edr/webfilter') {
     if (typeof data.enabled !== 'boolean') fail(400, 'Réglage de filtrage invalide.');
     if (data.enabled) await env.DB.prepare('DELETE FROM endpoint_filter_off WHERE agent_id=?').bind(agent.id).run();
