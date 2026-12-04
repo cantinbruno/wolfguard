@@ -820,7 +820,6 @@ window.websiteWorkspace = (() => {
   const blocksOf = doc => [...doc.body.querySelectorAll(EDITABLE)].filter(node => [...node.childNodes].some(child => child.nodeType === 3 && child.textContent.trim()));
   const shortText = (value, max) => { const text = String(value || '').replace(/\s+/g, ' ').trim(); return text.length > max ? text.slice(0, max - 1) + '…' : text; };
   const KIND = {H1: 'Titre 1', H2: 'Titre 2', H3: 'Titre 3', H4: 'Titre 4', H5: 'Titre 5', H6: 'Titre 6', P: 'Paragraphe', LI: 'Élément de liste', UL: 'Liste', OL: 'Liste numérotée', A: 'Lien', BUTTON: 'Bouton', IMG: 'Image', SECTION: 'Section', ARTICLE: 'Article', DIV: 'Bloc', MAIN: 'Contenu principal', HEADER: 'En-tête', FOOTER: 'Pied de page', NAV: 'Navigation', FORM: 'Formulaire', TABLE: 'Tableau', HR: 'Séparateur', SPAN: 'Texte', FIGURE: 'Figure', FIGCAPTION: 'Légende', LABEL: 'Libellé', INPUT: 'Champ', TEXTAREA: 'Zone de texte', SELECT: 'Liste déroulante', STRONG: 'Texte en gras', EM: 'Texte en italique', SMALL: 'Petit texte', BLOCKQUOTE: 'Citation', ASIDE: 'Encadré'};
-  const PLAN_TAGS = new Set(['H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'P', 'UL', 'OL', 'IMG', 'SECTION', 'ARTICLE', 'FORM', 'TABLE', 'HR', 'FIGURE', 'BLOCKQUOTE', 'ASIDE', 'DIV', 'A', 'BUTTON', 'MAIN']);
   const pageLabel = path => {
     const title = pageTitle(path);
     if (title) return title;
@@ -1036,22 +1035,26 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
     return parts.join('');
   }
   function planHTML(doc) {
-    const all = allEls(doc);
-    let count = 0;
-    const walk = (node, depth) => [...node.children].map(child => {
-      if (count >= 250 || depth > 8 || ['header', 'footer'].includes(child.id)) return '';
-      const tag = child.tagName, listed = PLAN_TAGS.has(tag) && tag !== 'DIV';
-      const inner = /^(A|BUTTON|P|IMG|UL|OL|TABLE|HR|H\d)$/.test(tag) ? '' : walk(child, depth + 1);
-      if (!listed) return inner;
-      count += 1;
-      const index = all.indexOf(child), text = shortText(tag === 'IMG' ? child.getAttribute('alt') || baseName(child.getAttribute('src') || '') : child.textContent, 60);
-      const attributes = `data-sel="${index}" aria-current="${index === st.sel}"`;
-      if (inner) return `<div class="wb-zone"><button type="button" class="wb-zonelabel" ${attributes}>${esc(kindOf(child))}</button>${inner}</div>`;
-      const shape = /^H\d$/.test(tag) ? 'title' : tag === 'IMG' || tag === 'FIGURE' ? 'image' : tag === 'A' || tag === 'BUTTON' ? 'button' : 'text';
-      return `<button type="button" class="wb-shape" data-shape="${shape}" ${attributes} aria-label="${esc(kindOf(child) + ' : ' + text)}">${shape === 'image' ? ic('image') : ''}<span>${esc(text || kindOf(child))}</span></button>`;
-    }).join('');
-    const page = walk(doc.querySelector('main') || doc.body, 0);
-    return page ? `<p class="wb-muted">La page en miniature. Clique une zone pour la modifier.</p><div class="wb-wire">${page}</div>` : '<p class="wb-muted wb-pad">Aucun bloc détecté sur cette page.</p>';
+    const all = allEls(doc), root = doc.querySelector('main') || doc.body;
+    const LEAF = 'h1,h2,h3,h4,h5,h6,p,a,button,img,ul,ol,table,hr,blockquote';
+    // Text nodes are joined with a space so that a title split over two lines does not glue its words.
+    const words = node => { const walker = doc.createTreeWalker(node, 4), parts = []; while (walker.nextNode()) parts.push(walker.currentNode.nodeValue); return parts.join(' ').replace(/\s+/g, ' ').trim(); };
+    // One group per innermost section or article, in page order.
+    const groups = [];
+    const leaves = [...root.querySelectorAll(LEAF)].filter(node => !node.parentElement.closest(LEAF) && !node.closest('#header,#footer')).slice(0, 250);
+    for (const node of leaves) {
+      const box = node.parentElement.closest('section,article,aside,form');
+      if (!groups.length || groups.at(-1).box !== box) groups.push({box, nodes: []});
+      groups.at(-1).nodes.push(node);
+    }
+    if (!groups.length) return '<p class="wb-muted wb-pad">Aucun bloc détecté sur cette page.</p>';
+    const label = tag => /^H\d$/.test(tag) ? 'Titre' : ({P: 'Texte', A: 'Lien', BUTTON: 'Bouton', IMG: 'Image', UL: 'Liste', OL: 'Liste', TABLE: 'Tableau', HR: 'Ligne', BLOCKQUOTE: 'Citation'})[tag];
+    const entry = (el, inner) => `data-sel="${all.indexOf(el)}" aria-current="${all.indexOf(el) === st.sel}">${inner}`;
+    return `<div class="wb-outline">${groups.map((group, number) => {
+      const heading = group.nodes.find(node => /^H\d$/.test(node.tagName));
+      const title = esc(shortText(heading ? words(heading) : 'Bloc ' + (number + 1), 48));
+      return `<section>${group.box ? `<button type="button" class="wb-outhead" ${entry(group.box, title)}</button>` : `<h4>${title}</h4>`}<ul>${group.nodes.map(node => `<li><button type="button" ${entry(node, `<small>${label(node.tagName)}</small><span>${esc(shortText(node.tagName === 'IMG' ? node.getAttribute('alt') || baseName(node.getAttribute('src') || '') : words(node), 60))}</span>`)}</button></li>`).join('')}</ul></section>`;
+    }).join('')}</div>`;
   }
 
   // ----- changes made from the inspector -----
