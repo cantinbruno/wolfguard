@@ -1046,7 +1046,7 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
       count += 1;
       const index = all.indexOf(child), text = shortText(tag === 'IMG' ? child.getAttribute('alt') || baseName(child.getAttribute('src') || '') : child.textContent, 60);
       const attributes = `data-sel="${index}" aria-current="${index === st.sel}"`;
-      if (inner) return `<div class="wb-zone"><button type="button" ${attributes}>${esc(kindOf(child))}</button>${inner}</div>`;
+      if (inner) return `<div class="wb-zone"><button type="button" class="wb-zonelabel" ${attributes}>${esc(kindOf(child))}</button>${inner}</div>`;
       const shape = /^H\d$/.test(tag) ? 'title' : tag === 'IMG' || tag === 'FIGURE' ? 'image' : tag === 'A' || tag === 'BUTTON' ? 'button' : 'text';
       return `<button type="button" class="wb-shape" data-shape="${shape}" ${attributes} aria-label="${esc(kindOf(child) + ' : ' + text)}">${shape === 'image' ? ic('image') : ''}<span>${esc(text || kindOf(child))}</span></button>`;
     }).join('');
