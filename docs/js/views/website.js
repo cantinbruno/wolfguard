@@ -63,7 +63,13 @@ window.websiteWorkspace = (() => {
   const live = () => !!$('#websiteRoot');
   const tokenLink = () => 'https://github.com/settings/personal-access-tokens/new?name=' + encodeURIComponent('WolfGuard Site web') + '&description=' + encodeURIComponent('Gestion du site depuis WolfGuard') + '&target_name=' + encodeURIComponent((st.config?.repo || DEFAULT_REPO).split('/')[0]) + '&expires_in=365&contents=write&pages=read&metadata=read';
 
+  // Colour, icon and label of a page tile, keyed by folder (tool pages by their subfolder).
+  const KINDS = {'': ['#a78bfa', 'home', 'Site'], outils: ['#a78bfa', 'layers', 'Outils'], crypto: ['#f2c14e', 'lock', 'Crypto'], cyber: ['#ff7a8a', 'shield', 'Cyber'], dev: ['#3ecf8e', 'code', 'Dev'], reseau: ['#4cc3ff', 'globe', 'Réseau'], contact: ['#f58fd0', 'mail', 'Contact'], administratif: ['#9fb0c8', 'page', 'Légal']};
+  const pageKind = path => { const parts = path.split('/'); return KINDS[parts[0] === 'outils' && parts.length > 2 ? parts[1] : parts.length > 1 ? parts[0] : ''] || ['#a78bfa', 'page', parts.at(-2)]; };
+
   const ICONS = {
+    home: '<path d="m3 11 9-8 9 8M5 10v10h5v-6h4v6h5V10"/>', lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>', shield: '<path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6Z"/><path d="m9 12 2 2 4-4"/>',
+    globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5 5 13 0 18-5-5-5-13 0-18Z"/>', mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',
     pencil: '<path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16Z"/><path d="m13.5 6.5 4 4"/>',
     eye: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
     page: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>',
@@ -1317,7 +1323,8 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
       if (!rows.length) return '';
       return `<section class="wb-pagegroup"><h3>${esc(label)} <small>${rows.length}</small></h3><div class="wb-pagegrid">${rows.map(path => {
         const doc = st.docs.get(path), facts = doc ? pageFacts(doc) : null, draft = st.drafts.get(path);
-        return `<button type="button" class="wb-pagecard" data-page="${esc(path)}" data-modified="${!!draft}"><span class="wb-pageicon">${ic('page')}</span><span class="wb-pagecopy"><strong>${esc(facts?.title || baseName(path).replace(/\.html$/, ''))}</strong><small>/${esc(path.replace(/index\.html$/, ''))}</small></span>${draft ? '<span class="wb-tag">modifiée</span>' : `<span class="wb-size">${kb(st.tree.get(path)?.size || 0)}</span>`}</button>`;
+        const [color, icon, kind] = pageKind(path), title = (facts?.title || baseName(path).replace(/\.html$/, '')).replace(/\s+[-–|]\s+WaveTools$/i, '');
+        return `<button type="button" class="wb-pagecard" style="--c:${color}" title="${esc(title)}" data-page="${esc(path)}" data-modified="${!!draft}"><span class="wb-pageicon">${ic(icon)}</span><span class="wb-pagecopy"><strong>${esc(title)}</strong><small>/${esc(path.replace(/index\.html$/, ''))}</small></span><span class="wb-pagemeta"><span class="wb-kind">${esc(kind)}</span>${draft ? '<span class="wb-tag">modifiée</span>' : `<span class="wb-size">${kb(st.tree.get(path)?.size || 0)}</span>`}</span></button>`;
       }).join('')}</div></section>`;
     }).join('');
     return `<div class="wb-toolbar"><div class="wb-search">${ic('seo')}<input id="websiteFilter" type="search" placeholder="Chercher une page…" value="${esc(st.filter)}" aria-label="Chercher une page"></div>
