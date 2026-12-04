@@ -269,3 +269,15 @@ details.wb-insp-section>.wb-secbody{display:grid;gap:10px;padding:0 14px 14px}
 @media(max-width:1100px){.wb-studio{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,3fr) minmax(0,2fr)}.wb-inspector{order:1;border-right:0;border-top:1px solid var(--wb-line)}}
 @media(max-width:900px){.wb-body{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}.wb-menu{flex-direction:row;padding:6px;border-right:0;border-bottom:1px solid var(--wb-line);overflow-x:auto;overflow-y:hidden}.wb-menu p{display:none}.wb-studiobar{padding-left:0;border-left:0}}
 .wb-main[data-view=studio]>:is(.wb-banner,.wb-ok,.wb-error,.wb-row,.wb-muted){flex:none;margin:8px 10px}
+/* Menu editor in the narrow side panel: one tile per link, name and buttons on top, full address below. */
+.wb-inspector .wb-menurow{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"name tools" "href href";gap:2px 6px;padding:6px;border:1px solid var(--wb-line);border-radius:12px;background:rgba(255,255,255,.035);transition:border-color .15s}
+.wb-inspector .wb-menurow:hover,.wb-inspector .wb-menurow:focus-within{border-color:var(--wb)}
+.wb-inspector .wb-menurow input[data-menu-label],.wb-inspector .wb-menurow input[data-menu-group]{grid-area:name;font-weight:600;border-color:transparent;background:transparent}
+.wb-inspector .wb-menurow input[data-menu-href]{grid-area:href;padding-block:5px;border-color:transparent;background:rgba(0,0,0,.22);color:var(--ui-muted);font-family:ui-monospace,monospace;font-size:.75rem}
+.wb-inspector .wb-menurow .wb-rowtools{grid-area:tools;display:flex;align-items:center;gap:0}
+.wb-inspector .wb-menurow .wb-rowtools button{width:28px;min-width:28px;height:28px;padding:0;border-color:transparent;background:transparent}
+.wb-inspector .wb-menurow .wb-rowtools button:hover:not(:disabled){background:var(--wb-soft)}
+.wb-inspector .wb-menurow>.wb-muted{display:none}
+.wb-inspector .wb-menugroup{padding:6px;border-style:solid;background:var(--wb-soft)}
+.wb-inspector .wb-menugroup .wb-menurow:not(:first-child){margin-left:14px;background:var(--ui-sidebar)}
+.wb-inspector .wb-menulist{display:grid;gap:6px}
