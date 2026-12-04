@@ -232,9 +232,6 @@ details.wb-insp-section>.wb-secbody{display:grid;gap:10px;padding:0 14px 14px}
 .wb-hit li em{font-style:normal;font-size:.6875rem;letter-spacing:.06em;text-transform:uppercase;color:var(--ui-muted)}
 .wb-hit mark{background:color-mix(in srgb,var(--wb) 35%,transparent);color:inherit;border-radius:4px;padding:0 2px}
 .wb-emptyfind{text-align:center;padding:50px 16px;border:1px dashed var(--wb-line);border-radius:14px}.wb-emptyfind p{color:var(--ui-muted)}
-.wb-tipgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
-.wb-tip{display:grid;gap:4px;text-align:left;padding:16px;border:1px solid var(--wb-line);border-radius:14px;background:rgba(255,255,255,.03);color:inherit;font:inherit;cursor:pointer}
-.wb-tip:hover{border-color:var(--wb);background:var(--wb-soft)}.wb-tip small{color:var(--ui-muted)}
 @media(max-width:800px){.wb-findrow{grid-template-columns:minmax(0,1fr)}.wb-arrow{display:none}.wb-hits{grid-template-columns:minmax(0,1fr)}.wb-scope{margin-left:0}}
 .wb-hit{align-content:start}
 
