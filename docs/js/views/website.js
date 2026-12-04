@@ -68,6 +68,7 @@ window.websiteWorkspace = (() => {
   const pageKind = path => { const parts = path.split('/'); return KINDS[parts[0] === 'outils' && parts.length > 2 ? parts[1] : parts.length > 1 ? parts[0] : ''] || ['#a78bfa', 'page', parts.at(-2)]; };
 
   const ICONS = {
+    folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>',
     home: '<path d="m3 11 9-8 9 8M5 10v10h5v-6h4v6h5V10"/>', lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>', shield: '<path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6Z"/><path d="m9 12 2 2 4-4"/>',
     globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5 5 13 0 18-5-5-5-13 0-18Z"/>', mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',
     pencil: '<path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16Z"/><path d="m13.5 6.5 4 4"/>',
@@ -1318,15 +1319,23 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
   function pagesHTML() {
     if (!st.tree.size) return '<p class="wb-muted wb-pad">Chargement des pages…</p>';
     const query = st.filter.toLowerCase();
-    const sections = GROUPS.map(([folder, label]) => {
-      const rows = pagePaths().filter(path => (folder ? group(path) === folder : !path.includes('/'))).filter(path => !query || path.toLowerCase().includes(query) || pageTitle(path).toLowerCase().includes(query));
-      if (!rows.length) return '';
-      return `<section class="wb-pagegroup"><h3>${esc(label)} <small>${rows.length}</small></h3><div class="wb-pagegrid">${rows.map(path => {
-        const doc = st.docs.get(path), facts = doc ? pageFacts(doc) : null, draft = st.drafts.get(path);
-        const [color, icon, kind] = pageKind(path), title = (facts?.title || baseName(path).replace(/\.html$/, '')).replace(/\s+[-–|]\s+WaveTools$/i, '');
-        return `<button type="button" class="wb-pagecard" style="--c:${color}" title="${esc(title)}" data-page="${esc(path)}" data-modified="${!!draft}"><span class="wb-pageicon">${ic(icon)}</span><span class="wb-pagecopy"><strong>${esc(title)}</strong><small>/${esc(path.replace(/index\.html$/, ''))}</small></span><span class="wb-pagemeta"><span class="wb-kind">${esc(kind)}</span>${draft ? '<span class="wb-tag">modifiée</span>' : `<span class="wb-size">${kb(st.tree.get(path)?.size || 0)}</span>`}</span></button>`;
-      }).join('')}</div></section>`;
-    }).join('');
+    const leaf = path => {
+      const doc = st.docs.get(path), facts = doc ? pageFacts(doc) : null, draft = st.drafts.get(path);
+      const [color, icon] = pageKind(path), title = (facts?.title || baseName(path).replace(/\.html$/, '')).replace(/\s+[-–|]\s+WaveTools$/i, '');
+      return `<li><button type="button" class="wb-pagerow" style="--c:${color}" data-page="${esc(path)}" data-modified="${!!draft}"><span class="wb-pageicon">${ic(icon)}</span><strong>${esc(title)}</strong><small>${esc(baseName(path))}</small>${draft ? '<span class="wb-tag">modifiée</span>' : `<span class="wb-size">${kb(st.tree.get(path)?.size || 0)}</span>`}</button></li>`;
+    };
+    const shown = pagePaths().filter(path => !query || path.toLowerCase().includes(query) || pageTitle(path).toLowerCase().includes(query));
+    // One level of the tree: the folder's own pages first, then its subfolders.
+    const branchHTML = prefix => {
+      const inside = shown.filter(path => path.startsWith(prefix));
+      const folders = [...new Set(inside.map(path => path.slice(prefix.length).split('/')).filter(parts => parts.length > 1).map(parts => parts[0]))];
+      return `<ul>${inside.filter(path => !path.slice(prefix.length).includes('/')).map(leaf).join('')}${folders.map(name => {
+        const folder = prefix + name + '/', key = 'dir:' + folder, [color, , kind] = pageKind(folder + 'index.html');
+        const label = (!prefix && GROUPS.find(entry => entry[0] === name)?.[1]) || (KINDS[name] ? kind : name);
+        return `<li><details style="--c:${color}" ${query ? 'open' : `data-sec="${esc(key)}" ${st.closed.has(key) ? '' : 'open'}`}><summary><span class="wb-pageicon">${ic('folder')}</span><strong>${esc(label)}</strong><small>${esc(name)}/</small><span class="wb-kind">${shown.filter(path => path.startsWith(folder)).length}</span></summary>${branchHTML(folder)}</details></li>`;
+      }).join('')}</ul>`;
+    };
+    const sections = shown.length ? `<div class="wb-tree">${branchHTML('')}</div>` : '';
     return `<div class="wb-toolbar"><div class="wb-search">${ic('seo')}<input id="websiteFilter" type="search" placeholder="Chercher une page…" value="${esc(st.filter)}" aria-label="Chercher une page"></div>
       <span class="wb-muted">${pagePaths().length} pages</span>${readOnlyEditing() ? '' : `<button type="button" class="wb-btn wb-primary wb-small" data-act="new-page">${ic('plus')}Nouvelle page</button>`}</div>${st.newPage ? newPageHTML() : ''}${sections || '<p class="wb-muted wb-pad">Aucune page ne correspond.</p>'}`;
   }
