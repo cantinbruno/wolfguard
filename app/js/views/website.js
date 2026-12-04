@@ -19,7 +19,7 @@ window.websiteWorkspace = (() => {
   let controller = null, session = 0, pollTimer = null, st = null, saveTimer = 0;
   const fresh = () => ({
     config: null, token: '', setup: false, info: null, pages: null, builds: [], head: null, tree: new Map(), versions: [],
-    cache: new Map(), docs: new Map(), drafts: new Map(), view: 'studio', analysing: false, versionNames: {}, findCase: false, findWord: false, findScope: 'text', findOpen: false, findSkip: new Set(), stats: null, statsLoading: false, clip: '', tokenProblem: false, sel: -1, scrollY: 0, focusText: false, closed: new Set(), find: '', replace: '', newPage: false, device: 'desktop', page: '', panel: 'element', filter: '',
+    cache: new Map(), docs: new Map(), drafts: new Map(), view: 'studio', analysing: false, versionNames: {}, findCase: false, findWord: false, findScope: 'text', findOpen: false, findSkip: new Set(), stats: null, statsLoading: false, clip: '', tokenProblem: false, sel: -1, scrollY: 0, focusText: false, closed: new Set(), pick: 'top:0', find: '', replace: '', newPage: false, device: 'desktop', page: '', panel: 'element', filter: '',
     busy: '', status: '', failure: '', loading: 0, note: '', watchUntil: 0, previewKey: 0, seoLoaded: false, showSource: false
   });
 
@@ -792,16 +792,24 @@ window.websiteWorkspace = (() => {
       paint();
     } catch (error) { st.failure = error.message || 'Image non utilisable.'; paint(); }
   }
+  // 100 minus a capped penalty per kind of problem.
+  const healthScore = report => 100 - Math.min(40, report.broken.length * 10) - Math.min(20, report.noAlt.length * 2) - Math.min(30, report.seo.length * 3) - Math.min(10, report.heavy.length * 3);
   function homeHTML() {
     const report = analysisReady() ? analyse() : null, last = st.versions[0], pending = draftCount();
-    const problems = report ? report.broken.length + report.noAlt.length + report.seo.length + report.heavy.length : 0;
-    const card = (view, icon, value, label, tone) => `<button type="button" class="wb-stat" data-view="${view}" data-tone="${tone || ''}"><span class="wb-pageicon">${ic(icon)}</span><span><strong>${value}</strong><small>${label}</small></span></button>`;
-    return `<div class="wb-home"><section class="wb-hero"><div><h2>${esc(st.pages?.cname || st.config.repo)}</h2><p class="wb-muted">${last ? 'Dernière mise en ligne : ' + esc(ago(last.commit.author?.date)) + ' — ' + esc(last.commit.message.split('\n')[0]) : 'Bienvenue dans la gestion de ton site.'}</p></div>
-      <div class="wb-row">${readOnlyEditing() ? '' : `<button type="button" class="wb-btn wb-primary" data-act="new-page">${ic('plus')}Nouvelle page</button>`}<button type="button" class="wb-btn" data-view="pages">${ic('page')}Modifier une page</button>${pending ? `<button type="button" class="wb-btn wb-primary" data-view="publish">${ic('rocket')}Publier (${pending})</button>` : ''}</div></section>
-      <div class="wb-stats">${card('pages', 'page', pagePaths().length, 'pages')}${card('images', 'image', report ? kb(report.total) : '…', 'd’images', report?.heavy.length ? 'warn' : '')}${card('publish', 'rocket', pending, pending > 1 ? 'modifications en attente' : 'modification en attente', pending ? 'warn' : 'good')}${card('home', 'check', report ? (problems ? problems : 'OK') : '…', report ? (problems ? 'points à corriger' : 'aucun problème') : 'analyse en cours', report ? (problems ? 'warn' : 'good') : '')}</div>
-      ${report ? '' : `<p class="wb-muted" id="websiteAnalysisProgress">Analyse du site en cours…</p>`}
-      <div class="wb-grid2"><section class="wb-card"><header><h3>À faire</h3></header>${report && problems ? `<ul class="wb-todo">${report.broken.length ? `<li><b>${report.broken.length}</b> lien${report.broken.length > 1 ? 's' : ''} cassé${report.broken.length > 1 ? 's' : ''} ${report.broken[0].path.startsWith('includes/') ? '<button type="button" class="wb-btn wb-small" data-open-menu>Corriger</button>' : `<button type="button" class="wb-btn wb-small" data-page="${esc(report.broken[0].path)}">Corriger</button>`}</li>` : ''}${report.noAlt.length ? `<li><b>${report.noAlt.reduce((sum, row) => sum + row.count, 0)}</b> image${report.noAlt.length > 1 ? 's' : ''} sans description <button type="button" class="wb-btn wb-small" data-page-images="${esc(report.noAlt[0].path)}">Compléter</button></li>` : ''}${report.seo.length ? `<li><b>${report.seo.length}</b> page${report.seo.length > 1 ? 's' : ''} à améliorer pour Google <button type="button" class="wb-btn wb-small" data-page-seo="${esc(report.seo[0].path)}">Corriger</button></li>` : ''}${report.heavy.length ? `<li><b>${report.heavy.length}</b> image${report.heavy.length > 1 ? 's' : ''} trop lourde${report.heavy.length > 1 ? 's' : ''} <button type="button" class="wb-btn wb-small" data-view="images">Optimiser</button></li>` : ''}</ul>` : `<p class="wb-muted">${report ? 'Rien à signaler : le site est en bonne santé.' : 'Calcul en cours…'}</p>`}</section>
-      <section class="wb-card"><header><h3>Dernières mises en ligne</h3><button type="button" class="wb-btn wb-small" data-view="versions">Tout voir</button></header><ul class="wb-recent">${st.versions.slice(0, 5).map(version => `<li><strong>${esc(versionName(version))}</strong><small>${esc(ago(version.commit.author?.date))}</small></li>`).join('') || '<li class="wb-muted">Aucune version chargée.</li>'}</ul></section></div>
+    const score = report ? healthScore(report) : null;
+    const tone = score === null ? '' : score >= 85 ? 'good' : score >= 60 ? 'warn' : 'bad';
+    const line = (count, ok, problem, action) => `<li data-tone="${count ? 'warn' : 'good'}">${ic(count ? 'zap' : 'check')}<span>${count ? count + ' ' + problem : ok}</span>${count ? action : ''}</li>`;
+    const button = (attribute, label) => `<button type="button" class="wb-btn wb-small" ${attribute}>${label}</button>`;
+    const checks = !report ? '' : line(report.broken.length, 'Aucun lien cassé', 'lien(s) cassé(s)', report.broken[0]?.path.startsWith('includes/') ? button('data-open-menu', 'Corriger') : button(`data-page="${esc(report.broken[0]?.path)}"`, 'Corriger'))
+      + line(report.noAlt.reduce((sum, row) => sum + row.count, 0), 'Toutes les images sont décrites', 'image(s) sans description', button(`data-page-images="${esc(report.noAlt[0]?.path)}"`, 'Compléter'))
+      + line(report.seo.length, 'Pages prêtes pour Google', 'page(s) à améliorer pour Google', button(`data-page-seo="${esc(report.seo[0]?.path)}"`, 'Corriger'))
+      + line(report.heavy.length, 'Images légères', 'image(s) trop lourde(s)', button('data-view="images"', 'Optimiser'))
+      + line(pending, 'Rien en attente de publication', 'modification(s) en attente', button('data-view="publish"', 'Publier'));
+    return `<div class="wb-home"><section class="wb-hero wb-health" data-tone="${tone}"><div class="wb-ring" style="--score:${score || 0}" role="img" aria-label="Santé du site : ${score ?? 'calcul en cours'} sur 100"><b>${score ?? '…'}</b><small>/100</small></div>
+      <div><h2>${score === null ? (st.config.readOnly ? 'Connecte GitHub pour calculer la note' : 'Analyse en cours…') : score >= 85 ? 'Site en très bonne santé' : score >= 60 ? 'Quelques points à corriger' : 'Le site a besoin d’attention'}</h2><p class="wb-muted">${pagePaths().length} pages${report ? ' · ' + kb(report.total) + ' d’images' : ''}${last ? ' · mis en ligne ' + esc(ago(last.commit.author?.date)) : ''}</p></div>
+      <div class="wb-row">${readOnlyEditing() ? '' : `<button type="button" class="wb-btn wb-primary" data-act="new-page">${ic('plus')}Nouvelle page</button>`}</div></section>
+      ${report ? `<ul class="wb-checks">${checks}</ul>` : st.config.readOnly ? '' : '<p class="wb-muted" id="websiteAnalysisProgress">Analyse du site en cours…</p>'}
+      <section class="wb-card"><header><h3>Dernières mises en ligne</h3><button type="button" class="wb-btn wb-small" data-view="versions">Tout voir</button></header><ul class="wb-recent">${st.versions.slice(0, 5).map(version => `<li><strong>${esc(versionName(version))}</strong><small>${esc(ago(version.commit.author?.date))}</small></li>`).join('') || '<li class="wb-muted">Aucune version chargée.</li>'}</ul></section>
       ${statsCardHTML()}
       <section class="wb-card"><header><h3>Actions</h3></header><div class="wb-actions"><button type="button" class="wb-btn" data-act="open-find">${ic('seo')}Rechercher et remplacer</button><button type="button" class="wb-btn" data-open-menu>${ic('menu')}Menu et pied de page</button>${readOnly() ? '' : `<button type="button" class="wb-btn" data-act="sitemap">${ic('refresh')}Mettre à jour le plan du site</button>`}${readOnlyEditing() ? '' : `<label class="wb-btn">${ic('upload')}Changer le logo<input type="file" accept="image/*" data-identity="logo" hidden></label><label class="wb-btn">${ic('upload')}Changer l’icône de l’onglet<input type="file" accept="image/*" data-identity="icon" hidden></label>`}</div></section></div>`;
   }
@@ -1028,23 +1036,22 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
     return parts.join('');
   }
   function planHTML(doc) {
-    const root = doc.querySelector('main') || doc.body, rows = [];
-    const walk = (node, depth) => {
-      for (const child of node.children) {
-        if (rows.length >= 250 || depth > 5) return;
-        const listed = PLAN_TAGS.has(child.tagName) && child.tagName !== 'DIV';
-        if (listed && !['header', 'footer'].includes(child.id)) {
-          const text = shortText(child.tagName === 'IMG' ? child.getAttribute('alt') || baseName(child.getAttribute('src') || '') : child.textContent, 38);
-          rows.push({el: child, depth, text});
-        }
-        walk(child, depth + (listed ? 1 : 0));
-      }
-    };
-    walk(root, 0);
-    if (!rows.length) return '<p class="wb-muted wb-pad">Aucun bloc détecté sur cette page.</p>';
     const all = allEls(doc);
-    const iconFor = tag => /^H\d$/.test(tag) ? 'type' : ({P: 'menu', UL: 'menu', OL: 'menu', IMG: 'image', FIGURE: 'image', A: 'external', BUTTON: 'zap'})[tag] || 'layers';
-    return `<p class="wb-muted">Clique un bloc pour le sélectionner.</p><ul class="wb-plan">${rows.map(row => { const index = all.indexOf(row.el), tag = row.el.tagName; return `<li style="--depth:${row.depth}"><button type="button" data-sel="${index}" data-block="${/^(SECTION|ARTICLE|ASIDE|MAIN)$/.test(tag)}" aria-current="${index === st.sel}">${ic(iconFor(tag))}<span><b>${esc(kindOf(row.el))}</b><small>${esc(row.text)}</small></span></button></li>`; }).join('')}</ul>`;
+    let count = 0;
+    const walk = (node, depth) => [...node.children].map(child => {
+      if (count >= 250 || depth > 8 || ['header', 'footer'].includes(child.id)) return '';
+      const tag = child.tagName, listed = PLAN_TAGS.has(tag) && tag !== 'DIV';
+      const inner = /^(A|BUTTON|P|IMG|UL|OL|TABLE|HR|H\d)$/.test(tag) ? '' : walk(child, depth + 1);
+      if (!listed) return inner;
+      count += 1;
+      const index = all.indexOf(child), text = shortText(tag === 'IMG' ? child.getAttribute('alt') || baseName(child.getAttribute('src') || '') : child.textContent, 60);
+      const attributes = `data-sel="${index}" aria-current="${index === st.sel}"`;
+      if (inner) return `<div class="wb-zone"><button type="button" ${attributes}>${esc(kindOf(child))}</button>${inner}</div>`;
+      const shape = /^H\d$/.test(tag) ? 'title' : tag === 'IMG' || tag === 'FIGURE' ? 'image' : tag === 'A' || tag === 'BUTTON' ? 'button' : 'text';
+      return `<button type="button" class="wb-shape" data-shape="${shape}" ${attributes} aria-label="${esc(kindOf(child) + ' : ' + text)}">${shape === 'image' ? ic('image') : ''}<span>${esc(text || kindOf(child))}</span></button>`;
+    }).join('');
+    const page = walk(doc.querySelector('main') || doc.body, 0);
+    return page ? `<p class="wb-muted">La page en miniature. Clique une zone pour la modifier.</p><div class="wb-wire">${page}</div>` : '<p class="wb-muted wb-pad">Aucun bloc détecté sur cette page.</p>';
   }
 
   // ----- changes made from the inspector -----
@@ -1326,11 +1333,11 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
     }
     if (st.panel === 'texts') {
       if (!editable.length) return '<p class="wb-muted wb-pad">Aucun texte modifiable détecté.</p>';
-      const nameOf = node => node.tagName.toLowerCase().replace(/^h(\d)$/, 'Titre $1').replace(/^p$/, 'Paragraphe').replace(/^li$/, 'Liste').replace(/^a$/, 'Lien').replace(/^button$/, 'Bouton').replace(/^(span|strong|em|small)$/, 'Texte');
       const all = allEls(doc);
-      return `<p class="wb-muted">Modifie les textes ici ou directement dans l’aperçu.</p>` + editable.map((node, index) => simple(node)
-        ? `<label class="wb-textfield"><small>${esc(nameOf(node))}</small><textarea data-text-field="${index}" rows="${Math.min(6, Math.max(1, Math.ceil(plain(node).length / 38)))}">${esc(plain(node))}</textarea></label>`
-        : `<button type="button" class="wb-textfield" data-sel="${all.indexOf(node)}"><small>${esc(nameOf(node))} · mise en forme</small><span>${esc(plain(node).slice(0, 120))}</span><em>${ic('pencil')}Modifier dans l’aperçu</em></button>`).join('');
+      const styleOf = node => /^H\d$/.test(node.tagName) ? node.tagName.toLowerCase() : /^(A|BUTTON)$/.test(node.tagName) ? 'link' : 'p';
+      return `<p class="wb-muted">La page comme un document : écris directement.</p><div class="wb-paper">` + editable.map((node, index) => simple(node)
+        ? `<textarea data-text-field="${index}" data-style="${styleOf(node)}" rows="${Math.min(8, Math.max(1, Math.ceil(plain(node).length / 34)))}" aria-label="${esc(kindOf(node))}">${esc(plain(node))}</textarea>`
+        : `<button type="button" data-sel="${all.indexOf(node)}" data-style="${styleOf(node)}" title="Texte mis en forme : modifier dans l’aperçu">${esc(plain(node).slice(0, 160))} ${ic('pencil')}</button>`).join('') + '</div>';
     }
     return `<p class="wb-muted wb-pad">Pour les connaisseurs : le code HTML complet de la page.</p><textarea id="websiteSource" class="wb-source" spellcheck="false" wrap="off">${esc(st.drafts.get(st.page)?.text ?? serialize(doc))}</textarea><button type="button" class="wb-btn wb-small" data-act="apply-source">${ic('check')}Appliquer le code</button>`;
   }
@@ -1340,16 +1347,26 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
     if (!header || !footer) return '<p class="wb-muted wb-pad">Chargement du menu…</p>';
     const pageOptions = pagePaths().map(path => '/' + path.replace(/index\.html$/, '')).map(url => `<option value="${esc(url)}"></option>`).join('');
     const row = (a, key, index, total, kindLabel) => `<div class="wb-menurow" data-key="${key}" data-index="${index}"><input data-menu-label value="${esc(a?.textContent.trim() || '')}" aria-label="Texte du lien"><input data-menu-href list="websitePages" value="${esc(a?.getAttribute('href') || '')}" aria-label="Adresse du lien"><div class="wb-rowtools"><button type="button" data-menu-up aria-label="Monter" ${index === 0 ? 'disabled' : ''}>${ic('up')}</button><button type="button" data-menu-down aria-label="Descendre" ${index === total - 1 ? 'disabled' : ''}>${ic('down')}</button><button type="button" data-menu-del aria-label="Supprimer">${ic('trash')}</button></div></div>`;
-    const items = menuModel(header);
-    const menuRows = items.map((item, index) => item.kind === 'link'
-      ? row(item.a, 'top:' + index, index, items.length)
-      : `<div class="wb-menugroup"><div class="wb-menurow" data-key="top:${index}" data-index="${index}"><input data-menu-group value="${esc(item.label)}" aria-label="Nom du sous-menu"><span class="wb-muted">sous-menu</span><div class="wb-rowtools"><button type="button" data-menu-up aria-label="Monter" ${index === 0 ? 'disabled' : ''}>${ic('up')}</button><button type="button" data-menu-down aria-label="Descendre" ${index === items.length - 1 ? 'disabled' : ''}>${ic('down')}</button></div></div>${item.children.map((child, childIndex) => row(child.a, 'sub:' + index + ':' + childIndex, childIndex, item.children.length)).join('')}<button type="button" class="wb-btn wb-small" data-menu-add="sub:${index}">${ic('plus')}Ajouter dans ce sous-menu</button></div>`).join('');
-    const links = [...footer.querySelectorAll('.footer-links a')];
-    const footerRows = links.map((a, index) => row(a, 'foot:' + index, index, links.length)).join('');
+    const items = menuModel(header), links = [...footer.querySelectorAll('.footer-links a')];
+    const chip = (key, text) => `<button type="button" data-pick="${key}" aria-pressed="${st.pick === key}">${esc(text || '(sans nom)')}</button>`;
+    const top = items.map((item, index) => item.kind === 'link' ? chip('top:' + index, item.a?.textContent.trim())
+      : `<div class="wb-navgroup">${chip('top:' + index, item.label)}<div>${item.children.map((child, childIndex) => chip('sub:' + index + ':' + childIndex, child.a?.textContent.trim())).join('')}<button type="button" class="wb-navadd" data-menu-add="sub:${index}" aria-label="Ajouter dans ce sous-menu">${ic('plus')}</button></div></div>`).join('');
+    const add = (where, label) => `<button type="button" class="wb-navadd" data-menu-add="${where}" aria-label="${label}">${ic('plus')}</button>`;
+    const [kind, a, b] = st.pick.split(':');
+    const item = kind === 'top' ? items[a] : kind === 'sub' ? items[a]?.children?.[b] : null;
+    const link = kind === 'foot' ? links[a] : item?.a, isGroup = item?.kind === 'group';
+    const index = Number(kind === 'sub' ? b : a), total = kind === 'foot' ? links.length : kind === 'sub' ? items[a]?.children?.length : items.length;
+    const tool = (attribute, icon, label, disabled) => `<button type="button" class="wb-btn wb-small" ${attribute} ${disabled ? 'disabled' : ''}>${ic(icon)}${label}</button>`;
+    const editor = !link && !isGroup ? '<p class="wb-muted">Clique un lien ci-dessus pour le modifier.</p>' : `<div class="wb-menurow" data-key="${st.pick}">
+      <label><small>${isGroup ? 'Nom du sous-menu' : 'Texte'}</small><input ${isGroup ? 'data-menu-group' : 'data-menu-label'} value="${esc(isGroup ? item.label : link.textContent.trim())}"></label>
+      ${isGroup ? '' : `<label><small>Mène vers</small><input data-menu-href list="websitePages" value="${esc(link.getAttribute('href') || '')}"></label>`}
+      <div class="wb-row">${tool('data-menu-up', 'up', 'Avant', index === 0)}${tool('data-menu-down', 'down', 'Après', index === total - 1)}${isGroup ? '' : tool('data-menu-del', 'trash', 'Supprimer')}</div></div>`;
     const copy = footer.querySelector('.footer-copy')?.textContent.trim() || '';
-    return `<datalist id="websitePages">${pageOptions}</datalist><div class="wb-grid2"><section class="wb-card"><header><h3>Menu du haut</h3></header><div class="wb-menulist">${menuRows}</div><button type="button" class="wb-btn wb-small" data-menu-add="top">${ic('plus')}Ajouter un lien</button></section>
-      <section class="wb-card"><header><h3>Bas de page</h3></header><div class="wb-menulist">${footerRows}</div><button type="button" class="wb-btn wb-small" data-menu-add="foot">${ic('plus')}Ajouter un lien</button>
-      <label class="wb-fieldblock"><small>Texte de copyright</small><input id="websiteCopy" value="${esc(copy)}"></label></section></div>`;
+    return `<datalist id="websitePages">${pageOptions}</datalist><div class="wb-menuview">
+      <small class="wb-muted">Menu du haut</small><div class="wb-navmock">${top}${add('top', 'Ajouter un lien en haut')}</div>
+      <small class="wb-muted">Bas de page</small><div class="wb-navmock">${links.map((entry, i) => chip('foot:' + i, entry.textContent.trim())).join('')}${add('foot', 'Ajouter un lien en bas')}</div>
+      ${editor}
+      <label class="wb-fieldblock"><small>Texte de copyright</small><input id="websiteCopy" value="${esc(copy)}"></label></div>`;
   }
 
   function imagesHTML() {
@@ -1506,6 +1523,7 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
       if (data.rename) { renameVersion(data.rename); return; }
       if (data.restore) { restoreVersion(data.restore, data.when); return; }
       if ('menuUp' in data || 'menuDown' in data || 'menuDel' in data) { await menuAction(target, 'menuUp' in data ? 'up' : 'menuDown' in data ? 'down' : 'del'); return; }
+      if (data.pick) { st.pick = data.pick; repaintMenu(); return; }
       if (data.menuAdd) { await menuAdd(data.menuAdd); return; }
       const act = data.act;
       if (act === 'open-find' || act === 'close-find') { st.findOpen = act === 'open-find'; st.view = 'pages'; paint(); $('#websiteFind')?.focus(); return; }
@@ -1614,7 +1632,7 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
     };
     const node = locate();
     if (!node) return;
-    if (action === 'del') node.remove();
+    if (action === 'del') { node.remove(); st.pick = ''; }
     else if (action === 'up' && node.previousElementSibling && !(key.startsWith('foot') && node.previousElementSibling.tagName === 'SPAN' && !node.previousElementSibling.previousElementSibling)) {
       const previous = key.startsWith('foot') ? node.previousElementSibling?.previousElementSibling : node.previousElementSibling;
       if (previous) previous.before(node);
@@ -1624,7 +1642,12 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
     }
     if (key.startsWith('foot')) rebuildFooterSeparators(footer);
     saveShared(key.startsWith('foot') ? 'footer.html' : 'header.html');
-    paintKeep();
+    // The selection follows the link that moved.
+    if (action !== 'del') {
+      const [kind, a] = key.split(':'), list = kind === 'foot' ? [...footer.querySelectorAll('.footer-links a')] : (kind === 'sub' ? menuModel(header)[Number(a)].children : menuModel(header)).map(entry => entry.el);
+      st.pick = (kind === 'sub' ? 'sub:' + a : kind) + ':' + list.indexOf(node);
+    }
+    repaintMenu();
   }
   function rebuildFooterSeparators(footer) {
     const box = footer.querySelector('.footer-links');
@@ -1636,14 +1659,16 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
   async function menuAdd(where) {
     const header = st.docs.get('includes/header.html'), footer = st.docs.get('includes/footer.html');
     const link = doc => { const a = doc.createElement('a'); a.setAttribute('href', '/'); a.textContent = 'Nouveau lien'; return a; };
-    if (where === 'foot') { footer.querySelector('.footer-links')?.append(link(footer)); rebuildFooterSeparators(footer); saveShared('footer.html'); }
-    else if (where === 'top') { const li = header.createElement('li'); li.append(link(header)); header.querySelector('ul.menu')?.append(li); saveShared('header.html'); }
-    else if (where.startsWith('sub:')) { const group = menuModel(header)[Number(where.split(':')[1])]; const li = header.createElement('li'); li.append(link(header)); group?.el.querySelector('ul')?.append(li); saveShared('header.html'); }
-    paintKeep();
+    if (where === 'foot') { footer.querySelector('.footer-links')?.append(link(footer)); rebuildFooterSeparators(footer); saveShared('footer.html'); st.pick = 'foot:' + (footer.querySelectorAll('.footer-links a').length - 1); }
+    else if (where === 'top') { const li = header.createElement('li'); li.append(link(header)); header.querySelector('ul.menu')?.append(li); saveShared('header.html'); st.pick = 'top:' + (menuModel(header).length - 1); }
+    else if (where.startsWith('sub:')) { const group = menuModel(header)[Number(where.split(':')[1])]; const li = header.createElement('li'); li.append(link(header)); group?.el.querySelector('ul')?.append(li); saveShared('header.html'); if (group) st.pick = where + ':' + group.children.length; }
+    repaintMenu();
   }
+  function repaintMenu() { if (st.view === 'studio') refreshPanel(true); else paintKeep(); }
   function menuEdit(field) {
     if (field.id === 'websiteCopy') { const footer = st.docs.get('includes/footer.html'), copy = footer?.querySelector('.footer-copy'); if (copy) { copy.textContent = field.value; saveShared('footer.html'); } return; }
-    const row = field.closest('.wb-menurow'), key = row.dataset.key, [kind, a, b] = key.split(':'), header = st.docs.get('includes/header.html'), footer = st.docs.get('includes/footer.html');
+    const row = field.closest('.wb-menurow'), key = row.dataset.key, chip = document.querySelector('[data-pick="' + key + '"]'), [kind, a, b] = key.split(':'), header = st.docs.get('includes/header.html'), footer = st.docs.get('includes/footer.html');
+    if (chip && field.dataset.menuHref === undefined) chip.textContent = field.value || '(sans nom)';
     if (field.dataset.menuGroup !== undefined) { const group = menuModel(header)[Number(a)]; group?.el.querySelector('summary') && (group.el.querySelector('summary').textContent = field.value); saveShared('header.html'); return; }
     const node = kind === 'top' ? menuModel(header)[Number(a)]?.a : kind === 'sub' ? menuModel(header)[Number(a)]?.children[Number(b)]?.a : [...footer.querySelectorAll('.footer-links a')][Number(a)];
     if (!node) return;

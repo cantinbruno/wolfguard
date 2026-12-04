@@ -49,6 +49,7 @@ const suites={
     ['python','fleet_groups_test.py'],
     ['python','report_workspace_test.py'],
     ['python','lazy_views_test.py'],
+    ['python','website_views_test.py'],
     ['python','motion_test.py']
   ],
   'security': [
