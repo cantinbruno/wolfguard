@@ -19,7 +19,7 @@ window.websiteWorkspace = (() => {
   let controller = null, session = 0, pollTimer = null, st = null, saveTimer = 0;
   const fresh = () => ({
     config: null, token: '', setup: false, info: null, pages: null, builds: [], head: null, tree: new Map(), versions: [],
-    cache: new Map(), docs: new Map(), drafts: new Map(), view: 'studio', analysing: false, versionNames: {}, findCase: false, findWord: false, findScope: 'text', findOpen: false, findSkip: new Set(), stats: null, statsLoading: false, clip: '', tokenProblem: false, sel: -1, scrollY: 0, focusText: false, closed: new Set(['Alignement', 'Ajouter après', 'Ajouter à la fin de la page', 'Images de la page', 'Code HTML']), find: '', replace: '', newPage: false, device: 'desktop', page: '', panel: 'element', filter: '',
+    cache: new Map(), docs: new Map(), drafts: new Map(), view: 'studio', analysing: false, versionNames: {}, findCase: false, findWord: false, findScope: 'text', findOpen: false, findSkip: new Set(), stats: null, statsLoading: false, clip: '', tokenProblem: false, sel: -1, scrollY: 0, focusText: false, closed: new Set(), find: '', replace: '', newPage: false, device: 'desktop', page: '', panel: 'element', filter: '',
     busy: '', status: '', failure: '', loading: 0, note: '', watchUntil: 0, previewKey: 0, seoLoaded: false, showSource: false
   });
 
@@ -346,21 +346,6 @@ window.websiteWorkspace = (() => {
     source.innerHTML = escapeHtml(value).replace(/\n/g, '<br>');
     postFrame({wgText: index, html: source.innerHTML});
     scheduleCommit(st.page);
-  }
-  async function setPageImage(index, file) {
-    const doc = await pageDoc(st.page), image = [...doc.body.querySelectorAll('img')][index];
-    if (!image || !file) return;
-    try {
-      st.busy = 'Préparation de l’image…'; paintPanelOnly();
-      const {base64, size} = await prepareImage(file, {max: 1600});
-      const path = uniquePath('img/' + baseName(file.name).replace(/\.[^.]+$/, '').replace(/[^\w-]+/g, '-').toLowerCase() + '.webp');
-      setDraft(path, {kind: 'binary', base64, size}, '');
-      image.setAttribute('src', '/' + path);
-      commitDoc(st.page);
-      st.busy = '';
-      st.status = 'Image optimisée automatiquement (' + lastImageNote + '). Pense à publier.';
-      paint();
-    } catch (error) { st.busy = ''; st.failure = error.message; paint(); }
   }
   function uniquePath(path) {
     let candidate = path, count = 2;
@@ -810,16 +795,15 @@ window.websiteWorkspace = (() => {
   function homeHTML() {
     const report = analysisReady() ? analyse() : null, last = st.versions[0], pending = draftCount();
     const problems = report ? report.broken.length + report.noAlt.length + report.seo.length + report.heavy.length : 0;
-    const card = (view, icon, value, label, tone) => `<button type="button" class="wb-stat" data-view="${view}" data-tone="${tone || ''}"><span class="wb-pageicon">${ic(icon)}</span><strong>${value}</strong><small>${label}</small></button>`;
+    const card = (view, icon, value, label, tone) => `<button type="button" class="wb-stat" data-view="${view}" data-tone="${tone || ''}"><span class="wb-pageicon">${ic(icon)}</span><span><strong>${value}</strong><small>${label}</small></span></button>`;
     return `<div class="wb-home"><section class="wb-hero"><div><h2>${esc(st.pages?.cname || st.config.repo)}</h2><p class="wb-muted">${last ? 'Dernière mise en ligne : ' + esc(ago(last.commit.author?.date)) + ' — ' + esc(last.commit.message.split('\n')[0]) : 'Bienvenue dans la gestion de ton site.'}</p></div>
-      <div class="wb-row">${readOnlyEditing() ? '' : `<button type="button" class="wb-btn wb-primary" data-act="new-page">${ic('plus')}Nouvelle page</button>`}<button type="button" class="wb-btn" data-view="studio">${ic('eye')}Aperçu et modification</button><button type="button" class="wb-btn" data-view="pages">${ic('page')}Modifier une page</button>${pending ? `<button type="button" class="wb-btn wb-primary" data-view="publish">${ic('rocket')}Publier (${pending})</button>` : ''}</div></section>
+      <div class="wb-row">${readOnlyEditing() ? '' : `<button type="button" class="wb-btn wb-primary" data-act="new-page">${ic('plus')}Nouvelle page</button>`}<button type="button" class="wb-btn" data-view="pages">${ic('page')}Modifier une page</button>${pending ? `<button type="button" class="wb-btn wb-primary" data-view="publish">${ic('rocket')}Publier (${pending})</button>` : ''}</div></section>
       <div class="wb-stats">${card('pages', 'page', pagePaths().length, 'pages')}${card('images', 'image', report ? kb(report.total) : '…', 'd’images', report?.heavy.length ? 'warn' : '')}${card('publish', 'rocket', pending, pending > 1 ? 'modifications en attente' : 'modification en attente', pending ? 'warn' : 'good')}${card('home', 'check', report ? (problems ? problems : 'OK') : '…', report ? (problems ? 'points à corriger' : 'aucun problème') : 'analyse en cours', report ? (problems ? 'warn' : 'good') : '')}</div>
       ${report ? '' : `<p class="wb-muted" id="websiteAnalysisProgress">Analyse du site en cours…</p>`}
       <div class="wb-grid2"><section class="wb-card"><header><h3>À faire</h3></header>${report && problems ? `<ul class="wb-todo">${report.broken.length ? `<li><b>${report.broken.length}</b> lien${report.broken.length > 1 ? 's' : ''} cassé${report.broken.length > 1 ? 's' : ''} ${report.broken[0].path.startsWith('includes/') ? '<button type="button" class="wb-btn wb-small" data-open-menu>Corriger</button>' : `<button type="button" class="wb-btn wb-small" data-page="${esc(report.broken[0].path)}">Corriger</button>`}</li>` : ''}${report.noAlt.length ? `<li><b>${report.noAlt.reduce((sum, row) => sum + row.count, 0)}</b> image${report.noAlt.length > 1 ? 's' : ''} sans description <button type="button" class="wb-btn wb-small" data-page-images="${esc(report.noAlt[0].path)}">Compléter</button></li>` : ''}${report.seo.length ? `<li><b>${report.seo.length}</b> page${report.seo.length > 1 ? 's' : ''} à améliorer pour Google <button type="button" class="wb-btn wb-small" data-page-seo="${esc(report.seo[0].path)}">Corriger</button></li>` : ''}${report.heavy.length ? `<li><b>${report.heavy.length}</b> image${report.heavy.length > 1 ? 's' : ''} trop lourde${report.heavy.length > 1 ? 's' : ''} <button type="button" class="wb-btn wb-small" data-view="images">Optimiser</button></li>` : ''}</ul>` : `<p class="wb-muted">${report ? 'Rien à signaler : le site est en bonne santé.' : 'Calcul en cours…'}</p>`}</section>
       <section class="wb-card"><header><h3>Dernières mises en ligne</h3><button type="button" class="wb-btn wb-small" data-view="versions">Tout voir</button></header><ul class="wb-recent">${st.versions.slice(0, 5).map(version => `<li><strong>${esc(versionName(version))}</strong><small>${esc(ago(version.commit.author?.date))}</small></li>`).join('') || '<li class="wb-muted">Aucune version chargée.</li>'}</ul></section></div>
       ${statsCardHTML()}
-      ${readOnlyEditing() ? '' : `<section class="wb-card"><header><h3>Identité du site</h3></header><div class="wb-row"><label class="wb-btn">${ic('upload')}Changer le logo<input type="file" accept="image/*" data-identity="logo" hidden></label><label class="wb-btn">${ic('upload')}Changer l’icône de l’onglet<input type="file" accept="image/*" data-identity="icon" hidden></label></div><p class="wb-muted">Le fichier actuel est remplacé : toutes les pages l’utilisent tout de suite après publication. L’icône est recadrée au carré.</p></section>`}
-      <section class="wb-card"><header><h3>Outils</h3></header><div class="wb-row"><button type="button" class="wb-btn" data-act="open-find">${ic('seo')}Rechercher et remplacer partout</button><button type="button" class="wb-btn" data-open-menu>${ic('menu')}Menu et pied de page</button>${readOnly() ? '' : `<button type="button" class="wb-btn" data-act="sitemap">${ic('refresh')}Mettre à jour le plan du site</button>`}</div></section></div>`;
+      <section class="wb-card"><header><h3>Actions</h3></header><div class="wb-actions"><button type="button" class="wb-btn" data-act="open-find">${ic('seo')}Rechercher et remplacer</button><button type="button" class="wb-btn" data-open-menu>${ic('menu')}Menu et pied de page</button>${readOnly() ? '' : `<button type="button" class="wb-btn" data-act="sitemap">${ic('refresh')}Mettre à jour le plan du site</button>`}${readOnlyEditing() ? '' : `<label class="wb-btn">${ic('upload')}Changer le logo<input type="file" accept="image/*" data-identity="logo" hidden></label><label class="wb-btn">${ic('upload')}Changer l’icône de l’onglet<input type="file" accept="image/*" data-identity="icon" hidden></label>`}</div></section></div>`;
   }
 
   // ---------- studio: the live site and an inspector, on one screen ----------
@@ -986,23 +970,10 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
       return '<p class="wb-muted">Le menu et le pied de page sont les mêmes sur toutes les pages. Clique dessus dans l’aperçu pour les retrouver ici.</p>' + menuHTML();
     }
     if (st.panel === 'texts') return panelHTML(doc);
-    // "Page": search-engine settings, then this page's images and its HTML in collapsible cards.
+    // "Page": search-engine settings, then then its HTML.
     const part = name => { const keep = st.panel; st.panel = name; const html = panelHTML(doc); st.panel = keep; return html; };
     st.panel = 'settings';
-    return part('settings') + '<div class="wb-insp-section"><h4>Images de la page</h4>' + part('images') + '</div><div class="wb-insp-section"><h4>Code HTML</h4>' + part('code') + '</div>';
-  }
-  function foldSections(host) {
-    for (const section of [...host.querySelectorAll('.wb-insp-section')]) {
-      const title = section.querySelector(':scope > h4');
-      if (!title) continue;
-      const name = title.textContent, details = document.createElement('details'), summary = document.createElement('summary'), body = document.createElement('div');
-      details.className = 'wb-insp-section'; details.dataset.sec = name; details.open = !st.closed.has(name);
-      summary.textContent = name; body.className = 'wb-secbody';
-      title.remove();
-      while (section.firstChild) body.append(section.firstChild);
-      details.append(summary, body);
-      section.replaceWith(details);
-    }
+    return part('settings') + '<div class="wb-insp-section"><h4>Code HTML</h4>' + part('code') + '</div>';
   }
   function refreshPanel(force = false) {
     const host = $('#websitePanel');
@@ -1011,7 +982,6 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
     if (!force && host.contains(active) && ['TEXTAREA', 'INPUT', 'SELECT'].includes(active.tagName)) return;
     const scroll = host.scrollTop;
     host.innerHTML = inspectorBody();
-    foldSections(host);
     host.scrollTop = scroll;
     for (const button of document.querySelectorAll('[data-panel]')) button.setAttribute('aria-pressed', String(button.dataset.panel === st.panel));
     loadPageThumbs();
@@ -1062,17 +1032,19 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
     const walk = (node, depth) => {
       for (const child of node.children) {
         if (rows.length >= 250 || depth > 5) return;
-        if (PLAN_TAGS.has(child.tagName) && !['header', 'footer'].includes(child.id)) {
+        const listed = PLAN_TAGS.has(child.tagName) && child.tagName !== 'DIV';
+        if (listed && !['header', 'footer'].includes(child.id)) {
           const text = shortText(child.tagName === 'IMG' ? child.getAttribute('alt') || baseName(child.getAttribute('src') || '') : child.textContent, 38);
           rows.push({el: child, depth, text});
         }
-        walk(child, depth + (PLAN_TAGS.has(child.tagName) ? 1 : 0));
+        walk(child, depth + (listed ? 1 : 0));
       }
     };
     walk(root, 0);
     if (!rows.length) return '<p class="wb-muted wb-pad">Aucun bloc détecté sur cette page.</p>';
     const all = allEls(doc);
-    return `<p class="wb-muted wb-pad">Tous les blocs de la page : clique pour en sélectionner un.</p><ul class="wb-plan">${rows.map(row => { const index = all.indexOf(row.el); return `<li><button type="button" data-sel="${index}" aria-current="${index === st.sel}" style="padding-left:${10 + row.depth * 14}px"><b>${esc(kindOf(row.el))}</b><span>${esc(row.text)}</span></button></li>`; }).join('')}</ul>`;
+    const iconFor = tag => /^H\d$/.test(tag) ? 'type' : ({P: 'menu', UL: 'menu', OL: 'menu', IMG: 'image', FIGURE: 'image', A: 'external', BUTTON: 'zap'})[tag] || 'layers';
+    return `<p class="wb-muted">Clique un bloc pour le sélectionner.</p><ul class="wb-plan">${rows.map(row => { const index = all.indexOf(row.el), tag = row.el.tagName; return `<li style="--depth:${row.depth}"><button type="button" data-sel="${index}" data-block="${/^(SECTION|ARTICLE|ASIDE|MAIN)$/.test(tag)}" aria-current="${index === st.sel}">${ic(iconFor(tag))}<span><b>${esc(kindOf(row.el))}</b><small>${esc(row.text)}</small></span></button></li>`; }).join('')}</ul>`;
   }
 
   // ----- changes made from the inspector -----
@@ -1354,16 +1326,11 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
     }
     if (st.panel === 'texts') {
       if (!editable.length) return '<p class="wb-muted wb-pad">Aucun texte modifiable détecté.</p>';
-      return `<p class="wb-muted wb-pad">Modifie ici tous les textes de la page, ou directement dans l’aperçu.</p>` + editable.map((node, index) => simple(node)
-        ? `<label class="wb-textfield"><small>${esc(node.tagName.toLowerCase().replace(/^h(\d)$/, 'Titre $1').replace(/^p$/, 'Paragraphe').replace(/^li$/, 'Liste').replace(/^a$/, 'Lien').replace(/^button$/, 'Bouton'))}</small><textarea data-text-field="${index}" rows="${Math.min(6, Math.max(1, Math.ceil(plain(node).length / 38)))}">${esc(plain(node))}</textarea></label>`
-        : `<div class="wb-textfield"><small>${esc(node.tagName.toLowerCase())} (mise en forme)</small><p class="wb-muted">${esc(plain(node).slice(0, 120))} — à modifier dans l’aperçu.</p></div>`).join('');
-    }
-    if (st.panel === 'images') {
-      const images = [...doc.body.querySelectorAll('img')];
-      if (!images.length) return '<p class="wb-muted wb-pad">Cette page n’a pas d’image.</p>';
-      return images.map((image, index) => `<div class="wb-imgrow"><div class="wb-imgthumb" data-thumb="${esc(image.getAttribute('src') || '')}">${ic('image')}</div><div class="wb-imgcopy"><strong>${esc(baseName(image.getAttribute('src') || '(sans nom)'))}</strong>
-        <label><small>Texte alternatif (accessibilité et Google)</small><input data-alt="${index}" value="${esc(image.getAttribute('alt') || '')}"></label>
-        <label class="wb-btn wb-small">${ic('upload')}Remplacer<input type="file" accept="image/*" data-replace="${index}" hidden></label></div></div>`).join('');
+      const nameOf = node => node.tagName.toLowerCase().replace(/^h(\d)$/, 'Titre $1').replace(/^p$/, 'Paragraphe').replace(/^li$/, 'Liste').replace(/^a$/, 'Lien').replace(/^button$/, 'Bouton').replace(/^(span|strong|em|small)$/, 'Texte');
+      const all = allEls(doc);
+      return `<p class="wb-muted">Modifie les textes ici ou directement dans l’aperçu.</p>` + editable.map((node, index) => simple(node)
+        ? `<label class="wb-textfield"><small>${esc(nameOf(node))}</small><textarea data-text-field="${index}" rows="${Math.min(6, Math.max(1, Math.ceil(plain(node).length / 38)))}">${esc(plain(node))}</textarea></label>`
+        : `<button type="button" class="wb-textfield" data-sel="${all.indexOf(node)}"><small>${esc(nameOf(node))} · mise en forme</small><span>${esc(plain(node).slice(0, 120))}</span><em>${ic('pencil')}Modifier dans l’aperçu</em></button>`).join('');
     }
     return `<p class="wb-muted wb-pad">Pour les connaisseurs : le code HTML complet de la page.</p><textarea id="websiteSource" class="wb-source" spellcheck="false" wrap="off">${esc(st.drafts.get(st.page)?.text ?? serialize(doc))}</textarea><button type="button" class="wb-btn wb-small" data-act="apply-source">${ic('check')}Appliquer le code</button>`;
   }
@@ -1528,7 +1495,7 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
       if (data.device) { st.device = data.device; const pane = $('.wb-previewpane'); if (pane) pane.dataset.device = data.device; for (const button of document.querySelectorAll('[data-device]')) button.setAttribute('aria-pressed', String(button.dataset.device === data.device)); return; }
       if (data.openMenu !== undefined) { st.view = 'studio'; st.panel = 'menu'; st.sel = -1; paint(); return; }
       if (data.pageSeo) { st.page = data.pageSeo; st.view = 'studio'; st.panel = 'settings'; st.sel = -1; paint(); return; }
-      if (data.pageImages) { st.page = data.pageImages; st.view = 'studio'; st.panel = 'settings'; st.closed.delete('Images de la page'); st.sel = -1; paint(); return; }
+      if (data.pageImages) { st.page = data.pageImages; st.view = 'studio'; st.panel = 'element'; const doc = st.docs.get(st.page), image = doc?.body.querySelector('img:not([alt]), img[alt=""]'); st.sel = image ? allEls(doc).indexOf(image) : -1; paint(); return; }
       if (data.show) { attachThumb(target.closest('[data-load]'), data.show); return; }
       if (data.optimize) { optimizeImage(data.optimize); return; }
       if (data.deleteImage) {
@@ -1586,7 +1553,6 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
       if (field.dataset.selHref !== undefined) { setHref(field.value); return; }
       if (field.dataset.selAlt !== undefined) { const el = selEl(); if (el && !readOnlyEditing()) { el.setAttribute('alt', field.value); scheduleCommit(st.page); } return; }
       if (field.dataset.textField !== undefined) { editText(Number(field.dataset.textField), field.value); return; }
-      if (field.dataset.alt !== undefined) { altText(Number(field.dataset.alt), field.value); return; }
       if (field.closest('.wb-menurow') || id === 'websiteCopy') menuEdit(field);
     });
     root.addEventListener('change', event => {
@@ -1607,8 +1573,7 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
       if (field.dataset.selBlank !== undefined) { setHref(undefined, field.checked); return; }
       if (field.dataset.selReplace !== undefined) { replaceSelImage(field.files[0]); return; }
       if (field.dataset.insertImage !== undefined) { insertImageBlock(field.files[0]); return; }
-      if (field.dataset.replace !== undefined) setPageImage(Number(field.dataset.replace), field.files[0]);
-      else if (field.id === 'websiteNewImage' && field.files[0]) addImage(field.files[0]);
+      if (field.id === 'websiteNewImage' && field.files[0]) addImage(field.files[0]);
       else if (field.id === 'websiteIndex') pageSettings();
     });
     root.addEventListener('submit', event => {
@@ -1629,7 +1594,6 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
     const head = document.querySelector('.wb-edittitle strong'); if (head) head.textContent = title || baseName(st.page);
     scheduleCommit(st.page);
   }
-  async function altText(index, value) { const doc = await pageDoc(st.page), image = [...doc.body.querySelectorAll('img')][index]; if (image) { image.setAttribute('alt', value); scheduleCommit(st.page); } }
   async function addImage(file) {
     try {
       st.busy = 'Préparation de l’image…'; paint();
