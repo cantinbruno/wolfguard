@@ -19,7 +19,7 @@ window.websiteWorkspace = (() => {
   let controller = null, session = 0, pollTimer = null, st = null, saveTimer = 0;
   const fresh = () => ({
     config: null, token: '', setup: false, info: null, pages: null, builds: [], head: null, tree: new Map(), versions: [],
-    cache: new Map(), docs: new Map(), drafts: new Map(), view: 'studio', analysing: false, versionNames: {}, findCase: false, findWord: false, findScope: 'text', findOpen: false, findSkip: new Set(), stats: null, statsLoading: false, clip: '', tokenProblem: false, sel: -1, scrollY: 0, focusText: false, closed: new Set(), pick: 'top:0', find: '', replace: '', newPage: false, device: 'desktop', page: '', panel: 'element', filter: '',
+    cache: new Map(), docs: new Map(), drafts: new Map(), view: 'studio', analysing: false, versionNames: {}, findCase: false, findWord: false, findScope: 'text', findOpen: false, findSkip: new Set(), stats: null, statsLoading: false, clip: '', tokenProblem: false, sel: -1, scrollY: 0, focusText: false, closed: new Set(), pick: 'top:0', textTab: 0, find: '', replace: '', newPage: false, device: 'desktop', page: '', panel: 'element', filter: '',
     busy: '', status: '', failure: '', loading: 0, note: '', watchUntil: 0, previewKey: 0, seoLoaded: false, showSource: false
   });
 
@@ -1034,25 +1034,45 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
     parts.push(paletteHTML('Ajouter après'));
     return parts.join('');
   }
-  function planHTML(doc) {
-    const all = allEls(doc), root = doc.querySelector('main') || doc.body;
-    const LEAF = 'h1,h2,h3,h4,h5,h6,p,a,button,img,ul,ol,table,hr,blockquote';
-    // Text nodes are joined with a space so that a title split over two lines does not glue its words.
-    const words = node => { const walker = doc.createTreeWalker(node, 4), parts = []; while (walker.nextNode()) parts.push(walker.currentNode.nodeValue); return parts.join(' ').replace(/\s+/g, ' ').trim(); };
-    // One group per innermost section or article, in page order.
+  // Text nodes are joined with a space so that a title split over two lines does not glue its words.
+  const words = node => { const walker = node.ownerDocument.createTreeWalker(node, 4), parts = []; while (walker.nextNode()) parts.push(walker.currentNode.nodeValue); return parts.join(' ').replace(/\s+/g, ' ').trim(); };
+  // One group per innermost section or article, in page order.
+  function blocksIn(nodes) {
     const groups = [];
-    const leaves = [...root.querySelectorAll(LEAF)].filter(node => !node.parentElement.closest(LEAF) && !node.closest('#header,#footer')).slice(0, 250);
-    for (const node of leaves) {
+    for (const node of nodes) {
       const box = node.parentElement.closest('section,article,aside,form');
       if (!groups.length || groups.at(-1).box !== box) groups.push({box, nodes: []});
       groups.at(-1).nodes.push(node);
     }
+    return groups;
+  }
+  function blockTitle(group, number, max) {
+    const heading = group.nodes.find(node => /^H\d$/.test(node.tagName));
+    return shortText(heading ? words(heading) : 'Bloc ' + (number + 1), max);
+  }
+  function textsHTML(doc) {
+    const all = allEls(doc), main = doc.querySelector('main') || doc.body;
+    // Menu and footer have their own tab; blank texts and formatting inside an already listed text are left out.
+    const nodes = editable.filter(node => main.contains(node) && !node.closest('#header,#footer,nav') && words(node)
+      && !(/^(SPAN|STRONG|EM|SMALL)$/.test(node.tagName) && editable.some(other => other !== node && other.contains(node))));
+    if (!nodes.length) return '<p class="wb-muted wb-pad">Aucun texte modifiable détecté.</p>';
+    const groups = blocksIn(nodes), current = Math.min(st.textTab, groups.length - 1);
+    const label = node => /^H\d$/.test(node.tagName) ? 'Titre' : node.tagName === 'A' ? 'Lien' : node.tagName === 'BUTTON' ? 'Bouton' : node.tagName === 'LI' ? 'Liste' : 'Texte';
+    const tabs = groups.length < 2 ? '' : `<div class="wb-tabs" role="tablist">${groups.map((group, number) => `<button type="button" role="tab" data-text-tab="${number}" aria-selected="${number === current}">${esc(blockTitle(group, number, 22))}</button>`).join('')}</div>`;
+    return tabs + groups[current].nodes.map(node => simple(node)
+      ? `<label class="wb-textfield"><small>${label(node)}</small><textarea data-text-field="${editable.indexOf(node)}" rows="${Math.min(8, Math.max(1, Math.ceil(plain(node).length / 36)))}">${esc(plain(node))}</textarea></label>`
+      : `<div class="wb-textfield"><small>${label(node)}</small><button type="button" data-sel="${all.indexOf(node)}" title="Texte mis en forme : modifier dans l’aperçu"><span>${esc(words(node))}</span>${ic('pencil')}</button></div>`).join('');
+  }
+  function planHTML(doc) {
+    const all = allEls(doc), root = doc.querySelector('main') || doc.body;
+    const LEAF = 'h1,h2,h3,h4,h5,h6,p,a,button,img,ul,ol,table,hr,blockquote';
+    const leaves = [...root.querySelectorAll(LEAF)].filter(node => !node.parentElement.closest(LEAF) && !node.closest('#header,#footer')).slice(0, 250);
+    const groups = blocksIn(leaves);
     if (!groups.length) return '<p class="wb-muted wb-pad">Aucun bloc détecté sur cette page.</p>';
     const label = tag => /^H\d$/.test(tag) ? 'Titre' : ({P: 'Texte', A: 'Lien', BUTTON: 'Bouton', IMG: 'Image', UL: 'Liste', OL: 'Liste', TABLE: 'Tableau', HR: 'Ligne', BLOCKQUOTE: 'Citation'})[tag];
     const entry = (el, inner) => `data-sel="${all.indexOf(el)}" aria-current="${all.indexOf(el) === st.sel}">${inner}`;
     return `<div class="wb-outline">${groups.map((group, number) => {
-      const heading = group.nodes.find(node => /^H\d$/.test(node.tagName));
-      const title = esc(shortText(heading ? words(heading) : 'Bloc ' + (number + 1), 48));
+      const title = esc(blockTitle(group, number, 48));
       return `<section>${group.box ? `<button type="button" class="wb-outhead" ${entry(group.box, title)}</button>` : `<h4>${title}</h4>`}<ul>${group.nodes.map(node => `<li><button type="button" ${entry(node, `<small>${label(node.tagName)}</small><span>${esc(shortText(node.tagName === 'IMG' ? node.getAttribute('alt') || baseName(node.getAttribute('src') || '') : words(node), 60))}</span>`)}</button></li>`).join('')}</ul></section>`;
     }).join('')}</div>`;
   }
@@ -1334,14 +1354,7 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
         <div class="wb-sep"></div><form id="websiteDuplicate" class="wb-inline"><input id="websiteDuplicateName" placeholder="nom-de-la-nouvelle-page" aria-label="Nom de la nouvelle page"><button type="submit" class="wb-btn wb-small">${ic('copy')}Dupliquer cette page</button></form>
         <button type="button" class="wb-btn wb-small wb-danger" data-act="delete-page">${ic('trash')}Supprimer cette page</button>`;
     }
-    if (st.panel === 'texts') {
-      if (!editable.length) return '<p class="wb-muted wb-pad">Aucun texte modifiable détecté.</p>';
-      const all = allEls(doc);
-      const styleOf = node => /^H\d$/.test(node.tagName) ? node.tagName.toLowerCase() : /^(A|BUTTON)$/.test(node.tagName) ? 'link' : 'p';
-      return `<p class="wb-muted">La page comme un document : écris directement.</p><div class="wb-paper">` + editable.map((node, index) => simple(node)
-        ? `<textarea data-text-field="${index}" data-style="${styleOf(node)}" rows="${Math.min(8, Math.max(1, Math.ceil(plain(node).length / 34)))}" aria-label="${esc(kindOf(node))}">${esc(plain(node))}</textarea>`
-        : `<button type="button" data-sel="${all.indexOf(node)}" data-style="${styleOf(node)}" title="Texte mis en forme : modifier dans l’aperçu">${esc(plain(node).slice(0, 160))} ${ic('pencil')}</button>`).join('') + '</div>';
-    }
+    if (st.panel === 'texts') return textsHTML(doc);
     return `<p class="wb-muted wb-pad">Pour les connaisseurs : le code HTML complet de la page.</p><textarea id="websiteSource" class="wb-source" spellcheck="false" wrap="off">${esc(st.drafts.get(st.page)?.text ?? serialize(doc))}</textarea><button type="button" class="wb-btn wb-small" data-act="apply-source">${ic('check')}Appliquer le code</button>`;
   }
 
@@ -1526,6 +1539,7 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
       if (data.rename) { renameVersion(data.rename); return; }
       if (data.restore) { restoreVersion(data.restore, data.when); return; }
       if ('menuUp' in data || 'menuDown' in data || 'menuDel' in data) { await menuAction(target, 'menuUp' in data ? 'up' : 'menuDown' in data ? 'down' : 'del'); return; }
+      if (data.textTab !== undefined) { st.textTab = Number(data.textTab); refreshPanel(true); return; }
       if (data.pick) { st.pick = data.pick; repaintMenu(); return; }
       if (data.menuAdd) { await menuAdd(data.menuAdd); return; }
       const act = data.act;

@@ -9,7 +9,7 @@ from original_app_test import Quiet,enter_code
 
 ROOT=Path(__file__).resolve().parents[1]
 FILES={
- 'index.html':'<html><head><title>Accueil</title></head><body><div id="header"></div><main><section><article><h1>Bienvenue chez nous, un titre volontairement tres long pour verifier qu il ne deborde jamais</h1><p>Un texte simple.</p><a href="/">Demander un audit</a></article></section></main><div id="footer"></div></body></html>',
+ 'index.html':'<html><head><title>Accueil</title></head><body><div id="header"></div><main><section><article><h1>Bienvenue chez nous, un titre volontairement tres long pour verifier qu il ne deborde jamais</h1><p>Un texte simple.</p><a href="/">Demander un audit</a></article><article><h2>Deuxieme <span>bloc</span></h2><p> </p></article></section></main><div id="footer"></div></body></html>',
  'includes/header.html':'<nav><ul class="menu"><li><a href="/">Accueil</a></li><li><a href="/outils.html">Outils</a></li><li><details><summary>A propos</summary><ul><li><a href="/">Contact</a></li></ul></details></li></ul></nav>',
  'includes/footer.html':'<footer><div class="footer-links"><a href="/">Mentions</a></div><p class="footer-copy">Copie</p></footer>'}
 
@@ -37,10 +37,12 @@ def run():
                 if shots: page.screenshot(path=f'{shots}/{name}.png')
             def open_panel(name): page.locator(f'.wb-menu [data-panel={name}]').click()
             expect(page.locator('.wb-menu [data-panel=plan]')).to_be_visible(timeout=15000)
-            open_panel('plan');expect(page.locator('.wb-outhead')).to_contain_text('Bienvenue',timeout=15000);expect(page.locator('.wb-outline li')).to_have_count(3);shot('plan')
+            open_panel('plan');expect(page.locator('.wb-outhead').first).to_contain_text('Bienvenue',timeout=15000);expect(page.locator('.wb-outline li')).to_have_count(5);shot('plan')
             # Long titles stay inside the panel.
             assert page.evaluate("()=>{const box=document.querySelector('.wb-outline');return box.scrollWidth<=box.clientWidth}"),'outline overflows'
-            open_panel('texts');field=page.locator('.wb-paper textarea[data-style=h1]');expect(field).to_have_value(__import__('re').compile('^Bienvenue chez nous'));shot('textes')
+            open_panel('texts');field=page.locator('.wb-textfield textarea').first;expect(field).to_have_value(__import__('re').compile('^Bienvenue chez nous'));shot('textes')
+            # One tab per block; blank texts and formatting inside a listed title are not repeated.
+            page.locator('[data-text-tab="1"]').click();expect(page.locator('.wb-textfield')).to_have_count(1);expect(page.locator('.wb-textfield')).to_contain_text('Deuxieme bloc')
             open_panel('menu');label=page.locator('.wb-menuview [data-menu-label]');expect(label).to_have_value('Accueil',timeout=15000)
             label.fill('Début');expect(page.locator('[data-pick="top:0"]')).to_have_text('Début')
             page.locator('.wb-menuview [data-menu-down]').click();expect(page.locator('[data-pick="top:1"]')).to_have_attribute('aria-pressed','true');expect(label).to_have_value('Début')

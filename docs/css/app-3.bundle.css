@@ -15307,15 +15307,16 @@ html:has(.agents-tool-panel[open]) {overflow: hidden}
 .wb-outline small{flex:none;width:46px;color:var(--ui-muted)}
 .wb-outline span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .wb-outline button:hover,.wb-outline button[aria-current=true]{background:var(--wb-soft);color:var(--wb)}
-/* Texts: the page as a document. */
-.wb-paper{display:grid;gap:6px;padding:14px;border-radius:10px;background:#fff;color:#1b2233}
-.wb-inspector .wb-paper textarea,.wb-paper>button{box-sizing:border-box;width:100%;field-sizing:content;padding:3px 6px;border:1px dashed transparent;border-radius:6px;background:transparent;color:#38425a;font:inherit;font-size:.875rem;line-height:1.45;text-align:left;resize:none}
-.wb-paper>button{cursor:pointer}.wb-paper>button .wb-i{display:inline;width:12px;height:12px;color:#7c4dde}
-.wb-inspector .wb-paper textarea:hover,.wb-paper>button:hover{border-color:#b9a8ee}.wb-inspector .wb-paper textarea:focus{outline:0;border-color:#7c4dde;background:#f7f5ff}
-.wb-inspector .wb-paper [data-style=h1],.wb-paper>button[data-style=h1]{color:#1b2233;font-size:1.25rem;font-weight:700;line-height:1.25}
-.wb-inspector .wb-paper [data-style=h2],.wb-paper>button[data-style=h2]{color:#1b2233;font-size:1.0625rem;font-weight:700}
-.wb-inspector .wb-paper [data-style^=h],.wb-paper>button[data-style^=h]{color:#1b2233;font-weight:700}
-.wb-inspector .wb-paper [data-style=link],.wb-paper>button[data-style=link]{color:#6d3fd0;font-weight:600;text-decoration:underline}
+/* Texts: one block at a time, chosen by its tab. */
+.wb-tabs{flex:none;display:flex;gap:2px;overflow-x:auto;scrollbar-width:thin;border-bottom:1px solid var(--wb-line)}
+.wb-tabs button{flex:none;padding:6px 8px;border:0;border-bottom:2px solid transparent;background:none;color:var(--ui-muted);font:inherit;font-size:.8125rem;white-space:nowrap;cursor:pointer}
+.wb-tabs button:hover{color:var(--ui-text)}.wb-tabs button[aria-selected=true]{border-bottom-color:var(--wb);color:var(--wb);font-weight:600}
+.wb-inspector .wb-textfield{flex:none;display:grid;gap:4px}
+.wb-textfield>small{font-size:.75rem;color:var(--ui-muted)}
+.wb-inspector .wb-textfield textarea,.wb-textfield>button{box-sizing:border-box;width:100%;field-sizing:content;padding:9px 11px;border:1px solid transparent;border-radius:9px;background:rgba(255,255,255,.05);color:var(--ui-text);font:inherit;font-weight:400;font-size:.875rem;line-height:1.45;resize:none}
+.wb-textfield>button{display:flex;align-items:flex-start;gap:8px;text-align:left;text-transform:none;letter-spacing:0;cursor:pointer}
+.wb-textfield>button span{flex:1;min-width:0}.wb-textfield>button .wb-i{flex:none;width:14px;height:14px;color:var(--wb)}
+.wb-inspector .wb-textfield textarea:focus,.wb-textfield>button:hover{outline:0;border-color:var(--wb)}
 /* Summary: health score and checklist. */
 .wb-health{justify-content:flex-start;gap:22px}.wb-health>.wb-row{margin-left:auto}
 .wb-ring{--tone:#8b93a7;flex:none;display:flex;align-items:center;justify-content:center;width:112px;height:112px;border-radius:50%;background:radial-gradient(closest-side,var(--ui-sidebar) 78%,transparent 79%),conic-gradient(var(--tone) calc(var(--score)*1%),var(--wb-line) 0)}
