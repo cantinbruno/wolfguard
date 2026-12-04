@@ -19,7 +19,7 @@ window.websiteWorkspace = (() => {
   let controller = null, session = 0, pollTimer = null, st = null, saveTimer = 0;
   const fresh = () => ({
     config: null, token: '', setup: false, info: null, pages: null, builds: [], head: null, tree: new Map(), versions: [],
-    cache: new Map(), docs: new Map(), drafts: new Map(), view: 'studio', analysing: false, versionNames: {}, findCase: false, findWord: false, findScope: 'text', findSkip: new Set(), stats: null, statsLoading: false, clip: '', tokenProblem: false, sel: -1, scrollY: 0, focusText: false, closed: new Set(['Alignement', 'Ajouter après', 'Ajouter à la fin de la page', 'Images de la page', 'Code HTML']), find: '', replace: '', newPage: false, device: 'desktop', page: '', panel: 'element', filter: '',
+    cache: new Map(), docs: new Map(), drafts: new Map(), view: 'studio', analysing: false, versionNames: {}, findCase: false, findWord: false, findScope: 'text', findOpen: false, findSkip: new Set(), stats: null, statsLoading: false, clip: '', tokenProblem: false, sel: -1, scrollY: 0, focusText: false, closed: new Set(['Alignement', 'Ajouter après', 'Ajouter à la fin de la page', 'Images de la page', 'Code HTML']), find: '', replace: '', newPage: false, device: 'desktop', page: '', panel: 'element', filter: '',
     busy: '', status: '', failure: '', loading: 0, note: '', watchUntil: 0, previewKey: 0, seoLoaded: false, showSource: false
   });
 
@@ -618,8 +618,9 @@ window.websiteWorkspace = (() => {
       if (!st.seoLoaded) await loadAllPages((done, total) => { const label = $('#websiteAnalysisProgress'); if (label) label.textContent = 'Analyse des pages… ' + done + ' / ' + total; });
       await Promise.all([sharedDoc('header.html'), sharedDoc('footer.html')]).catch(() => {});
     } finally { st.analysing = false; }
-    if (live() && ['home', 'search'].includes(st.view)) paintKeep();
+    if (live() && needsAnalysis()) paintKeep();
   }
+  const needsAnalysis = () => st.view === 'home' || (st.view === 'pages' && st.findOpen);
   const analysisReady = () => st.seoLoaded && st.docs.has('includes/header.html');
 
   // ---------- new page ----------
@@ -719,7 +720,7 @@ window.websiteWorkspace = (() => {
       <div class="wb-findrow"><label class="wb-fieldbig">${ic('seo')}<input id="websiteFind" type="search" value="${esc(st.find)}" placeholder="Rechercher dans tout le site…" autocomplete="off" aria-label="Texte à chercher"></label><span class="wb-arrow" aria-hidden="true">→</span><label class="wb-fieldbig">${ic('pencil')}<input id="websiteReplace" type="text" value="${esc(st.replace)}" placeholder="Remplacer par…" autocomplete="off" aria-label="Remplacer par" ${readOnlyEditing() ? 'disabled' : ''}></label></div>
       <div class="wb-findopts"><label class="wb-check"><input type="checkbox" id="websiteCase" ${st.findCase ? 'checked' : ''}><span>Respecter les majuscules</span></label><label class="wb-check"><input type="checkbox" id="websiteWord" ${st.findWord ? 'checked' : ''}><span>Mot entier</span></label>
         <label class="wb-scope">Chercher dans <select id="websiteScope"><option value="text" ${st.findScope === 'text' ? 'selected' : ''}>Les textes des pages</option><option value="all" ${st.findScope === 'all' ? 'selected' : ''}>Textes, titres, descriptions et images</option></select></label></div>
-      <div class="wb-row"><span class="wb-pill" data-tone="${rows.length ? 'warn' : ''}">${st.find ? (rows.length ? rows.reduce((sum, row) => sum + row.count, 0) + ' résultat' + (rows.reduce((sum, row) => sum + row.count, 0) > 1 ? 's' : '') + ' dans ' + rows.length + ' page' + (rows.length > 1 ? 's' : '') : 'Aucun résultat') : pagePaths().length + ' pages prêtes à être explorées'}</span>${kept.length && !readOnlyEditing() ? `<button type="button" class="wb-btn wb-primary" data-act="replace-all">${ic('refresh')}Remplacer ${total} occurrence${total > 1 ? 's' : ''} dans ${kept.length} page${kept.length > 1 ? 's' : ''}</button>` : ''}</div></section>${results}</div>`;
+      ${st.find ? `<div class="wb-row"><span class="wb-pill" data-tone="${rows.length ? 'warn' : ''}">${rows.length ? rows.reduce((sum, row) => sum + row.count, 0) + ' résultat' + (rows.reduce((sum, row) => sum + row.count, 0) > 1 ? 's' : '') + ' dans ' + rows.length + ' page' + (rows.length > 1 ? 's' : '') : 'Aucun résultat'}</span>${kept.length && !readOnlyEditing() ? `<button type="button" class="wb-btn wb-primary" data-act="replace-all">${ic('refresh')}Remplacer ${total} occurrence${total > 1 ? 's' : ''} dans ${kept.length} page${kept.length > 1 ? 's' : ''}</button>` : ''}</div>` : ''}</section>${results}</div>`;
   }
 
   // ---------- views: home, search ----------
@@ -818,7 +819,7 @@ window.websiteWorkspace = (() => {
       <section class="wb-card"><header><h3>Dernières mises en ligne</h3><button type="button" class="wb-btn wb-small" data-view="versions">Tout voir</button></header><ul class="wb-recent">${st.versions.slice(0, 5).map(version => `<li><strong>${esc(versionName(version))}</strong><small>${esc(ago(version.commit.author?.date))}</small></li>`).join('') || '<li class="wb-muted">Aucune version chargée.</li>'}</ul></section></div>
       ${statsCardHTML()}
       ${readOnlyEditing() ? '' : `<section class="wb-card"><header><h3>Identité du site</h3></header><div class="wb-row"><label class="wb-btn">${ic('upload')}Changer le logo<input type="file" accept="image/*" data-identity="logo" hidden></label><label class="wb-btn">${ic('upload')}Changer l’icône de l’onglet<input type="file" accept="image/*" data-identity="icon" hidden></label></div><p class="wb-muted">Le fichier actuel est remplacé : toutes les pages l’utilisent tout de suite après publication. L’icône est recadrée au carré.</p></section>`}
-      <section class="wb-card"><header><h3>Outils</h3></header><div class="wb-row"><button type="button" class="wb-btn" data-view="search">${ic('seo')}Rechercher et remplacer partout</button><button type="button" class="wb-btn" data-open-menu>${ic('menu')}Menu et pied de page</button>${readOnly() ? '' : `<button type="button" class="wb-btn" data-act="sitemap">${ic('refresh')}Mettre à jour le plan du site</button>`}</div></section></div>`;
+      <section class="wb-card"><header><h3>Outils</h3></header><div class="wb-row"><button type="button" class="wb-btn" data-act="open-find">${ic('seo')}Rechercher et remplacer partout</button><button type="button" class="wb-btn" data-open-menu>${ic('menu')}Menu et pied de page</button>${readOnly() ? '' : `<button type="button" class="wb-btn" data-act="sitemap">${ic('refresh')}Mettre à jour le plan du site</button>`}</div></section></div>`;
   }
 
   // ---------- studio: the live site and an inspector, on one screen ----------
@@ -941,7 +942,7 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
     // Real page titles in the list (only with a token: GitHub allows very few anonymous requests).
     if (!st.seoLoaded && !st.loading && !readOnly()) {
       st.loading = 1;
-      loadAllPages().then(() => { st.loading = 0; const select = $('#websitePreviewPage'); if (select && st.view === 'studio') select.innerHTML = pageOptions(); if (live() && ['home', 'search'].includes(st.view) && !analysisReady()) loadForAnalysis(); }).catch(() => { st.loading = 0; });
+      loadAllPages().then(() => { st.loading = 0; const select = $('#websitePreviewPage'); if (select && st.view === 'studio') select.innerHTML = pageOptions(); if (live() && needsAnalysis() && !analysisReady()) loadForAnalysis(); }).catch(() => { st.loading = 0; });
     }
   }
   function frameInput(data) {
@@ -1317,6 +1318,7 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
 
   function pagesHTML() {
     if (!st.tree.size) return '<p class="wb-muted wb-pad">Chargement des pages…</p>';
+    if (st.findOpen) return `<div class="wb-toolbar"><button type="button" class="wb-btn wb-small" data-act="close-find">${ic('back')}Toutes les pages</button></div>${searchHTML()}`;
     const query = st.filter.toLowerCase();
     const leaf = path => {
       const doc = st.docs.get(path), facts = doc ? pageFacts(doc) : null, draft = st.drafts.get(path);
@@ -1336,7 +1338,7 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
     };
     const sections = shown.length ? `<div class="wb-tree">${branchHTML('')}</div>` : '';
     return `<div class="wb-toolbar"><div class="wb-search">${ic('seo')}<input id="websiteFilter" type="search" placeholder="Chercher une page…" value="${esc(st.filter)}" aria-label="Chercher une page"></div>
-      <span class="wb-muted">${pagePaths().length} pages</span>${readOnlyEditing() ? '' : `<button type="button" class="wb-btn wb-primary wb-small" data-act="new-page">${ic('plus')}Nouvelle page</button>`}</div>${st.newPage ? newPageHTML() : ''}${sections || '<p class="wb-muted wb-pad">Aucune page ne correspond.</p>'}`;
+      <span class="wb-muted">${pagePaths().length} pages</span><button type="button" class="wb-btn wb-small" data-act="open-find">${ic('refresh')}Rechercher et remplacer</button>${readOnlyEditing() ? '' : `<button type="button" class="wb-btn wb-primary wb-small" data-act="new-page">${ic('plus')}Nouvelle page</button>`}</div>${st.newPage ? newPageHTML() : ''}${sections || '<p class="wb-muted wb-pad">Aucune page ne correspond.</p>'}`;
   }
 
   function panelHTML(doc) {
@@ -1434,7 +1436,7 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
 
   // One menu, on the left edge: the tools of the page being edited, then the rest of the site.
   const PAGE_MENU = [['element', 'Élément', 'zap'], ['plan', 'Plan', 'layers'], ['texts', 'Textes', 'type'], ['menu', 'Menu', 'menu'], ['settings', 'Réglages', 'sliders']];
-  const SITE_MENU = [['pages', 'Pages', 'page'], ['images', 'Médias', 'image'], ['search', 'Chercher', 'seo'], ['versions', 'Versions', 'clock'], ['home', 'Bilan', 'chart']];
+  const SITE_MENU = [['pages', 'Pages', 'page'], ['images', 'Médias', 'image'], ['versions', 'Versions', 'clock'], ['home', 'Bilan', 'chart']];
   function sideMenuHTML() {
     const counts = {pages: pagePaths().length};
     const item = (attribute, [id, label, icon], active) => `<button type="button" ${attribute}="${id}" title="${label}" ${active}><em>${ic(icon)}</em><span>${label}</span>${counts[id] ? `<small>${counts[id]}</small>` : ''}</button>`;
@@ -1443,7 +1445,7 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
   function html() {
     if (!st.config || st.setup) return setupHTML();
     const status = st.pages?.status, tone = status === 'built' ? 'good' : status === 'errored' ? 'bad' : 'warn';
-    const body = st.view === 'studio' ? studioHTML() : st.view === 'menu' ? menuHTML() : st.view === 'images' ? imagesHTML() : st.view === 'publish' ? publishHTML() : st.view === 'versions' ? versionsHTML() : st.view === 'search' ? searchHTML() : st.view === 'home' ? homeHTML() : pagesHTML();
+    const body = st.view === 'studio' ? studioHTML() : st.view === 'menu' ? menuHTML() : st.view === 'images' ? imagesHTML() : st.view === 'publish' ? publishHTML() : st.view === 'versions' ? versionsHTML() : st.view === 'home' ? homeHTML() : pagesHTML();
     const inTools = st.view !== 'studio';
     const banner = readOnlyEditing() ? `<p class="wb-banner">${ic('plug')}Lecture seule : ton compte peut consulter le site mais pas le modifier.</p>` : !allowed('website.publish') ? `<p class="wb-banner">${ic('plug')}Tu peux préparer des modifications, mais ton compte n’a pas le droit de publier.</p>` : readOnly() ? `<p class="wb-banner">${ic('plug')}Il manque le jeton GitHub pour publier : tu peux déjà tout modifier et voir le résultat. <a href="${esc(tokenLink())}" target="_blank" rel="noopener noreferrer">Créer un jeton</a></p>` : '';
     const state = status ? ({built: 'En ligne', building: 'Mise en ligne…', errored: 'Erreur'})[status] || '—' : 'État inconnu';
@@ -1475,11 +1477,11 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
     if (st.view === 'menu' && !st.docs.get('includes/header.html')) {
       await Promise.all([sharedDoc('header.html'), sharedDoc('footer.html')]);
       if (st.view === 'menu') paintKeep();
-    } else if (st.view === 'pages' && st.tree.size && !st.seoLoaded && !st.loading && !readOnly()) {
+    } else if (st.view === 'pages' && !st.findOpen && st.tree.size && !st.seoLoaded && !st.loading && !readOnly()) {
       st.loading = 1;
       loadAllPages().then(() => { st.loading = 0; if (live() && st.view === 'pages') paintKeep(); });
     } else if (st.view === 'home' && !st.stats && !st.statsLoading && cloudOn() && (loadStats(), false)) {
-    } else if (['home', 'search'].includes(st.view) && !analysisReady() && !st.analysing && st.tree.size && (st.view !== 'home' || !st.config.readOnly)) {
+    } else if (needsAnalysis() && !analysisReady() && !st.analysing && st.tree.size && (st.view !== 'home' || !st.config.readOnly)) {
       loadForAnalysis();
     } else if (st.view === 'studio') {
       if (!st.tree.size) return;
@@ -1539,6 +1541,7 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
       if ('menuUp' in data || 'menuDown' in data || 'menuDel' in data) { await menuAction(target, 'menuUp' in data ? 'up' : 'menuDown' in data ? 'down' : 'del'); return; }
       if (data.menuAdd) { await menuAdd(data.menuAdd); return; }
       const act = data.act;
+      if (act === 'open-find' || act === 'close-find') { st.findOpen = act === 'open-find'; st.view = 'pages'; paint(); $('#websiteFind')?.focus(); return; }
       if (act === 'back-pages') { st.view = 'pages'; paint(); }
       else if (act === 'refresh') { if (draftCount() && !await appConfirm('Actualiser recharge le site : tes modifications en attente seront conservées. Continuer ?', {title: 'Actualiser', confirmLabel: 'Actualiser'})) return; st.cache.clear(); const keep = new Map(st.drafts); st.docs.clear(); await loadSite(); st.drafts = keep; paint(); }
       else if (act === 'publish') { if (draftCount() && !st.busy) await publish(); }
