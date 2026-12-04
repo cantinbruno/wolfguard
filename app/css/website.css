@@ -265,15 +265,15 @@
 .wb-menuview .wb-menurow{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin:6px 0;padding:10px 0 0;border-top:2px solid var(--wb)}
 .wb-menuview label{display:grid;gap:4px}
 /* Outline: the page in miniature. */
-.wb-wire{display:grid;gap:8px;padding:8px;border-radius:10px;background:#fff;color:#1b2233}
-.wb-zone{display:grid;gap:6px;min-width:0;padding:8px;border:2px dashed #cdd3e3;border-radius:8px}
-.wb-zone>button{justify-self:start;padding:0;border:0;background:none;color:#7c4dde;font:inherit;font-size:.6875rem;font-weight:600;text-transform:uppercase;cursor:pointer}
-.wb-shape{display:flex;align-items:center;text-transform:none;letter-spacing:0;line-height:1.5;gap:6px;min-width:0;padding:4px 6px;border:2px solid transparent;border-radius:6px;background:#eef0f6;color:#4a546c;font:inherit;font-size:.75rem;text-align:left;cursor:pointer}
+.wb-wire{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;padding:8px;border-radius:10px;background:#fff;color:#1b2233}
+.wb-zone{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;min-width:0;padding:8px;border:2px dashed #cdd3e3;border-radius:8px}
+.wb-zone>.wb-zonelabel{justify-self:start;padding:0;border:0;background:none;color:#7c4dde;font:inherit;font-size:.6875rem;font-weight:600;text-transform:uppercase;cursor:pointer}
+.wb-shape{box-sizing:border-box;width:100%;display:flex;align-items:center;text-transform:none;letter-spacing:0;line-height:1.5;gap:6px;min-width:0;padding:4px 6px;border:2px solid transparent;border-radius:6px;background:#eef0f6;color:#4a546c;font:inherit;font-size:.75rem;text-align:left;cursor:pointer}
 .wb-shape span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.wb-shape .wb-i{flex:none;width:16px;height:16px}
 .wb-shape[data-shape=title]{background:#dfe3ef;color:#1b2233;font-size:.875rem;font-weight:700}
 .wb-shape[data-shape=image]{justify-content:center;min-height:56px}
-.wb-shape[data-shape=button]{justify-self:start;max-width:100%;padding-inline:12px;border-radius:999px;background:#8b5cf6;color:#fff}
-.wb-shape:hover,.wb-shape[aria-current=true],.wb-zone:has(>button[aria-current=true]),.wb-zone:has(>button:hover){border-color:#7c4dde}
+.wb-shape[data-shape=button]{width:auto;justify-self:start;max-width:100%;padding-inline:12px;border-radius:999px;background:#8b5cf6;color:#fff}
+.wb-shape:hover,.wb-shape[aria-current=true],.wb-zone:has(>.wb-zonelabel[aria-current=true]),.wb-zone:has(>.wb-zonelabel:hover){border-color:#7c4dde}
 /* Texts: the page as a document. */
 .wb-paper{display:grid;gap:6px;padding:14px;border-radius:10px;background:#fff;color:#1b2233}
 .wb-inspector .wb-paper textarea,.wb-paper>button{box-sizing:border-box;width:100%;field-sizing:content;padding:3px 6px;border:1px dashed transparent;border-radius:6px;background:transparent;color:#38425a;font:inherit;font-size:.875rem;line-height:1.45;text-align:left;resize:none}

@@ -9,7 +9,7 @@ from original_app_test import Quiet,enter_code
 
 ROOT=Path(__file__).resolve().parents[1]
 FILES={
- 'index.html':'<html><head><title>Accueil</title></head><body><div id="header"></div><main><section><article><h1>Bienvenue chez nous</h1><p>Un texte simple.</p><a href="/">Demander un audit</a></article></section></main><div id="footer"></div></body></html>',
+ 'index.html':'<html><head><title>Accueil</title></head><body><div id="header"></div><main><section><article><h1>Bienvenue chez nous, un titre volontairement tres long pour verifier qu il ne deborde jamais</h1><p>Un texte simple.</p><a href="/">Demander un audit</a></article></section></main><div id="footer"></div></body></html>',
  'includes/header.html':'<nav><ul class="menu"><li><a href="/">Accueil</a></li><li><a href="/outils.html">Outils</a></li><li><details><summary>A propos</summary><ul><li><a href="/">Contact</a></li></ul></details></li></ul></nav>',
  'includes/footer.html':'<footer><div class="footer-links"><a href="/">Mentions</a></div><p class="footer-copy">Copie</p></footer>'}
 
@@ -38,7 +38,10 @@ def run():
             def open_panel(name): page.locator(f'.wb-menu [data-panel={name}]').click()
             expect(page.locator('.wb-menu [data-panel=plan]')).to_be_visible(timeout=15000)
             open_panel('plan');expect(page.locator('.wb-wire [data-shape=title]')).to_contain_text('Bienvenue',timeout=15000);expect(page.locator('.wb-zone')).to_have_count(2);shot('plan')
-            open_panel('texts');field=page.locator('.wb-paper textarea[data-style=h1]');expect(field).to_have_value('Bienvenue chez nous');shot('textes')
+            # Nothing sticks out of the miniature, and its content keeps its own style.
+            assert page.evaluate("()=>{const wire=document.querySelector('.wb-wire'),right=wire.getBoundingClientRect().right;return [...wire.querySelectorAll('*')].every(node=>node.closest('.wb-shape span')===node||node.getBoundingClientRect().right<=right+1)}"),'miniature overflows'
+            expect(page.locator('.wb-wire [data-shape=title]')).to_have_css('text-transform','none')
+            open_panel('texts');field=page.locator('.wb-paper textarea[data-style=h1]');expect(field).to_have_value(__import__('re').compile('^Bienvenue chez nous'));shot('textes')
             open_panel('menu');label=page.locator('.wb-menuview [data-menu-label]');expect(label).to_have_value('Accueil',timeout=15000)
             label.fill('Début');expect(page.locator('[data-pick="top:0"]')).to_have_text('Début')
             page.locator('.wb-menuview [data-menu-down]').click();expect(page.locator('[data-pick="top:1"]')).to_have_attribute('aria-pressed','true');expect(label).to_have_value('Début')
