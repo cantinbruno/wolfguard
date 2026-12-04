@@ -37,10 +37,9 @@ def run():
                 if shots: page.screenshot(path=f'{shots}/{name}.png')
             def open_panel(name): page.locator(f'.wb-menu [data-panel={name}]').click()
             expect(page.locator('.wb-menu [data-panel=plan]')).to_be_visible(timeout=15000)
-            open_panel('plan');expect(page.locator('.wb-wire [data-shape=title]')).to_contain_text('Bienvenue',timeout=15000);expect(page.locator('.wb-zone')).to_have_count(2);shot('plan')
-            # Nothing sticks out of the miniature, and its content keeps its own style.
-            assert page.evaluate("()=>{const wire=document.querySelector('.wb-wire'),right=wire.getBoundingClientRect().right;return [...wire.querySelectorAll('*')].every(node=>node.closest('.wb-shape span')===node||node.getBoundingClientRect().right<=right+1)}"),'miniature overflows'
-            expect(page.locator('.wb-wire [data-shape=title]')).to_have_css('text-transform','none')
+            open_panel('plan');expect(page.locator('.wb-outhead')).to_contain_text('Bienvenue',timeout=15000);expect(page.locator('.wb-outline li')).to_have_count(3);shot('plan')
+            # Long titles stay inside the panel.
+            assert page.evaluate("()=>{const box=document.querySelector('.wb-outline');return box.scrollWidth<=box.clientWidth}"),'outline overflows'
             open_panel('texts');field=page.locator('.wb-paper textarea[data-style=h1]');expect(field).to_have_value(__import__('re').compile('^Bienvenue chez nous'));shot('textes')
             open_panel('menu');label=page.locator('.wb-menuview [data-menu-label]');expect(label).to_have_value('Accueil',timeout=15000)
             label.fill('Début');expect(page.locator('[data-pick="top:0"]')).to_have_text('Début')
