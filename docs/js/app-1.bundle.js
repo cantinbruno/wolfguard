@@ -16661,7 +16661,7 @@ document.addEventListener('keydown', event => {
 window.arbitrageWorkspace = (() => {
   const EPISODES = 20, DAYS = 3;
   function html(data) {
-    if (!data) return '<p class="arb-note">Aucune mesure reçue pour l’instant. Le PC de mesure en envoie une par heure.</p>';
+    if (!data) return '<p class="arb-note">Aucune mesure reçue pour l’instant. La mesure dans le cloud en envoie une par minute.</p>';
     const days = Math.min(data.days, DAYS), found = data.routes.length;
     const steps = [['Mesure', days + ' jour(s) sur ' + DAYS], ['Moteur de simulation', 'si un gain se répète'], ['Simulation 30 jours', 'résultat net positif'], ['Ton autorisation', 'manuelle, explicite']];
     const rows = [['3 jours de mesure', days + ' / ' + DAYS, days >= DAYS ? 'ok' : 'wait'],

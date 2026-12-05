@@ -11,4 +11,6 @@ python report.py
 
 Python 3, bibliothèque standard uniquement. Frais modifiables dans `fees.json`. Résultats et limites : [ECONOMIC_FEASIBILITY.md](ECONOMIC_FEASIBILITY.md).
 
-À la fin de chaque passage, `measure.py` envoie un résumé (jours, relevés, trajets retenus) dans la base du propriétaire pour la section « Arbitrage » de WolfGuard (`python report.py --publish` le fait à la main). Il faut la connexion wrangler de ce PC.
+## Mesure en continu (cloud)
+
+`cloud/worker.mjs` est un Worker Cloudflare gratuit, séparé de l’API : un relevé par minute jusqu’au 12 décembre, même règle que `report.py`, résultat affiché dans la section « Arbitrage » de WolfGuard. Déployer : `cd cloud && npx wrangler@latest deploy`. Arrêter : `npx wrangler@latest delete`. Bitvavo répond « HTTP 429 » aux serveurs Cloudflare : la mesure cloud porte sur 5 plateformes. Les scripts Python restent utilisables à la main.

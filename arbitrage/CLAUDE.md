@@ -7,3 +7,5 @@
 - Aucun résultat inventé ni extrapolé ; toujours indiquer les limites d'une mesure.
 - En cas de doute, ne pas trader.
 - Hébergement choisi : serveur cloud, offre gratuite sauf accord. Interface : section « Arbitrage » dans WolfGuard (maquettes avant code).
+
+- Exception : `cloud/worker.mjs` calcule en nombres flottants (mesure seulement). Un moteur qui passe des ordres doit utiliser des décimaux exacts.
