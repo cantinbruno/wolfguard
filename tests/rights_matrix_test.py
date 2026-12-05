@@ -20,8 +20,10 @@ def run():
         owner.locator('#wgRightsSave').click();expect(owner.locator('#wgRightsMessage')).to_contain_text('Droits enregistrés',timeout=20000);expect(owner.locator('#wgRightsSaveBar')).to_be_hidden()
         expect(owner.locator('[data-rights-row-id=library][data-level=write]')).to_have_attribute('aria-pressed','true')
         # Cancel restores the saved levels; the bulk selector sets every section.
-        owner.locator('[data-rights-row-id=agents][data-level=write]').click();expect(owner.locator('#wgRightsSaveBar')).to_be_visible()
-        owner.locator('#wgRightsCancel').click();expect(owner.locator('[data-rights-row-id=agents][data-level=deny]')).to_have_attribute('aria-pressed','true')
+        # Security tools have no row of their own: a level on a section of postes drives them.
+        expect(owner.locator('[data-rights-row-id=agents]')).to_have_count(0)
+        post=owner.locator('[data-rights-fleet=true][data-level=write]').first;post.click();expect(owner.locator('#wgRightsSaveBar')).to_be_visible()
+        owner.locator('#wgRightsCancel').click();expect(owner.locator('[data-rights-fleet=true][data-level=deny]').first).to_have_attribute('aria-pressed','true')
         # A second group, so the single-group choice is visible.
         owner.locator('#wgRightsNewGroup').click();owner.locator('.app-dialog-input').fill('Autre');owner.locator('.app-dialog-submit').click()
         expect(owner.locator('#wgRightsName')).to_have_text('Autre')

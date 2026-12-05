@@ -70,14 +70,18 @@ const workspaceRights = (() => {
     };
 
     const rows = () => [
-      ...catalog.sections.map(([id, name]) => ({ id, name, fleet: false, security: SECURITY.includes(id) })),
+      ...catalog.sections.filter(([id]) => !SECURITY.includes(id)).map(([id, name]) => ({ id, name, fleet: false })),
       ...fleet.groups.map(section => ({ id: section.id, name: section.name || 'Sans section', fleet: true, count: Object.values(fleet.assignments).filter(id => id === section.id).length }))
     ];
     const levelOf = row => selected === 'owner' ? 'write' : (row.fleet ? draft.groupLevels?.[row.id] : draft.sections?.[row.id]) ?? 'deny';
 
+    // The security tools have no row of their own: they follow the highest level given on a section of postes.
     function setLevel(row, level) {
       if (row.fleet) {
         draft.groupLevels = { ...(draft.groupLevels || {}), [row.id]: level };
+        const given = Object.values(draft.groupLevels);
+        const top = given.includes('write') ? 'write' : given.includes('read') ? 'read' : 'deny';
+        for (const id of SECURITY) setLevel({ id, fleet: false }, top);
       } else {
         draft.sections = { ...(draft.sections || {}), [row.id]: level };
         // Keep unrelated legacy grants, replace the ones of this section.
@@ -100,8 +104,8 @@ const workspaceRights = (() => {
     function renderRows() {
       let previous = null;
       find('#wgRightsRows').innerHTML = rows().map(row => {
-        const kind = row.fleet ? 'Postes' : row.security ? 'Sécurité' : 'Application';
-        const band = kind !== previous ? `<h5 class="rights-band" data-kind="${kind}">${kind === 'Postes' ? 'Sections de postes · ce que le groupe voit de la flotte' : kind === 'Sécurité' ? 'Outils de sécurité' : 'Application'}</h5>` : '';
+        const kind = row.fleet ? 'Postes' : 'Application';
+        const band = kind !== previous ? `<h5 class="rights-band" data-kind="${kind}">${kind === 'Postes' ? 'Sections de postes · ce que le groupe voit de la flotte' : 'Groupe de droit'}</h5>` : '';
         previous = kind;
         const level = levelOf(row);
         return band + `<div class="rights-row" data-rights-row="${esc(row.id)}" data-kind="${kind}"><span class="rights-row-name">${esc(row.name)}${row.fleet ? `<small>${row.count} poste(s)</small>` : ''}</span><div class="rights-levels" role="group" aria-label="Niveau pour ${esc(row.name)}">${LEVELS.map(([value, label]) => `<button type="button" data-rights-row-id="${esc(row.id)}" data-rights-fleet="${row.fleet}" data-level="${value}" aria-pressed="${value === level}">${label}</button>`).join('')}</div></div>`;
