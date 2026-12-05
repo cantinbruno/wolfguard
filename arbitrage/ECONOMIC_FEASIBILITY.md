@@ -50,8 +50,7 @@ Sources tierces, à confirmer sur le registre ESMA et la liste blanche AMF avant
 
 ## Mesure sur plusieurs jours
 
-Tâche planifiée Windows « WolfGuard - Mesure arbitrage » : une session de 58 minutes par heure, un passage toutes les 15 secondes, jusqu'au 12 décembre 2026. Elle ne tourne que si le PC est allumé et la session ouverte.
-Données dans `%LOCALAPPDATA%\WolfGuardArbitrage` (hors dépôt). Résumé : `python report.py`. Retrait : `Unregister-ScheduledTask -TaskName 'WolfGuard - Mesure arbitrage'`.
+La mesure en continu se fait désormais dans le cloud (`cloud/worker.mjs`, un relevé par minute, sans Bitvavo qui refuse les serveurs Cloudflare). La tâche planifiée sur PC a été retirée.
 
 - Interplateforme : BTC, ETH, SOL, XRP, USDC contre EUR, 6 plateformes.
 - Triangulaire : EUR, BTC et ETH, SOL ou XRP, dans les deux sens, là où le marché contre BTC existe (Kraken, Coinbase, Bitstamp, OKX, en partie).
