@@ -15287,15 +15287,17 @@ html:has(.agents-tool-panel[open]) {overflow: hidden}
 .wb-main[data-view=studio]>:is(.wb-banner,.wb-ok,.wb-error,.wb-row,.wb-muted){flex:none;margin:8px 10px}
 .wb-home{max-width:1200px;width:100%;margin:0 auto}
 .wb-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px}.wb-actions .wb-btn{justify-content:flex-start;gap:10px;padding:14px;border-radius:12px}
-/* Menu: shown as it looks on the site; the picked link is edited below. */
-.wb-menuview{display:grid;gap:8px}
-.wb-navmock{display:flex;flex-wrap:wrap;align-items:flex-start;gap:4px;padding:8px;border-radius:10px;background:#fff;color:#1b2233}
-.wb-navmock button{padding:5px 8px;border:0;border-bottom:2px solid transparent;border-radius:6px;background:none;color:inherit;font:inherit;font-size:.8125rem;cursor:pointer}
-.wb-navmock button:hover{background:#f1ecff}.wb-navmock button[aria-pressed=true]{background:#f1ecff;border-bottom-color:#7c4dde;color:#6d3fd0;font-weight:600}
-.wb-navmock .wb-navadd{color:#7c4dde}.wb-navadd .wb-i{width:14px;height:14px;display:block}
-.wb-navgroup{display:grid;justify-items:start;gap:2px}.wb-navgroup>div{display:grid;justify-items:start;margin-left:6px;padding-left:6px;border-left:2px solid #ddd6f7}
-.wb-menuview .wb-menurow{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin:6px 0;padding:10px 0 0;border-top:2px solid var(--wb)}
-.wb-menuview label{display:grid;gap:4px}
+/* Menu: one line per link, unfolding its fields in place. */
+.wb-menuview{display:grid;grid-template-columns:minmax(0,1fr);gap:4px}.wb-menuview>.wb-tabs{margin-bottom:6px}
+.wb-menuview .wb-menurow{display:block;border:1px solid transparent;border-bottom-color:var(--wb-line)}
+.wb-menuview .wb-menurow[data-open=true]{border-color:var(--wb);border-radius:10px;background:var(--wb-soft)}
+.wb-menuhead,.wb-menuadd{display:flex;align-items:center;gap:8px;border:0;background:none;color:inherit;font:inherit;text-transform:none;letter-spacing:0;text-align:left;cursor:pointer}
+.wb-menuhead{box-sizing:border-box;width:100%;padding:9px 8px;font-size:.875rem}.wb-menuhead:hover{color:var(--wb)}
+.wb-menuhead span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.wb-menuhead small{color:var(--ui-muted)}
+.wb-menuhead .wb-i,.wb-menuadd .wb-i{flex:none;width:14px;height:14px}
+.wb-menufields{display:grid;gap:8px;padding:0 8px 10px}.wb-menuview label{display:grid;gap:4px}
+.wb-submenu{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;margin-left:12px;padding-left:8px;border-left:2px solid var(--wb-line)}
+.wb-menuadd{padding:8px;color:var(--wb);font-size:.8125rem}
 /* Outline: a plain table of contents with one line of marks per block. */
 .wb-outline{display:grid;grid-template-columns:minmax(0,1fr);gap:18px}
 .wb-outline button{box-sizing:border-box;width:100%;border:0;border-radius:6px;background:none;color:inherit;font:inherit;text-align:left;text-transform:none;letter-spacing:0;cursor:pointer}

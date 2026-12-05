@@ -44,10 +44,14 @@ def run():
             # One tab per block; blank texts and formatting inside a listed title are not repeated.
             page.locator('[data-text-tab="1"]').click();expect(page.locator('.wb-textfield')).to_have_count(1);expect(page.locator('.wb-textfield')).to_contain_text('Deuxieme bloc')
             open_panel('menu');label=page.locator('.wb-menuview [data-menu-label]');expect(label).to_have_value('Accueil',timeout=15000)
-            label.fill('Début');expect(page.locator('[data-pick="top:0"]')).to_have_text('Début')
-            page.locator('.wb-menuview [data-menu-down]').click();expect(page.locator('[data-pick="top:1"]')).to_have_attribute('aria-pressed','true');expect(label).to_have_value('Début')
+            label.fill('Début');expect(page.locator('[data-pick="top:0"] span')).to_have_text('Début')
+            page.locator('.wb-menuview [data-menu-down]').click();expect(page.locator('[data-pick="top:1"]')).to_have_attribute('aria-expanded','true');expect(label).to_have_value('Début')
             page.locator('[data-pick="sub:2:0"]').click();expect(label).to_have_value('Contact')
-            page.locator('[data-menu-add=foot]').click();expect(label).to_have_value('Nouveau lien');shot('menu')
+            # A new sub-menu comes with one link, and deleting it asks first.
+            page.locator('[data-menu-add=group]').click();expect(page.locator('[data-menu-group]')).to_have_value('Nouveau sous-menu');expect(page.locator('.wb-submenu')).to_have_count(2);shot('menu')
+            page.locator('.wb-menuview [data-menu-del]').click();page.locator('.app-dialog-submit').click();expect(page.locator('.wb-submenu')).to_have_count(1)
+            page.locator('[data-menu-add=top]').click();expect(label).to_have_value('Nouveau lien');page.locator('.wb-menuview [data-menu-del]').click();expect(page.locator('[data-pick^="top:"]')).to_have_count(3)
+            page.locator('[data-menu-tab=foot]').click();page.locator('[data-menu-add=foot]').click();expect(label).to_have_value('Nouveau lien')
             page.locator('.wb-menuview [data-menu-del]').click();expect(page.locator('[data-pick^="foot:"]')).to_have_count(1)
             page.locator('.wb-menu [data-view=pages]').click();page.locator('[data-act=open-find]').click();page.locator('#websiteFind').fill('simple');expect(page.locator('.wb-hit')).to_have_count(1,timeout=15000)
             page.locator('.wb-menu [data-view=home]').click();expect(page.locator('.wb-ring b')).to_have_text(__import__('re').compile(r'^\d+$'),timeout=15000);expect(page.locator('.wb-checks li')).to_have_count(5);shot('bilan')
