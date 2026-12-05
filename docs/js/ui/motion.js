@@ -72,7 +72,8 @@
 (() => {
   const TONES = [['save', /^(Enregistrer|Valider|Confirmer|Sauvegarder|Importer|Appliquer)(?!\p{L})/u], ['cancel', /^(Annuler|Fermer)(?!\p{L})/u], ['delete', /^(Supprimer|Retirer|Révoquer|Effacer)(?!\p{L})/u], ['add', /^(Ajouter|Créer|Nouveau|Nouvelle)(?!\p{L})/u], ['edit', /^(Modifier|Renommer)(?!\p{L})/u]];
   const paint = button => {
-    if (button.getAttribute('role') === 'tab') return;
+    // Menus stay plain: only their own styling there.
+    if (button.getAttribute('role') === 'tab' || button.closest('[role=menu],.context-menu,.folder-menu')) return;
     const tone = TONES.find(([, words]) => words.test(button.textContent.trim()))?.[0];
     if (tone) button.dataset.tone = tone; else delete button.dataset.tone;
   };
