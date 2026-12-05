@@ -111,6 +111,13 @@ def main():
             with open(DATA / f"measures-{row['at'][:10]}.jsonl", 'a', encoding='utf-8') as file:
                 file.write(json.dumps(row) + '\n')
             time.sleep(max(0, args.interval - (time.monotonic() - started)))
+    # Imported here: report imports this module.
+    import report
+    try:
+        files = sorted(DATA.glob('measures-*.jsonl'))
+        report.publish(report.summarise(report.load(files)), len(files))
+    except Exception as problem:  # the measurement is kept even when sending fails
+        (DATA / 'publish-error.txt').write_text(repr(problem), encoding='utf-8')
 
 if __name__ == '__main__':
     main()
