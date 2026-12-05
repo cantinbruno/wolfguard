@@ -2,7 +2,7 @@
 
 ## Verdict provisoire (décembre 2026)
 
-**Aux frais d'entrée supposés, l'arbitrage interplateforme simple n'a rien rapporté dans la mesure ci-dessous.** Aucune des 27 000 comparaisons n'était positive après frais. Ne pas engager d'argent réel.
+**Aux frais d'entrée supposés, l'marché interplateforme simple n'a rien rapporté dans la mesure ci-dessous.** Aucune des 27 000 comparaisons n'était positive après frais. Ne pas engager d'argent réel.
 
 ## Mesure
 
@@ -27,7 +27,7 @@ Les meilleurs cas à 0,10 % étaient la même route répétée : USDC, achat Byb
 - **Optimiste** : ni latence d'exécution, ni exécution partielle, ni rééquilibrage des soldes, ni retraits, ni impôts.
 - **Échantillon court** : 8 minutes d'un marché calme. Les périodes agitées peuvent différer.
 - **REST et non WebSocket** : des écarts très brefs échappent à la mesure, et seraient pris par des acteurs plus rapides.
-- **Non mesuré** : arbitrage triangulaire, ordres « maker ».
+- **Non mesuré** : marché triangulaire, ordres « maker ».
 
 ## Accès depuis la France (MiCA)
 

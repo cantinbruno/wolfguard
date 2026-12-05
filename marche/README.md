@@ -1,4 +1,4 @@
-# Arbitrage
+# Marché
 
 Étape 1 : faisabilité. Mesure en lecture seule, sans clé ni argent réel.
 

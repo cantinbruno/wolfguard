@@ -1,4 +1,4 @@
-# Règles du moteur d'arbitrage
+# Règles du moteur de marché
 
 - Ordre des priorités : faisabilité économique, exactitude, sécurité financière, fiabilité, données, performances, automatisation, maintenabilité, interface.
 - Simulation uniquement. Aucun ordre réel, aucune clé privée, aucune dépense sans autorisation explicite du propriétaire.

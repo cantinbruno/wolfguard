@@ -1,7 +1,7 @@
 'use strict';
 
-// Where the measurement stands before any real money: read-only, filled by arbitrage/report.py --publish.
-window.arbitrageWorkspace = (() => {
+// Where the measurement stands before any real money: read-only, filled by marche/report.py --publish.
+window.marcheWorkspace = (() => {
   const EPISODES = 20, DAYS = 3;
   function html(data) {
     if (!data) return '<p class="arb-note">Aucune mesure reçue pour l’instant. La mesure dans le cloud en envoie une par minute.</p>';
@@ -17,10 +17,10 @@ window.arbitrageWorkspace = (() => {
       '</tbody></table><p class="arb-note">' + data.rounds.toLocaleString('fr-FR') + ' relevés · dernier envoi le ' + esc(new Date(data.at).toLocaleString('fr-FR', {dateStyle: 'short', timeStyle: 'short'})) + '</p></section></div>';
   }
   async function render() {
-    $('#content').innerHTML = '<div class="arbitrage-workspace"><header class="arb-head"><h1>Marché</h1><span>Simulation · aucun argent engagé</span></header><div id="arbitrageBody" aria-busy="true"></div></div>';
-    const host = $('#arbitrageBody');
+    $('#content').innerHTML = '<div class="marche-workspace"><header class="arb-head"><h1>Marché</h1><span>Simulation · aucun argent engagé</span></header><div id="marcheBody" aria-busy="true"></div></div>';
+    const host = $('#marcheBody');
     let body;
-    try { body = html((await WolfGuardCloud.agentRequest('arbitrage')).summary); }
+    try { body = html((await WolfGuardCloud.agentRequest('marche')).summary); }
     catch (error) { body = '<p class="arb-note" role="alert">' + esc(error.message) + '</p>'; }
     if (!host.isConnected) return;
     host.removeAttribute('aria-busy');
