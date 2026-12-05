@@ -3214,13 +3214,16 @@ function libraryCommandDescription(item, block) {
 
 function libraryDocument(item) {
   item = cleanMemoCitationItem(item);
+  // A heading that only says "Commande" adds nothing, including those already written inside saved guides.
+  const bare = /<h[2-4](?: [^>]*)?>\s*Commande\s*<\/h[2-4]>/g;
+  if (item.content && (item.type !== 'command' || item.unifiedDocument)) item = {...item, content: item.content.replace(bare, '')};
   if (item.consolidatedGuideVersion) {
     const added=libraryCommands(item).filter(block=>!block.fromMemo);
-    return {...item,content:(item.content||'')+added.map(block=>'<section><h2>'+esc(block.title||'Commande')+'</h2>'+(block.context?'<p>'+esc(block.context)+'</p>':'')+'<pre><code>'+esc(block.code)+'</code></pre>'+(block.example?'<p>'+esc(block.example)+'</p>':'')+'</section>').join('')};
+    return {...item,content:(item.content||'')+added.map(block=>'<section>'+(block.title&&block.title!=='Commande'?'<h2>'+esc(block.title)+'</h2>':'')+(block.context?'<p>'+esc(block.context)+'</p>':'')+'<pre><code>'+esc(block.code)+'</code></pre>'+(block.example?'<p>'+esc(block.example)+'</p>':'')+'</section>').join('')};
   }
   const commands = libraryCommands(item).map(block => {
     const description = libraryCommandDescription(item, block);
-    return '<section class="library-command-card"><h3>' + esc(block.title || 'Commande') + '</h3><p class="library-command-description" title="' + esc(description) + '">' + esc(description) + '</p><pre><code>' + esc(block.code) + '</code></pre></section>';
+    return '<section class="library-command-card">' + (block.title && block.title !== 'Commande' ? '<h3>' + esc(block.title) + '</h3>' : '') + '<p class="library-command-description" title="' + esc(description) + '">' + esc(description) + '</p><pre><code>' + esc(block.code) + '</code></pre></section>';
   }).join('');
   const metadata = [
     ['Environnement', item.platform],
