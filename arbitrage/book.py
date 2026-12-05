@@ -28,3 +28,29 @@ def cross(asks, bids, buy_fee, sell_fee, max_quote):
 def gross_spread(asks, bids):
     """Best bid of the selling venue over best ask of the buying venue, in basis points, before any cost."""
     return (bids[0][0] / asks[0][0] - 1) * 10000
+
+def convert(amount, levels, fee, buying):
+    """Spends amount through one book: quote into base when buying (asks), base into quote when selling (bids).
+    The fee is taken from what is received. None when the visible depth cannot absorb the whole amount."""
+    out = D(0)
+    for price, size in levels:
+        take = min(amount, size * price if buying else size)
+        out += take / price if buying else take * price
+        amount -= take
+        if amount <= 0:
+            return out * (1 - fee)
+    return None
+
+def triangle(capital, first, cross_book, second, fee):
+    """EUR -> A -> B -> EUR: first is A/EUR, cross_book is B/A, second is B/EUR. Net in euros, or None."""
+    a = convert(capital, first['asks'], fee, True)
+    b = a and convert(a, cross_book['asks'], fee, True)
+    end = b and convert(b, second['bids'], fee, False)
+    return None if end is None else end - capital
+
+def triangle_reverse(capital, first, cross_book, second, fee):
+    """EUR -> B -> A -> EUR with the same three books."""
+    b = convert(capital, second['asks'], fee, True)
+    a = b and convert(b, cross_book['bids'], fee, False)
+    end = a and convert(a, first['bids'], fee, False)
+    return None if end is None else end - capital

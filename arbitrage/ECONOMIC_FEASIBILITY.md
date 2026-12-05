@@ -38,9 +38,26 @@ Sources tierces, à confirmer sur le registre ESMA et la liste blanche AMF avant
 | Binance | Pas d'agrément MiCA, services arrêtés en France depuis juillet 2026 : **exclue** |
 | Kraken, Coinbase, Bitstamp, Bitvavo, OKX (Europe), Bybit EU | Agréées dans un État membre ; passeport vers la France à confirmer pour chacune |
 
-## Suite avant d'investir du temps dans le moteur
+## Frais officiels (lus en décembre 2026)
 
-1. Vérifier les frais réels et les paliers sur les pages officielles.
-2. Mesurer sur plusieurs jours, à différentes heures.
-3. Mesurer le triangulaire sur chaque plateforme.
-4. Décider : continuer seulement si un écart net positif et répété existe après tous les coûts.
+| Plateforme | Frais d'entrée spot (maker / taker) | Statut |
+|---|---|---|
+| Kraken Pro | 0,40 % / 0,80 % ; paires de stablecoins 0,20 % / 0,20 % | Lu sur [kraken.com/pro/fees](https://www.kraken.com/pro/fees), sans mention propre à la France |
+| Coinbase, Bitvavo | non lus (accès refusé) | à relever dans son compte |
+| Bitstamp, OKX Europe, Bybit EU | non lus (page vide ou injoignable) | à relever dans son compte |
+
+`fees.json` garde pour ces cinq plateformes des valeurs de comparatifs tiers, non vérifiées.
+
+## Mesure sur plusieurs jours
+
+Tâche planifiée Windows « WolfGuard - Mesure arbitrage » : une session de 58 minutes par heure, un passage toutes les 15 secondes, jusqu'au 12 décembre 2026. Elle ne tourne que si le PC est allumé et la session ouverte.
+Données dans `%LOCALAPPDATA%\WolfGuardArbitrage` (hors dépôt). Résumé : `python report.py`. Retrait : `Unregister-ScheduledTask -TaskName 'WolfGuard - Mesure arbitrage'`.
+
+- Interplateforme : BTC, ETH, SOL, XRP, USDC contre EUR, 6 plateformes.
+- Triangulaire : EUR, BTC et ETH, SOL ou XRP, dans les deux sens, là où le marché contre BTC existe (Kraken, Coinbase, Bitstamp, OKX, en partie).
+- Les trois carnets d'un triangle sont pris avec jusqu'à 5 secondes d'écart : un résultat positif y est moins fiable.
+
+## Règle de décision, fixée avant les résultats
+
+Construire le moteur seulement si, aux frais de `fees.json`, une même route est positive dans au moins 20 épisodes distincts par jour, sur au moins 3 jours. Des observations à moins d'une minute comptent pour un seul épisode.
+Avant toute conclusion positive : vérifier les frais de la route retenue dans son propre compte, et compter le rééquilibrage et la latence, absents de la mesure.
