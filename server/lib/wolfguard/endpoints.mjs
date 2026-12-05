@@ -12,7 +12,7 @@ import {
   DEFAULT_ENDPOINT_POLICY,
   ENDPOINT_COMMANDS,
   ENDPOINT_FIXES,
-  AGENT_LOG_MAX_CHARS
+  AGENT_LOG_MAX_CHARS, webFilterPolicy
 } from './endpoint-spec.mjs';
 
 // Command results listed in the console never carry a journal, only its presence.
@@ -48,9 +48,11 @@ export async function handleEndpointAPI(request, env, now, h) {
       ? { policy: await open(row.policy_cipher, 'global:endpoint-policy'), revision: row.revision }
       : { policy: { ...DEFAULT_ENDPOINT_POLICY }, revision: 0 };
   };
-  // The web filter is always on, with its public lists; it can only be switched off poste by poste.
-  const filterOff = async () =>
-    new Set((await env.DB.prepare('SELECT agent_id FROM endpoint_filter_off').all()).results.map(row => row.agent_id));
+  // The web filter is on with its public lists; it can be switched off poste by poste, or for all ('*').
+  const filterOff = async () => {
+    const off = new Set((await env.DB.prepare('SELECT agent_id FROM endpoint_filter_off').all()).results.map(row => row.agent_id));
+    return { all: off.has('*'), has: id => off.has('*') || off.has(id) };
+  };
   const protectionOff = async () =>
     new Set((await env.DB.prepare('SELECT agent_id FROM endpoint_protection_off').all()).results.map(row => row.agent_id));
   // The anti-ransomware rules are on (blocking) unless switched off for the poste.
@@ -362,6 +364,7 @@ export async function handleEndpointAPI(request, env, now, h) {
         blocks: row.blocks,
         policy: postePolicy(shared.policy, withoutFilter.has(row.id), suspended.has(row.id), withoutRules.has(row.id)),
         protectionOff: suspended.has(row.id),
+        filterAllOff: withoutFilter.all,
         revision: shared.revision
       });
     }
@@ -609,11 +612,32 @@ export async function handleEndpointAPI(request, env, now, h) {
     return json({ ok: true, enabled: data.enabled });
   }
   if (path === '/api/edr/webfilter') {
+    const everyPoste = data.all === true;
+    if (everyPoste) await manageEveryPoste();
+    // The lists common to all postes: only they change, never the rest of the shared policy.
+    if (everyPoste && data.lists) {
+      const shared = await policyFor();
+      let webFilter;
+      try {
+        const { domains, addresses, allow } = data.lists;
+        webFilter = webFilterPolicy({ ...shared.policy.webFilter, domains, addresses, allow });
+      } catch (error) {
+        fail(400, error.message);
+      }
+      await env.DB.prepare(
+        `INSERT INTO endpoint_global_policy(id,revision,policy_cipher,updated_by,updated_at) VALUES(1,1,?,?,?)
+        ON CONFLICT(id) DO UPDATE SET revision=revision+1,policy_cipher=excluded.policy_cipher,updated_by=excluded.updated_by,updated_at=excluded.updated_at`
+      )
+        .bind(await seal({ ...shared.policy, webFilter }, 'global:endpoint-policy'), user.id || '', now)
+        .run();
+      return json({ ok: true, webFilter });
+    }
     if (typeof data.enabled !== 'boolean') fail(400, 'Réglage de filtrage invalide.');
-    if (data.enabled) await env.DB.prepare('DELETE FROM endpoint_filter_off WHERE agent_id=?').bind(agent.id).run();
+    const target = everyPoste ? '*' : agent.id;
+    if (data.enabled) await env.DB.prepare('DELETE FROM endpoint_filter_off WHERE agent_id=?').bind(target).run();
     else
       await env.DB.prepare('INSERT OR REPLACE INTO endpoint_filter_off(agent_id,updated_by,updated_at) VALUES(?,?,?)')
-        .bind(agent.id, user.id || '', now)
+        .bind(target, user.id || '', now)
         .run();
     return json({ ok: true, enabled: data.enabled });
   }
