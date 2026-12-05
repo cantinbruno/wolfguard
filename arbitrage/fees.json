@@ -1,0 +1,4 @@
+{
+  "note": "Entry-tier spot taker fees, from third-party comparisons read in December 2026, NOT verified on official pages. Verify and edit before relying on them.",
+  "taker": {"kraken": "0.008", "coinbase": "0.009", "bitstamp": "0.004", "bitvavo": "0.0025", "okx": "0.001", "bybit_eu": "0.0025"}
+}
