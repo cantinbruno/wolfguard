@@ -63,3 +63,4 @@
 .agent-webfilter-lists label{display:grid;gap:6px;font-size:.8125rem;font-weight:600}
 .agent-webfilter-lists textarea{box-sizing:border-box;width:100%;padding:9px 11px;border:1px solid var(--ui-border);border-radius:8px;background:var(--ui-page);color:var(--ui-text);font:inherit;font-weight:400;resize:vertical}
 .agent-webfilter-common>.settings-btn{justify-self:start}
+.agent-webfilter-common .agent-record-caption{padding:0}
