@@ -209,5 +209,14 @@ test('the web filter is on for every poste and can be switched off one poste at 
     assert.equal((await read(other.id)).enabled,true);
     assert.equal((await s.api('edr/protection',{agentId:agent.id,enabled:true},s.owner.token)).status,200);
     assert.equal(await served(),true);
+    // Common to all postes: one switch, and lists that leave the rest of the policy alone.
+    const common=change=>s.api('edr/webfilter',{agentId:agent.id,all:true,...change},s.owner.token);
+    assert.equal((await common({enabled:false})).status,200);
+    assert.deepEqual([(await read(agent.id)).enabled,(await read(other.id)).enabled],[false,false]);
+    assert.equal((await common({enabled:true})).status,200);
+    assert.equal((await common({lists:{domains:['https://WWW.Bad.com/x'],allow:['good.fr'],addresses:['203.0.113.7']}})).status,200);
+    const shared=await read(other.id);
+    assert.deepEqual([shared.enabled,shared.domains,shared.allow,shared.addresses],[true,['bad.com'],['good.fr'],['203.0.113.7']]);
+    assert.equal((await common({lists:{domains:[],allow:[],addresses:['0.0.0.0/0']}})).status,400);
   }finally{s.env.DB.db.close();}
 });
