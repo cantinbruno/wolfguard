@@ -505,6 +505,7 @@ async function renderWorkspace({preserveExplorer=false,isCurrent=()=>true}={}) {
   if (state.section === 'modules') renderModulesWorkspace();
   else if (isSecurityWorkspace(state.section)) await agentsWorkspace.render();
   else if (state.section === 'website') await websiteWorkspace.render();
+  else if (state.section === 'arbitrage') await arbitrageWorkspace.render();
   else if (state.section === 'tools') await renderNetworkTools();
   else if (state.section === 'protocol') await renderProtocolWorkspace();
   else if (state.section === 'library') await renderLibraryWorkspace({preserveExplorer,isCurrent:fresh});

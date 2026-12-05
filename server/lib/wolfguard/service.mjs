@@ -42,6 +42,13 @@ async function cloudflareUsage(env, now) {
   return value;
 }
 
+// Last summary of the arbitrage measurement, written from the measuring PC (arbitrage/report.py --publish).
+export async function handleArbitrageAPI(request, env, now, session, { fail, json }) {
+  if (request.method !== 'GET') fail(404, 'Adresse inconnue.');
+  if (session.user?.role !== 'admin') fail(403, 'Réservé au propriétaire.');
+  const row = await env.DB.prepare('SELECT data FROM arbitrage_summary WHERE id=1').first();
+  return json({ summary: row ? JSON.parse(row.data) : null });
+}
 export async function handleServiceAPI(request, env, now, session, { fail, json }) {
   if (request.method !== 'GET') fail(404, 'Adresse inconnue.');
   if (!administrator(session.user, now)) fail(403, 'Réservé aux administrateurs.');

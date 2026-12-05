@@ -8,7 +8,7 @@ window.WolfGuardAccess=(()=>{
   const canAgent=(id,key='agents.read')=>!cloud()?.enabled||!cloud()?.hasUsers()||WolfGuardPermissions.canAgent(user(),id,Date.now(),key);
   const visibleAccounts=()=>restricted()?[]:null;
   const sectionKey=section=>section==='vault'?'vault':section==='remote'?'remote':section.startsWith('scan-')?'scan.'+section.slice(5):section==='tools'?'tools':section==='agents'?'agents':section==='edr'?'edr':section==='website'?'website':'library';
-  function allows(section){if(section==='modules')return true;if(section==='chatbot')return false;if(section==='edr')return can('edr');const key=sectionKey(section);return key==='remote'?can('remote'):can(key+'.read')||can(key+'.write');}
+  function allows(section){if(section==='arbitrage')return !!cloud()?.enabled&&user()?.role==='admin';if(section==='modules')return true;if(section==='chatbot')return false;if(section==='edr')return can('edr');const key=sectionKey(section);return key==='remote'?can('remote'):can(key+'.read')||can(key+'.write');}
   const level=(record,kind,folders)=>!cloud()?.hasUsers()?'write':WolfGuardPermissions.recordLevel(user(),record,kind,folders);
   const action=(record,verb,kind='items',folders=[])=>!cloud()?.hasUsers()||WolfGuardPermissions.canRecord(user(),record,kind,folders,verb);
   const reject=()=>{const error=new Error('Ton compte ne dispose pas du droit nécessaire pour cette action.');error.code='PERMISSION_DENIED';throw error;};

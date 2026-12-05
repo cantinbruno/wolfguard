@@ -1,5 +1,6 @@
 {
   "note": "Entry-tier spot fees. kraken: official Kraken Pro page read December 2026 (stable = stablecoin pairs). All others: third-party comparisons, NOT verified, official pages could not be read. Check your own account's fee page and edit.",
   "taker": {"kraken": "0.008", "coinbase": "0.009", "bitstamp": "0.004", "bitvavo": "0.0025", "okx": "0.001", "bybit_eu": "0.0025"},
+  "verified": ["kraken"],
   "stable": {"kraken": "0.002"}
 }
