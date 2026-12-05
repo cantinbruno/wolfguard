@@ -47,6 +47,17 @@ namespace WolfGuard {
       }
       throw new ArgumentException("Utilise l’association depuis le site WolfGuard.");
     }
+    // Pairing, and the first manual launch of an already paired poste, ask Windows for administrator rights so that
+    // protection and web filtering apply without a manual step. Standard accounts are left alone: another account's
+    // rights would install the component for the wrong user. A refusal keeps the ordinary user agent.
+    static bool RelaunchElevated(string[] args,string code){
+      if(Elevated||args.Length>0&&code==null)return false;
+      if(code==null&&(!File.Exists(Path.Combine(UserHome,"credential.dpapi"))||Directory.Exists(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData),"WolfGuardAgent",Sid))))return false;
+      bool administrator=false;foreach(var claim in WindowsIdentity.GetCurrent().Claims)if(claim.Value=="S-1-5-32-544")administrator=true;
+      if(!administrator)return false;
+      try{Process.Start(new ProcessStartInfo(Assembly.GetExecutingAssembly().Location,code==null?"":"--pair-code "+code){UseShellExecute=true,Verb="runas"});return true;}
+      catch(System.ComponentModel.Win32Exception){return false;}
+    }
     static bool Send(string command){
       try{using(NamedPipeClientStream pipe=new NamedPipeClientStream(".",PipeName,PipeDirection.Out)){pipe.Connect(800);using(StreamWriter writer=new StreamWriter(pipe,new UTF8Encoding(false))){writer.WriteLine(command);writer.Flush();}}return true;}catch{return false;}
     }
@@ -146,7 +157,9 @@ namespace WolfGuard {
         if(args.Length==2&&args[0]=="--verify-extraction"){AgentWindow.VerifyExtraction(args[1]);return 0;}
         if(args.Length==1&&args[0]=="--stop")return Send("stop")?0:1;
         bool installUpdate=args.Length==1&&args[0]=="--install-update";
-        string code=installUpdate?null:PairCode(args);if(Elevated||installUpdate||NeedsUpgrade()){if(Send("stop"))Thread.Sleep(1500);}else if(Send(code??"status"))return 0;
+        string code=installUpdate?null:PairCode(args);
+        if(!installUpdate&&RelaunchElevated(args,code))return 0;
+        if(Elevated||installUpdate||NeedsUpgrade()){if(Send("stop"))Thread.Sleep(1500);}else if(Send(code??"status"))return 0;
         using(Mutex mutex=new Mutex(false,@"Local\WolfGuardAgent-"+Sid)){
           bool acquired=false;try{acquired=mutex.WaitOne(0);}catch(AbandonedMutexException){acquired=true;}
           if(!acquired){StopLegacyWindow();try{acquired=mutex.WaitOne(8000);}catch(AbandonedMutexException){acquired=true;}}

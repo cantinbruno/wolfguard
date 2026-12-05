@@ -15,9 +15,9 @@ Les postes, scans, alertes EDR, blocages et connexions se gerent sur le site.
 4. Choisir le poste dans Agents. L'agent demarre automatiquement avec la session.
 
 Une association existante est conservee pour le meme utilisateur Windows.
-Pour administrer les protections natives, apres cette association, relancer
-une fois l'executable comme administrateur. Le composant est alors installe
-dans ProgramData avec une tache de demarrage et des fichiers restreints.
+Sur un compte administrateur, Windows demande l'autorisation au moment de
+l'association : accepter pour installer les protections natives et le filtrage
+web. Le composant est alors installe dans ProgramData avec une tache de demarrage et des fichiers restreints.
 Si le composant privilegie doit etre associe de nouveau apres revocation,
 lancer Associer-agent.cmd comme administrateur avec un nouveau code temporaire.
 
