@@ -67,3 +67,24 @@
     }
   }, true);
 })();
+
+// Action buttons get a colour from their label, so a new one is coloured without any extra code.
+(() => {
+  const TONES = [['save', /^(Enregistrer|Valider|Confirmer|Sauvegarder|Importer|Appliquer)(?!\p{L})/u], ['cancel', /^(Annuler|Fermer)(?!\p{L})/u], ['delete', /^(Supprimer|Retirer|Révoquer|Effacer)(?!\p{L})/u], ['add', /^(Ajouter|Créer|Nouveau|Nouvelle)(?!\p{L})/u], ['edit', /^(Modifier|Renommer)(?!\p{L})/u]];
+  const paint = button => {
+    if (button.getAttribute('role') === 'tab') return;
+    const tone = TONES.find(([, words]) => words.test(button.textContent.trim()))?.[0];
+    if (tone) button.dataset.tone = tone; else delete button.dataset.tone;
+  };
+  const scan = element => {
+    const own = element.closest('button');
+    if (own) paint(own); else element.querySelectorAll('button').forEach(paint);
+  };
+  scan(document.body);
+  new MutationObserver(records => {
+    for (const record of records) {
+      if (record.target.closest('button')) scan(record.target);
+      else for (const node of record.addedNodes) if (node.nodeType === 1) scan(node);
+    }
+  }).observe(document.body, {childList: true, subtree: true});
+})();
