@@ -5960,7 +5960,7 @@ document.addEventListener('keydown', event => {
 
 const topNavigation = (() => {
   let permissionSignature = null, resizeObserver = null, navigation;
-  const labels = {library:'M\u00e9mo', vault:'Coffre-fort', tools:'Outils', security:'S\u00e9curit\u00e9', website:'Site web', arbitrage:'Arbitrage'};
+  const labels = {library:'M\u00e9mo', vault:'Coffre-fort', tools:'Outils', security:'S\u00e9curit\u00e9', website:'Site web', arbitrage:'Marché'};
   const signature = () => availablePrimarySections().join(',');
   function positionIndicator() {
     const button = navigation.querySelector('.workspace-section-button.active');
@@ -16674,7 +16674,7 @@ window.arbitrageWorkspace = (() => {
       '</tbody></table><p class="arb-note">' + data.rounds.toLocaleString('fr-FR') + ' relevés · dernier envoi le ' + esc(new Date(data.at).toLocaleString('fr-FR', {dateStyle: 'short', timeStyle: 'short'})) + '</p></section></div>';
   }
   async function render() {
-    $('#content').innerHTML = '<div class="arbitrage-workspace"><header class="arb-head"><h1>Arbitrage</h1><span>Simulation · aucun argent engagé</span></header><div id="arbitrageBody" aria-busy="true"></div></div>';
+    $('#content').innerHTML = '<div class="arbitrage-workspace"><header class="arb-head"><h1>Marché</h1><span>Simulation · aucun argent engagé</span></header><div id="arbitrageBody" aria-busy="true"></div></div>';
     const host = $('#arbitrageBody');
     let body;
     try { body = html((await WolfGuardCloud.agentRequest('arbitrage')).summary); }
