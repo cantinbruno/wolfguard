@@ -3223,7 +3223,7 @@ function libraryDocument(item) {
   }
   const commands = libraryCommands(item).map(block => {
     const description = libraryCommandDescription(item, block);
-    return '<section class="library-command-card">' + (block.title && block.title !== 'Commande' ? '<h3>' + esc(block.title) + '</h3>' : '') + '<p class="library-command-description" title="' + esc(description) + '">' + esc(description) + '</p><pre><code>' + esc(block.code) + '</code></pre></section>';
+    return '<section class="library-command-card">' + '<p class="library-command-description" title="' + esc(description) + '">' + esc(description) + '</p><pre><code>' + esc(block.code) + '</code></pre></section>';
   }).join('');
   const metadata = [
     ['Environnement', item.platform],
@@ -10743,7 +10743,7 @@ async function renderLibraryWorkspace({preserveExplorer=false,isCurrent=()=>true
     root.classList.add('has-command-panel');
     commandPanel.classList.add('library-command-panel');
     commandPanel.setAttribute('aria-label', 'Commandes de la fiche');
-    commandPanel.querySelector('h2').innerHTML = '<span class="library-panel-title">' + workspaceSectionIcon('command') + 'Commandes</span>';
+    commandPanel.querySelector('h2').remove();
     addLibraryCommandJump(heading,item,blocks,commandPanel);
   } else commandPanel.remove();
 

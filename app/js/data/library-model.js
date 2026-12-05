@@ -64,7 +64,7 @@ function libraryDocument(item) {
   }
   const commands = libraryCommands(item).map(block => {
     const description = libraryCommandDescription(item, block);
-    return '<section class="library-command-card">' + (block.title && block.title !== 'Commande' ? '<h3>' + esc(block.title) + '</h3>' : '') + '<p class="library-command-description" title="' + esc(description) + '">' + esc(description) + '</p><pre><code>' + esc(block.code) + '</code></pre></section>';
+    return '<section class="library-command-card">' + '<p class="library-command-description" title="' + esc(description) + '">' + esc(description) + '</p><pre><code>' + esc(block.code) + '</code></pre></section>';
   }).join('');
   const metadata = [
     ['Environnement', item.platform],

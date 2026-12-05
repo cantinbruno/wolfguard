@@ -86,7 +86,7 @@ async function renderLibraryWorkspace({preserveExplorer=false,isCurrent=()=>true
     root.classList.add('has-command-panel');
     commandPanel.classList.add('library-command-panel');
     commandPanel.setAttribute('aria-label', 'Commandes de la fiche');
-    commandPanel.querySelector('h2').innerHTML = '<span class="library-panel-title">' + workspaceSectionIcon('command') + 'Commandes</span>';
+    commandPanel.querySelector('h2').remove();
     addLibraryCommandJump(heading,item,blocks,commandPanel);
   } else commandPanel.remove();
 
