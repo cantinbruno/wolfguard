@@ -813,22 +813,19 @@ window.websiteWorkspace = (() => {
   // 100 minus a capped penalty per kind of problem.
   const healthScore = report => 100 - Math.min(40, report.broken.length * 10) - Math.min(20, report.noAlt.length * 2) - Math.min(30, report.seo.length * 3) - Math.min(10, report.heavy.length * 3);
   function homeHTML() {
-    const report = analysisReady() ? analyse() : null, last = st.versions[0], pending = draftCount();
+    const report = analysisReady() ? analyse() : null, last = st.versions[0];
     const score = report ? healthScore(report) : null;
     const tone = score === null ? '' : score >= 85 ? 'good' : score >= 60 ? 'warn' : 'bad';
-    const line = (count, ok, problem, action) => `<li data-tone="${count ? 'warn' : 'good'}">${ic(count ? 'zap' : 'check')}<span>${count ? count + ' ' + problem : ok}</span>${count ? action : ''}</li>`;
+    const line = (count, problem, action) => count ? `<li>${ic('zap')}<span>${count} ${problem}</span>${action}</li>` : '';
     const button = (attribute, label) => `<button type="button" class="wb-btn wb-small" ${attribute}>${label}</button>`;
-    const checks = !report ? '' : line(report.broken.length, 'Aucun lien cassé', 'lien(s) cassé(s)', report.broken[0]?.path.startsWith('includes/') ? button('data-open-menu', 'Corriger') : button(`data-page="${esc(report.broken[0]?.path)}"`, 'Corriger'))
-      + line(report.noAlt.reduce((sum, row) => sum + row.count, 0), 'Toutes les images sont décrites', 'image(s) sans description', button(`data-page-images="${esc(report.noAlt[0]?.path)}"`, 'Compléter'))
-      + line(report.seo.length, 'Pages prêtes pour Google', 'page(s) à améliorer pour Google', button(`data-page-seo="${esc(report.seo[0]?.path)}"`, 'Corriger'))
-      + line(report.heavy.length, 'Images légères', 'image(s) trop lourde(s)', button('data-view="images"', 'Optimiser'))
-      + line(pending, 'Rien en attente de publication', 'modification(s) en attente', button('data-view="publish"', 'Publier'));
+    const checks = !report ? '' : line(report.broken.length, 'lien(s) cassé(s)', report.broken[0]?.path.startsWith('includes/') ? button('data-open-menu', 'Corriger') : button(`data-page="${esc(report.broken[0]?.path)}"`, 'Corriger'))
+      + line(report.noAlt.reduce((sum, row) => sum + row.count, 0), 'image(s) sans description', button(`data-page-images="${esc(report.noAlt[0]?.path)}"`, 'Compléter'))
+      + line(report.seo.length, 'page(s) à améliorer pour Google', button(`data-page-seo="${esc(report.seo[0]?.path)}"`, 'Corriger'))
+      + line(report.heavy.length, 'image(s) trop lourde(s)', button('data-view="images"', 'Optimiser'));
     const healthCard = `<section class="wb-card wb-kpi"><small>Santé du site</small><strong>${score ?? '…'}<span>/100</span></strong><em data-tone="${tone}">${score === null ? (st.config.readOnly ? 'connecte GitHub pour la calculer' : 'analyse en cours') : score >= 85 ? 'très bonne' : score >= 60 ? 'quelques points à corriger' : 'à surveiller'}</em></section>`;
     return `<div class="wb-home"><div class="wb-toolbar"><p class="wb-muted">${pagePaths().length} pages${report ? ' · ' + kb(report.total) + ' d’images' : ''}${last ? ' · mis en ligne ' + esc(ago(last.commit.author?.date)) : ''}</p>${readOnlyEditing() ? '' : `<button type="button" class="wb-btn wb-primary wb-small" data-act="new-page">${ic('plus')}Nouvelle page</button>`}</div>
       ${visitsHTML(healthCard)}
-      ${report ? `<ul class="wb-checks">${checks}</ul>` : st.config.readOnly ? '' : '<p class="wb-muted" id="websiteAnalysisProgress">Analyse du site en cours…</p>'}
-      <section class="wb-card"><header><h3>Dernières mises en ligne</h3><button type="button" class="wb-btn wb-small" data-view="versions">Tout voir</button></header><ul class="wb-recent">${st.versions.slice(0, 5).map(version => `<li><strong>${esc(versionName(version))}</strong><small>${esc(ago(version.commit.author?.date))}</small></li>`).join('') || '<li class="wb-muted">Aucune version chargée.</li>'}</ul></section>
-      <section class="wb-card"><header><h3>Actions</h3></header><div class="wb-actions"><button type="button" class="wb-btn" data-act="open-find">${ic('seo')}Rechercher et remplacer</button><button type="button" class="wb-btn" data-open-menu>${ic('menu')}Menu et pied de page</button>${readOnly() ? '' : `<button type="button" class="wb-btn" data-act="sitemap">${ic('refresh')}Mettre à jour le plan du site</button>`}${readOnlyEditing() ? '' : `<label class="wb-btn">${ic('upload')}Changer le logo<input type="file" accept="image/*" data-identity="logo" hidden></label><label class="wb-btn">${ic('upload')}Changer l’icône de l’onglet<input type="file" accept="image/*" data-identity="icon" hidden></label>`}</div></section></div>`;
+      ${checks ? `<ul class="wb-checks">${checks}</ul>` : ''}</div>`;
   }
 
   // ---------- studio: the live site and an inspector, on one screen ----------
@@ -1362,7 +1359,7 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
     };
     const sections = shown.length ? `<div class="wb-tree">${branchHTML('')}</div>` : '';
     return `<div class="wb-toolbar"><div class="wb-search">${ic('seo')}<input id="websiteFilter" type="search" placeholder="Chercher une page…" value="${esc(st.filter)}" aria-label="Chercher une page"></div>
-      <span class="wb-muted">${pagePaths().length} pages</span><button type="button" class="wb-btn wb-small" data-act="open-find">${ic('refresh')}Rechercher et remplacer</button>${readOnlyEditing() ? '' : `<button type="button" class="wb-btn wb-primary wb-small" data-act="new-page">${ic('plus')}Nouvelle page</button>`}</div>${st.newPage ? newPageHTML() : ''}${sections || '<p class="wb-muted wb-pad">Aucune page ne correspond.</p>'}`;
+      <span class="wb-muted">${pagePaths().length} pages</span><button type="button" class="wb-btn wb-small" data-act="open-find">${ic('refresh')}Rechercher et remplacer</button>${readOnly() ? '' : `<button type="button" class="wb-btn wb-small" data-act="sitemap">${ic('refresh')}Mettre à jour le plan du site</button>`}${readOnlyEditing() ? '' : `<button type="button" class="wb-btn wb-primary wb-small" data-act="new-page">${ic('plus')}Nouvelle page</button>`}</div>${st.newPage ? newPageHTML() : ''}${sections || '<p class="wb-muted wb-pad">Aucune page ne correspond.</p>'}`;
   }
 
   function panelHTML(doc) {
@@ -1407,11 +1404,12 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
     return `<datalist id="websitePages">${pageOptions}</datalist><div class="wb-menuview">${tabs}${body}</div>`;
   }
 
+  const identityHTML = () => readOnlyEditing() ? '' : `<div class="wb-row"><label class="wb-btn wb-small">${ic('upload')}Changer le logo<input type="file" accept="image/*" data-identity="logo" hidden></label><label class="wb-btn wb-small">${ic('upload')}Changer l’icône de l’onglet<input type="file" accept="image/*" data-identity="icon" hidden></label></div>`;
   function imagesHTML() {
     const images = [...st.tree.values(), ...[...st.drafts].filter(([path, draft]) => draft.kind === 'binary' && !st.tree.has(path)).map(([path, draft]) => ({path, size: draft.size, sha: ''}))].filter(file => IMAGE_EXT.has(ext(file.path)) && exists(file.path)).sort((a, b) => b.size - a.size);
-    if (!images.length) return '<p class="wb-muted wb-pad">Aucune image dans le site.</p>';
+    if (!images.length) return identityHTML() + '<p class="wb-muted wb-pad">Aucune image dans le site.</p>';
     const total = images.reduce((sum, file) => sum + file.size, 0);
-    return `<div class="wb-toolbar"><span class="wb-muted">${images.length} images · ${kb(total)} au total</span>${readOnly() ? '' : `<label class="wb-btn wb-small wb-primary">${ic('upload')}Ajouter une image<input id="websiteNewImage" type="file" accept="image/*" hidden></label>`}</div>
+    return `<div class="wb-toolbar"><span class="wb-muted">${images.length} images · ${kb(total)} au total</span>${identityHTML()}${readOnly() ? '' : `<label class="wb-btn wb-small wb-primary">${ic('upload')}Ajouter une image<input id="websiteNewImage" type="file" accept="image/*" hidden></label>`}</div>
       <div class="wb-imagegrid">${images.map(file => {
         const heavy = file.size > 400 * 1024, draft = st.drafts.get(file.path);
         return `<article class="wb-imgcard" data-heavy="${heavy}"><div class="wb-imgpreview" data-load="${esc(file.path)}" ${file.size < 150 * 1024 ? 'data-auto="1"' : ''}>${ic('image')}<button type="button" data-show="${esc(file.path)}">Voir</button></div>
