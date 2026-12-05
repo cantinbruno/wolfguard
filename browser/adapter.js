@@ -1007,6 +1007,9 @@ const webWorkspace = (() => {
     if(!await appConfirm('Ajouter '+items.length+' fiche(s) et '+folders.length+' dossier(s) en copie ? Les données existantes sont conservées.',{title:'Importer les données',confirmLabel:'Importer'}))return 0;
     if(session!==current||generation!==epoch)throw new Error('Session expirée.');
     await commit(payload=>{payload.folders.push(...folders);payload.items.push(...items);});
+    // Mémo keeps its screen between tabs: drop it, otherwise the imported fiches stay invisible.
+    if(primaryWorkspaces.memo?.state.mode!=='edit')primaryWorkspaces.memo=null;
+    if(state.section==='library'&&state.mode!=='edit')await renderWorkspace();
     return items.length;
   }
   return {start,refreshShared,exportData,importData,storageBytes:()=>session?new TextEncoder().encode(JSON.stringify(session.envelope||envelope||{})).length:0};
