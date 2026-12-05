@@ -745,8 +745,8 @@ window.websiteWorkspace = (() => {
     } catch (error) { st.failure = error.message || 'Compteur non modifié.'; paint(); }
   }
   // Visits of the chosen period as a dashboard; without the counter, a single card explains how to get them.
-  function visitsHTML(healthCard) {
-    const note = (text, action = '') => `<div class="wb-kpis">${healthCard}</div><section class="wb-card"><header><h3>Visites</h3></header><p class="wb-muted">${text}</p>${action}</section>`;
+  function visitsHTML(healthCard, facts) {
+    const note = (text, action = '') => `${facts}<div class="wb-kpis">${healthCard}</div><section class="wb-card"><header><h3>Visites</h3></header><p class="wb-muted">${text}</p>${action}</section>`;
     if (!cloudOn() || !allowed('website.read')) return note('Les visites s’affichent quand tu es connecté à ton compte avec le droit de consulter le site.');
     const stats = st.stats;
     if (!stats) return note('Chargement…');
@@ -770,7 +770,7 @@ window.websiteWorkspace = (() => {
     const week = [0, 0, 0, 0, 0, 0, 0];
     for (const [day, hits] of days) week[(new Date(day).getUTCDay() + 6) % 7] += hits;
     const names = typeof Intl.DisplayNames === 'function' ? new Intl.DisplayNames(['fr'], {type: 'region'}) : null;
-    return `<div class="wb-period" role="group" aria-label="Période">${[7, 30].map(value => `<button type="button" class="wb-btn wb-small" data-period="${value}" aria-pressed="${st.period === value}">${value} jours</button>`).join('')}</div>
+    return `<div class="wb-period" role="group" aria-label="Période">${facts}${[7, 30].map(value => `<button type="button" class="wb-btn wb-small" data-period="${value}" aria-pressed="${st.period === value}">${value} jours</button>`).join('')}</div>
       <div class="wb-kpis">${kpi('Visites · ' + st.period + ' j', number(stats.total), change === null ? 'pas encore de période précédente' : (change >= 0 ? '▲ ' : '▼ ') + Math.abs(change) + ' % sur la période précédente', change === null ? '' : change >= 0 ? 'good' : 'bad')}${kpi('Par jour', number(Math.round(stats.total / days.length)), 'en moyenne')}${kpi('Meilleur jour', number(best[1]), best[1] ? shortDay(best[0]) : '—')}${healthCard}</div>
       <div class="wb-dash-wide">${card('Visites par jour', `<svg class="wb-curve" viewBox="0 0 600 150" preserveAspectRatio="none" role="img" aria-label="Visites par jour"><polygon points="0,150 ${points} 600,150"/><polyline points="${points}"/></svg><p class="wb-muted wb-axis"><span>${shortDay(days[0][0])}</span><span>${shortDay(days.at(-1)[0])}</span></p>`)}
         ${card('Provenance', slices.length ? `<div class="wb-donutrow"><div class="wb-donut" style="background:conic-gradient(${gradient})" aria-hidden="true"></div><ul>${slices.map((row, i) => `<li><i style="background:${colors[i]}"></i>${esc(row.name)} <b>${Math.round(100 * row.hits / stats.total)} %</b></li>`).join('')}</ul></div>` : '<p class="wb-muted">Aucune donnée.</p>')}</div>
@@ -823,8 +823,9 @@ window.websiteWorkspace = (() => {
       + line(report.seo.length, 'page(s) à améliorer pour Google', button(`data-page-seo="${esc(report.seo[0]?.path)}"`, 'Corriger'))
       + line(report.heavy.length, 'image(s) trop lourde(s)', button('data-view="images"', 'Optimiser'));
     const healthCard = `<section class="wb-card wb-kpi"><small>Santé du site</small><strong>${score ?? '…'}<span>/100</span></strong><em data-tone="${tone}">${score === null ? (st.config.readOnly ? 'connecte GitHub pour la calculer' : 'analyse en cours') : score >= 85 ? 'très bonne' : score >= 60 ? 'quelques points à corriger' : 'à surveiller'}</em></section>`;
-    return `<div class="wb-home"><div class="wb-toolbar"><p class="wb-muted">${pagePaths().length} pages${report ? ' · ' + kb(report.total) + ' d’images' : ''}${last ? ' · mis en ligne ' + esc(ago(last.commit.author?.date)) : ''}</p>${readOnlyEditing() ? '' : `<button type="button" class="wb-btn wb-primary wb-small" data-act="new-page">${ic('plus')}Nouvelle page</button>`}</div>
-      ${visitsHTML(healthCard)}
+    const facts = `<p class="wb-muted">${pagePaths().length} pages${report ? ' · ' + kb(report.total) + ' d’images' : ''}${last ? ' · mis en ligne ' + esc(ago(last.commit.author?.date)) : ''}</p>`;
+    return `<div class="wb-home">
+      ${visitsHTML(healthCard, facts)}
       ${checks ? `<ul class="wb-checks">${checks}</ul>` : ''}</div>`;
   }
 

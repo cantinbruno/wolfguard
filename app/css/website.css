@@ -286,7 +286,7 @@
 .wb-main[data-view=code] .wb-toolbar select{max-width:100%;min-height:36px;padding:6px 10px;border:1px solid var(--wb-line);border-radius:8px;background:var(--ui-page);color:var(--ui-text);font:inherit}
 .wb-main[data-view=code] .wb-source{flex:1;box-sizing:border-box;width:100%;min-height:360px;padding:14px;border:1px solid var(--wb-line);border-radius:12px;background:var(--ui-page);color:var(--ui-text);font:.8125rem/1.6 ui-monospace,Consolas,monospace;resize:none;tab-size:2}
 /* Summary: dashboard. */
-.wb-period{display:flex;justify-content:flex-end;gap:6px}.wb-period [aria-pressed=true]{border-color:var(--wb);background:var(--wb-soft);color:var(--wb)}
+.wb-period{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:6px}.wb-period>p{margin:0 auto 0 0}.wb-period [aria-pressed=true]{border-color:var(--wb);background:var(--wb-soft);color:var(--wb)}
 .wb-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
 .wb-kpi{display:grid;align-content:start;gap:2px}.wb-kpi small{color:var(--ui-muted)}.wb-kpi strong{font-size:1.9rem;line-height:1.2}.wb-kpi strong span{font-size:.9rem;color:var(--ui-muted)}
 .wb-kpi em{font-style:normal;font-size:.75rem;color:var(--ui-muted)}.wb-kpi em[data-tone=good]{color:#3ecf8e}.wb-kpi em[data-tone=warn]{color:#f2c14e}.wb-kpi em[data-tone=bad]{color:#ff6b7a}
