@@ -1459,8 +1459,7 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
   const PAGE_MENU = [['element', 'Élément', 'zap'], ['plan', 'Plan', 'layers'], ['texts', 'Textes', 'type'], ['menu', 'Menu', 'menu'], ['settings', 'Réglages', 'sliders'], ['code', 'Code', 'code']];
   const SITE_MENU = [['pages', 'Pages', 'page'], ['images', 'Médias', 'image'], ['versions', 'Versions', 'clock'], ['home', 'Bilan', 'chart']];
   function sideMenuHTML() {
-    const counts = {pages: pagePaths().length};
-    const item = (attribute, [id, label, icon], active) => `<button type="button" ${attribute}="${id}" title="${label}" ${active}><em>${ic(icon)}</em><span>${label}</span>${counts[id] ? `<small>${counts[id]}</small>` : ''}</button>`;
+    const item = (attribute, [id, label, icon], active) => `<button type="button" ${attribute}="${id}" title="${label}" ${active}><em>${ic(icon)}</em><span>${label}</span></button>`;
     return `<nav class="wb-menu" aria-label="Menu du site"><p>Cette page</p>${PAGE_MENU.map(entry => item('data-panel', entry, `aria-pressed="${entry[0] === 'code' ? st.view === 'code' : st.view === 'studio' && st.panel === entry[0]}"`)).join('')}<p>Tout le site</p>${SITE_MENU.map(entry => item('data-view', entry, `aria-current="${st.view === entry[0]}"`)).join('')}</nav>`;
   }
   function html() {
