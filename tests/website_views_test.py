@@ -21,6 +21,7 @@ def github(route):
     elif path.endswith('/commits') or path.endswith('/builds'): body=[]
     elif path.endswith('/pages'): body={'status':'built'}
     else: body={'default_branch':'main'}
+    if path.endswith('/pages'): body={'status':'built','html_url':'https://www.example.test/'}
     route.fulfill(status=200,content_type='application/json',headers={'access-control-allow-origin':'*'},body=json.dumps(body))
 
 def run():
@@ -29,10 +30,15 @@ def run():
     try:
         with sync_playwright() as p:
             browser=p.chromium.launch(headless=True);context=browser.new_context(viewport={'width':1440,'height':900},reduced_motion='reduce')
-            context.route('https://api.github.com/**',github);page=context.new_page()
+            context.route('https://api.github.com/**',github)
+            module=(ROOT/'docs/js/views/website.js').read_text(encoding='utf-8')
+            for old,new in [("const cloudOn = () => ","const cloudOn = () => !!window.__stats || "),("WolfGuardCloud.agentRequest('website/stats","window.__stats('website/stats")]:
+                assert old in module,old
+                module=module.replace(old,new)
+            page=context.new_page()
             errors=[];page.on('pageerror',lambda error:errors.append(str(error)))
             page.goto(f'http://127.0.0.1:{server.server_port}/');enter_code(page,'01234567',creating=True);expect(page.locator('#app')).to_be_visible(timeout=20000);page.wait_for_function('()=>!document.querySelector("#app").inert')
-            page.evaluate("()=>websiteWorkspace.render()")
+            page.evaluate(module);page.evaluate("()=>websiteWorkspace.render()")
             def shot(name):
                 if shots: page.screenshot(path=f'{shots}/{name}.png')
             def open_panel(name): page.locator(f'.wb-menu [data-panel={name}]').click()
@@ -56,7 +62,13 @@ def run():
             open_panel('code');expect(page.locator('.wb-main[data-view=code] #websiteSource')).to_have_value(__import__('re').compile('Bienvenue chez nous'),timeout=15000);shot('code')
             open_panel('settings');expect(page.locator('#websiteTitle')).to_be_visible();expect(page.locator('#websiteSource')).to_have_count(0)
             page.locator('.wb-menu [data-view=pages]').click();page.locator('[data-act=open-find]').click();page.locator('#websiteFind').fill('simple');expect(page.locator('.wb-hit')).to_have_count(1,timeout=15000)
-            page.locator('.wb-menu [data-view=home]').click();expect(page.locator('.wb-ring b')).to_have_text(__import__('re').compile(r'^\d+$'),timeout=15000);expect(page.locator('.wb-checks li')).to_have_count(5);shot('bilan')
+            page.locator('.wb-menu [data-view=home]').click();expect(page.locator('.wb-kpi strong').last).to_contain_text(__import__('re').compile(r'^\d+/100$'),timeout=15000);expect(page.locator('.wb-checks li')).to_have_count(5);shot('bilan')
+            # Dashboard with a connected account: figures of the period, compared with the previous one.
+            page.evaluate("""()=>{const day=n=>new Date(Date.now()-n*864e5).toISOString().slice(0,10);window.__stats=async path=>{const days=Number(path.split('days=')[1]),rows=[...Array(days)].map((_,i)=>({day:day(days-1-i),hits:i%9+8}));
+              return {days,since:day(days-1),total:rows.reduce((a,r)=>a+r.hits,0),perDay:rows,pages:[{name:'/',hits:90},{name:'/outils/dns',hits:40}],referrers:[{name:'google.com',hits:80}],countries:[{name:'FR',hits:100}],origins:['https://www.example.test']}}}""")
+            page.locator('.wb-menu [data-view=pages]').click();page.locator('.wb-menu [data-view=home]').click()
+            expect(page.locator('.wb-kpi')).to_have_count(4,timeout=15000);expect(page.locator('.wb-curve')).to_be_visible();expect(page.locator('.wb-donut')).to_be_visible();shot('dashboard')
+            page.locator('[data-period="7"]').click();expect(page.locator('.wb-kpi small').first).to_have_text('Visites · 7 j')
             assert not errors,errors
             browser.close()
     finally:
