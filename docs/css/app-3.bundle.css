@@ -20805,3 +20805,16 @@ html:has(.agents-tool-panel[open]) {overflow: hidden}
 @keyframes wg-rise{from{opacity:0;translate:0 22px;scale:.96}}
 @keyframes wg-wiggle{25%{rotate:-14deg;scale:1.2}55%{rotate:10deg;scale:1.2}80%{rotate:-4deg}}
 @keyframes wg-bounce{30%{translate:0 -6px;scale:1.25}60%{translate:0 1px;scale:.95}}
+
+/* Colours of the action buttons (data-tone is set by js/ui/motion.js). */
+button[data-tone=save] { --tone: #2f9e6a; }
+button[data-tone=cancel] { --tone: #c98a2b; }
+button[data-tone=delete] { --tone: #d0515f; }
+button[data-tone=add] { --tone: #3b82d6; }
+button[data-tone=edit] { --tone: #8b6bd6; }
+button[data-tone] {
+  background: color-mix(in srgb, var(--tone) 22%, transparent) !important;
+  border: 1px solid var(--tone) !important;
+  color: color-mix(in srgb, var(--tone) 55%, var(--text)) !important;
+}
+button[data-tone]:not(:disabled):hover { background: color-mix(in srgb, var(--tone) 40%, transparent) !important; }
