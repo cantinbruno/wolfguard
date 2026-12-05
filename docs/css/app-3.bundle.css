@@ -15327,6 +15327,10 @@ html:has(.agents-tool-panel[open]) {overflow: hidden}
 .wb-checks{list-style:none;margin:0;padding:0;display:grid;gap:8px}
 .wb-checks li{display:flex;align-items:center;gap:12px;padding:11px 14px;border:1px solid var(--wb-line);border-radius:12px;background:var(--ui-sidebar)}
 .wb-checks .wb-i{flex:none;width:18px;height:18px;color:#3ecf8e}.wb-checks [data-tone=warn] .wb-i{color:#f2c14e}.wb-checks .wb-btn{margin-left:auto}.wb-checks .wb-btn .wb-i{color:inherit}
+/* Code: the page source takes the whole section. */
+.wb-main[data-view=code]{display:flex;flex-direction:column;gap:12px}
+.wb-main[data-view=code] .wb-toolbar select{max-width:100%;min-height:36px;padding:6px 10px;border:1px solid var(--wb-line);border-radius:8px;background:var(--ui-page);color:var(--ui-text);font:inherit}
+.wb-main[data-view=code] .wb-source{flex:1;box-sizing:border-box;width:100%;min-height:360px;padding:14px;border:1px solid var(--wb-line);border-radius:12px;background:var(--ui-page);color:var(--ui-text);font:.8125rem/1.6 ui-monospace,Consolas,monospace;resize:none;tab-size:2}
 
 /* css/agent-enrollment.css */
 .agents-modal.agent-enrollment-modal{display:flex;flex-direction:column;width:min(720px,calc(100vw - 32px));max-width:720px;height:auto;max-height:calc(100dvh - 40px);padding:24px;background:var(--ui-sidebar);border:1px solid var(--ui-border);border-radius:12px;overflow:hidden;box-sizing:border-box}

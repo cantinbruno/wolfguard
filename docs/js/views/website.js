@@ -977,10 +977,8 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
       return '<p class="wb-muted">Le menu et le pied de page sont les mêmes sur toutes les pages. Clique dessus dans l’aperçu pour les retrouver ici.</p>' + menuHTML();
     }
     if (st.panel === 'texts') return panelHTML(doc);
-    // "Page": search-engine settings, then then its HTML.
-    const part = name => { const keep = st.panel; st.panel = name; const html = panelHTML(doc); st.panel = keep; return html; };
     st.panel = 'settings';
-    return part('settings') + '<div class="wb-insp-section"><h4>Code HTML</h4>' + part('code') + '</div>';
+    return panelHTML(doc);
   }
   function refreshPanel(force = false) {
     const host = $('#websitePanel');
@@ -1062,6 +1060,13 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
     return tabs + groups[current].nodes.map(node => simple(node)
       ? `<label class="wb-textfield"><small>${label(node)}</small><textarea data-text-field="${editable.indexOf(node)}" rows="${Math.min(8, Math.max(1, Math.ceil(plain(node).length / 36)))}">${esc(plain(node))}</textarea></label>`
       : `<div class="wb-textfield"><small>${label(node)}</small><button type="button" data-sel="${all.indexOf(node)}" title="Texte mis en forme : modifier dans l’aperçu"><span>${esc(words(node))}</span>${ic('pencil')}</button></div>`).join('');
+  }
+  // The page's source, full width.
+  function codeHTML() {
+    const doc = st.docs.get(st.page);
+    if (!doc) return '<p class="wb-muted wb-pad">Chargement du code…</p>';
+    return `<div class="wb-toolbar"><select id="websiteCodePage" aria-label="Page affichée">${pageOptions()}</select>${readOnlyEditing() ? '' : `<button type="button" class="wb-btn wb-primary" data-act="apply-source">${ic('check')}Appliquer le code</button>`}</div>
+      <textarea id="websiteSource" class="wb-source" spellcheck="false" wrap="off" aria-label="Code HTML de la page" ${readOnlyEditing() ? 'readonly' : ''}>${esc(st.drafts.get(st.page)?.text ?? serialize(doc))}</textarea>`;
   }
   function planHTML(doc) {
     const all = allEls(doc), root = doc.querySelector('main') || doc.body;
@@ -1355,7 +1360,7 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
         <button type="button" class="wb-btn wb-small wb-danger" data-act="delete-page">${ic('trash')}Supprimer cette page</button>`;
     }
     if (st.panel === 'texts') return textsHTML(doc);
-    return `<p class="wb-muted wb-pad">Pour les connaisseurs : le code HTML complet de la page.</p><textarea id="websiteSource" class="wb-source" spellcheck="false" wrap="off">${esc(st.drafts.get(st.page)?.text ?? serialize(doc))}</textarea><button type="button" class="wb-btn wb-small" data-act="apply-source">${ic('check')}Appliquer le code</button>`;
+    return '';
   }
 
   function menuHTML() {
@@ -1435,17 +1440,17 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
   }
 
   // One menu, on the left edge: the tools of the page being edited, then the rest of the site.
-  const PAGE_MENU = [['element', 'Élément', 'zap'], ['plan', 'Plan', 'layers'], ['texts', 'Textes', 'type'], ['menu', 'Menu', 'menu'], ['settings', 'Réglages', 'sliders']];
+  const PAGE_MENU = [['element', 'Élément', 'zap'], ['plan', 'Plan', 'layers'], ['texts', 'Textes', 'type'], ['menu', 'Menu', 'menu'], ['settings', 'Réglages', 'sliders'], ['code', 'Code', 'code']];
   const SITE_MENU = [['pages', 'Pages', 'page'], ['images', 'Médias', 'image'], ['versions', 'Versions', 'clock'], ['home', 'Bilan', 'chart']];
   function sideMenuHTML() {
     const counts = {pages: pagePaths().length};
     const item = (attribute, [id, label, icon], active) => `<button type="button" ${attribute}="${id}" title="${label}" ${active}><em>${ic(icon)}</em><span>${label}</span>${counts[id] ? `<small>${counts[id]}</small>` : ''}</button>`;
-    return `<nav class="wb-menu" aria-label="Menu du site"><p>Cette page</p>${PAGE_MENU.map(entry => item('data-panel', entry, `aria-pressed="${st.view === 'studio' && st.panel === entry[0]}"`)).join('')}<p>Tout le site</p>${SITE_MENU.map(entry => item('data-view', entry, `aria-current="${st.view === entry[0]}"`)).join('')}</nav>`;
+    return `<nav class="wb-menu" aria-label="Menu du site"><p>Cette page</p>${PAGE_MENU.map(entry => item('data-panel', entry, `aria-pressed="${entry[0] === 'code' ? st.view === 'code' : st.view === 'studio' && st.panel === entry[0]}"`)).join('')}<p>Tout le site</p>${SITE_MENU.map(entry => item('data-view', entry, `aria-current="${st.view === entry[0]}"`)).join('')}</nav>`;
   }
   function html() {
     if (!st.config || st.setup) return setupHTML();
     const status = st.pages?.status, tone = status === 'built' ? 'good' : status === 'errored' ? 'bad' : 'warn';
-    const body = st.view === 'studio' ? studioHTML() : st.view === 'menu' ? menuHTML() : st.view === 'images' ? imagesHTML() : st.view === 'publish' ? publishHTML() : st.view === 'versions' ? versionsHTML() : st.view === 'home' ? homeHTML() : pagesHTML();
+    const body = st.view === 'studio' ? studioHTML() : st.view === 'code' ? codeHTML() : st.view === 'menu' ? menuHTML() : st.view === 'images' ? imagesHTML() : st.view === 'publish' ? publishHTML() : st.view === 'versions' ? versionsHTML() : st.view === 'home' ? homeHTML() : pagesHTML();
     const inTools = st.view !== 'studio';
     const banner = readOnlyEditing() ? `<p class="wb-banner">${ic('plug')}Lecture seule : ton compte peut consulter le site mais pas le modifier.</p>` : !allowed('website.publish') ? `<p class="wb-banner">${ic('plug')}Tu peux préparer des modifications, mais ton compte n’a pas le droit de publier.</p>` : readOnly() ? `<p class="wb-banner">${ic('plug')}Il manque le jeton GitHub pour publier : tu peux déjà tout modifier et voir le résultat. <a href="${esc(tokenLink())}" target="_blank" rel="noopener noreferrer">Créer un jeton</a></p>` : '';
     const state = status ? ({built: 'En ligne', building: 'Mise en ligne…', errored: 'Erreur'})[status] || '—' : 'État inconnu';
@@ -1488,6 +1493,10 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
       if (!pagePaths().includes(st.page)) st.page = pagePaths().includes('index.html') ? 'index.html' : pagePaths()[0];
       await pageDoc(st.page).catch(() => null);
       if (st.view === 'studio') await mountStudioPreview();
+    } else if (st.view === 'code' && st.tree.size && !st.docs.get(st.page)) {
+      if (!pagePaths().includes(st.page)) st.page = pagePaths().includes('index.html') ? 'index.html' : pagePaths()[0];
+      await pageDoc(st.page).catch(() => null);
+      if (st.view === 'code' && st.docs.get(st.page)) paintKeep();
     } else if (st.view === 'images') loadImageThumbs();
   }
   function paintKeep() { const main = $('#websiteMain'), top = main?.scrollTop || 0, focus = document.activeElement?.id; const root = $('#websiteRoot'); root.innerHTML = html(); const next = $('#websiteMain'); if (next) next.scrollTop = top; updateBar(); if (focus) $('#' + focus)?.focus(); afterPaint(); }
@@ -1524,6 +1533,7 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
       if (data.fmt) { toggleFormat(data.fmt); return; }
       if (data.imgOp) { transformSelImage(data.imgOp); return; }
       if (data.color) { setStyle('color', data.color); return; }
+      if (data.panel === 'code') { st.view = 'code'; st.status = ''; st.failure = ''; paint(); return; }
       if (data.panel) { st.panel = data.panel; if (st.view === 'studio') refreshPanel(true); else { st.view = 'studio'; st.status = ''; st.failure = ''; paint(); } return; }
       if (data.device) { st.device = data.device; const pane = $('.wb-previewpane'); if (pane) pane.dataset.device = data.device; for (const button of document.querySelectorAll('[data-device]')) button.setAttribute('aria-pressed', String(button.dataset.device === data.device)); return; }
       if (data.openMenu !== undefined) { st.view = 'studio'; st.panel = 'menu'; st.sel = -1; paint(); return; }
@@ -1593,6 +1603,7 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
     });
     root.addEventListener('change', event => {
       const field = event.target;
+      if (field.id === 'websiteCodePage') { st.page = field.value; st.sel = -1; st.scrollY = 0; paint(); return; }
       if (field.id === 'websitePreviewPage') { st.page = field.value; st.sel = -1; st.scrollY = 0; mountStudioPreview(); refreshHistoryButtons(); refreshPanel(true); return; }
       if (field.dataset.selTag !== undefined) { setTag(field.value); return; }
       if (field.dataset.selSize !== undefined) { setStyle('fontSize', field.value); return; }
