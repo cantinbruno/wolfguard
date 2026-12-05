@@ -19,7 +19,7 @@ window.websiteWorkspace = (() => {
   let controller = null, session = 0, pollTimer = null, st = null, saveTimer = 0;
   const fresh = () => ({
     config: null, token: '', setup: false, info: null, pages: null, builds: [], head: null, tree: new Map(), versions: [],
-    cache: new Map(), docs: new Map(), drafts: new Map(), view: 'studio', analysing: false, versionNames: {}, findCase: false, findWord: false, findScope: 'text', findOpen: false, findSkip: new Set(), stats: null, statsLoading: false, clip: '', tokenProblem: false, sel: -1, scrollY: 0, focusText: false, closed: new Set(), pick: 'top:0', menuTab: 'top', textTab: 0, find: '', replace: '', newPage: false, device: 'desktop', page: '', panel: 'element', filter: '',
+    cache: new Map(), docs: new Map(), drafts: new Map(), view: 'studio', analysing: false, versionNames: {}, findCase: false, findWord: false, findScope: 'text', findOpen: false, findSkip: new Set(), stats: null, statsLoading: false, period: 30, clip: '', tokenProblem: false, sel: -1, scrollY: 0, focusText: false, closed: new Set(), pick: 'top:0', menuTab: 'top', textTab: 0, find: '', replace: '', newPage: false, device: 'desktop', page: '', panel: 'element', filter: '',
     busy: '', status: '', failure: '', loading: 0, note: '', watchUntil: 0, previewKey: 0, seoLoaded: false, showSource: false
   });
 
@@ -721,7 +721,9 @@ window.websiteWorkspace = (() => {
   async function loadStats() {
     if (st.statsLoading || !cloudOn() || !allowed('website.read')) return;
     st.statsLoading = true;
-    try { st.stats = await WolfGuardCloud.agentRequest('website/stats?days=30'); } catch (error) { st.stats = {error: error.message || 'Statistiques indisponibles.'}; }
+    // Twice the period gives the previous one to compare with.
+    const days = st.period, ask = count => WolfGuardCloud.agentRequest('website/stats?days=' + count);
+    try { const [now, both] = await Promise.all([ask(days), ask(days * 2)]); st.stats = {...now, previous: both.total - now.total}; } catch (error) { st.stats = {error: error.message || 'Statistiques indisponibles.'}; }
     st.statsLoading = false;
     if (live() && st.view === 'home') paintKeep();
   }
@@ -742,23 +744,39 @@ window.websiteWorkspace = (() => {
       paint();
     } catch (error) { st.failure = error.message || 'Compteur non modifié.'; paint(); }
   }
-  function statsCardHTML() {
-    if (!cloudOn() || !allowed('website.read')) return '';
+  // Visits of the chosen period as a dashboard; without the counter, a single card explains how to get them.
+  function visitsHTML(healthCard) {
+    const note = (text, action = '') => `<div class="wb-kpis">${healthCard}</div><section class="wb-card"><header><h3>Visites</h3></header><p class="wb-muted">${text}</p>${action}</section>`;
+    if (!cloudOn() || !allowed('website.read')) return note('Les visites s’affichent quand tu es connecté à ton compte avec le droit de consulter le site.');
     const stats = st.stats;
-    if (!stats) return '<section class="wb-card"><header><h3>Visites</h3></header><p class="wb-muted">Chargement…</p></section>';
-    if (stats.error) return `<section class="wb-card"><header><h3>Visites</h3></header><p class="wb-muted">${esc(stats.error)}</p></section>`;
-    const registered = stats.origins.includes(siteOrigin());
-    if (!registered) return `<section class="wb-card"><header><h3>Visites</h3></header><p class="wb-muted">Compte les visites de ton site sans cookie, sans adresse IP et sans service externe. Les chiffres restent chez toi.</p>${readOnly() ? '' : `<button type="button" class="wb-btn wb-primary" data-act="counter-on">${ic('plus')}Activer le compteur de visites</button>`}</section>`;
-    const byDay = new Map(stats.perDay.map(row => [row.day, row.hits])), bars = [];
-    for (let time = Date.parse(stats.since + 'T00:00:00Z'); time <= Date.now(); time += 86400000) bars.push([new Date(time).toISOString().slice(0, 10), byDay.get(new Date(time).toISOString().slice(0, 10)) || 0]);
-    const max = Math.max(1, ...bars.map(row => row[1]));
+    if (!stats) return note('Chargement…');
+    if (stats.error) return note(esc(stats.error));
+    if (!stats.origins.includes(siteOrigin())) return note('Compte les visites de ton site sans cookie, sans adresse IP et sans service externe. Les chiffres restent chez toi.', readOnly() ? '' : `<button type="button" class="wb-btn wb-primary" data-act="counter-on">${ic('plus')}Activer le compteur de visites</button>`);
+    const byDay = new Map(stats.perDay.map(row => [row.day, row.hits])), days = [];
+    for (let time = Date.parse(stats.since + 'T00:00:00Z'); time <= Date.now(); time += 86400000) { const day = new Date(time).toISOString().slice(0, 10); days.push([day, byDay.get(day) || 0]); }
+    const max = Math.max(1, ...days.map(row => row[1])), best = days.reduce((top, row) => row[1] > top[1] ? row : top, days[0]);
+    const number = value => value.toLocaleString('fr-FR'), shortDay = day => new Date(day).toLocaleDateString('fr-FR', {day: 'numeric', month: 'short'});
+    const change = stats.previous ? Math.round(100 * (stats.total - stats.previous) / stats.previous) : null;
+    const kpi = (label, value, detail, tone = '') => `<section class="wb-card wb-kpi"><small>${label}</small><strong>${value}</strong><em data-tone="${tone}">${detail}</em></section>`;
+    const points = days.map((row, i) => (days.length > 1 ? i * 600 / (days.length - 1) : 0).toFixed(1) + ',' + (150 - row[1] / max * 140).toFixed(1)).join(' ');
+    const bars = (rows, empty = 'Aucune donnée.') => { const top = Math.max(1, ...rows.map(row => row.hits)); return rows.length ? `<ul class="wb-toplist">${rows.slice(0, 6).map(row => `<li style="--share:${Math.round(100 * row.hits / top)}%"><span title="${esc(row.name)}">${esc(row.name)}</span><b>${number(row.hits)}</b></li>`).join('')}</ul>` : `<p class="wb-muted">${empty}</p>`; };
+    const card = (title, body) => `<section class="wb-card"><header><h3>${title}</h3></header>${body}</section>`;
+    // Visits without a referring site are the direct ones.
+    const sources = stats.referrers.slice(0, 3), named = sources.reduce((sum, row) => sum + row.hits, 0);
+    const slices = [...sources, {name: 'Direct et autres', hits: Math.max(0, stats.total - named)}].filter(row => row.hits);
+    const colors = ['#a78bfa', '#4cc3ff', '#3ecf8e', '#f2c14e'];
+    let from = 0;
+    const gradient = slices.map((row, i) => { const to = from + 100 * row.hits / (stats.total || 1), part = `${colors[i]} ${from}% ${to}%`; from = to; return part; }).join(',');
+    const week = [0, 0, 0, 0, 0, 0, 0];
+    for (const [day, hits] of days) week[(new Date(day).getUTCDay() + 6) % 7] += hits;
     const names = typeof Intl.DisplayNames === 'function' ? new Intl.DisplayNames(['fr'], {type: 'region'}) : null;
-    const list = (rows, label) => rows.length ? `<div><h4>${label}</h4><ul class="wb-toplist">${rows.map(row => `<li><span>${esc(row.name)}</span><b>${row.hits}</b></li>`).join('')}</ul></div>` : '';
-    return `<section class="wb-card"><header><h3>Visites · 30 jours</h3><span class="wb-pill" data-tone="good">${stats.total.toLocaleString('fr-FR')} vue${stats.total > 1 ? 's' : ''}</span></header>
-      <div class="wb-bars" role="img" aria-label="Visites par jour">${bars.map(([day, hits]) => `<i style="height:${Math.max(3, Math.round(100 * hits / max))}%" title="${esc(new Date(day).toLocaleDateString('fr-FR'))} : ${hits}"></i>`).join('')}</div>
-      <div class="wb-grid3">${list(stats.pages, 'Pages les plus vues')}${list(stats.referrers, 'Provenance')}${list(stats.countries.map(row => ({name: names?.of(row.name) || row.name, hits: row.hits})), 'Pays')}</div>
+    return `<div class="wb-period" role="group" aria-label="Période">${[7, 30].map(value => `<button type="button" class="wb-btn wb-small" data-period="${value}" aria-pressed="${st.period === value}">${value} jours</button>`).join('')}</div>
+      <div class="wb-kpis">${kpi('Visites · ' + st.period + ' j', number(stats.total), change === null ? 'pas encore de période précédente' : (change >= 0 ? '▲ ' : '▼ ') + Math.abs(change) + ' % sur la période précédente', change === null ? '' : change >= 0 ? 'good' : 'bad')}${kpi('Par jour', number(Math.round(stats.total / days.length)), 'en moyenne')}${kpi('Meilleur jour', number(best[1]), best[1] ? shortDay(best[0]) : '—')}${healthCard}</div>
+      <div class="wb-dash-wide">${card('Visites par jour', `<svg class="wb-curve" viewBox="0 0 600 150" preserveAspectRatio="none" role="img" aria-label="Visites par jour"><polygon points="0,150 ${points} 600,150"/><polyline points="${points}"/></svg><p class="wb-muted wb-axis"><span>${shortDay(days[0][0])}</span><span>${shortDay(days.at(-1)[0])}</span></p>`)}
+        ${card('Provenance', slices.length ? `<div class="wb-donutrow"><div class="wb-donut" style="background:conic-gradient(${gradient})" aria-hidden="true"></div><ul>${slices.map((row, i) => `<li><i style="background:${colors[i]}"></i>${esc(row.name)} <b>${Math.round(100 * row.hits / stats.total)} %</b></li>`).join('')}</ul></div>` : '<p class="wb-muted">Aucune donnée.</p>')}</div>
+      <div class="wb-grid3">${card('Pages les plus vues', bars(stats.pages))}${card('Jours les plus actifs', `<div class="wb-week">${['L', 'M', 'M', 'J', 'V', 'S', 'D'].map((letter, i) => `<div title="${number(week[i])} visites"><i style="height:${Math.round(100 * week[i] / Math.max(1, ...week))}%"></i><small>${letter}</small></div>`).join('')}</div>`)}${card('Pays', bars(stats.countries.map(row => ({name: names?.of(row.name) || row.name, hits: row.hits}))))}</div>
       ${stats.total ? '' : '<p class="wb-muted">Aucune visite comptée pour l’instant : le compteur démarre après la prochaine publication.</p>'}
-      ${readOnly() ? '' : `<button type="button" class="wb-btn wb-small" data-act="counter-off">Désactiver le compteur</button>`}</section>`;
+      ${readOnly() ? '' : `<button type="button" class="wb-btn wb-small" data-act="counter-off">Désactiver le compteur</button>`}`;
   }
   // Logo and tab icon: the file the pages already use is replaced, so nothing else has to change.
   function identityPaths() {
@@ -805,12 +823,11 @@ window.websiteWorkspace = (() => {
       + line(report.seo.length, 'Pages prêtes pour Google', 'page(s) à améliorer pour Google', button(`data-page-seo="${esc(report.seo[0]?.path)}"`, 'Corriger'))
       + line(report.heavy.length, 'Images légères', 'image(s) trop lourde(s)', button('data-view="images"', 'Optimiser'))
       + line(pending, 'Rien en attente de publication', 'modification(s) en attente', button('data-view="publish"', 'Publier'));
-    return `<div class="wb-home"><section class="wb-hero wb-health" data-tone="${tone}"><div class="wb-ring" style="--score:${score || 0}" role="img" aria-label="Santé du site : ${score ?? 'calcul en cours'} sur 100"><b>${score ?? '…'}</b><small>/100</small></div>
-      <div><h2>${score === null ? (st.config.readOnly ? 'Connecte GitHub pour calculer la note' : 'Analyse en cours…') : score >= 85 ? 'Site en très bonne santé' : score >= 60 ? 'Quelques points à corriger' : 'Le site a besoin d’attention'}</h2><p class="wb-muted">${pagePaths().length} pages${report ? ' · ' + kb(report.total) + ' d’images' : ''}${last ? ' · mis en ligne ' + esc(ago(last.commit.author?.date)) : ''}</p></div>
-      <div class="wb-row">${readOnlyEditing() ? '' : `<button type="button" class="wb-btn wb-primary" data-act="new-page">${ic('plus')}Nouvelle page</button>`}</div></section>
+    const healthCard = `<section class="wb-card wb-kpi"><small>Santé du site</small><strong>${score ?? '…'}<span>/100</span></strong><em data-tone="${tone}">${score === null ? (st.config.readOnly ? 'connecte GitHub pour la calculer' : 'analyse en cours') : score >= 85 ? 'très bonne' : score >= 60 ? 'quelques points à corriger' : 'à surveiller'}</em></section>`;
+    return `<div class="wb-home"><div class="wb-toolbar"><p class="wb-muted">${pagePaths().length} pages${report ? ' · ' + kb(report.total) + ' d’images' : ''}${last ? ' · mis en ligne ' + esc(ago(last.commit.author?.date)) : ''}</p>${readOnlyEditing() ? '' : `<button type="button" class="wb-btn wb-primary wb-small" data-act="new-page">${ic('plus')}Nouvelle page</button>`}</div>
+      ${visitsHTML(healthCard)}
       ${report ? `<ul class="wb-checks">${checks}</ul>` : st.config.readOnly ? '' : '<p class="wb-muted" id="websiteAnalysisProgress">Analyse du site en cours…</p>'}
       <section class="wb-card"><header><h3>Dernières mises en ligne</h3><button type="button" class="wb-btn wb-small" data-view="versions">Tout voir</button></header><ul class="wb-recent">${st.versions.slice(0, 5).map(version => `<li><strong>${esc(versionName(version))}</strong><small>${esc(ago(version.commit.author?.date))}</small></li>`).join('') || '<li class="wb-muted">Aucune version chargée.</li>'}</ul></section>
-      ${statsCardHTML()}
       <section class="wb-card"><header><h3>Actions</h3></header><div class="wb-actions"><button type="button" class="wb-btn" data-act="open-find">${ic('seo')}Rechercher et remplacer</button><button type="button" class="wb-btn" data-open-menu>${ic('menu')}Menu et pied de page</button>${readOnly() ? '' : `<button type="button" class="wb-btn" data-act="sitemap">${ic('refresh')}Mettre à jour le plan du site</button>`}${readOnlyEditing() ? '' : `<label class="wb-btn">${ic('upload')}Changer le logo<input type="file" accept="image/*" data-identity="logo" hidden></label><label class="wb-btn">${ic('upload')}Changer l’icône de l’onglet<input type="file" accept="image/*" data-identity="icon" hidden></label>`}</div></section></div>`;
   }
 
@@ -1549,6 +1566,7 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
       if (data.rename) { renameVersion(data.rename); return; }
       if (data.restore) { restoreVersion(data.restore, data.when); return; }
       if ('menuUp' in data || 'menuDown' in data || 'menuDel' in data) { await menuAction(target, 'menuUp' in data ? 'up' : 'menuDown' in data ? 'down' : 'del'); return; }
+      if (data.period) { st.period = Number(data.period); st.stats = null; paintKeep(); return; }
       if (data.textTab !== undefined) { st.textTab = Number(data.textTab); refreshPanel(true); return; }
       if (data.menuTab) { st.menuTab = data.menuTab; st.pick = ''; repaintMenu(); return; }
       if (data.pick) { st.pick = st.pick === data.pick ? '' : data.pick; repaintMenu(); return; }
