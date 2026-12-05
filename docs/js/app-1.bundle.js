@@ -10735,7 +10735,7 @@ async function renderLibraryWorkspace({preserveExplorer=false,isCurrent=()=>true
   const memo = root.querySelector('[data-library-part="memo"]');
   memo.querySelector(':scope > h2')?.remove();
   if (!memo.textContent.trim() && !memo.querySelector('img,table,video,audio')) {
-    memo.innerHTML = '<p class="library-part-empty">Aucune explication renseignée.</p>';
+    memo.remove();
   }
 
   const commandPanel = root.querySelector('[data-library-part="command"]');
