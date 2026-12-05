@@ -1,0 +1,16 @@
+# Free plan. Deploy from this folder: npx wrangler@latest deploy. Stop: npx wrangler@latest delete.
+name = "wolfguard-arbitrage"
+main = "worker.mjs"
+compatibility_date = "2026-11-01"
+workers_dev = false
+
+[[d1_databases]]
+binding = "DB"
+database_name = "wolfguard-db"
+database_id = "7df91531-5a79-45d5-9468-c70baeae4b0d"
+
+[triggers]
+crons = ["* * * * *"]
+
+[observability]
+enabled = true
