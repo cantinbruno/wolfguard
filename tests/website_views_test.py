@@ -53,6 +53,8 @@ def run():
             page.locator('[data-menu-add=top]').click();expect(label).to_have_value('Nouveau lien');page.locator('.wb-menuview [data-menu-del]').click();expect(page.locator('[data-pick^="top:"]')).to_have_count(3)
             page.locator('[data-menu-tab=foot]').click();page.locator('[data-menu-add=foot]').click();expect(label).to_have_value('Nouveau lien')
             page.locator('.wb-menuview [data-menu-del]').click();expect(page.locator('[data-pick^="foot:"]')).to_have_count(1)
+            open_panel('code');expect(page.locator('.wb-main[data-view=code] #websiteSource')).to_have_value(__import__('re').compile('Bienvenue chez nous'),timeout=15000);shot('code')
+            open_panel('settings');expect(page.locator('#websiteTitle')).to_be_visible();expect(page.locator('#websiteSource')).to_have_count(0)
             page.locator('.wb-menu [data-view=pages]').click();page.locator('[data-act=open-find]').click();page.locator('#websiteFind').fill('simple');expect(page.locator('.wb-hit')).to_have_count(1,timeout=15000)
             page.locator('.wb-menu [data-view=home]').click();expect(page.locator('.wb-ring b')).to_have_text(__import__('re').compile(r'^\d+$'),timeout=15000);expect(page.locator('.wb-checks li')).to_have_count(5);shot('bilan')
             assert not errors,errors
