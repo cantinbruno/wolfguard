@@ -19,7 +19,7 @@ window.websiteWorkspace = (() => {
   let controller = null, session = 0, pollTimer = null, st = null, saveTimer = 0;
   const fresh = () => ({
     config: null, token: '', setup: false, info: null, pages: null, builds: [], head: null, tree: new Map(), versions: [],
-    cache: new Map(), docs: new Map(), drafts: new Map(), view: 'studio', analysing: false, versionNames: {}, findCase: false, findWord: false, findScope: 'text', findOpen: false, findSkip: new Set(), stats: null, statsLoading: false, clip: '', tokenProblem: false, sel: -1, scrollY: 0, focusText: false, closed: new Set(), pick: 'top:0', textTab: 0, find: '', replace: '', newPage: false, device: 'desktop', page: '', panel: 'element', filter: '',
+    cache: new Map(), docs: new Map(), drafts: new Map(), view: 'studio', analysing: false, versionNames: {}, findCase: false, findWord: false, findScope: 'text', findOpen: false, findSkip: new Set(), stats: null, statsLoading: false, clip: '', tokenProblem: false, sel: -1, scrollY: 0, focusText: false, closed: new Set(), pick: 'top:0', menuTab: 'top', textTab: 0, find: '', replace: '', newPage: false, device: 'desktop', page: '', panel: 'element', filter: '',
     busy: '', status: '', failure: '', loading: 0, note: '', watchUntil: 0, previewKey: 0, seoLoaded: false, showSource: false
   });
 
@@ -1362,27 +1362,27 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
     const header = st.docs.get('includes/header.html'), footer = st.docs.get('includes/footer.html');
     if (!header || !footer) return '<p class="wb-muted wb-pad">Chargement du menu…</p>';
     const pageOptions = pagePaths().map(path => '/' + path.replace(/index\.html$/, '')).map(url => `<option value="${esc(url)}"></option>`).join('');
-    const row = (a, key, index, total, kindLabel) => `<div class="wb-menurow" data-key="${key}" data-index="${index}"><input data-menu-label value="${esc(a?.textContent.trim() || '')}" aria-label="Texte du lien"><input data-menu-href list="websitePages" value="${esc(a?.getAttribute('href') || '')}" aria-label="Adresse du lien"><div class="wb-rowtools"><button type="button" data-menu-up aria-label="Monter" ${index === 0 ? 'disabled' : ''}>${ic('up')}</button><button type="button" data-menu-down aria-label="Descendre" ${index === total - 1 ? 'disabled' : ''}>${ic('down')}</button><button type="button" data-menu-del aria-label="Supprimer">${ic('trash')}</button></div></div>`;
     const items = menuModel(header), links = [...footer.querySelectorAll('.footer-links a')];
-    const chip = (key, text) => `<button type="button" data-pick="${key}" aria-pressed="${st.pick === key}">${esc(text || '(sans nom)')}</button>`;
-    const top = items.map((item, index) => item.kind === 'link' ? chip('top:' + index, item.a?.textContent.trim())
-      : `<div class="wb-navgroup">${chip('top:' + index, item.label)}<div>${item.children.map((child, childIndex) => chip('sub:' + index + ':' + childIndex, child.a?.textContent.trim())).join('')}<button type="button" class="wb-navadd" data-menu-add="sub:${index}" aria-label="Ajouter dans ce sous-menu">${ic('plus')}</button></div></div>`).join('');
-    const add = (where, label) => `<button type="button" class="wb-navadd" data-menu-add="${where}" aria-label="${label}">${ic('plus')}</button>`;
-    const [kind, a, b] = st.pick.split(':');
-    const item = kind === 'top' ? items[a] : kind === 'sub' ? items[a]?.children?.[b] : null;
-    const link = kind === 'foot' ? links[a] : item?.a, isGroup = item?.kind === 'group';
-    const index = Number(kind === 'sub' ? b : a), total = kind === 'foot' ? links.length : kind === 'sub' ? items[a]?.children?.length : items.length;
-    const tool = (attribute, icon, label, disabled) => `<button type="button" class="wb-btn wb-small" ${attribute} ${disabled ? 'disabled' : ''}>${ic(icon)}${label}</button>`;
-    const editor = !link && !isGroup ? '<p class="wb-muted">Clique un lien ci-dessus pour le modifier.</p>' : `<div class="wb-menurow" data-key="${st.pick}">
-      <label><small>${isGroup ? 'Nom du sous-menu' : 'Texte'}</small><input ${isGroup ? 'data-menu-group' : 'data-menu-label'} value="${esc(isGroup ? item.label : link.textContent.trim())}"></label>
-      ${isGroup ? '' : `<label><small>Mène vers</small><input data-menu-href list="websitePages" value="${esc(link.getAttribute('href') || '')}"></label>`}
-      <div class="wb-row">${tool('data-menu-up', 'up', 'Avant', index === 0)}${tool('data-menu-down', 'down', 'Après', index === total - 1)}${isGroup ? '' : tool('data-menu-del', 'trash', 'Supprimer')}</div></div>`;
+    const tool = (attribute, icon, label, disabled, extra = '') => `<button type="button" class="wb-btn wb-small ${extra}" ${attribute} ${disabled ? 'disabled' : ''}>${ic(icon)}${label}</button>`;
+    // One line per link; the picked one unfolds its fields in place.
+    const row = (key, name, link, index, total, isGroup = false) => {
+      const open = st.pick === key;
+      return `<div class="wb-menurow" data-key="${key}" data-open="${open}"><button type="button" class="wb-menuhead" data-pick="${key}" aria-expanded="${open}"><span>${esc(name || '(sans nom)')}</span>${isGroup ? '<small>sous-menu</small>' : ''}${ic(open ? 'up' : 'down')}</button>${open ? `<div class="wb-menufields">
+        <label><small>${isGroup ? 'Nom du sous-menu' : 'Texte'}</small><input ${isGroup ? 'data-menu-group' : 'data-menu-label'} value="${esc(name || '')}"></label>
+        ${isGroup ? '' : `<label><small>Mène vers</small><input data-menu-href list="websitePages" value="${esc(link?.getAttribute('href') || '')}"></label>`}
+        <div class="wb-row">${tool('data-menu-up', 'up', 'Monter', index === 0)}${tool('data-menu-down', 'down', 'Descendre', index === total - 1)}${tool('data-menu-del', 'trash', 'Supprimer', false, 'wb-danger')}</div></div>` : ''}</div>`;
+    };
+    const add = (where, label) => `<button type="button" class="wb-menuadd" data-menu-add="${where}">${ic('plus')}${label}</button>`;
+    const foot = st.menuTab === 'foot';
+    const tabs = `<div class="wb-tabs" role="tablist">${[['top', 'Menu du haut'], ['foot', 'Bas de page']].map(([id, name]) => `<button type="button" role="tab" data-menu-tab="${id}" aria-selected="${st.menuTab === id}">${name}</button>`).join('')}</div>`;
     const copy = footer.querySelector('.footer-copy')?.textContent.trim() || '';
-    return `<datalist id="websitePages">${pageOptions}</datalist><div class="wb-menuview">
-      <small class="wb-muted">Menu du haut</small><div class="wb-navmock">${top}${add('top', 'Ajouter un lien en haut')}</div>
-      <small class="wb-muted">Bas de page</small><div class="wb-navmock">${links.map((entry, i) => chip('foot:' + i, entry.textContent.trim())).join('')}${add('foot', 'Ajouter un lien en bas')}</div>
-      ${editor}
-      <label class="wb-fieldblock"><small>Texte de copyright</small><input id="websiteCopy" value="${esc(copy)}"></label></div>`;
+    const body = foot
+      ? links.map((a, index) => row('foot:' + index, a.textContent.trim(), a, index, links.length)).join('') + add('foot', 'Ajouter un lien') + `<label class="wb-fieldblock"><small>Texte de copyright</small><input id="websiteCopy" value="${esc(copy)}"></label>`
+      : items.map((item, index) => item.kind === 'link'
+        ? row('top:' + index, item.a?.textContent.trim(), item.a, index, items.length)
+        : row('top:' + index, item.label, null, index, items.length, true) + `<div class="wb-submenu">${item.children.map((child, i) => row('sub:' + index + ':' + i, child.a?.textContent.trim(), child.a, i, item.children.length)).join('')}${add('sub:' + index, 'Ajouter dans ce sous-menu')}</div>`).join('')
+        + `<div class="wb-row">${add('top', 'Ajouter un lien')}${add('group', 'Ajouter un sous-menu')}</div>`;
+    return `<datalist id="websitePages">${pageOptions}</datalist><div class="wb-menuview">${tabs}${body}</div>`;
   }
 
   function imagesHTML() {
@@ -1540,7 +1540,8 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
       if (data.restore) { restoreVersion(data.restore, data.when); return; }
       if ('menuUp' in data || 'menuDown' in data || 'menuDel' in data) { await menuAction(target, 'menuUp' in data ? 'up' : 'menuDown' in data ? 'down' : 'del'); return; }
       if (data.textTab !== undefined) { st.textTab = Number(data.textTab); refreshPanel(true); return; }
-      if (data.pick) { st.pick = data.pick; repaintMenu(); return; }
+      if (data.menuTab) { st.menuTab = data.menuTab; st.pick = ''; repaintMenu(); return; }
+      if (data.pick) { st.pick = st.pick === data.pick ? '' : data.pick; repaintMenu(); return; }
       if (data.menuAdd) { await menuAdd(data.menuAdd); return; }
       const act = data.act;
       if (act === 'open-find' || act === 'close-find') { st.findOpen = act === 'open-find'; st.view = 'pages'; paint(); $('#websiteFind')?.focus(); return; }
@@ -1649,6 +1650,7 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
     };
     const node = locate();
     if (!node) return;
+    if (action === 'del' && node.querySelector(':scope > details') && !await appConfirm('Supprimer ce sous-menu et tous ses liens ?', {title: 'Supprimer le sous-menu', confirmLabel: 'Supprimer', danger: true})) return;
     if (action === 'del') { node.remove(); st.pick = ''; }
     else if (action === 'up' && node.previousElementSibling && !(key.startsWith('foot') && node.previousElementSibling.tagName === 'SPAN' && !node.previousElementSibling.previousElementSibling)) {
       const previous = key.startsWith('foot') ? node.previousElementSibling?.previousElementSibling : node.previousElementSibling;
@@ -1677,6 +1679,14 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
     const header = st.docs.get('includes/header.html'), footer = st.docs.get('includes/footer.html');
     const link = doc => { const a = doc.createElement('a'); a.setAttribute('href', '/'); a.textContent = 'Nouveau lien'; return a; };
     if (where === 'foot') { footer.querySelector('.footer-links')?.append(link(footer)); rebuildFooterSeparators(footer); saveShared('footer.html'); st.pick = 'foot:' + (footer.querySelectorAll('.footer-links a').length - 1); }
+    else if (where === 'group') {
+      // A copy of an existing sub-menu keeps the classes the site styles it with.
+      const model = menuModel(header).find(item => item.kind === 'group')?.el, li = model ? model.cloneNode(true) : header.createElement('li');
+      if (!model) li.innerHTML = '<details><summary></summary><ul></ul></details>';
+      li.querySelector('summary').textContent = 'Nouveau sous-menu';
+      const item = header.createElement('li'); item.append(link(header)); li.querySelector('ul').replaceChildren(item);
+      header.querySelector('ul.menu')?.append(li); saveShared('header.html'); st.pick = 'top:' + (menuModel(header).length - 1);
+    }
     else if (where === 'top') { const li = header.createElement('li'); li.append(link(header)); header.querySelector('ul.menu')?.append(li); saveShared('header.html'); st.pick = 'top:' + (menuModel(header).length - 1); }
     else if (where.startsWith('sub:')) { const group = menuModel(header)[Number(where.split(':')[1])]; const li = header.createElement('li'); li.append(link(header)); group?.el.querySelector('ul')?.append(li); saveShared('header.html'); if (group) st.pick = where + ':' + group.children.length; }
     repaintMenu();
@@ -1684,7 +1694,7 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
   function repaintMenu() { if (st.view === 'studio') refreshPanel(true); else paintKeep(); }
   function menuEdit(field) {
     if (field.id === 'websiteCopy') { const footer = st.docs.get('includes/footer.html'), copy = footer?.querySelector('.footer-copy'); if (copy) { copy.textContent = field.value; saveShared('footer.html'); } return; }
-    const row = field.closest('.wb-menurow'), key = row.dataset.key, chip = document.querySelector('[data-pick="' + key + '"]'), [kind, a, b] = key.split(':'), header = st.docs.get('includes/header.html'), footer = st.docs.get('includes/footer.html');
+    const row = field.closest('.wb-menurow'), key = row.dataset.key, chip = document.querySelector('[data-pick="' + key + '"] span'), [kind, a, b] = key.split(':'), header = st.docs.get('includes/header.html'), footer = st.docs.get('includes/footer.html');
     if (chip && field.dataset.menuHref === undefined) chip.textContent = field.value || '(sans nom)';
     if (field.dataset.menuGroup !== undefined) { const group = menuModel(header)[Number(a)]; group?.el.querySelector('summary') && (group.el.querySelector('summary').textContent = field.value); saveShared('header.html'); return; }
     const node = kind === 'top' ? menuModel(header)[Number(a)]?.a : kind === 'sub' ? menuModel(header)[Number(a)]?.children[Number(b)]?.a : [...footer.querySelectorAll('.footer-links a')][Number(a)];
