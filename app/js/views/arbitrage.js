@@ -17,7 +17,7 @@ window.arbitrageWorkspace = (() => {
       '</tbody></table><p class="arb-note">' + data.rounds.toLocaleString('fr-FR') + ' relevés · dernier envoi le ' + esc(new Date(data.at).toLocaleString('fr-FR', {dateStyle: 'short', timeStyle: 'short'})) + '</p></section></div>';
   }
   async function render() {
-    $('#content').innerHTML = '<div class="arbitrage-workspace"><header class="arb-head"><h1>Arbitrage</h1><span>Simulation · aucun argent engagé</span></header><div id="arbitrageBody" aria-busy="true"></div></div>';
+    $('#content').innerHTML = '<div class="arbitrage-workspace"><header class="arb-head"><h1>Marché</h1><span>Simulation · aucun argent engagé</span></header><div id="arbitrageBody" aria-busy="true"></div></div>';
     const host = $('#arbitrageBody');
     let body;
     try { body = html((await WolfGuardCloud.agentRequest('arbitrage')).summary); }
