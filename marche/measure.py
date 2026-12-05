@@ -12,7 +12,7 @@ from pathlib import Path
 from book import cross, gross_spread, triangle, triangle_reverse
 
 HERE = Path(__file__).parent
-DATA = Path(os.environ.get('LOCALAPPDATA') or Path.home()) / 'WolfGuardArbitrage'
+DATA = Path(os.environ.get('LOCALAPPDATA') or Path.home()) / 'WolfGuardMarche'
 ASSETS = ['BTC', 'ETH', 'SOL', 'XRP', 'USDC']
 CROSSES = ['ETH', 'SOL', 'XRP']  # traded against BTC, for the triangles
 levels = lambda rows: [(D(str(row[0])), D(str(row[1]))) for row in rows]

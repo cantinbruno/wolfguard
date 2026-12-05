@@ -3,8 +3,8 @@ import test from 'node:test';
 import { readFileSync } from 'node:fs';
 
 // The Worker imports fees.json the way the bundler allows; Node needs the data inlined.
-const source = readFileSync(new URL('../arbitrage/cloud/worker.mjs', import.meta.url), 'utf8');
-const fees = readFileSync(new URL('../arbitrage/fees.json', import.meta.url), 'utf8');
+const source = readFileSync(new URL('../marche/cloud/worker.mjs', import.meta.url), 'utf8');
+const fees = readFileSync(new URL('../marche/fees.json', import.meta.url), 'utf8');
 const { cross, convert, record } = await import('data:text/javascript,' + encodeURIComponent(source.replace("import fees from '../fees.json';", 'const fees = ' + fees + ';')));
 
 test('same arithmetic as book.py', () => {

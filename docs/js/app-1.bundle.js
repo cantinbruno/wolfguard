@@ -20,7 +20,7 @@ function isScanSection(section) { return Object.hasOwn(SCAN_WORKSPACE_KINDS,sect
 
 const SECURITY_WORKSPACE_ACTIONS = ['agents', ...Object.keys(SCAN_WORKSPACE_KINDS), 'edr', 'remote'];
 function isSecurityWorkspace(section) { return section === 'security' || SECURITY_WORKSPACE_ACTIONS.includes(section); }
-const PRIMARY_WORKSPACE_SECTIONS = ['library', 'vault', 'tools', 'security', 'website', 'arbitrage'];
+const PRIMARY_WORKSPACE_SECTIONS = ['library', 'vault', 'tools', 'security', 'website', 'marche'];
 
 const workspaceModules = (() => {
   const installed = new Set(window.__BIBLIOTHEQUE_DESKTOP__?.modules ?? ['memo', 'tools', 'vault']);
@@ -5413,7 +5413,7 @@ function workspaceSectionIcon(section) {
   if (['scan', 'scan-passive', 'scan-active'].includes(section)) return '<svg class="lucide" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3v9l6.4-6.4M5.6 5.6a9 9 0 0 1 12.8 12.8"/><circle cx="8" cy="15" r="1"/><circle cx="15" cy="16" r="1"/></svg>';
   if (section === 'library') return workspaceNavigationIcon('file-text');
   if (section === 'tools') return workspaceNavigationIcon('calculator');
-  if (section === 'arbitrage') return workspaceNavigationIcon('calculator');
+  if (section === 'marche') return workspaceNavigationIcon('calculator');
   if (section === 'website') return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.7 4 5.7 4 9s-1.4 6.3-4 9c-2.6-2.7-4-5.7-4-9s1.4-6.3 4-9Z"/></svg>';
   if (section === 'vault') return settingsIcon('key-round');
   if (section === 'memo') return PROTOCOL_ICONS.reference;
@@ -5813,7 +5813,7 @@ const primaryWorkspaces = {
     mode: 'view'
   }
 };
-const primarySectionFor = section => isSecurityWorkspace(section) ? 'security' : section === 'website' || section === 'arbitrage' ? section : section === 'modules' ? 'modules' : section === 'vault' ? 'vault' : section === 'home' || LIBRARY_SECTIONS.includes(section) ? 'library' : 'tools';
+const primarySectionFor = section => isSecurityWorkspace(section) ? 'security' : section === 'website' || section === 'marche' ? section : section === 'modules' ? 'modules' : section === 'vault' ? 'vault' : section === 'home' || LIBRARY_SECTIONS.includes(section) ? 'library' : 'tools';
 const availablePrimarySections = () => PRIMARY_WORKSPACE_SECTIONS.filter(section => workspaceModules.allows(section));
 
 function resetPrimaryWorkspaces() {
@@ -5923,7 +5923,7 @@ function restoreMemoWorkspace(itemId = null) {
 async function switchPrimaryWorkspace(section) {
   if (!workspaceModules.allows(section)) return false;
   const target = primarySectionFor(section);
-  if (target === 'security' || target === 'website' || target === 'arbitrage') return openSection(section);
+  if (target === 'security' || target === 'website' || target === 'marche') return openSection(section);
   if (target === primarySectionFor(state.section) && $('#content').childElementCount && !$('#content .section-load-error')) {
     // A click back to the current tab cancels a pending switch before its DOM swap.
     if (sectionTransition.active) return sectionTransition.navigate(state.section, async () => {
@@ -5960,7 +5960,7 @@ document.addEventListener('keydown', event => {
 
 const topNavigation = (() => {
   let permissionSignature = null, resizeObserver = null, navigation;
-  const labels = {library:'M\u00e9mo', vault:'Coffre-fort', tools:'Outils', security:'S\u00e9curit\u00e9', website:'Site web', arbitrage:'Marché'};
+  const labels = {library:'M\u00e9mo', vault:'Coffre-fort', tools:'Outils', security:'S\u00e9curit\u00e9', website:'Site web', marche:'Marché'};
   const signature = () => availablePrimarySections().join(',');
   function positionIndicator() {
     const button = navigation.querySelector('.workspace-section-button.active');
@@ -7568,7 +7568,7 @@ async function renderWorkspace({preserveExplorer=false,isCurrent=()=>true}={}) {
   if (state.section === 'modules') renderModulesWorkspace();
   else if (isSecurityWorkspace(state.section)) await agentsWorkspace.render();
   else if (state.section === 'website') await websiteWorkspace.render();
-  else if (state.section === 'arbitrage') await arbitrageWorkspace.render();
+  else if (state.section === 'marche') await marcheWorkspace.render();
   else if (state.section === 'tools') await renderNetworkTools();
   else if (state.section === 'protocol') await renderProtocolWorkspace();
   else if (state.section === 'library') await renderLibraryWorkspace({preserveExplorer,isCurrent:fresh});
@@ -16654,11 +16654,11 @@ document.addEventListener('keydown', event => {
 });
 
 ;
-/* js/views/arbitrage.js */
+/* js/views/marche.js */
 'use strict';
 
-// Where the measurement stands before any real money: read-only, filled by arbitrage/report.py --publish.
-window.arbitrageWorkspace = (() => {
+// Where the measurement stands before any real money: read-only, filled by marche/report.py --publish.
+window.marcheWorkspace = (() => {
   const EPISODES = 20, DAYS = 3;
   function html(data) {
     if (!data) return '<p class="arb-note">Aucune mesure reçue pour l’instant. La mesure dans le cloud en envoie une par minute.</p>';
@@ -16674,10 +16674,10 @@ window.arbitrageWorkspace = (() => {
       '</tbody></table><p class="arb-note">' + data.rounds.toLocaleString('fr-FR') + ' relevés · dernier envoi le ' + esc(new Date(data.at).toLocaleString('fr-FR', {dateStyle: 'short', timeStyle: 'short'})) + '</p></section></div>';
   }
   async function render() {
-    $('#content').innerHTML = '<div class="arbitrage-workspace"><header class="arb-head"><h1>Marché</h1><span>Simulation · aucun argent engagé</span></header><div id="arbitrageBody" aria-busy="true"></div></div>';
-    const host = $('#arbitrageBody');
+    $('#content').innerHTML = '<div class="marche-workspace"><header class="arb-head"><h1>Marché</h1><span>Simulation · aucun argent engagé</span></header><div id="marcheBody" aria-busy="true"></div></div>';
+    const host = $('#marcheBody');
     let body;
-    try { body = html((await WolfGuardCloud.agentRequest('arbitrage')).summary); }
+    try { body = html((await WolfGuardCloud.agentRequest('marche')).summary); }
     catch (error) { body = '<p class="arb-note" role="alert">' + esc(error.message) + '</p>'; }
     if (!host.isConnected) return;
     host.removeAttribute('aria-busy');

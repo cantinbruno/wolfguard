@@ -1,5 +1,5 @@
 # Free plan. Deploy from this folder: npx wrangler@latest deploy. Stop: npx wrangler@latest delete.
-name = "wolfguard-arbitrage"
+name = "wolfguard-marche"
 main = "worker.mjs"
 compatibility_date = "2026-11-01"
 workers_dev = false

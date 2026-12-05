@@ -126,10 +126,10 @@ export default {
       }));
     // Nothing answered: not a round, so it cannot count as a measured day.
     if (!Object.keys(answered).length) return;
-    const row = await env.DB.prepare('SELECT data FROM arbitrage_summary WHERE id=2').first();
+    const row = await env.DB.prepare('SELECT data FROM marche_summary WHERE id=2').first();
     const state = row ? JSON.parse(row.data) : {};
     const summary = record(state, evaluate(books), event.scheduledTime, errors, answered);
-    const save = env.DB.prepare('INSERT OR REPLACE INTO arbitrage_summary(id,data) VALUES(?,?)');
+    const save = env.DB.prepare('INSERT OR REPLACE INTO marche_summary(id,data) VALUES(?,?)');
     await env.DB.batch([save.bind(1, JSON.stringify(summary)), save.bind(2, JSON.stringify(state))]);
   }
 };
