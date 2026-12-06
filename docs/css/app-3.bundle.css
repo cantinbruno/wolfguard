@@ -19883,6 +19883,7 @@ html:has(.agents-tool-panel[open]) {overflow: hidden}
 /* The web filter switch is the last row of the protection checks. */
 #agentRecord-protection [data-agent-protection]{border-top:1px solid color-mix(in srgb,var(--agents-line,#2c4056) 60%,transparent)}
 #agentRecord-protection [data-agent-protection]:empty{display:none}
+.agent-updates{margin-bottom:14px}
 
 /* css/users-management.css */
 /* One account workspace: directory, identity and permissions. */
@@ -20550,10 +20551,6 @@ html:has(.agents-tool-panel[open]) {overflow: hidden}
 
 /* css/record-extra.css */
 /* Onglets Vulnérabilités et Chronologie de la fiche de poste. */
-.agent-vuln-summary{display:flex;flex-wrap:wrap;gap:14px 20px;align-items:center;justify-content:space-between;margin:0 0 16px;padding:18px 20px;border:1px solid var(--agents-line,#2c4056);border-left:5px solid #5b6b82;border-radius:16px;background:var(--ui-sidebar,#101c2b)}
-.agent-vuln-summary[data-tone=good]{border-left-color:#3ecf8e}.agent-vuln-summary[data-tone=warn]{border-left-color:#f2c14e}.agent-vuln-summary[data-tone=bad]{border-left-color:#ff6b7a}
-.agent-vuln-summary>div{min-width:0;flex:1 1 320px}
-.agent-vuln-summary strong{font-size:1.0625rem}.agent-vuln-summary p{margin:4px 0;font-size:.875rem;color:var(--ui-muted,#8793a8)}.agent-vuln-summary small{font-size:.75rem;color:var(--ui-muted,#8793a8)}
 .agent-vuln-kind{padding:2px 9px;border-radius:6px;font-size:.6875rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;background:color-mix(in srgb,var(--workspace-edr,#f3dc78) 15%,transparent);color:var(--workspace-edr,#f3dc78)}
 .agent-vuln-body{padding:4px 18px 16px;border-top:1px solid var(--agents-line,#2c4056)}
 .agent-vuln-body dl{margin:0;padding:0}.agent-vuln-body dl>div{display:grid;grid-template-columns:150px minmax(0,1fr);gap:12px;padding:8px 0;border-bottom:1px solid color-mix(in srgb,var(--agents-line,#2c4056) 55%,transparent);font-size:.875rem}
