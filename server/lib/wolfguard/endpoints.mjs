@@ -58,10 +58,15 @@ export async function handleEndpointAPI(request, env, now, h) {
   // The anti-ransomware rules are on (blocking) unless switched off for the poste.
   const asrOff = async () =>
     new Set((await env.DB.prepare('SELECT agent_id FROM endpoint_asr_off').all()).results.map(row => row.agent_id));
+  // Single functions switched off for a poste, as "agentId:name".
+  const functionsOff = async () =>
+    new Set((await env.DB.prepare('SELECT agent_id,name FROM endpoint_function_off').all()).results.map(row => row.agent_id + ':' + row.name));
   // A poste whose protection is switched off is only observed: no antivirus watch, web filter or automatic settings.
-  const postePolicy = (policy, filterIsOff, suspended, rulesOff) => ({
+  const postePolicy = (policy, filterIsOff, suspended, rulesOff, off, id) => ({
     ...policy,
     asr: !rulesOff,
+    firewall: policy.firewall !== false && !off.has(id + ':firewall'),
+    engine: !off.has(id + ':engine'),
     ...(suspended ? { mode: 'observe', realtime: false } : {}),
     webFilter: { ...(policy.webFilter || DEFAULT_ENDPOINT_POLICY.webFilter), enabled: !filterIsOff && !suspended && policy.mode !== 'observe', dns: true, threats: true, phishing: true }
   });
@@ -283,7 +288,7 @@ export async function handleEndpointAPI(request, env, now, h) {
     }
     const result = await env.DB.batch(statements),
       policy = await policyFor();
-    policy.policy = postePolicy(policy.policy, (await filterOff()).has(agent.id), (await protectionOff()).has(agent.id), (await asrOff()).has(agent.id));
+    policy.policy = postePolicy(policy.policy, (await filterOff()).has(agent.id), (await protectionOff()).has(agent.id), (await asrOff()).has(agent.id), await functionsOff(), agent.id);
     const claimed = await claim(
       agent,
       snapshot.canEnforce,
@@ -337,7 +342,8 @@ export async function handleEndpointAPI(request, env, now, h) {
       shared = await policyFor(),
       withoutFilter = await filterOff(),
       suspended = await protectionOff(),
-      withoutRules = await asrOff();
+      withoutRules = await asrOff(),
+      off = await functionsOff();
     // Decode only authorized endpoints. No scan-history or report fan-out.
     for (const row of rows.results) {
       if (!(await accessibleAgent(env, user, row.id, now))) continue;
@@ -362,7 +368,7 @@ export async function handleEndpointAPI(request, env, now, h) {
         snapshot: snapshot ? { ...snapshot, events: undefined } : null,
         alerts: row.alerts,
         blocks: row.blocks,
-        policy: postePolicy(shared.policy, withoutFilter.has(row.id), suspended.has(row.id), withoutRules.has(row.id)),
+        policy: postePolicy(shared.policy, withoutFilter.has(row.id), suspended.has(row.id), withoutRules.has(row.id), off, row.id),
         protectionOff: suspended.has(row.id),
         filterAllOff: withoutFilter.all,
         revision: shared.revision
@@ -608,6 +614,15 @@ export async function handleEndpointAPI(request, env, now, h) {
     else
       await env.DB.prepare('INSERT OR REPLACE INTO endpoint_asr_off(agent_id,updated_by,updated_at) VALUES(?,?,?)')
         .bind(agent.id, user.id || '', now)
+        .run();
+    return json({ ok: true, enabled: data.enabled });
+  }
+  if (path === '/api/edr/function') {
+    if (typeof data.enabled !== 'boolean' || !['firewall', 'engine'].includes(data.name)) fail(400, 'Réglage de protection invalide.');
+    if (data.enabled) await env.DB.prepare('DELETE FROM endpoint_function_off WHERE agent_id=? AND name=?').bind(agent.id, data.name).run();
+    else
+      await env.DB.prepare('INSERT OR REPLACE INTO endpoint_function_off(agent_id,name,updated_by,updated_at) VALUES(?,?,?,?)')
+        .bind(agent.id, data.name, user.id || '', now)
         .run();
     return json({ ok: true, enabled: data.enabled });
   }

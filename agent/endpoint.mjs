@@ -72,7 +72,7 @@ export async function executeEndpointAction(action,policy=DEFAULT_ENDPOINT_POLIC
   if(action==='harden'){
     if(platform!=='win32')return executePosixEndpoint(action,policy,{platform,run,signal});
     let result;
-    try{result=JSON.parse(await run('powershell.exe',['-NoLogo','-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',fileURLToPath(new URL('./endpoint.ps1',import.meta.url)),'-Operation','harden',...(policy?.asr===false?['-NoAsr']:[])],{signal,timeout:120000,maxBytes:32000}));}
+    try{result=JSON.parse(await run('powershell.exe',['-NoLogo','-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',fileURLToPath(new URL('./endpoint.ps1',import.meta.url)),'-Operation','harden',...(policy?.asr===false?['-NoAsr']:[]),...(policy?.firewall===false?['-NoFirewall']:[])],{signal,timeout:120000,maxBytes:32000}));}
     catch{return {ok:false,code:'ACTION_FAILED',message:'La configuration de la protection n’a pas pu être confirmée par Windows.'};}
     if(result?.ok===false)return result;
     const steps=Array.isArray(result?.steps)?result.steps:[];
@@ -81,7 +81,8 @@ export async function executeEndpointAction(action,policy=DEFAULT_ENDPOINT_POLIC
     try{
       await manager.load?.();
       const state=manager.state||{};
-      if(state.installed&&!manager.enabled){const done=await manager.execute('av-resume',{signal});steps.push({name:'WolfGuard Antivirus',ok:!!done?.ok,detail:done?.ok?'surveillance reprise':String(done?.message||'').slice(0,60)});}
+      if(policy?.engine===false)steps.push({name:'WolfGuard Antivirus',ok:true,detail:'désactivé pour ce poste'});
+      else if(state.installed&&!manager.enabled){const done=await manager.execute('av-resume',{signal});steps.push({name:'WolfGuard Antivirus',ok:!!done?.ok,detail:done?.ok?'surveillance reprise':String(done?.message||'').slice(0,60)});}
       else if(!state.installed){manager.execute('av-install',{signal}).catch(()=>{});steps.push({name:'WolfGuard Antivirus',ok:true,detail:'installation lancée'});}
       else steps.push({name:'WolfGuard Antivirus',ok:true,detail:'actif'});
     }catch{steps.push({name:'WolfGuard Antivirus',ok:false,detail:'état non confirmé'});}
@@ -166,7 +167,7 @@ async function writeRunState(file,clean){
   try{await mkdir(path.dirname(file),{recursive:true});await writeFile(file,JSON.stringify({lastAt:Date.now(),clean}),{mode:0o600});}catch{}
 }
 export async function runEndpointProtection(client,{signal,wakeHandler=null,baseline=false,onStatus=()=>{},collect=collectEndpoint,execute=executeEndpointAction,intervalMs=30000,onReport=()=>{},antivirus=process.platform==='win32'&&collect===collectEndpoint&&execute===executeEndpointAction?getAntivirusManager():null,software=collect===collectEndpoint?collectSoftware:null,stateFile=collect===collectEndpoint?runStatePath():null,webfilter=collect===collectEndpoint&&execute===executeEndpointAction?applyWebFilter:null,dns=webfilter===applyWebFilter&&stateFile?new DnsFilterController({run:fixedProcess,stateFile:path.join(path.dirname(stateFile),'dns-filter.json')}):null}={}){
-  let webFilterReport=null,dnsCode='',hostsCode='',webFilterDone='',dnsNote='',webFilterAt=0,webFilterNote='',softwareAt=0,softwareDigest='',softwareSentAt=0,inventorySentAt=0,baselineAt=0,baselineNote='',asrApplied=null;
+  let webFilterReport=null,dnsCode='',hostsCode='',webFilterDone='',dnsNote='',webFilterAt=0,webFilterNote='',softwareAt=0,softwareDigest='',softwareSentAt=0,inventorySentAt=0,baselineAt=0,baselineNote='',asrApplied=null,firewallApplied=null,engineApplied=null;
   // The platform baseline (firewall, Defender, hardening, updates…) is applied on start and re-applied every 6 hours when the poste is in protect mode.
   const baselineAuto=baseline===true;
   let policy={...DEFAULT_ENDPOINT_POLICY},revision=0,appliedRevision=0,lastAttempt=0;const sent=new Map();
@@ -219,6 +220,14 @@ export async function runEndpointProtection(client,{signal,wakeHandler=null,base
       if(baselineAuto&&process.platform==='win32'&&policy.mode==='protect'&&!pending&&policy.asr!==asrApplied){
         if(asrApplied!==null||policy.asr===false)try{await execute(policy.asr===false?'fix-asr-off':'fix-asr-block',policy,{signal,antivirus});}catch(error){if(signal?.aborted)break;}
         asrApplied=policy.asr;
+      }
+      // Firewall and WolfGuard engine switched off or on again for this poste: same rule as above.
+      if(baselineAuto&&process.platform==='win32'&&policy.mode==='protect'&&!pending){
+        const firewall=policy.firewall!==false,engine=policy.engine!==false;
+        try{
+          if(firewall!==firewallApplied){if(firewallApplied!==null||!firewall)await execute(firewall?'fix-firewall-on':'fix-firewall-off',policy,{signal,antivirus});firewallApplied=firewall;}
+          if(engine!==engineApplied){if(engineApplied!==null||!engine)await execute(engine?'av-resume':'av-pause',policy,{signal,antivirus});engineApplied=engine;}
+        }catch(error){if(signal?.aborted)break;}
       }
       // Web filter: domains (hosts file) and addresses (firewall) are reconciled when the policy changes and every 6 hours.
       let dnsActive=false;
