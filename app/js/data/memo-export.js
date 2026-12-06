@@ -152,13 +152,15 @@ function memoBlocksToPdf(blocks, title, generated) {
   const plain = text => text.replace(/\*\*([^*]+)\*\*/g, '$1').replace(/\*([^*]+)\*/g, '$1').replace(/`([^`]+)`/g, '$1').replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1');
   const content = [{text: title, fontSize: 20, bold: true, margin: [0, 0, 0, 10]}];
   for (const block of blocks) {
-    if (block.type === 'h') content.push({text: plain(block.text), fontSize: [18, 15, 13, 12, 11, 11][block.level - 1] || 12, bold: true, margin: [0, 10, 0, 4]});
+    if (block.type === 'h') content.push({text: plain(block.text), fontSize: [18, 15, 13, 12, 11, 11][block.level - 1] || 12, bold: true, margin: [0, 10, 0, 4], tocItem: block.level <= 2});
     else if (block.type === 'p') content.push({text: plain(block.text), margin: [0, 0, 0, 6]});
     else if (block.type === 'li') content.push({text: (block.ordered ? block.number + '. ' : '• ') + plain(block.text), margin: [12 + (block.depth || 0) * 14, 0, 0, 2]});
     else if (block.type === 'quote') content.push({text: plain(block.text), italics: true, color: '#555', margin: [14, 2, 0, 6]});
     else if (block.type === 'code') content.push({text: block.text, font: 'Roboto', fontSize: 8.5, background: '#eef1f5', margin: [0, 2, 0, 8], preserveLeadingSpaces: true});
     else if (block.type === 'table') content.push({table: {headerRows: 1, body: block.rows.map(row => row.map(cell => ({text: plain(cell), fontSize: 9})))}, layout: 'lightHorizontalLines', margin: [0, 4, 0, 10]});
   }
+  // A table of contents only pays off once the note has a few sections.
+  if (blocks.filter(block => block.type === 'h' && block.level <= 2).length >= 4) content.splice(1, 0, {toc: {title: {text: 'Sommaire', fontSize: 11, bold: true}, numberStyle: {fontSize: 9}}, margin: [0, 0, 0, 8]});
   return {
     pageSize: 'A4', pageMargins: [48, 56, 48, 48], compress: true,
     info: {title, author: 'WolfGuard', creator: 'WolfGuard'},

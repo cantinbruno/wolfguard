@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 
-const context = vm.createContext({esc: value => String(value)});
-vm.runInContext(readFileSync(new URL('../app/js/ui/fleet-overview.js', import.meta.url), 'utf8') + '\nthis.summarize=fleetOverview.summarize;', context);
+const context = vm.createContext({esc: value => String(value), Date, Number, Math});
+vm.runInContext(readFileSync(new URL('../app/js/data/compliance.js', import.meta.url), 'utf8'), context);
+vm.runInContext(readFileSync(new URL('../app/js/ui/fleet-overview.js', import.meta.url), 'utf8') + '\nthis.summarize=fleetOverview.summarize;this.pdf=fleetOverview.pdfDefinition;', context);
 const summarize = (...args) => JSON.parse(JSON.stringify(context.summarize(...args)));
 
 test('the fleet summary counts connection, protection, alerts, blocks and outdated agents', () => {
@@ -32,4 +33,16 @@ test('an empty or unknown fleet gives zero counts and no rows', () => {
   const summary = summarize([], [], null);
   assert.equal(summary.total, 0);
   assert.equal(summary.attentionRows.length, 0);
+});
+
+test('the fleet PDF lists each workstation with its compliance score and what to fix, plus a table of contents and a glossary', () => {
+  const weak = {antivirus: 'enabled', realtime: 'enabled', signatures: 'enabled', firewall: 'enabled', platform: 'win32', activeThreats: 0, posture: {diskEncryption: 'no', secureBoot: 'yes'}};
+  const summary = context.summarize([{id: 'a', name: 'Bureau', online: true}, {id: 'b', name: 'Sans rapport', online: true}], [{id: 'a', health: 'attention', snapshot: weak}, {id: 'b', health: 'unknown'}], null);
+  const row = summary.rows.find(item => item.id === 'a');
+  assert.ok(row.score > 0 && row.score < 100);
+  assert.ok(row.failures.some(item => item.label === 'Chiffrement du disque' && item.critical && /BitLocker/.test(item.advice)));
+  assert.equal(summary.rows.find(item => item.id === 'b').score, null, 'no report, no invented score');
+  const output = JSON.stringify(context.pdf(summary, true, '', '1 janvier'));
+  for (const text of ['SOMMAIRE', 'Conformité par poste', 'Chiffrement du disque', 'Glossaire']) assert.ok(output.includes(text), text);
+  assert.ok(!JSON.stringify(context.pdf(summary, false, '', '1 janvier')).includes('Conformité par poste'), 'no protection rights, no compliance section');
 });
