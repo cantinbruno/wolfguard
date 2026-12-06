@@ -621,17 +621,7 @@ const agentsWorkspace = (() => {
     // Vulnerabilities: installed software matched against the CERT-FR bulletins (computed on the server, cached).
     let vulnView={id:null,loading:false,error:'',data:null,at:0,cachedAt:0};
     const APPLICABILITY={'version-in-range':['Version concernée','bad'],'needs-verification':['À vérifier','warn']};
-    function vulnHTML(){
-      const view=vulnView,data=view.data;
-      if(view.loading&&!data?.available)return '<p class="agent-software-empty" role="status">Analyse des logiciels installés avec les avis du CERT-FR… Cela peut durer une vingtaine de secondes.</p>';
-      if(view.error)return '<p class="agent-software-empty" role="alert">'+esc(view.error)+'</p>';
-      if(!data?.available)return '<p class="agent-software-empty">'+(data?.reason==='no-software'?'Aucun inventaire de logiciels reçu pour l’instant : l’analyse commence dès que l’agent l’a envoyé.':'Analyse non lancée.')+'</p>';
-      const findings=data.findings||[],matching=findings.filter(item=>item.applicability==='version-in-range').length;
-      const head='<div class="agent-vuln-summary" data-tone="'+(matching?'bad':findings.length?'warn':'good')+'"><div><strong>'+(matching?matching+' avis concernent les versions installées':findings.length?findings.length+' avis à vérifier':'Aucun avis ne correspond')+'</strong><p>'+esc(data.message||'')+'</p><small>Source : CERT-FR (ANSSI) · analyse du '+esc(timestamp(Date.parse(data.checkedAt)||Date.now()))+' · '+(data.productsTotal||0)+' produit'+((data.productsTotal||0)>1?'s':'')+' identifié'+((data.productsTotal||0)>1?'s':'')+(Number.isSafeInteger(data.nextOffset)?' · analyse en cours : '+data.nextOffset+' produits examinés sur '+(data.productsTotal||0):data.status==='partial'?' · analyse partielle':'')+'</small></div></div>';
-      if(!findings.length)return head;
-      return head;
-    }
-    function paintVulns(){const host=find('[data-agent-vulns]');if(host)host.innerHTML=vulnHTML();paintSoftware();}
+    function paintVulns(){paintSoftware();}
     async function syncVulns(force=false){
       const agent=agents.find(row=>row.id===detailAgentId);
       if(!agent||agent.local||!can('edr.read',agent)||!workspaceModules.allows('edr'))return;
@@ -818,6 +808,15 @@ const agentsWorkspace = (() => {
         +'<section class="agent-compliance-summary" data-grade="'+compliance.grade+'"><div class="agent-compliance-ring" style="--score:'+(compliance.score??0)+'%" role="img" aria-label="Score de conformité '+(compliance.score===null?'indisponible':compliance.score+' sur 100')+'"><strong>'+(compliance.score===null?'—':compliance.score)+'</strong><small>/ 100</small></div><div class="agent-compliance-verdict"><strong>'+GRADE_LABEL[compliance.grade]+'</strong><p>'+(compliance.score===null?'Le poste n’a remonté aucune information exploitable pour le moment.':compliance.checked+' contrôle'+(compliance.checked>1?'s':'')+' évalué'+(compliance.checked>1?'s':'')+' sur '+compliance.total+(compliance.counts.unknown?' · '+compliance.counts.unknown+' non confirmé'+(compliance.counts.unknown>1?'s':'')+' par l’agent':'')+'.')+'</p><div class="agent-compliance-counts"><span data-status="pass">'+compliance.counts.pass+' conforme'+(compliance.counts.pass>1?'s':'')+'</span><span data-status="warn">'+compliance.counts.warn+' à surveiller</span><span data-status="fail">'+compliance.counts.fail+' non conforme'+(compliance.counts.fail>1?'s':'')+'</span></div></div>'+'</section>'
         +extra+'<div class="agent-compliance-groups">'+groupsHTML+'</div>';
     }
+    // The system and its updates, above the installed software; the fix buttons stay in the protection tab.
+    function updatesHTML(agent,snapshot,compliance){
+      const inventory=snapshot?.inventory,pending=snapshot?.posture?.pendingUpdates;
+      const row=(status,label,detail)=>'<div class="agent-compliance-check" data-status="'+status+'"><span class="agent-compliance-mark" aria-hidden="true">'+CHECK_ICON[status]+'</span><div><strong>'+esc(label)+'</strong><small>'+esc(detail)+'</small></div></div>';
+      const system=[inventory?.os||workspaceAgents.platformName(agent.platform),inventory?.osVersion].filter(Boolean).join(' · ');
+      return '<section class="agent-compliance-group agent-updates"><h4>Système et mises à jour</h4>'+row(inventory?.os?'pass':'unknown','Système',system)
+        +(Number.isSafeInteger(pending)&&pending>=0?row(pending?'warn':'pass','Mises à jour en attente',pending?pending+' à installer.':'Aucune.'):row('unknown','Mises à jour en attente','Non remonté par ce poste.'))
+        +['updates','autoUpdates','pendingReboot','uptime'].map(id=>compliance.checks.find(check=>check.id===id)).filter(Boolean).map(check=>row(check.status,check.label,check.detail)).join('')+'</section>';
+    }
     // Software tab: loaded on demand (the list is stored apart from the protection report) and filtered locally.
     let softwareView={id:null,loading:false,error:'',data:null,query:'',at:0,onlyRisk:false};
     // One advisory, as shown under the software it concerns.
@@ -919,7 +918,7 @@ const agentsWorkspace = (() => {
                 <div data-metric="threats" data-alert="${snapshot?.activeThreats>0}" data-known="${Number.isSafeInteger(snapshot?.activeThreats)&&snapshot.activeThreats>=0}"><strong>${metric(snapshot?.activeThreats)}</strong><span>${settingsIcon('shield-alert')}Menaces actives</span></div>
               </div></div></div>`)}</section>
           ${edrAllowed&&!agent.local?'':''}
-          ${edrAllowed&&!agent.local?'<section '+panel('software')+'><div class="agent-record-page-heading"><h3>Logiciels installés</h3></div><div data-agent-vulns></div><div data-agent-software></div></section>':''}
+          ${edrAllowed&&!agent.local?'<section '+panel('software')+'><div class="agent-record-page-heading"><h3>Logiciels et mises à jour</h3></div>'+updatesHTML(agent,snapshot,compliance)+'<div data-agent-software></div></section>':''}
           ${edrAllowed&&!agent.local?'<section '+panel('agent')+'><div class="agent-record-page-heading"><h3>Agent WolfGuard</h3></div><div data-agent-engine></div>'+removal+'</section><section '+panel('quarantine')+'><div class="agent-record-page-heading"><h3>Quarantaine</h3></div><div data-agent-quarantine></div></section><section '+panel('webfilter')+'><div class="agent-record-page-heading"><h3>Filtrage web</h3></div><div data-agent-webfilter></div></section><section '+panel('journal')+'><div class="agent-record-page-heading"><h3>Journal du poste</h3></div><div data-agent-timeline></div></section>':''}
           <section ${panel('history')}><div data-agent-history></div></section>
           <section ${panel('tools')} class="agent-record-tools">
@@ -931,12 +930,12 @@ const agentsWorkspace = (() => {
         </div>
       </div>`;
       if (html !== detailHTML) {
-        const preserved=[find('[data-agent-protection]'),find('[data-agent-engine]'),find('[data-agent-quarantine]'),find('[data-agent-history]'),find('[data-agent-software]'),find('[data-agent-vulns]'),find('[data-agent-timeline]')].filter(Boolean);
+        const preserved=[find('[data-agent-protection]'),find('[data-agent-engine]'),find('[data-agent-quarantine]'),find('[data-agent-history]'),find('[data-agent-software]'),find('[data-agent-timeline]')].filter(Boolean);
         const activeProtection=document.activeElement?.dataset.protectionField||document.activeElement?.dataset.protectionAction;
         const scrollTop=find('.agent-record-content')?.scrollTop||0;
         const focused = document.activeElement, action = focused?.dataset.detailAction, update = focused?.dataset.agentInstallUpdate, tab = focused?.dataset.recordTab, log = focused?.hasAttribute('data-record-journal'), revoke = focused?.dataset.recordRevoke, disclosure = focused?.tagName==='SUMMARY'&&focused.parentElement?.id;
         find('#agentDetailsBody').innerHTML = html; detailHTML = html;
-        for(const node of preserved){const selector=node.hasAttribute('data-agent-protection')?'[data-agent-protection]':node.hasAttribute('data-agent-engine')?'[data-agent-engine]':node.hasAttribute('data-agent-quarantine')?'[data-agent-quarantine]':node.hasAttribute('data-agent-software')?'[data-agent-software]':node.hasAttribute('data-agent-vulns')?'[data-agent-vulns]':node.hasAttribute('data-agent-timeline')?'[data-agent-timeline]':'[data-agent-history]';find(selector)?.replaceWith(node);}
+        for(const node of preserved){const selector=node.hasAttribute('data-agent-protection')?'[data-agent-protection]':node.hasAttribute('data-agent-engine')?'[data-agent-engine]':node.hasAttribute('data-agent-quarantine')?'[data-agent-quarantine]':node.hasAttribute('data-agent-software')?'[data-agent-software]':node.hasAttribute('data-agent-timeline')?'[data-agent-timeline]':'[data-agent-history]';find(selector)?.replaceWith(node);}
         if(activeProtection)find('[data-protection-field="'+CSS.escape(activeProtection)+'"],[data-protection-action="'+CSS.escape(activeProtection)+'"]')?.focus({preventScroll:true});
         find('.agent-record-content').scrollTop=scrollTop;
         if (action) (find('[data-detail-action="' + CSS.escape(action) + '"]:not(:disabled)') || find('#agentDetailsClose')).focus({preventScroll:true});

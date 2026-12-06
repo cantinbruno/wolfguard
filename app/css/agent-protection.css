@@ -78,3 +78,4 @@
 /* The web filter switch is the last row of the protection checks. */
 #agentRecord-protection [data-agent-protection]{border-top:1px solid color-mix(in srgb,var(--agents-line,#2c4056) 60%,transparent)}
 #agentRecord-protection [data-agent-protection]:empty{display:none}
+.agent-updates{margin-bottom:14px}
