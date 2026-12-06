@@ -14383,6 +14383,26 @@ const agentsWorkspace = (() => {
       }catch(error){appNotify('Réglage refusé : '+error.message,{kind:'warning'});}
       if(live())renderDetails();
     }
+    // Firewall and WolfGuard engine: one switch each, for this poste only.
+    const FUNCTIONS={firewall:'Pare-feu',engine:'Moteur WolfGuard'};
+    const functionWanted=(agent,name)=>protections.get(agent.id)?.policy?.[name]!==false;
+    function functionHTML(agent,snapshot,check){
+      if(snapshot?.platform!=='win32'||!can('edr.manage',agent))return '';
+      const on=functionWanted(agent,check.id);
+      return '<button type="button" class="agent-fix" data-function-toggle="'+check.id+'" data-function-on="'+(on?'off':'on')+'">'+(on?'Désactiver':'Activer')+'</button>';
+    }
+    async function toggleFunction(button){
+      const agentId=detailAgentId,name=button.dataset.functionToggle,enabled=button.dataset.functionOn==='on',label=FUNCTIONS[name];
+      const confirmed=await appConfirm((enabled?'Activer':'Désactiver')+' « '+label+' » sur ce poste ?'+(enabled?'':' Le poste sera moins protégé.'),{title:label,confirmLabel:enabled?'Activer':'Désactiver',danger:!enabled});
+      if(!confirmed||!live()||detailAgentId!==agentId)return;
+      button.disabled=true;
+      try{
+        await WolfGuardCloud.agentRequest('edr/function',{agentId,name,enabled},{signal});
+        const row=protections.get(agentId);if(row?.policy)row.policy={...row.policy,[name]:enabled};
+        appNotify(label+(enabled?' : activation':' : désactivation')+' au prochain contact du poste.');
+      }catch(error){appNotify('Réglage refusé : '+error.message,{kind:'warning'});}
+      if(live())renderDetails();
+    }
     function activityHTML(){
       const view=activityView;
       if(view.error)return '<p class="agent-activity-empty">'+esc(view.error)+'</p>';
@@ -14603,7 +14623,7 @@ const agentsWorkspace = (() => {
       const inventory=snapshot?.inventory,gib=value=>(value/1073741824).toFixed(value>=10737418240?0:1)+' Go';
       const groupsHTML=COMPLIANCE_GROUPS.map(([id,label])=>{
         const rows=compliance.checks.filter(check=>check.group===id);if(!rows.length)return '';
-        return '<section class="agent-compliance-group"><h4>'+esc(label)+'<small>'+rows.filter(row=>row.status==='pass').length+' / '+rows.length+'</small></h4>'+rows.map(check=>'<div class="agent-compliance-check" data-status="'+check.status+'" data-check-id="'+check.id+'"><span class="agent-compliance-mark" aria-hidden="true">'+CHECK_ICON[check.status]+'</span><div><strong>'+esc(check.label)+'</strong><small>'+esc(check.detail)+'</small>'+(check.advice&&check.status!=='pass'?'<em>'+esc(check.advice)+'</em>':'')+(check.id==='asr'&&check.status!=='unknown'?asrNoteHTML(agent,snapshot,check):check.fix&&fixAvailability(check,agent,snapshot)?.disabled?'<em>'+esc(fixAvailability(check,agent,snapshot).why)+'</em>':'')+'</div><span class="agent-compliance-state">'+({pass:'Conforme',warn:'À surveiller',fail:'Non conforme',unknown:'Non confirmé'})[check.status]+(check.fix?fixButtonHTML(check,agent,snapshot):'')+(check.id==='asr'&&check.status!=='unknown'?asrSwitchHTML(agent,snapshot):'')+'</span></div>').join('')+'</section>';
+        return '<section class="agent-compliance-group"><h4>'+esc(label)+'<small>'+rows.filter(row=>row.status==='pass').length+' / '+rows.length+'</small></h4>'+rows.map(check=>'<div class="agent-compliance-check" data-status="'+check.status+'" data-check-id="'+check.id+'"><span class="agent-compliance-mark" aria-hidden="true">'+CHECK_ICON[check.status]+'</span><div><strong>'+esc(check.label)+'</strong><small>'+esc(check.detail)+'</small>'+(check.advice&&check.status!=='pass'?'<em>'+esc(check.advice)+'</em>':'')+(check.id==='asr'&&check.status!=='unknown'?asrNoteHTML(agent,snapshot,check):FUNCTIONS[check.id]&&!functionWanted(agent,check.id)?'<em>Désactivé volontairement sur ce poste.</em>':check.fix&&fixAvailability(check,agent,snapshot)?.disabled?'<em>'+esc(fixAvailability(check,agent,snapshot).why)+'</em>':'')+'</div><span class="agent-compliance-state">'+({pass:'Conforme',warn:'À surveiller',fail:'Non conforme',unknown:'Non confirmé'})[check.status]+(check.fix&&(!FUNCTIONS[check.id]||functionWanted(agent,check.id))?fixButtonHTML(check,agent,snapshot):'')+(FUNCTIONS[check.id]?functionHTML(agent,snapshot,check):'')+(check.id==='asr'&&check.status!=='unknown'?asrSwitchHTML(agent,snapshot):'')+'</span></div>').join('')+'</section>';
       }).join('');
       const drives=(inventory?.drives||[]).filter(row=>row.size>0).map(row=>{const used=Math.round((row.size-row.free)/row.size*100);return '<div class="agent-resource-drive"><span>'+esc(row.name)+'</span><i class="agent-resource-bar" data-level="'+(used>=95?'bad':used>=90?'warn':'good')+'"><b style="width:'+used+'%"></b></i><small>'+gib(row.free)+' libres sur '+gib(row.size)+'</small></div>';}).join('');
       const boot=inventory?.bootTime&&Number.isFinite(Date.parse(inventory.bootTime))?Date.parse(inventory.bootTime):0;
@@ -15072,6 +15092,8 @@ const agentsWorkspace = (() => {
       if (event.target.closest('[data-timeline-delete]')) { deleteTimelineKeys([...timelineView.selected]); return; }
       const asr = event.target.closest('[data-asr-toggle]');
       if (asr) { if (!asr.disabled) toggleAsr(asr); return; }
+      const single = event.target.closest('[data-function-toggle]');
+      if (single) { if (!single.disabled) toggleFunction(single); return; }
       const fix = event.target.closest('[data-agent-fix]');
       if (fix) { if (!fix.disabled) requestFix(fix); return; }
       const button = event.target.closest('[data-detail-action],[data-hero-action]');

@@ -88,7 +88,7 @@ export async function handleAgentAPI(request, env, now, h) {
   // A retired poste leaves nothing behind: last report, software list, CERT-FR results, its own rules and journal.
   const forgetEndpointData = id =>
     env.DB.batch(
-      ['endpoint_states', 'endpoint_software', 'endpoint_vulnerabilities', 'endpoint_ignore_rules', 'endpoint_events', 'endpoint_commands', 'endpoint_filter_off', 'endpoint_protection_off', 'endpoint_asr_off'].map(table =>
+      ['endpoint_states', 'endpoint_software', 'endpoint_vulnerabilities', 'endpoint_ignore_rules', 'endpoint_events', 'endpoint_commands', 'endpoint_filter_off', 'endpoint_protection_off', 'endpoint_asr_off', 'endpoint_function_off'].map(table =>
         env.DB.prepare('DELETE FROM ' + table + ' WHERE agent_id=?').bind(id)
       )
     );

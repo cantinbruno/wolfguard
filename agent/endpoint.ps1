@@ -1,4 +1,4 @@
-param([ValidateSet('collect','software','fix','enable-protection','harden','quick-scan','webfilter','dns')][string]$Operation='collect',[ValidateSet('','smb1','rdp','guest','autologon','asr-audit','asr-block','asr-off')][string]$Fix='',[switch]$Deep,[switch]$NoAsr)
+param([ValidateSet('collect','software','fix','enable-protection','harden','quick-scan','webfilter','dns')][string]$Operation='collect',[ValidateSet('','smb1','rdp','guest','autologon','asr-audit','asr-block','asr-off','firewall-off','firewall-on')][string]$Fix='',[switch]$Deep,[switch]$NoAsr,[switch]$NoFirewall)
 $ErrorActionPreference='Stop'
 [Console]::OutputEncoding=New-Object Text.UTF8Encoding($false)
 $identity=[Security.Principal.WindowsIdentity]::GetCurrent()
@@ -13,6 +13,8 @@ if($Operation -eq 'fix'){
       'rdp'{Set-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server' -Name fDenyTSConnections -Value 1;Disable-NetFirewallRule -DisplayGroup 'Remote Desktop','Bureau à distance' -ErrorAction SilentlyContinue;$message='Bureau à distance désactivé.'}
       'guest'{Disable-LocalUser -Name Guest -ErrorAction Stop;$message='Compte invité désactivé.'}
       'autologon'{Set-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon' -Name AutoAdminLogon -Value '0';Remove-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon' -Name DefaultPassword -ErrorAction SilentlyContinue;$message='Ouverture de session automatique désactivée.'}
+      'firewall-off'{Get-NetFirewallProfile|ForEach-Object{Set-NetFirewallProfile -Name $_.Name -Enabled False};$message='Pare-feu désactivé.'}
+      'firewall-on'{Get-NetFirewallProfile|ForEach-Object{Set-NetFirewallProfile -Name $_.Name -Enabled True};$message='Pare-feu activé.'}
       {$_ -in 'asr-audit','asr-block','asr-off'}{
         $status=Get-MpComputerStatus -ErrorAction Stop
         if(-not $status.AMServiceEnabled -or [string]$status.AMRunningMode -in @('Passive','SxS Passive Mode','EDR Block Mode','Not running')){throw 'DEFENDER_INACTIVE'}
@@ -32,7 +34,7 @@ if($Operation -eq 'harden'){
   function Add-Step($name,[scriptblock]$body){try{$detail=& $body;[void]$steps.Add(@{name=$name;ok=$true;detail=[string]$detail})}catch{$text=([string]$_.Exception.Message) -replace '\s+',' ';[void]$steps.Add(@{name=$name;ok=$false;detail=$text.Substring(0,[Math]::Min(60,$text.Length))})}}
   try{
     if(-not $admin){throw 'ADMIN_REQUIRED'}
-    Add-Step 'Pare-feu' {Get-NetFirewallProfile|ForEach-Object{Set-NetFirewallProfile -Name $_.Name -Enabled True -DefaultInboundAction Block -NotifyOnListen True};'3 profils actifs'}
+    if(-not $NoFirewall){Add-Step 'Pare-feu' {Get-NetFirewallProfile|ForEach-Object{Set-NetFirewallProfile -Name $_.Name -Enabled True -DefaultInboundAction Block -NotifyOnListen True};'3 profils actifs'}}
     $defender=$false;try{$status=Get-MpComputerStatus -ErrorAction Stop;$defender=$status.AMServiceEnabled -and [string]$status.AMRunningMode -notin @('Passive','SxS Passive Mode','EDR Block Mode','Not running')}catch{}
     if($defender){
       Add-Step 'Microsoft Defender' {Set-MpPreference -DisableRealtimeMonitoring $false -DisableBehaviorMonitoring $false -DisableIOAVProtection $false -DisableScriptScanning $false -DisableBlockAtFirstSeen $false -MAPSReporting Advanced -SubmitSamplesConsent SendSafeSamples -PUAProtection Enabled -CloudBlockLevel High -CheckForSignaturesBeforeRunningScan $true -ErrorAction Stop;'temps réel, cloud, PUA'}
