@@ -11,7 +11,7 @@ ICONS = {
 }
 
 
-def node(c, x, y, w, h, icon, title, lines, tone):
+def node(c, x, y, w, h, icon, title, lines, tone, chips=(), columns=1):
     color, soft = TONES[tone]
     c.add(f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="16" fill="#fff" stroke="{color}" stroke-width="3"/>')
     c.add(f'<circle cx="{x + w / 2}" cy="{y}" r="38" fill="{soft}" stroke="{color}" stroke-width="3"/>')
@@ -19,55 +19,78 @@ def node(c, x, y, w, h, icon, title, lines, tone):
     c.label(x + w / 2, y + 74, title, 25, INK, True, 'middle')
     for i, line in enumerate(lines):
         c.label(x + w / 2, y + 108 + i * 28, line, 19, MUTED, False, 'middle')
+    # composants internes, en pastilles
+    top, width = y + 108 + len(lines) * 28, (w - 32 - 10 * (columns - 1)) / columns
+    for i, chip in enumerate(chips):
+        cx, cy = x + 16 + (i % columns) * (width + 10), top + (i // columns) * 44
+        c.add(f'<rect x="{cx}" y="{cy}" width="{width}" height="35" rx="9" fill="{soft}"/>')
+        c.label(cx + width / 2, cy + 23, chip, 17, INK, False, 'middle')
 
 
 def architecture():
-    c = Canvas(2200, 1480, 'WolfGuard : la carte', 'Qui parle à qui, et comment. Les flèches vont de celui qui demande vers celui qui répond ; les doubles échangent dans les deux sens.')
-    c.zone(40, 140, 420, 1000, 'Chez toi', 'blue')
-    c.zone(620, 140, 960, 280, 'GitHub', 'violet')
-    c.zone(620, 520, 960, 620, 'Cloudflare (gratuit)', 'amber')
-    c.zone(1740, 520, 420, 620, 'Parc', 'green')
-    c.zone(300, 1220, 1860, 220, 'Services publics sur Internet', 'gray', dashed=True)
+    c = Canvas(2600, 2240, 'WolfGuard : la carte', 'Qui parle à qui, comment, et ce que contient chaque élément. Trait plein : en service. Pointillés : publication.')
+    c.zone(40, 140, 480, 1420, 'Chez toi', 'blue')
+    c.zone(700, 140, 1200, 395, 'GitHub', 'violet')
+    c.zone(700, 630, 1200, 930, 'Cloudflare (gratuit)', 'amber')
+    c.zone(2090, 630, 470, 930, 'Parc', 'green')
+    c.zone(300, 1650, 2260, 220, 'Services publics sur Internet', 'gray', dashed=True)
 
-    node(c, 90, 220, 320, 170, 'code', 'PC de développement', ['code · tests · build', 'wrangler deploy'], 'slate')
-    node(c, 90, 600, 320, 170, 'screen', 'Navigateur', ['l’application', 'chiffre sur l’appareil'], 'blue')
-    node(c, 660, 215, 360, 160, 'code', 'Dépôt public', ['branche main', 'tests à chaque envoi'], 'violet')
-    node(c, 1180, 215, 360, 160, 'globe', 'GitHub Pages', ['wolfguard.wavetools.fr', 'site + agents'], 'violet')
-    node(c, 900, 600, 400, 170, 'server', 'Worker wolfguard-api', ['comptes · droits · consignes', '/api/*'], 'amber')
-    node(c, 960, 900, 280, 170, 'base', 'Base D1', ['wolfguard-db', 'données chiffrées'], 'amber')
-    node(c, 650, 920, 240, 150, 'server', 'Worker marché', ['1 relevé / minute'], 'amber')
-    node(c, 1790, 600, 320, 170, 'screen', 'Postes (agent)', ['Windows · Linux · macOS', 'filtre DNS local : port 53'], 'green')
-    node(c, 650, 1295, 270, 120, 'globe', 'Plateformes crypto', ['prix publics'], 'gray')
-    node(c, 1270, 1295, 270, 120, 'globe', 'CERT-FR · Spamhaus', ['alertes, listes'], 'gray')
-    node(c, 1815, 1295, 270, 120, 'globe', 'URLhaus', ['sites dangereux'], 'gray')
+    node(c, 90, 220, 380, 280, 'code', 'PC de développement', ['construit et publie'], 'slate', ['build-web · tests', 'wrangler deploy', 'clé de signature agents'])
+    node(c, 90, 720, 380, 460, 'screen', 'Navigateur', ['chiffre sur l’appareil'], 'blue', ['Mémo', 'Coffre-fort', 'Outils', 'Sécurité', 'Site web', 'Marché', 'Paramètres'])
+    node(c, 90, 1280, 380, 160, 'screen', 'Téléphone', ['Authenticator'], 'blue')
+    node(c, 790, 220, 420, 280, 'code', 'Dépôt public', ['branche main'], 'violet', ['app · browser · server', 'agent · marche', 'tests et analyse sécurité'])
+    node(c, 1400, 220, 420, 280, 'globe', 'GitHub Pages', ['wolfguard.wavetools.fr'], 'violet', ['site (docs/)', 'agents Windows · Linux · Mac', 'empreintes et signatures'])
+    node(c, 1050, 720, 500, 420, 'server', 'Worker wolfguard-api', ['routes /api/*'], 'amber', ['Connexion', 'Comptes', 'Groupes de droit', 'Sessions', 'Coffre et partages', 'Postes', 'Prise en main', 'Scans · CERT-FR', 'Journal', 'Site web', 'Marché', 'État du service'], 2)
+    node(c, 1050, 1230, 500, 290, 'base', 'Base D1 (wolfguard-db)', ['500 Mo gratuits'], 'amber', ['users · sessions', 'vault · objects', 'endpoint_*', 'scan_* · remote_*', 'app_logs · site_*', 'marche_summary'], 2)
+    node(c, 740, 1300, 240, 170, 'server', 'Worker marché', ['1 relevé / minute', 'aucun ordre'], 'amber')
+    node(c, 2130, 720, 390, 520, 'screen', 'Postes (agent)', ['Windows · Linux · macOS'], 'green', ['Pare-feu et Defender', 'Règles anti-ransomware', 'Antivirus ClamAV', 'Filtre DNS : port 53', 'Quarantaine', 'Inventaire logiciels', 'Écran · terminal · fichiers', 'Mise à jour automatique'])
+    node(c, 725, 1725, 270, 120, 'globe', 'Plateformes crypto', ['prix publics'], 'gray')
+    node(c, 1565, 1725, 270, 120, 'globe', 'CERT-FR · Spamhaus', ['alertes, listes'], 'gray')
+    node(c, 2190, 1725, 270, 120, 'globe', 'URLhaus', ['sites dangereux'], 'gray')
 
-    c.arrow([(410, 300), (660, 300)], '', 'violet', dashed=True)
-    c.tag(535, 300, ['git push', 'HTTPS 443'], 'violet')
-    c.arrow([(1020, 300), (1180, 300)], '', 'violet', dashed=True)
-    c.tag(1100, 270, ['publie docs/'], 'violet')
-    c.arrow([(410, 640), (540, 640), (540, 465), (1360, 465), (1360, 375)], '', 'blue')
-    c.tag(850, 465, ['pages · HTTPS 443'], 'blue')
-    c.arrow([(410, 700), (900, 700)], '', 'blue', both=True)
-    c.tag(540, 700, ['/api · HTTPS 443', 'lien privé + code'], 'blue')
-    c.arrow([(1790, 685), (1300, 685)], '', 'green', both=True)
-    c.tag(1660, 685, ['HTTPS 443', 'jeton du poste'], 'green')
-    c.arrow([(1950, 562), (1950, 300), (1540, 300)], '', 'violet', dashed=True)
-    c.tag(1760, 300, ['mises à jour signées', 'Ed25519 · HTTPS 443'], 'violet')
-    c.arrow([(1100, 770), (1100, 862)], '', 'amber', both=True)
-    c.tag(1100, 815, ['SQL'], 'amber')
-    c.arrow([(890, 995), (960, 995)], '', 'amber')
-    c.arrow([(770, 1070), (770, 1257)], '', 'gray')
-    c.tag(770, 1180, ['HTTPS · lecture seule'], 'gray')
-    c.arrow([(1300, 740), (1405, 740), (1405, 1257)], '', 'gray')
-    c.tag(1405, 1180, ['HTTPS'], 'gray')
-    c.arrow([(1950, 770), (1950, 1257)], '', 'gray')
-    c.tag(1950, 1180, ['HTTPS · toutes les 12 h'], 'gray')
+    c.arrow([(470, 340), (790, 340)], '', 'violet', dashed=True)
+    c.tag(610, 340, ['git push', 'HTTPS 443'], 'violet')
+    c.arrow([(1210, 340), (1400, 340)], '', 'violet', dashed=True)
+    c.tag(1305, 310, ['publie docs/'], 'violet')
+    c.arrow([(470, 770), (610, 770), (610, 570), (1610, 570), (1610, 500)], '', 'blue')
+    c.tag(950, 570, ['pages · HTTPS 443'], 'blue')
+    c.arrow([(470, 930), (1050, 930)], '', 'blue', both=True)
+    c.tag(760, 930, ['/api · HTTPS 443', 'lien privé + code', 'données chiffrées'], 'blue')
+    c.arrow([(280, 1242), (280, 1180)], '', 'blue')
+    c.tag(400, 1215, ['code à 6 chiffres'], 'blue')
+    c.arrow([(2130, 880), (1550, 880)], '', 'green', both=True)
+    c.tag(1900, 880, ['rapports ↔ consignes', 'HTTPS 443 · jeton'], 'green')
+    c.arrow([(2130, 1060), (1550, 1060)], '', 'green', both=True)
+    c.tag(1900, 1060, ['prise en main', 'relayée par l’API'], 'green')
+    c.arrow([(2325, 682), (2325, 340), (1820, 340)], '', 'violet', dashed=True)
+    c.tag(2090, 340, ['mises à jour signées', 'Ed25519 · HTTPS 443'], 'violet')
+    c.arrow([(1300, 1140), (1300, 1192)], '', 'amber', both=True)
+    c.tag(1370, 1165, ['SQL'], 'amber')
+    c.arrow([(980, 1385), (1050, 1385)], '', 'amber')
+    c.arrow([(860, 1470), (860, 1687)], '', 'gray')
+    c.tag(860, 1605, ['HTTPS · lecture seule'], 'gray')
+    c.arrow([(1550, 1120), (1700, 1120), (1700, 1687)], '', 'gray')
+    c.tag(1700, 1605, ['HTTPS'], 'gray')
+    c.arrow([(2325, 1240), (2325, 1687)], '', 'gray')
+    c.tag(2325, 1605, ['HTTPS · toutes les 12 h'], 'gray')
 
-    c.label(64, 900, 'Trait plein : en service', 19, MUTED)
-    c.label(64, 932, 'Pointillés : publication', 19, MUTED)
-    c.label(64, 988, 'Sauvegarde de la base :', 19, INK, True)
-    c.label(64, 1018, 'le dimanche, chiffrée,', 19, MUTED)
-    c.label(64, 1046, 'sur le PC de développement', 19, MUTED)
+    def journey(y, title, tone, steps):
+        color, soft = TONES[tone]
+        c.label(60, y + 34, title, 23, color, True)
+        width = (2260 - 40 * (len(steps) - 1)) / len(steps)
+        for i, text in enumerate(steps):
+            x = 300 + i * (width + 40)
+            c.add(f'<rect x="{x}" y="{y}" width="{width}" height="54" rx="27" fill="#fff" stroke="{color}" stroke-width="2.5"/>')
+            c.add(f'<circle cx="{x + 27}" cy="{y + 27}" r="19" fill="{color}"/>')
+            c.label(x + 27, y + 34, str(i + 1), 20, '#fff', True, 'middle')
+            c.label(x + width / 2 + 18, y + 33, text, 18, INK, False, 'middle')
+            if i:
+                c.arrow([(x - 36, y + 27), (x - 4, y + 27)], '', tone)
+
+    journey(1920, 'Se connecter', 'blue', ['Lien privé', 'Code à 8 chiffres', 'Authenticator', 'Session de 4 h', 'Espace déchiffré'])
+    journey(1998, 'Ajouter un poste', 'green', ['Installer l’agent', 'Associer le poste', 'Protection automatique', 'Rapports', 'Alertes et actions'])
+    journey(2076, 'Publier', 'violet', ['Modifier le code', 'Construire et tester', 'git push', 'Site et agents en ligne', 'Postes mis à jour'])
+    c.label(60, 2190, 'Sauvegarde : la base est copiée, chiffrée, sur le PC chaque dimanche ; restauration testée chaque mois. Aucun secret dans le dépôt public.', 21, MUTED)
     return c
 
 
