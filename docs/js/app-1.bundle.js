@@ -13928,7 +13928,7 @@ const agentsWorkspace = (() => {
     function otherChecksHTML(agent,snapshot){
       const checks=evaluateCompliance(snapshot,Date.now(),{lastSeen:agent.lastSeen}).checks;
       return [['engine','Moteur'],['contact','Joignable'],['asr','Anti-ransomware'],['threats','Menaces']].map(([id,label])=>{
-        const check=checks.find(row=>row.id===id),value=check?.status==='pass'?'enabled':check&&check.status!=='unknown'?'disabled':'unknown',text=label+' : '+(check?.detail||'À confirmer');
+        const check=snapshot?checks.find(row=>row.id===id):null,value=check?.status==='pass'?'enabled':check&&check.status!=='unknown'?'disabled':'unknown',text=label+' : '+(check?.detail||'À confirmer');
         return '<span data-agent-check="'+id+'" data-check="'+value+'" title="'+esc(text)+'" aria-label="'+esc(text)+'"><i aria-hidden="true"></i>'+label+'</span>';
       }).join('');
     }
