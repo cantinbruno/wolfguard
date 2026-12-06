@@ -13739,6 +13739,8 @@ window.WolfGuardAgentProtection=(()=>{
         html+=rows.map(file=>'<article class="agent-quarantine-file"><div class="agent-quarantine-file-heading"><span class="agent-protection-state" data-state="'+esc(file.status)+'">'+esc(({quarantined:'En quarantaine',detected:'Déplacement non confirmé',restored:'Restauré'})[file.status]||file.status)+'</span><time>'+esc(time(file.detectedAt))+'</time></div><h4>'+esc(file.threat)+'</h4><p class="agent-quarantine-path">'+esc(file.path)+'</p>'+(file.message?'<p>'+esc(file.message)+'</p>':'')+'<div class="agent-protection-actions">'+(manage()?button('av-restore:'+file.id,'Restaurer',working||queued||file.status==='restored')+button('av-delete:'+file.id,'Supprimer la copie',working||queued,true):'<span>Consultation uniquement</span>')+'</div></article>').join('');
         if(!rows.length)html+='<p class="agent-protection-empty">'+(!av?'Aucun relevé de quarantaine disponible.':all.length?'Aucun fichier ne correspond à votre recherche.':'Aucun fichier en quarantaine remonté par ce poste.')+'</p>';
         html+='</div>'+(av?.quarantineTotal>all.length?'<p class="agent-record-caption">Le relevé est limité : '+av.quarantineTotal+' entrée(s) sur le poste.</p>':'');
+      }else if(mode==='protection'){
+        html+=webFilterSwitchHTML()+(model.extra||'');
       }else{
         const tone=!known?'unknown':av?.state||'unknown',heroText=av?.message||(!known?'Un poste connecté et un relevé récent sont nécessaires pour confirmer l’état.':!av?'Mettez à jour l’agent pour disposer des commandes antivirus.':av.state==='ready'?'Les fichiers nouveaux ou modifiés sont analysés en continu.':'');
         const tiles=[['Moteur',av?.installed?av.engineVersion||'ClamAV installé':av?'Non installé':'Non confirmé','cpu'],['Signatures',av?.signatureVersion||'Non renseignées','file-text'],['Mises à jour',time(av?.signatureAt),'refresh-cw'],['Temps réel',av?.realtimeZones?av.realtimeZones+' disque(s) ou dossier(s) surveillé(s)':av?'Non confirmé':'Non renseigné','shield-check'],['Dernière analyse',time(av?.lastScanAt),'clock'],['Dernier passage',av?av.scannedFiles+' fichier(s)'+(av.errors?' · '+av.errors+' non confirmé(s)':''):'Non renseigné','search']];
@@ -13746,8 +13748,6 @@ window.WolfGuardAgentProtection=(()=>{
         if(av?.scope?.length)html+='<p class="agent-protection-description"><strong>Disques surveillés</strong> '+av.scope.map(path=>'<code>'+esc(path)+'</code>').join(' ')+'</p>';
         if(av&&manage())html+='<div class="agent-protection-actions">'+(!av.installed?button('av-install','Réessayer l’installation',working||queued)+(working?button('av-pause','Annuler l’opération',pauseQueued):''):button('av-quick','Analyse rapide',working||queued)+button('av-test','Tester la protection (EICAR)',working||queued||!av.enabled)+button('av-scan','Analyser les disques',working||queued)+button('av-update','Actualiser les signatures',working||queued)+button(av.enabled?'av-pause':'av-resume',av.enabled?'Suspendre la surveillance':'Activer la surveillance',av.enabled?pauseQueued:working||queued||row?.policy.mode==='observe'))+button('refresh','Forcer la synchronisation',queued)+(model.agent.capabilities?.includes('agent-logs-v1')?button('collect-logs','Récupérer le journal',queued):'')+'</div>';
         html+='<p class="agent-record-caption">Tout le poste est surveillé : chaque fichier nouveau ou modifié sur les disques est analysé en quelques secondes (programmes, scripts, documents et archives en premier), pendant qu’un parcours de fond examine progressivement les fichiers déjà présents. Les protections du système restent actives. Les signatures sont vérifiées chaque heure. Le poste contacte WolfGuard toutes les 30 secondes à 15 minutes selon la taille du parc : une action ou une synchronisation forcée est prise en compte à son prochain contact (15 minutes au plus), puis le poste passe en rythme rapide le temps de la tâche.</p></section>';
-        html+=webFilterSwitchHTML();
-        html+=model.extra||'';
       }
       // Compare with what was last written, not with host.innerHTML (the browser rewrites it): an unchanged panel is
       // left alone, so scrolling a long list is never interrupted by a rebuild.
@@ -14336,7 +14336,7 @@ const agentsWorkspace = (() => {
     async function openHistory(id){dismissTool();if(await openDetails(id,'history'))selectRecordTab('history',true);}
     function syncProtection(){
       const agent=agents.find(row=>row.id===detailAgentId);
-      if(agent&&!agent.local&&can('edr.read',agent)&&workspaceModules.allows('edr')&&['protection','quarantine','webfilter'].includes(detailTab))protectionControls.show(find(detailTab==='quarantine'?'[data-agent-quarantine]':detailTab==='webfilter'?'[data-agent-webfilter]':'[data-agent-protection]'),{agent,endpoint:protections.get(agent.id),stale:stale||protectionStale},detailTab);else protectionControls.hide();
+      if(agent&&!agent.local&&can('edr.read',agent)&&workspaceModules.allows('edr')&&['protection','agent','quarantine','webfilter'].includes(detailTab))protectionControls.show(find(detailTab==='quarantine'?'[data-agent-quarantine]':detailTab==='webfilter'?'[data-agent-webfilter]':detailTab==='agent'?'[data-agent-engine]':'[data-agent-protection]'),{agent,endpoint:protections.get(agent.id),stale:stale||protectionStale},detailTab);else protectionControls.hide();
     }
     function syncJournal(){
       const agent=agents.find(item=>item.id===detailAgentId);
@@ -14706,12 +14706,12 @@ const agentsWorkspace = (() => {
       find('#agentDetailsTarget').textContent = agent.name;
       find('#agentDetailsTitle').textContent = agent.name;
       const tabs=[['overview','Vue d’ensemble','layout-dashboard'],['history','Historique','history'],['tools','Outils','wrench']];
-      if(edrAllowed&&!agent.local)tabs.splice(1,0,['protection','Protection et conformité','shield-check'],['quarantine','Quarantaine','lock'],['webfilter','Filtrage web','globe'],['journal','Journal','list']);else protectionControls.close();
+      if(edrAllowed&&!agent.local)tabs.splice(1,0,['protection','Protection et conformité','shield-check'],['agent','Agent','cpu'],['quarantine','Quarantaine','lock'],['webfilter','Filtrage web','globe'],['journal','Journal','list']);else protectionControls.close();
       const mergedProtection=edrAllowed&&!agent.local;
       if(!mergedProtection)tabs.splice(1,0,['compliance','Conformité','shield-check']);
       else if(detailTab==='compliance')detailTab='protection';
       if(edrAllowed&&!agent.local)tabs.splice(tabs.findIndex(([id])=>id==='history'),0,['software','Logiciels','package']);
-      const TAB_META={overview:['Poste','layout-dashboard'],compliance:['Sécurité','check-square'],vulns:['Sécurité','shield-alert'],protection:['Sécurité','shield-check'],quarantine:['Sécurité','lock'],webfilter:['Sécurité','globe'],timeline:['Activité','clock'],journal:['Activité','list'],history:['Activité','history'],software:['Inventaire','package'],tools:['Gestion','wrench'],details:['Gestion','sliders-horizontal']};
+      const TAB_META={overview:['Poste','layout-dashboard'],compliance:['Sécurité','check-square'],vulns:['Sécurité','shield-alert'],protection:['Sécurité','shield-check'],agent:['Sécurité','cpu'],quarantine:['Sécurité','lock'],webfilter:['Sécurité','globe'],timeline:['Activité','clock'],journal:['Activité','list'],history:['Activité','history'],software:['Inventaire','package'],tools:['Gestion','wrench'],details:['Gestion','sliders-horizontal']};
       const GROUP_ORDER=['Poste','Sécurité','Activité','Inventaire','Gestion'],TAB_ORDER=Object.keys(TAB_META);
       tabs.sort((a,b)=>GROUP_ORDER.indexOf(TAB_META[a[0]]?.[0])-GROUP_ORDER.indexOf(TAB_META[b[0]]?.[0])||TAB_ORDER.indexOf(a[0])-TAB_ORDER.indexOf(b[0]));
       for(const tab of tabs)if(TAB_META[tab[0]])tab[2]=TAB_META[tab[0]][1];
@@ -14750,7 +14750,7 @@ const agentsWorkspace = (() => {
               </section></div>`)}</section>
           ${edrAllowed&&!agent.local?'':''}
           ${edrAllowed&&!agent.local?'<section '+panel('software')+'><div class="agent-record-page-heading"><h3>Logiciels installés</h3></div><div data-agent-vulns></div><div data-agent-software></div></section>':''}
-          ${edrAllowed&&!agent.local?'<section '+panel('protection')+'><div class="agent-record-page-heading"><h3>Protection du poste</h3></div><div data-agent-protection></div></section><section '+panel('quarantine')+'><div class="agent-record-page-heading"><h3>Quarantaine</h3></div><div data-agent-quarantine></div></section><section '+panel('webfilter')+'><div class="agent-record-page-heading"><h3>Filtrage web</h3></div><div data-agent-webfilter></div></section><section '+panel('journal')+'><div class="agent-record-page-heading"><h3>Journal du poste</h3></div><div data-agent-timeline></div></section>':''}
+          ${edrAllowed&&!agent.local?'<section '+panel('protection')+'><div class="agent-record-page-heading"><h3>Protection du poste</h3></div><div data-agent-protection></div></section><section '+panel('agent')+'><div class="agent-record-page-heading"><h3>Agent WolfGuard</h3></div><div data-agent-engine></div></section><section '+panel('quarantine')+'><div class="agent-record-page-heading"><h3>Quarantaine</h3></div><div data-agent-quarantine></div></section><section '+panel('webfilter')+'><div class="agent-record-page-heading"><h3>Filtrage web</h3></div><div data-agent-webfilter></div></section><section '+panel('journal')+'><div class="agent-record-page-heading"><h3>Journal du poste</h3></div><div data-agent-timeline></div></section>':''}
           <section ${panel('history')}><div data-agent-history></div></section>
           <section ${panel('tools')} class="agent-record-tools">
             <div class="agent-record-page-heading"><h3>Outils et diagnostics</h3></div>
@@ -14761,12 +14761,12 @@ const agentsWorkspace = (() => {
         </div>
       </div>`;
       if (html !== detailHTML) {
-        const preserved=[find('[data-agent-protection]'),find('[data-agent-quarantine]'),find('[data-agent-history]'),find('[data-agent-software]'),find('[data-agent-vulns]'),find('[data-agent-timeline]')].filter(Boolean);
+        const preserved=[find('[data-agent-protection]'),find('[data-agent-engine]'),find('[data-agent-quarantine]'),find('[data-agent-history]'),find('[data-agent-software]'),find('[data-agent-vulns]'),find('[data-agent-timeline]')].filter(Boolean);
         const activeProtection=document.activeElement?.dataset.protectionField||document.activeElement?.dataset.protectionAction;
         const scrollTop=find('.agent-record-content')?.scrollTop||0;
         const focused = document.activeElement, action = focused?.dataset.detailAction, update = focused?.dataset.agentInstallUpdate, tab = focused?.dataset.recordTab, log = focused?.hasAttribute('data-record-journal'), revoke = focused?.dataset.recordRevoke, disclosure = focused?.tagName==='SUMMARY'&&focused.parentElement?.id;
         find('#agentDetailsBody').innerHTML = html; detailHTML = html;
-        for(const node of preserved){const selector=node.hasAttribute('data-agent-protection')?'[data-agent-protection]':node.hasAttribute('data-agent-quarantine')?'[data-agent-quarantine]':node.hasAttribute('data-agent-software')?'[data-agent-software]':node.hasAttribute('data-agent-vulns')?'[data-agent-vulns]':node.hasAttribute('data-agent-timeline')?'[data-agent-timeline]':'[data-agent-history]';find(selector)?.replaceWith(node);}
+        for(const node of preserved){const selector=node.hasAttribute('data-agent-protection')?'[data-agent-protection]':node.hasAttribute('data-agent-engine')?'[data-agent-engine]':node.hasAttribute('data-agent-quarantine')?'[data-agent-quarantine]':node.hasAttribute('data-agent-software')?'[data-agent-software]':node.hasAttribute('data-agent-vulns')?'[data-agent-vulns]':node.hasAttribute('data-agent-timeline')?'[data-agent-timeline]':'[data-agent-history]';find(selector)?.replaceWith(node);}
         if(activeProtection)find('[data-protection-field="'+CSS.escape(activeProtection)+'"],[data-protection-action="'+CSS.escape(activeProtection)+'"]')?.focus({preventScroll:true});
         find('.agent-record-content').scrollTop=scrollTop;
         if (action) (find('[data-detail-action="' + CSS.escape(action) + '"]:not(:disabled)') || find('#agentDetailsClose')).focus({preventScroll:true});
