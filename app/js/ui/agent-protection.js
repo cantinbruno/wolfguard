@@ -71,7 +71,8 @@ window.WolfGuardAgentProtection=(()=>{
       if(!model.endpoint)return '';
       if(model.endpoint.policy?.mode==='observe')return '<div class="agent-webfilter-row"><div><strong>Protection désactivée sur ce poste</strong><span>Réactive-la par un clic droit sur le poste ou sa section, dans la liste.</span></div></div>';
       const on=model.endpoint.policy?.webFilter?.enabled!==false;
-      return '<div class="agent-webfilter-row"><div><strong>Filtrage web</strong><span>'+(on?'Activé sur ce poste':'Désactivé sur ce poste')+'</span></div>'+(manage()?'<button type="button" class="settings-btn" data-webfilter-toggle="'+(on?'off':'on')+'" '+(busy?'disabled':'')+'>'+(on?'Désactiver':'Activer')+'</button>':'')+'</div>';
+      // Same row as the compliance checks: it sits at the end of their list.
+      return '<div class="agent-compliance-check" data-status="'+(on?'pass':'warn')+'"><span class="agent-compliance-mark" aria-hidden="true">'+(on?'✓':'!')+'</span><div><strong>Filtrage web</strong><small>'+(on?'Les sites malveillants sont bloqués sur ce poste.':'Désactivé sur ce poste.')+'</small></div><span class="agent-compliance-state">'+(on?'Conforme':'À surveiller')+(manage()?'<button type="button" class="agent-fix" data-webfilter-toggle="'+(on?'off':'on')+'" '+(busy?'disabled':'')+'>'+(on?'Désactiver':'Activer')+'</button>':'')+'</span></div>';
     }
     async function toggleWebFilter(enabled){
       if(!manage()||busy||confirming)return;
