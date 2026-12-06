@@ -14,4 +14,5 @@
 .arb-panel th{border-top:0;color:var(--ui-muted);font-weight:500}
 .arb-panel td[data-tone=ok]{color:#3fd896}.arb-panel td[data-tone=wait]{color:#f0ab6a}.arb-panel td[data-tone=no]{color:#ff7a7a}
 .arb-note{color:var(--ui-muted);margin:0}
+.arb-detail{margin-top:12px}.arb-detail summary{cursor:pointer;padding:12px 0 0;font-weight:600}.arb-scroll{overflow-x:auto}
 @media (max-width:720px){.arb-layout{grid-template-columns:1fr}.marche-workspace{padding:14px}}
