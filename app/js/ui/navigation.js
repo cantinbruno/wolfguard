@@ -506,6 +506,7 @@ async function renderWorkspace({preserveExplorer=false,isCurrent=()=>true}={}) {
   else if (isSecurityWorkspace(state.section)) await agentsWorkspace.render();
   else if (state.section === 'website') await websiteWorkspace.render();
   else if (state.section === 'marche') await marcheWorkspace.render();
+  else if (state.section === 'ecommerce') await ecommerceWorkspace.render();
   else if (state.section === 'tools') await renderNetworkTools();
   else if (state.section === 'protocol') await renderProtocolWorkspace();
   else if (state.section === 'library') await renderLibraryWorkspace({preserveExplorer,isCurrent:fresh});

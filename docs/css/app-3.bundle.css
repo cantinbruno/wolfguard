@@ -28,6 +28,7 @@
   --workspace-edr: #f3dc78;
   --workspace-website: #b79cff;
   --workspace-marche: #f0ab6a;
+  --workspace-ecommerce: #6fd3c2;
   --bg: var(--ui-page);
   --panel: var(--ui-sidebar);
   --panel2: var(--ui-surface);
@@ -6812,6 +6813,8 @@ body::after {
 
 .workspace-section-button[data-section="website"] {--button-accent: var(--workspace-website)}
 .workspace-section-button[data-section="marche"] {--button-accent: var(--workspace-marche)}
+.workspace-section-button[data-section="ecommerce"] {--button-accent: var(--workspace-ecommerce)}
+:root:has(#app[data-primary-section="ecommerce"]:not(.hidden)), #app[data-primary-section="ecommerce"] {--workspace-accent: var(--workspace-ecommerce); --ui-accent: var(--workspace-ecommerce); --ui-highlight: var(--workspace-ecommerce)}
 :root:has(#app[data-primary-section="marche"]:not(.hidden)), #app[data-primary-section="marche"] {--workspace-accent: var(--workspace-marche); --ui-accent: var(--workspace-marche); --ui-highlight: var(--workspace-marche)}
 :root:has(#app[data-primary-section="website"]:not(.hidden)), #app[data-primary-section="website"] {--workspace-accent: var(--workspace-website); --ui-accent: var(--workspace-website); --ui-accent-hover: color-mix(in srgb, var(--workspace-website) 75%, white); --ui-accent-soft: color-mix(in srgb, var(--workspace-website) 15%, var(--ui-sidebar)); --ui-highlight: var(--workspace-website)}
 
@@ -15374,6 +15377,14 @@ html:has(.agents-tool-panel[open]) {overflow: hidden}
 .arb-note{color:var(--ui-muted);margin:0}
 .arb-detail{margin-top:12px}.arb-detail summary{cursor:pointer;padding:12px 0 0;font-weight:600}.arb-scroll{overflow-x:auto}
 @media (max-width:720px){.arb-layout{grid-template-columns:1fr}.marche-workspace{padding:14px}}
+
+/* css/ecommerce.css */
+.ecommerce-workspace{max-width:1100px;margin:0 auto;padding:24px;color:var(--ui-text)}
+.ecom-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px}
+.ecom-head h1{margin:0;font-size:1.4rem}
+.ecom-panel{border:1px solid var(--ui-border);border-radius:12px;padding:24px}
+.ecom-panel h2{margin:0 0 6px;font-size:1.1rem}
+.ecom-panel p{margin:0;color:var(--ui-muted)}
 
 /* css/agent-enrollment.css */
 .agents-modal.agent-enrollment-modal{display:flex;flex-direction:column;width:min(720px,calc(100vw - 32px));max-width:720px;height:auto;max-height:calc(100dvh - 40px);padding:24px;background:var(--ui-sidebar);border:1px solid var(--ui-border);border-radius:12px;overflow:hidden;box-sizing:border-box}
