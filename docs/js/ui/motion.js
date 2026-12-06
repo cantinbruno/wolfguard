@@ -71,7 +71,7 @@
 // Action buttons get a colour from their label, so a new one is coloured without any extra code.
 (() => {
   const TONES = [['save', /^(Enregistrer|Valider|Confirmer|Sauvegarder|Importer|Appliquer)(?!\p{L})/u], ['cancel', /^(Annuler|Fermer)(?!\p{L})/u], ['delete', /^(Supprimer|Retirer|Révoquer|Effacer)(?!\p{L})/u], ['add', /^(Ajouter|Créer|Nouveau|Nouvelle)(?!\p{L})/u], ['edit', /^(Modifier|Renommer)(?!\p{L})/u]];
-  const BOXED = '.primary,.secondary,.danger,.settings-btn,.agents-primary,.agent-fix,.wb-btn,.modal button,[role=dialog] button';
+  const BOXED = '.primary,.secondary,.danger,.settings-btn,.agent-fix,.wb-btn,.modal button,[role=dialog] button';
   const paint = button => {
     // Only real boxed buttons: text links in toolbars and menus keep their own style.
     if (!button.matches(BOXED) || button.closest('[role=menu],.context-menu,.folder-menu,[class*=-menu]')) return;
