@@ -15387,6 +15387,19 @@ html:has(.agents-tool-panel[open]) {overflow: hidden}
 .ecom-panel{border:1px solid var(--ui-border);border-radius:12px;padding:24px}
 .ecom-panel h2{margin:0 0 6px;font-size:1.1rem}
 .ecom-panel p{margin:0;color:var(--ui-muted)}
+.ecom-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:16px}
+.ecom-card{border:1px solid var(--ui-border);border-radius:12px;padding:14px 16px;display:flex;flex-direction:column;gap:4px}
+.ecom-card strong{font-size:1.4rem}.ecom-card span{color:var(--ui-muted);font-size:.8rem}
+.ecom-card[data-tone=good] strong,td[data-tone=good]{color:#69c9a1}.ecom-card[data-tone=bad] strong,td[data-tone=bad]{color:#f08a8a}
+.ecom-panel{margin-bottom:16px}.ecom-panel p{margin-top:8px}
+.ecom-alert{border:1px solid #f08a8a;border-radius:10px;padding:12px 14px;margin:0 0 16px;color:#f08a8a}
+.ecom-form{display:flex;flex-wrap:wrap;gap:12px;align-items:end}
+.ecom-form label{display:flex;flex-direction:column;gap:4px;font-size:.8rem;color:var(--ui-muted)}
+.ecom-scroll{overflow-x:auto}.ecom-table{width:100%;border-collapse:collapse;font-size:.85rem}
+.ecom-table th,.ecom-table td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--ui-border);white-space:nowrap}
+.ecom-table thead th{color:var(--ui-muted);font-weight:600;font-size:.75rem}
+.ecom-verdict{border-radius:999px;padding:3px 9px;border:1px solid var(--ui-border);font-size:.75rem}
+.ecom-verdict[data-tone=good]{color:#69c9a1}.ecom-verdict[data-tone=bad]{color:#f08a8a}.ecom-verdict[data-tone=warn]{color:#e6b45a}
 
 /* css/agent-enrollment.css */
 .agents-modal.agent-enrollment-modal{display:flex;flex-direction:column;width:min(720px,calc(100vw - 32px));max-width:720px;height:auto;max-height:calc(100dvh - 40px);padding:24px;background:var(--ui-sidebar);border:1px solid var(--ui-border);border-radius:12px;overflow:hidden;box-sizing:border-box}
