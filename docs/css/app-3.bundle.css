@@ -19873,12 +19873,12 @@ html:has(.agents-tool-panel[open]) {overflow: hidden}
 .agent-webfilter-state[data-state=ready]>span{color:#3ecf8e;border-color:#3ecf8e}
 .agent-webfilter-state[data-state=warning]>span{color:#f2c14e;border-color:#f2c14e}
 .agent-webfilter-state p,.agent-webfilter-hint{font-size:.8125rem;color:var(--ui-muted)}
-.agent-webfilter-tabs{display:flex;gap:4px;border-bottom:1px solid var(--ui-border)}
-.agent-webfilter-tabs button{padding:8px 12px;border:0;border-bottom:2px solid transparent;background:none;color:var(--ui-muted);font:inherit;cursor:pointer}
-.agent-webfilter-tabs button[aria-pressed=true]{color:var(--ui-text);border-bottom-color:var(--ui-accent)}
-.agent-webfilter-common textarea{box-sizing:border-box;width:100%;padding:10px 12px;border:1px solid var(--ui-border);border-radius:8px;background:var(--ui-page);color:var(--ui-text);font:inherit;resize:vertical}
-.agent-webfilter-common textarea[hidden]{display:none}
-.agent-webfilter-common>.settings-btn{align-self:flex-end}
+.agent-webfilter-add{display:flex;flex-wrap:wrap;gap:8px}
+.agent-webfilter-add input{flex:1 1 220px;min-width:0;padding:9px 12px;border:1px solid var(--ui-border);border-radius:8px;background:var(--ui-page);color:var(--ui-text);font:inherit}
+.agent-webfilter-rules{display:grid;gap:6px;max-height:320px;margin:0;padding:0;list-style:none;overflow:auto}
+.agent-webfilter-rules .agent-webfilter-row{padding:8px 12px}
+.agent-webfilter-rules strong{flex:1;min-width:0;overflow-wrap:anywhere}
+.agent-webfilter-rules [data-kind=allow] span{color:#3ecf8e}
 /* The web filter switch is the last row of the protection checks. */
 #agentRecord-protection [data-agent-protection]{border-top:1px solid color-mix(in srgb,var(--agents-line,#2c4056) 60%,transparent)}
 #agentRecord-protection [data-agent-protection]:empty{display:none}
