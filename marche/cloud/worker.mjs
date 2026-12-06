@@ -84,6 +84,45 @@ export function evaluate(books) {
   return found;
 }
 
+// Every route compared this round, profitable or not: [route, gap before fees %, gap after fees %].
+export function gaps(books) {
+  const rows = [], venues = Object.keys(VENUES), percent = value => value * 100;
+  for (const asset of ASSETS)
+    for (const buy of venues)
+      for (const sell of venues) {
+        const a = books[`${buy} ${asset} EUR`], b = books[`${sell} ${asset} EUR`];
+        if (buy === sell || !a || !b || Math.abs(a.at - b.at) > MAX_SKEW) continue;
+        const gross = b.bids[0][0] / a.asks[0][0];
+        rows.push([`cross ${asset} ${buy}>${sell}`, percent(gross - 1), percent((gross * (1 - fee(sell, asset))) / (1 + fee(buy, asset)) - 1)]);
+      }
+  for (const venue of venues)
+    for (const asset of CROSSES) {
+      const three = [books[`${venue} BTC EUR`], books[`${venue} ${asset} BTC`], books[`${venue} ${asset} EUR`]];
+      if (!three.every(Boolean)) continue;
+      const times = three.map(t => t.at);
+      if (Math.max(...times) - Math.min(...times) > 5 * MAX_SKEW) continue;
+      const [first, middle, second] = three;
+      for (const [name, ...steps] of [
+        [`triangle ${venue} EUR>BTC>${asset}>EUR`, [first.asks, true], [middle.asks, true], [second.bids, false]],
+        [`triangle ${venue} EUR>${asset}>BTC>EUR`, [second.asks, true], [middle.bids, false], [first.bids, false]]
+      ]) {
+        const gross = chain(CAPITAL, 0, ...steps), net = chain(CAPITAL, fee(venue, asset), ...steps);
+        if (net !== null) rows.push([name, percent(gross / CAPITAL), percent(net / CAPITAL)]);
+      }
+    }
+  return rows;
+}
+// Keeps the best moment of each route for each day; the summary carries the ten best of each of the last seven days.
+export function keepBest(state, rows, now) {
+  const day = new Date(now).toISOString().slice(0, 10), best = ((state.best ||= {})[day] ||= {}), round = value => Math.round(value * 1000) / 1000;
+  for (const [route, gross, net] of rows) if (!best[route] || net > best[route][1]) best[route] = [round(gross), round(net)];
+  return Object.keys(state.best).sort().reverse().slice(0, 7).map(date => ({
+    day: date,
+    routes: Object.entries(state.best[date]).sort((a, b) => b[1][1] - a[1][1]).slice(0, 10)
+      .map(([route, [gross, net]]) => ({ route, gross, net, times: state.days?.[date]?.[route] || 0 }))
+  }));
+}
+
 // Adds one round to the state and returns the summary shown in WolfGuard. Same rule as report.py.
 export function record(state, found, now, errors, answered) {
   const day = new Date(now).toISOString().slice(0, 10);
@@ -129,6 +168,7 @@ export default {
     const row = await env.DB.prepare('SELECT data FROM marche_summary WHERE id=2').first();
     const state = row ? JSON.parse(row.data) : {};
     const summary = record(state, evaluate(books), event.scheduledTime, errors, answered);
+    summary.daily = keepBest(state, gaps(books), event.scheduledTime);
     const save = env.DB.prepare('INSERT OR REPLACE INTO marche_summary(id,data) VALUES(?,?)');
     await env.DB.batch([save.bind(1, JSON.stringify(summary)), save.bind(2, JSON.stringify(state))]);
   }

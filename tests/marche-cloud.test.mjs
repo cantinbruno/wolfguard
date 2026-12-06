@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 // The Worker imports fees.json the way the bundler allows; Node needs the data inlined.
 const source = readFileSync(new URL('../marche/cloud/worker.mjs', import.meta.url), 'utf8');
 const fees = readFileSync(new URL('../marche/fees.json', import.meta.url), 'utf8');
-const { cross, convert, record } = await import('data:text/javascript,' + encodeURIComponent(source.replace("import fees from '../fees.json';", 'const fees = ' + fees + ';')));
+const { cross, convert, record, gaps, keepBest } = await import('data:text/javascript,' + encodeURIComponent(source.replace("import fees from '../fees.json';", 'const fees = ' + fees + ';')));
 
 test('same arithmetic as book.py', () => {
   assert.equal(cross([[100, 1]], [[110, 1]], 0, 0, 1000), 10);
@@ -27,4 +27,14 @@ test('same verdict rule as report.py', () => {
   assert.deepEqual(run(3, 50, 60).routes, []);
   assert.deepEqual(run(3, 25, 120).routes, ['cross USDC a>b']);
   assert.deepEqual(run(2, 25, 120).routes, []);
+});
+
+test('every route is shown with its gap before and after fees', () => {
+  const book = (bid, ask) => ({ bids: [[bid, 1]], asks: [[ask, 1]], at: 0 });
+  const rows = gaps({ 'kraken BTC EUR': book(99, 100), 'okx BTC EUR': book(100.5, 102) });
+  const [, gross, net] = rows.find(row => row[0] === 'cross BTC kraken>okx');
+  assert.ok(Math.abs(gross - 0.5) < 1e-9 && net < 0);
+  const state = {};
+  keepBest(state, rows, Date.UTC(2026, 11, 6));
+  assert.equal(keepBest(state, [['cross BTC kraken>okx', 0, -50]], Date.UTC(2026, 11, 6))[0].routes[0].route, 'cross BTC kraken>okx');
 });
