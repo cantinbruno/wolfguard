@@ -3845,6 +3845,7 @@ button {
 .scan-history-selection label{display:flex;align-items:center;gap:8px;cursor:pointer}.scan-history-selection>div{display:flex;gap:8px}
 .scan-history-selection .settings-btn{font-size:.75rem;min-height:32px;padding:6px 9px}.scan-history-selection .settings-btn svg{width:13px;height:13px}
 .scan-history-item{position:relative;padding-left:30px}.scan-history-item>.scan-history-check{position:absolute;left:2px;top:50%;transform:translateY(-50%);margin:0}
+.scan-history-toolbar{justify-content:flex-end}
 
 /* css/navigation.css */
 /* V4.1.1 - Indentation arborescence réduite */

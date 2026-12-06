@@ -4,8 +4,6 @@ const webScanHistory = (() => {
   const kinds=['passive','active','map','vulnerability'];
   const statuses={queued:'En attente',running:'En cours',completed:'Terminé',cancelled:'Arrêté',failed:'Échec',expired:'Agent indisponible',lost:'Connexion perdue',saved:'Archive enregistrée'};
   const date=value=>{const parsed=new Date(value);return Number.isNaN(parsed.getTime())?'Date non fournie':parsed.toLocaleString('fr-FR',{dateStyle:'medium',timeStyle:'short'});};
-  const searchText=value=>String(value||'').normalize('NFD').replace(/\p{Diacritic}/gu,'').toLocaleLowerCase('fr');
-  const partial=new Set(['cancelled','failed','expired','lost']);
   let generation=0,root=null,dispose=null;
   function unmount(){generation++;dispose?.();dispose=null;root?.replaceChildren();root=null;}
   function mount(panel,{section=null,agentId=null}={}){
@@ -14,27 +12,18 @@ const webScanHistory = (() => {
     const find=selector=>panel.querySelector(selector);
     const lifetime=new AbortController();let exportController=null;const previewURLs=[];
     dispose=()=>{lifetime.abort();exportController?.abort();previewURLs.forEach(url=>URL.revokeObjectURL(url));};
-    let items=[],kind=section||'all',query='',stateFilter='all',from='',to='',sort='recent',page=0,loading=false,complete=false,busy=false;const selected=new Set();
+    let items=[],page=0,loading=false,complete=false,busy=false;const selected=new Set();
     panel.innerHTML=`<header class="settings-panel-head scan-history-heading"><div class="settings-heading">${settingsIcon('history')}<h3>Historique des scans</h3></div><span class="settings-status" id="wgHistoryCount">Chargement…</span></header>
       <p class="scan-history-intro">Retrouve les rapports PDF de ce poste. Les rapports et les journaux sont conservés 30 jours.</p>
-      <div class="scan-history-toolbar"><label class="scan-history-search">${PROTOCOL_ICONS.search}<input id="wgHistorySearch" type="search" aria-label="Rechercher un ancien scan" placeholder="Cible, poste, nom du relevé…" autocomplete="off"></label><button type="button" class="settings-btn settings-btn-icon" id="wgHistoryRefresh" title="Actualiser l’historique" aria-label="Actualiser l’historique">${settingsIcon('refresh-cw')}</button><button type="button" class="settings-btn primary" id="wgHistoryExportAll" disabled>${settingsIcon('download')}Exporter tout</button></div>
-      <div class="scan-history-filters" ${section?'hidden':''} role="group" aria-label="Type de scan">${[['all','Tous'],['passive','Passif'],['active','Actif'],['map','Cartographie'],['vulnerability','Vulnérabilités']].map(([value,label])=>'<button type="button" data-history-kind="'+value+'" aria-pressed="'+(value==='all')+'">'+label+'<span>0</span></button>').join('')}</div>
-      <div class="scan-history-refine"><label>État<select id="wgHistoryState"><option value="all">Tous les états</option><option value="completed">Terminés</option><option value="progress">En attente / en cours</option><option value="partial">Interrompus / en échec</option><option value="saved">Anciens relevés enregistrés</option></select></label><label>Du<input id="wgHistoryFrom" type="date"></label><label>Au<input id="wgHistoryTo" type="date"></label><label>Ordre<select id="wgHistorySort"><option value="recent">Plus récents</option><option value="oldest">Plus anciens</option></select></label><button type="button" class="settings-btn" id="wgHistoryReset" hidden>Effacer les filtres</button></div>
+      <div class="scan-history-toolbar"><button type="button" class="settings-btn settings-btn-icon" id="wgHistoryRefresh" title="Actualiser l’historique" aria-label="Actualiser l’historique">${settingsIcon('refresh-cw')}</button><button type="button" class="settings-btn primary" id="wgHistoryExportAll" disabled>${settingsIcon('download')}Exporter tout</button></div>
       <div class="scan-history-selection" id="wgHistorySelection"><label><input type="checkbox" id="wgHistorySelectAll"><span id="wgHistorySelectionCount">Sélectionner les scans affichés</span></label><div><button type="button" class="settings-btn" id="wgHistoryExportSelected" disabled>${settingsIcon('download')}Exporter la sélection</button><button type="button" class="settings-btn scan-history-delete" id="wgHistoryDeleteSelected" disabled>${settingsIcon('trash-2')}Supprimer la sélection</button></div></div>
       <div id="wgHistoryExportProgress" class="scan-history-export-progress" hidden><div><progress id="wgHistoryProgress" value="0" max="1" aria-label="Rapports PDF préparés"></progress><span id="wgHistoryProgressLabel"></span></div><button type="button" class="settings-btn" id="wgHistoryCancel">Annuler l’export</button></div>
       <p id="wgHistoryStatus" class="scan-history-status" role="status" aria-live="polite" aria-atomic="true"></p><div id="wgHistoryList" class="scan-history-list" aria-label="Scans enregistrés"></div><nav id="wgHistoryPages" class="scan-history-pages" aria-label="Pages de l’historique"></nav>`;
     function status(value,error=false){if(!live())return;const el=find('#wgHistoryStatus');el.textContent=value;el.classList.toggle('is-error',error);el.setAttribute('role',error?'alert':'status');}
-    const hasFilters=()=>kind!=='all'||!!query||stateFilter!=='all'||!!from||!!to;
-    const indexItem=item=>({...item,search:searchText([scanInsights.definitions[item.kind].short,scanInsights.definitions[item.kind].title,item.name,item.target,item.agentName,date(item.createdAt),statuses[item.status]].join(' '))});
-    function filtered(){
-      const start=from?new Date(from+'T00:00:00').getTime():-Infinity,end=to?new Date(to+'T00:00:00'):null;
-      if(end)end.setDate(end.getDate()+1);
-      const rows=items.filter(item=>(!section||item.kind===section)&&(kind==='all'||item.kind===kind)&&(!query||item.search.includes(query))&&item.createdAt>=start&&(!end||item.createdAt<end.getTime())&&(stateFilter==='all'||stateFilter==='progress'&&['queued','running'].includes(item.status)||stateFilter==='partial'&&partial.has(item.status)||item.status===stateFilter));
-      return sort==='oldest'?rows.reverse():rows;
-    }
+    const filtered=()=>items.filter(item=>!section||item.kind===section);
     function controls(){
       const rows=filtered();find('#wgHistoryExportAll').disabled=busy||!complete||!rows.length||!!window.WolfGuardAccess&&rows.some(item=>!WolfGuardAccess.can('scan.'+item.kind+'.export'));
-      find('#wgHistoryExportAll').innerHTML=settingsIcon('download')+(hasFilters()?'Exporter la sélection':'Exporter tout')+' <span>('+rows.length+')</span>';
+      find('#wgHistoryExportAll').innerHTML=settingsIcon('download')+'Exporter tout'+' <span>('+rows.length+')</span>';
       find('#wgHistoryExportAll').setAttribute('aria-busy',String(busy));
       {const ids=new Set(items.map(item=>item.id));for(const id of [...selected])if(!ids.has(id))selected.delete(id);
         const shown=rows.slice(page*20,page*20+20),chosen=items.filter(item=>selected.has(item.id)),all=find('#wgHistorySelectAll');
@@ -44,8 +33,6 @@ const webScanHistory = (() => {
         find('#wgHistoryDeleteSelected').disabled=busy||loading||!chosen.length;}
       find('#wgHistoryRefresh').disabled=busy||loading;
       find('#wgHistoryList').setAttribute('aria-busy',String(loading));
-      find('#wgHistoryReset').hidden=!hasFilters();
-      for(const control of panel.querySelectorAll('.scan-history-refine input,.scan-history-refine select,#wgHistoryReset,#wgHistorySearch,[data-history-kind]'))control.disabled=busy;
       for(const button of panel.querySelectorAll('[data-history-export]'))button.disabled=busy||!!window.WolfGuardAccess&&!WolfGuardAccess.can('scan.'+(items.find(item=>item.id===button.dataset.historyExport)?.kind||'')+'.export');
       for(const button of panel.querySelectorAll('[data-history-preview]'))button.disabled=busy||!!window.WolfGuardAccess&&!WolfGuardAccess.can('scan.'+(items.find(item=>item.id===button.dataset.historyPreview)?.kind||'')+'.export');
       for(const button of panel.querySelectorAll('[data-history-delete]'))button.disabled=busy||loading||!!window.WolfGuardAccess&&!WolfGuardAccess.can('scan.'+(items.find(item=>item.id===button.dataset.historyDelete)?.kind||'')+'.delete')||['queued','running'].includes(items.find(item=>item.id===button.dataset.historyDelete)?.status);
@@ -54,10 +41,9 @@ const webScanHistory = (() => {
       if(!live())return;
       const rows=filtered(),pages=Math.max(1,Math.ceil(rows.length/20));page=Math.min(page,pages-1);
       find('#wgHistoryCount').textContent=items.filter(item=>!section||item.kind===section).length.toLocaleString('fr-FR')+' scan(s)';
-      for(const button of panel.querySelectorAll('[data-history-kind]')){button.setAttribute('aria-pressed',String(kind===button.dataset.historyKind));button.querySelector('span').textContent=items.filter(item=>button.dataset.historyKind==='all'||item.kind===button.dataset.historyKind).length;}
       const focused=panel.contains(document.activeElement)?document.activeElement:null,focusId=focused?.id,exportId=focused?.dataset.historyExport,deleteId=focused?.dataset.historyDelete;
       find('#wgHistoryList').innerHTML=rows.slice(page*20,page*20+20).map(item=>'<article class="scan-history-item" data-kind="'+item.kind+'"><input type="checkbox" class="scan-history-check" data-history-select="'+esc(item.id)+'" aria-label="Sélectionner '+esc(item.name)+' du '+esc(date(item.createdAt))+'" '+(selected.has(item.id)?'checked':'')+'><span class="scan-history-icon" aria-hidden="true">'+workspaceSectionIcon('scan-'+item.kind)+'</span><div class="scan-history-copy"><div><strong>'+esc(scanInsights.definitions[item.kind].short)+'</strong><span class="scan-history-state" data-status="'+esc(item.status)+'">'+esc(statuses[item.status]||'État non fourni')+'</span></div><p>'+esc(item.target||(item.kind==='vulnerability'?'Poste de l’agent':'Cible non fournie'))+'</p><small>'+esc(item.agentName||item.name||'Source non fournie')+'</small></div><time datetime="'+esc(new Date(item.createdAt).toISOString())+'">'+esc(date(item.createdAt))+'</time><div class="scan-history-actions"><button type="button" class="settings-btn" data-history-preview="'+esc(item.id)+'" aria-label="Aperçu de '+esc(item.name)+' du '+esc(date(item.createdAt))+'">'+settingsIcon('eye')+'Aperçu</button><button type="button" class="settings-btn" data-history-export="'+esc(item.id)+'" aria-label="Exporter le PDF '+esc(item.name)+' du '+esc(date(item.createdAt))+'">'+settingsIcon('download')+'Exporter PDF</button><button type="button" class="settings-btn scan-history-delete" data-history-delete="'+esc(item.id)+'" title="'+(['queued','running'].includes(item.status)?'Arr?ter le scan avant de le supprimer':'Supprimer ce scan')+'" aria-label="Supprimer '+esc(item.name)+' du '+esc(date(item.createdAt))+'">'+ITEM_ACTION_ICONS.delete+'Supprimer</button></div></article>').join('')||'<div class="scan-history-empty">'+settingsIcon('history')+'<h4>'+(loading?'Chargement des anciens scans…':items.length?'Aucun scan pour ces filtres':'Aucun ancien scan disponible')+'</h4><p>'+(items.length?'Efface ou ajuste les filtres pour retrouver un relevé.':'Les prochains scans apparaîtront ici. Les résultats supprimés avant l’activation de cet historique ne sont plus récupérables.')+'</p></div>';
-      find('#wgHistoryPages').innerHTML=pages>1?'<span role="status" aria-live="polite">'+rows.length+' scan(s) · Page '+(page+1)+' sur '+pages+'</span><div><button type="button" class="settings-btn" id="wgHistoryPrev" '+(page===0?'disabled':'')+'>Précédente</button><button type="button" class="settings-btn" id="wgHistoryNext" '+(page+1===pages?'disabled':'')+'>Suivante</button></div>':'<span role="status" aria-live="polite">'+rows.length+' scan(s)'+(hasFilters()?' pour ces filtres':'')+'</span>';
+      find('#wgHistoryPages').innerHTML=pages>1?'<span role="status" aria-live="polite">'+rows.length+' scan(s) · Page '+(page+1)+' sur '+pages+'</span><div><button type="button" class="settings-btn" id="wgHistoryPrev" '+(page===0?'disabled':'')+'>Précédente</button><button type="button" class="settings-btn" id="wgHistoryNext" '+(page+1===pages?'disabled':'')+'>Suivante</button></div>':'<span role="status" aria-live="polite">'+rows.length+' scan(s)'+'</span>';
       if(find('#wgHistoryPrev'))find('#wgHistoryPrev').onclick=()=>{page--;draw();find('#wgHistoryList').scrollIntoView({block:'start',behavior:'instant'});};if(find('#wgHistoryNext'))find('#wgHistoryNext').onclick=()=>{page++;draw();find('#wgHistoryList').scrollIntoView({block:'start',behavior:'instant'});};
       for(const box of panel.querySelectorAll('[data-history-select]'))box.onchange=()=>{box.checked?selected.add(box.dataset.historySelect):selected.delete(box.dataset.historySelect);controls();};
       for(const button of panel.querySelectorAll('[data-history-preview]'))button.onclick=()=>preview(items.find(item=>item.id===button.dataset.historyPreview));
@@ -73,7 +59,7 @@ const webScanHistory = (() => {
         try{
           const report=webScanModel.parse(JSON.stringify(raw),scanInsights.definitions[kinds[index]].strategy,raw.name,kinds[index]);
           const stamp=new Date(raw.importedAt||report.importedAt);report.importedAt=Number.isNaN(stamp.getTime())?report.importedAt:stamp.toISOString();report.source=String(raw.source||report.source).slice(0,100);report.jobStatus=raw.jobStatus||'';
-          records.push(indexItem({id:'saved-'+kinds[index]+'-'+position,kind:kinds[index],name:report.name,target:report.target,agentName:report.name,createdAt:Date.parse(report.importedAt),status:'saved',report,archive:raw,archiveKey:record.key,archivePosition:position}));
+          records.push(({id:'saved-'+kinds[index]+'-'+position,kind:kinds[index],name:report.name,target:report.target,agentName:report.name,createdAt:Date.parse(report.importedAt),status:'saved',report,archive:raw,archiveKey:record.key,archivePosition:position}));
         }catch{invalid++;}
       }
       return {invalid,records};
@@ -87,7 +73,7 @@ const webScanHistory = (() => {
           do{
             const response=await WolfGuardCloud.agentRequest('scans?history=1&agentId='+encodeURIComponent(agentId)+(cursor?'&beforeAt='+cursor.beforeAt+'&beforeId='+cursor.beforeId:''),undefined,{signal:lifetime.signal});if(!live())return;
             if(!Array.isArray(response.jobs))throw new Error('La liste des anciens scans est invalide.');
-            for(const job of response.jobs){if(job.agentId!==agentId)throw new Error('Le rapport appartient à un autre poste.');if(!kinds.includes(job.workspace)||!/^[a-f0-9]{32}$/.test(job.id)||!Number.isSafeInteger(job.createdAt)||Number.isNaN(new Date(job.createdAt).getTime()))throw new Error('Un ancien scan contient des métadonnées invalides.');jobs.set(job.id,indexItem({...job,kind:job.workspace,name:scanInsights.definitions[job.workspace].short+' · '+(job.agentName||'Poste non fourni')}));}
+            for(const job of response.jobs){if(job.agentId!==agentId)throw new Error('Le rapport appartient à un autre poste.');if(!kinds.includes(job.workspace)||!/^[a-f0-9]{32}$/.test(job.id)||!Number.isSafeInteger(job.createdAt)||Number.isNaN(new Date(job.createdAt).getTime()))throw new Error('Un ancien scan contient des métadonnées invalides.');jobs.set(job.id,({...job,kind:job.workspace,name:scanInsights.definitions[job.workspace].short+' · '+(job.agentName||'Poste non fourni')}));}
             candidates=[...records,...jobs.values()];if(!previous.length){items=[...candidates].sort((a,b)=>b.createdAt-a.createdAt);draw();}
             cursor=response.next;if(cursor){if(!Number.isSafeInteger(cursor.beforeAt)||!/^[a-f0-9]{32}$/.test(cursor.beforeId)||seen.has(cursor.beforeId))throw new Error('Le chargement des anciens scans a été interrompu.');seen.add(cursor.beforeId);status(items.length+' scans chargés · Recherche des relevés plus anciens…');}
           }while(cursor);
@@ -183,10 +169,6 @@ const webScanHistory = (() => {
     }
     find('#wgHistoryList').tabIndex=-1;
     find('#wgHistoryCancel').onclick=()=>{exportController?.abort();find('#wgHistoryCancel').disabled=true;status('Export annulé. Aucun fichier téléchargé.');};
-    find('#wgHistorySearch').oninput=event=>{query=searchText(event.target.value.trim());page=0;draw();};
-    for(const [selector,update] of [['#wgHistoryState',value=>stateFilter=value],['#wgHistoryFrom',value=>from=value],['#wgHistoryTo',value=>to=value],['#wgHistorySort',value=>sort=value]])find(selector).onchange=event=>{update(event.target.value);page=0;find('#wgHistoryFrom').max=to;find('#wgHistoryTo').min=from;draw();};
-    find('#wgHistoryReset').onclick=()=>{kind=section||'all';query='';stateFilter='all';from='';to='';page=0;find('#wgHistorySearch').value='';find('#wgHistoryState').value='all';for(const id of ['From','To']){const input=find('#wgHistory'+id);input.value='';input.removeAttribute('min');input.removeAttribute('max');}draw();find('#wgHistorySearch').focus({preventScroll:true});};
-    for(const button of panel.querySelectorAll('[data-history-kind]'))button.onclick=()=>{kind=button.dataset.historyKind;page=0;draw();};
     find('#wgHistorySelectAll').onchange=event=>{for(const item of filtered().slice(page*20,page*20+20))event.target.checked?selected.add(item.id):selected.delete(item.id);draw();};
     find('#wgHistoryExportSelected').onclick=()=>exportRows(items.filter(item=>selected.has(item.id)),true);
     find('#wgHistoryDeleteSelected').onclick=deleteSelected;

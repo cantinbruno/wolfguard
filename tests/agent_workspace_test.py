@@ -196,7 +196,7 @@ def run():
             expect(first.locator('#wgHistoryExportAll')).to_be_enabled(timeout=15000)
             assert first.locator('.scan-history-item').count()>=5
             for kind in ['passive','active','map','vulnerability']:
-                assert first.locator('[data-history-kind='+kind+'] span').inner_text()!='0'
+                assert first.locator('.scan-history-item[data-kind='+kind+']').count()>0
             with first.expect_download() as downloaded:first.locator('#wgHistoryExportAll').click()
             with zipfile.ZipFile(downloaded.value.path()) as bundle:
                 assert len(bundle.namelist())>=5 and bundle.testzip() is None
