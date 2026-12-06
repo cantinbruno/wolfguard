@@ -43,7 +43,7 @@ if($Operation -eq 'harden'){
   function Add-Step($name,[scriptblock]$body){try{$detail=& $body;[void]$steps.Add(@{name=$name;ok=$true;detail=[string]$detail})}catch{$text=([string]$_.Exception.Message) -replace '\s+',' ';[void]$steps.Add(@{name=$name;ok=$false;detail=$text.Substring(0,[Math]::Min(60,$text.Length))})}}
   try{
     if(-not $admin){throw 'ADMIN_REQUIRED'}
-    if(-not $NoFirewall){Add-Step 'Pare-feu' {Get-NetFirewallProfile|ForEach-Object{Set-NetFirewallProfile -Name $_.Name -Enabled True -DefaultInboundAction Block -NotifyOnListen True};'3 profils actifs'}}
+    if(-not $NoFirewall){Add-Step 'Pare-feu' {Get-NetFirewallProfile|ForEach-Object{Set-NetFirewallProfile -Name $_.Name -Enabled True -DefaultInboundAction Block -NotifyOnListen False};'3 profils actifs'}}
     $defender=$false;try{$status=Get-MpComputerStatus -ErrorAction Stop;$defender=$status.AMServiceEnabled -and [string]$status.AMRunningMode -notin @('Passive','SxS Passive Mode','EDR Block Mode','Not running')}catch{}
     if($defender){
       Add-Step 'Microsoft Defender' {Set-MpPreference -DisableRealtimeMonitoring $false -DisableBehaviorMonitoring $false -DisableIOAVProtection $false -DisableScriptScanning $false -DisableBlockAtFirstSeen $false -MAPSReporting Advanced -SubmitSamplesConsent SendSafeSamples -PUAProtection Enabled -CloudBlockLevel High -CheckForSignaturesBeforeRunningScan $true -ErrorAction Stop;'temps réel, cloud, PUA'}
