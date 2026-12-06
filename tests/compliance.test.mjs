@@ -49,7 +49,7 @@ test('old agents without posture only get protection checks', () => {
   const old = evaluate({antivirus: 'enabled', realtime: 'enabled', signatures: 'enabled', firewall: 'enabled', platform: 'linux', activeThreats: 0}, now);
   assert.equal(old.score, 100);
   assert.ok(old.checks.find(c => c.id === 'diskEncryption').status === 'unknown');
-  assert.equal(JSON.stringify(context.GROUPS.map(row => row[0])), JSON.stringify(['protection', 'system', 'access', 'network']));
+  assert.equal(JSON.stringify(context.GROUPS.map(row => row[0])), JSON.stringify(['protection', 'system', 'access']));
 });
 
 test('contact, anti-ransomware rules and vulnerabilities are scored from their own sources', () => {

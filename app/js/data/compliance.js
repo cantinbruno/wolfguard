@@ -5,8 +5,7 @@
 const COMPLIANCE_GROUPS = [
   ['protection', 'Protection'],
   ['system', 'Système et mises à jour'],
-  ['access', 'Accès et comptes'],
-  ['network', 'Réseau']
+  ['access', 'Accès et comptes']
 ];
 
 // context: {lastSeen} (ms) for the agent contact check, {vulnerabilities} (CERT-FR analysis of the installed software).
@@ -93,9 +92,6 @@ function evaluateCompliance(snapshot, now = Date.now(), context = {}) {
   if (!posture || posture.localAdmins < 0) add('admins', 'access', 'Administrateurs locaux', 1, 'unknown', 'Non remonté par ce poste.');
   else add('admins', 'access', 'Administrateurs locaux', 1, posture.localAdmins <= 3 ? 'pass' : 'warn', posture.localAdmins + ' compte(s) administrateur.', posture.localAdmins <= 3 ? '' : 'Réduis le nombre d’administrateurs locaux.');
   if (posture && posture.screenLockSeconds > 0) add('screenLock', 'access', 'Verrouillage automatique', 1, posture.screenLockSeconds <= 900 ? 'pass' : 'warn', 'Après ' + Math.round(posture.screenLockSeconds / 60) + ' min.', posture.screenLockSeconds <= 900 ? '' : 'Réduis le délai à 15 minutes.');
-
-  if (!posture || posture.listeningPorts < 0) add('ports', 'network', 'Ports en écoute', 1, 'unknown', 'Non remonté par ce poste.');
-  else add('ports', 'network', 'Ports en écoute', 1, posture.listeningPorts <= 60 ? 'pass' : 'warn', posture.listeningPorts + ' port(s) TCP en écoute.', posture.listeningPorts <= 60 ? '' : 'Vérifie les services exposés.');
 
   const counted = checks.filter(check => check.status !== 'unknown');
   const total = counted.reduce((sum, check) => sum + check.weight, 0);
