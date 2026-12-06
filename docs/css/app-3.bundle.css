@@ -19879,8 +19879,9 @@ html:has(.agents-tool-panel[open]) {overflow: hidden}
 .agent-webfilter-common textarea{box-sizing:border-box;width:100%;padding:10px 12px;border:1px solid var(--ui-border);border-radius:8px;background:var(--ui-page);color:var(--ui-text);font:inherit;resize:vertical}
 .agent-webfilter-common textarea[hidden]{display:none}
 .agent-webfilter-common>.settings-btn{align-self:flex-end}
-/* The web filter switch sits right under the score, above the checks. */
-#agentRecord-protection [data-agent-protection]{display:grid;gap:10px;margin:12px 0}
+/* The web filter switch is the last row of the protection checks. */
+#agentRecord-protection [data-agent-protection]{border-top:1px solid var(--ui-border)}
+#agentRecord-protection [data-agent-protection]:empty{display:none}
 
 /* css/users-management.css */
 /* One account workspace: directory, identity and permissions. */
