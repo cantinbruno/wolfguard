@@ -176,6 +176,11 @@ test('installed software is matched against CERT-FR bulletins, cached per softwa
     assert.equal(second.cached, true);
     assert.equal(calls, used, 'the second read comes from the cache');
     assert.equal((await (await s.api('edr/vulnerabilities?id=' + agent.id + '&cached=1', undefined, owner.token)).json()).available, true);
+    // Once the poste has reported its system, it is examined too and the kept result is recomputed.
+    await agentAPI('edr/report', {collectedAt: s.clock(), platform: 'win32', events: [], inventory: {os: 'Microsoft Windows 11 Pro', osVersion: '10.0.26200'}}, agent);
+    const withSystem = await (await s.api('edr/vulnerabilities?id=' + agent.id, undefined, owner.token)).json();
+    assert.equal(withSystem.cached, false);
+    assert.ok(withSystem.products.some(row => row.source === 'Système du poste' && row.family === 'windows'));
     assert.equal((await s.api('edr/vulnerabilities?id=' + agent.id, undefined, null)).status, 401);
   } finally { await s.close?.(); }
 });
