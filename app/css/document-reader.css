@@ -497,11 +497,11 @@
 }
 
 .document-reader .reader-table-scroll :is(td, th) {
-  padding: 10px 12px;
+  padding: 4px 12px;
   border: 0;
   border-right: 1px solid var(--ui-border);
   border-bottom: 1px solid var(--ui-border);
-  line-height: 1.6;
+  line-height: 1.35;
   vertical-align: top;
   min-width: 100px;
   overflow-wrap: anywhere
@@ -934,3 +934,7 @@
     scroll-behavior: auto
   }
 }
+
+/* Tight rows: a paragraph inside a cell must not add its own bottom margin. */
+.reader-table-scroll :is(td, th) > :is(p, ul, ol) { margin: 0 }
+.reader-table-scroll :is(td, th) > :is(p, ul, ol) + :is(p, ul, ol) { margin-top: 4px }

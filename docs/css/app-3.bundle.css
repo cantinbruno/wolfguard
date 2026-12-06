@@ -2321,6 +2321,8 @@ button {
 .memo-version-head {display: flex; flex-wrap: wrap; gap: 10px; align-items: baseline}
 .memo-version-preview {margin: 0; font-size: .8125rem; color: var(--ui-muted); overflow-wrap: anywhere}
 
+#richEditor.editor :is(td, th) > p { margin: 0 }
+
 /* css/layout.css */
 /* V3.8 - Header pro + navigation racine simplifiée */
 .topbar {
@@ -15977,11 +15979,11 @@ html:has(.agents-tool-panel[open]) {overflow: hidden}
 }
 
 .document-reader .reader-table-scroll :is(td, th) {
-  padding: 10px 12px;
+  padding: 4px 12px;
   border: 0;
   border-right: 1px solid var(--ui-border);
   border-bottom: 1px solid var(--ui-border);
-  line-height: 1.6;
+  line-height: 1.35;
   vertical-align: top;
   min-width: 100px;
   overflow-wrap: anywhere
@@ -16414,6 +16416,10 @@ html:has(.agents-tool-panel[open]) {overflow: hidden}
     scroll-behavior: auto
   }
 }
+
+/* Tight rows: a paragraph inside a cell must not add its own bottom margin. */
+.reader-table-scroll :is(td, th) > :is(p, ul, ol) { margin: 0 }
+.reader-table-scroll :is(td, th) > :is(p, ul, ol) + :is(p, ul, ol) { margin-top: 4px }
 
 /* css/protocol-polish.css */
 /* Network reference follows the dark-blue and pink tools workspace. */
