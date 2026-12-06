@@ -252,7 +252,7 @@ def run():
             first.locator('#closeAgentsBtn').click()
             select_fleet(first,windows_id)
             first.locator('[data-fleet-agent="'+windows_id+'"]').click()
-            first.locator('[data-record-tab=details]').click()
+            first.locator('[data-record-tab=agent]').click()
             first.locator('[data-record-revoke="'+windows_id+'"]').click()
             expect(first.locator('#appDialogMessage')).to_contain_text('Agent integration')
             expect(first.locator('.app-dialog-submit')).to_have_text('Révoquer l’accès')
