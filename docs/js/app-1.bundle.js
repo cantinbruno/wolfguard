@@ -13699,16 +13699,14 @@ window.WolfGuardAgentProtection=(()=>{
       const rows=blocked.map(event=>'<li class="agent-webfilter-row"><div><strong>'+esc(event.resource||event.title)+'</strong><span>'+esc(event.detail||'')+'</span></div><span>'+esc(time(event.occurredAt))+'</span></li>').join('');
       return rows?'<h4>Derniers blocages</h4><ul class="agent-webfilter-blocked">'+rows+'</ul>':'<p class="agent-record-notice">Aucun blocage récent sur ce poste.</p>';
     }
-    // Settings shared by every poste. Typed text is kept in wfDraft: the panel is redrawn on each refresh.
-    let wfDraft=null,wfTab='domains';
+    // Rules shared by every poste. Typed text is kept in wfDraft: the panel is redrawn on each refresh.
+    let wfDraft='';
+    const WF_KINDS={domains:'Bloqué',allow:'Autorisé',addresses:'Bloqué (IP)'};
     function webFilterCommonHTML(){
       if(!model.endpoint||!manage())return '';
-      const filter=model.endpoint.policy?.webFilter||{},allOff=!!model.endpoint.filterAllOff;
-      const value=key=>esc(wfDraft?.[key]??(filter[key]||[]).join('\n'));
-      const LISTS=[['domains','Bloqués','exemple.com','Sites bloqués'],['allow','Autorisés','mon-site.fr','Sites toujours autorisés'],['addresses','Adresses IP','203.0.113.7','Adresses IP bloquées']];
-      const tabs=LISTS.map(([key,label])=>'<button type="button" data-wf-tab="'+key+'" aria-pressed="'+(key===wfTab)+'">'+label+'</button>').join('');
-      const fields=LISTS.map(([key,,hint,name])=>'<textarea rows="6" spellcheck="false" aria-label="'+name+'" data-protection-field="wf-'+key+'" placeholder="'+hint+'"'+(key===wfTab?'':' hidden')+'>'+value(key)+'</textarea>').join('');
-      return '<section class="agent-webfilter-card agent-webfilter-common"><h4>Règles de tous les postes</h4><p class="agent-webfilter-hint">Ces règles s’appliquent à tous les postes. Un élément par ligne.</p>'+(allOff?'<div class="agent-webfilter-row"><div><strong>Filtrage désactivé partout</strong></div><button type="button" class="settings-btn" data-webfilter-all="on" '+(busy?'disabled':'')+'>Activer partout</button></div>':'')+'<div class="agent-webfilter-tabs">'+tabs+'</div>'+fields+'<button type="button" class="settings-btn" data-webfilter-save '+(busy||!wfDraft?'disabled':'')+'>Enregistrer pour tous les postes</button></section>';
+      const filter=model.endpoint.policy?.webFilter||{},allOff=!!model.endpoint.filterAllOff,off=busy?'disabled':'';
+      const rows=Object.keys(WF_KINDS).flatMap(key=>(filter[key]||[]).map(value=>'<li class="agent-webfilter-row" data-kind="'+key+'"><strong>'+esc(value)+'</strong><span>'+WF_KINDS[key]+'</span><button type="button" class="settings-btn" data-wf-remove="'+key+'" data-wf-value="'+esc(value)+'" aria-label="Retirer '+esc(value)+'" '+off+'>✕</button></li>')).join('');
+      return '<section class="agent-webfilter-card agent-webfilter-common"><h4>Règles de tous les postes</h4>'+(allOff?'<div class="agent-webfilter-row"><strong>Filtrage désactivé partout</strong><button type="button" class="settings-btn" data-webfilter-all="on" '+off+'>Activer partout</button></div>':'')+'<div class="agent-webfilter-add"><input type="text" data-protection-field="wf-add" value="'+esc(wfDraft)+'" placeholder="exemple.com ou 203.0.113.7" aria-label="Site ou adresse IP" autocomplete="off" spellcheck="false"><button type="button" class="settings-btn" data-wf-add="block" '+off+'>Bloquer</button><button type="button" class="settings-btn" data-wf-add="allow" '+off+'>Autoriser</button></div>'+(rows?'<ul class="agent-webfilter-rules">'+rows+'</ul>':'<p class="agent-webfilter-hint">Aucune règle ajoutée : seules les listes publiques s’appliquent.</p>')+'</section>';
     }
     async function saveCommon(change,prompt){
       if(!manage()||busy||confirming)return;
@@ -13716,13 +13714,27 @@ window.WolfGuardAgentProtection=(()=>{
       confirming=true;try{if(!await appConfirm(prompt,{title:'Tous les postes',confirmLabel:'Appliquer',danger:change.enabled===false}))return;}finally{confirming=false;}
       if(!active()||current!==revision||target!==id)return;
       busy=true;error='';draw();
-      try{await request('/webfilter',{agentId:target,all:true,...change});if(!active()||current!==revision)return;if(change.lists)wfDraft=null;message='Réglage commun enregistré : chaque poste l’applique à son prochain contact.';await onRefresh();}
+      try{await request('/webfilter',{agentId:target,all:true,...change});if(!active()||current!==revision)return;if(change.lists)wfDraft='';message='Réglage commun enregistré : chaque poste l’applique à son prochain contact.';await onRefresh();}
       catch(problem){if(active()&&current===revision)error=problem.message;}
       finally{if(current===revision){busy=false;draw();}}
     }
-    function saveLists(){
-      const filter=model.endpoint?.policy?.webFilter||{},lines=key=>(wfDraft?.[key]??(filter[key]||[]).join('\n')).split(/[\n,;\s]+/).filter(Boolean);
-      return saveCommon({lists:{domains:lines('domains'),allow:lines('allow'),addresses:lines('addresses')}},'Appliquer ces listes à tous les postes ?');
+    function commonLists(){
+      const filter=model.endpoint?.policy?.webFilter||{};
+      return {domains:[...(filter.domains||[])],allow:[...(filter.allow||[])],addresses:[...(filter.addresses||[])]};
+    }
+    function addRule(kind){
+      const value=wfDraft.trim().toLowerCase();if(!value)return;
+      const address=/^[\d.]+(\/\d+)?$/.test(value)||value.includes(':')&&!value.includes('//');
+      if(address&&kind==='allow'){error='Une adresse IP peut seulement être bloquée.';draw();return;}
+      const lists=commonLists(),key=kind==='allow'?'allow':address?'addresses':'domains';
+      // A site is either blocked or allowed, never both.
+      for(const name of Object.keys(lists))lists[name]=lists[name].filter(item=>item!==value);
+      lists[key].push(value);
+      return saveCommon({lists},(kind==='allow'?'Autoriser ':'Bloquer ')+value+' sur tous les postes ?');
+    }
+    function removeRule(key,value){
+      const lists=commonLists();lists[key]=lists[key].filter(item=>item!==value);
+      return saveCommon({lists},'Retirer la règle « '+value+' » de tous les postes ?');
     }
     function webFilterSwitchHTML(){
       if(!model.endpoint)return '';
@@ -13752,7 +13764,7 @@ window.WolfGuardAgentProtection=(()=>{
       const label=!known?'État à confirmer':!av?'Agent à mettre à jour':({ready:'Surveillance active',paused:'Surveillance suspendue',missing:'Installation en attente',installing:'Installation en cours',updating:'Signatures en cours',scanning:'Analyse en cours',error:'Intervention nécessaire'})[av.state]||'État à confirmer';
       let html='<div class="agent-protection-feedback"><p role="status" data-protection-feedback>'+esc(message)+'</p><p role="alert" data-protection-error>'+esc(error)+'</p></div>';
       if(!known&&mode!=='webfilter')html+='<p class="agent-record-notice">'+(model.stale?'Les relevés sont indisponibles. Les dernières informations ne sont plus confirmées.':'Un poste connecté et un relevé récent sont nécessaires pour envoyer une action.')+'</p>';
-      if(mode==='webfilter')html+='<div class="agent-webfilter-cards"><section class="agent-webfilter-card" aria-label="Ce poste">'+webFilterHTML()+blockedHTML()+'</section>'+webFilterCommonHTML()+'</div>';
+      if(mode==='webfilter')html+='<div class="agent-webfilter-cards"><section class="agent-webfilter-card" aria-label="Ce poste">'+webFilterHTML()+'</section>'+webFilterCommonHTML()+'<section class="agent-webfilter-card" aria-label="Blocages">'+blockedHTML()+'</section></div>';
       else if(mode==='quarantine'){
         const all=av?.quarantine||[],rows=all.filter(file=>!query||[file.path,file.threat].some(value=>String(value).toLocaleLowerCase().includes(query)));
         html+='<div class="agent-quarantine-intro"><p>Les fichiers isolés sont conservés sous forme chiffrée sur ce poste. Restaurer remet le fichier à son emplacement initial ; supprimer la copie est définitif.</p><span>'+all.length+' fichier(s) affiché(s)</span></div><label class="agent-quarantine-search">Rechercher un fichier<input type="search" data-protection-field="search" placeholder="Nom, chemin ou détection…" value="'+esc(query)+'"></label><div class="agent-quarantine-list">';
@@ -13823,12 +13835,13 @@ window.WolfGuardAgentProtection=(()=>{
     }
     function show(target,value,pane='protection'){
       if(!target||signal.aborted)return;
-      if(id!==value.agent.id){close();wfDraft=null;id=value.agent.id;controller=new AbortController();}
+      if(id!==value.agent.id){close();wfDraft='';id=value.agent.id;controller=new AbortController();}
       model=value;mode=pane;
       if(!active()){close();return;}
       if(host!==target){host=target;host.classList.add('agent-protection-panel');
-        host.onclick=event=>{const tab=event.target.closest('[data-wf-tab]');if(tab){wfTab=tab.dataset.wfTab;for(const other of host.querySelectorAll('[data-wf-tab]'))other.setAttribute('aria-pressed',other===tab);for(const area of host.querySelectorAll('.agent-webfilter-common textarea'))area.hidden=area.dataset.protectionField!=='wf-'+wfTab;return;}const all=event.target.closest('[data-webfilter-all]');if(all){const enabled=all.dataset.webfilterAll==='on';saveCommon({enabled},enabled?'Activer le filtrage web sur tous les postes ?':'Désactiver le filtrage web sur tous les postes ? Les sites malveillants ne seront plus bloqués.');return;}if(event.target.closest('[data-webfilter-save]')){saveLists();return;}const filter=event.target.closest('[data-webfilter-toggle]');if(filter){if(!filter.disabled)toggleWebFilter(filter.dataset.webfilterToggle==='on');return;}const logs=event.target.closest('[data-protection-logs]');if(logs){showAgentLog(logs.dataset.protectionLogs);return;}const action=event.target.closest('[data-protection-action]');if(action&&!action.disabled){execute(action.dataset.protectionAction);return;}if(event.target.closest('[data-discard-protection]')){draft=null;draw();}};
-        host.oninput=event=>{const field=event.target.dataset.protectionField;if(field?.startsWith('wf-')){(wfDraft||={})[field.slice(3)]=event.target.value;const save=host.querySelector('[data-webfilter-save]');if(save)save.disabled=false;return;}if(field==='search'){query=event.target.value.toLocaleLowerCase();draw();return;}
+        host.onclick=event=>{const add=event.target.closest('[data-wf-add]');if(add){if(!add.disabled)addRule(add.dataset.wfAdd);return;}const remove=event.target.closest('[data-wf-remove]');if(remove){if(!remove.disabled)removeRule(remove.dataset.wfRemove,remove.dataset.wfValue);return;}const all=event.target.closest('[data-webfilter-all]');if(all){const enabled=all.dataset.webfilterAll==='on';saveCommon({enabled},enabled?'Activer le filtrage web sur tous les postes ?':'Désactiver le filtrage web sur tous les postes ? Les sites malveillants ne seront plus bloqués.');return;}const filter=event.target.closest('[data-webfilter-toggle]');if(filter){if(!filter.disabled)toggleWebFilter(filter.dataset.webfilterToggle==='on');return;}const logs=event.target.closest('[data-protection-logs]');if(logs){showAgentLog(logs.dataset.protectionLogs);return;}const action=event.target.closest('[data-protection-action]');if(action&&!action.disabled){execute(action.dataset.protectionAction);return;}if(event.target.closest('[data-discard-protection]')){draft=null;draw();}};
+        host.onkeydown=event=>{if(event.key==='Enter'&&event.target.dataset.protectionField==='wf-add'){event.preventDefault();addRule('block');}};
+        host.oninput=event=>{const field=event.target.dataset.protectionField;if(field==='wf-add'){wfDraft=event.target.value;return;}if(field==='search'){query=event.target.value.toLocaleLowerCase();draw();return;}
           if(!['mode','realtime','firewall'].includes(field)||!manage()||busy)return;if(!draft){draft={...model.endpoint.policy};draftRevision=model.endpoint.revision;}draft[field]=field==='mode'?event.target.value:event.target.checked;draw();};
         host.onsubmit=savePolicy;
       }
