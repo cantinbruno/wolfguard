@@ -78,7 +78,7 @@ test('by default an idle agent contacts the server every 15 minutes, and its pro
   const client={origin:'https://example.invalid',async post(){return answer;}},controller=new AbortController();
   const realSetTimeout=globalThis.setTimeout;
   // Only the agent loops matter: capture the delay they request without sleeping for 15 minutes.
-  const run=runAgent(client,{signal:controller.signal,pollMs:5,idleAfterMs:60,updateChecker:null,onStatus(){},protectionRunner:async(_client,options)=>{protection=options.intervalMs;}});
+  const run=runAgent(client,{signal:controller.signal,pollMs:5,idleAfterMs:60,updateChecker:null,onStatus(){},protectionRunner:async(_client,options)=>{assert.equal(options.baseline,process.platform==='win32');protection=options.intervalMs;}});
   await new Promise(resolve=>realSetTimeout(resolve,20));
   assert.equal(typeof protection,'function');
   assert.equal(protection(),ACTIVE_PROTECTION_MS,'30 s protection reports right after startup or work');

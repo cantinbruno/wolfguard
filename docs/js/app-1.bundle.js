@@ -13655,7 +13655,7 @@ window.WolfGuardAgentProtection=(()=>{
     const manage=()=>active()&&can('edr.manage',model.agent);
     const request=(path,value)=>WolfGuardCloud.agentRequest('edr'+path,value,{signal:AbortSignal.any([signal,controller.signal])});
     const actionName=action=>names[action]||(action.startsWith('av-restore:')?'Restauration du fichier':action.startsWith('av-delete:')?'Suppression de la copie':action);
-    function close(){revision++;controller?.abort();controller=null;host=null;model=null;id=null;busy=false;confirming=false;draft=null;commands=[];last=0;loading=false;historyWork=null;historyStale=true;message='';error='';query='';submittedId=null;}
+    function close(){revision++;controller?.abort();controller=null;host=null;model=null;id=null;busy=false;confirming=false;draft=null;commands=[];blocked=[];last=0;loading=false;historyWork=null;historyStale=true;message='';error='';query='';submittedId=null;}
     function hide(){host=null;}
     async function beforeLeave(){
       if(busy||confirming){if(live()){error='Une action est en cours. Patientez un instant.';draw();}return false;}
@@ -13674,6 +13674,12 @@ window.WolfGuardAgentProtection=(()=>{
       else html+='<p class="agent-record-notice">État du filtrage pas encore reçu : il apparaît au prochain relevé du poste.</p>';
       return html;
     }
+    // shortcut: only what is among the 50 latest events of the poste; page through the history if that gets too short.
+    let blocked=[];
+    function blockedHTML(){
+      const rows=blocked.map(event=>'<li class="agent-webfilter-row"><div><strong>'+esc(event.resource||event.title)+'</strong><span>'+esc(event.detail||'')+'</span></div><span>'+esc(time(event.occurredAt))+'</span></li>').join('');
+      return '<h4>Ce qui a été bloqué sur ce poste</h4>'+(rows?'<ul class="agent-webfilter-blocked">'+rows+'</ul>':'<p class="agent-record-notice">Aucun blocage récent sur ce poste.</p>');
+    }
     // Settings shared by every poste. Typed text is kept in wfDraft: the panel is redrawn on each refresh.
     let wfDraft=null;
     function webFilterCommonHTML(){
@@ -13681,7 +13687,7 @@ window.WolfGuardAgentProtection=(()=>{
       const filter=model.endpoint.policy?.webFilter||{},allOff=!!model.endpoint.filterAllOff;
       const value=key=>esc(wfDraft?.[key]??(filter[key]||[]).join('\n'));
       const field=(key,label,hint)=>'<label><span>'+label+'</span><textarea rows="4" spellcheck="false" data-protection-field="wf-'+key+'" placeholder="'+hint+'">'+value(key)+'</textarea></label>';
-      return '<section class="agent-webfilter-common"><div class="agent-webfilter-row"><div><strong>Réglage commun à tous les postes</strong><span>'+(allOff?'Filtrage désactivé partout':'Filtrage activé, sauf sur les postes désactivés un par un')+'</span></div><button type="button" class="settings-btn" data-webfilter-all="'+(allOff?'on':'off')+'" '+(busy?'disabled':'')+'>'+(allOff?'Activer partout':'Désactiver partout')+'</button></div><div class="agent-webfilter-lists">'+field('domains','Sites bloqués','exemple.com')+field('allow','Sites toujours autorisés','mon-site.fr')+field('addresses','Adresses IP bloquées','203.0.113.7')+'</div><p class="agent-record-caption">Un élément par ligne.</p><button type="button" class="settings-btn" data-webfilter-save '+(busy||!wfDraft?'disabled':'')+'>Enregistrer pour tous les postes</button></section>';
+      return '<section class="agent-webfilter-common"><h4>Règles générales : elles s’appliquent à tous les postes</h4>'+(allOff?'<div class="agent-webfilter-row"><div><strong>Filtrage désactivé partout</strong></div><button type="button" class="settings-btn" data-webfilter-all="on" '+(busy?'disabled':'')+'>Activer partout</button></div>':'')+'<div class="agent-webfilter-lists">'+field('domains','Sites bloqués','exemple.com')+field('allow','Sites toujours autorisés','mon-site.fr')+field('addresses','Adresses IP bloquées','203.0.113.7')+'</div><p class="agent-record-caption">Un élément par ligne.</p><button type="button" class="settings-btn" data-webfilter-save '+(busy||!wfDraft?'disabled':'')+'>Enregistrer pour tous les postes</button></section>';
     }
     async function saveCommon(change,prompt){
       if(!manage()||busy||confirming)return;
@@ -13724,7 +13730,7 @@ window.WolfGuardAgentProtection=(()=>{
       const label=!known?'État à confirmer':!av?'Agent à mettre à jour':({ready:'Surveillance active',paused:'Surveillance suspendue',missing:'Installation en attente',installing:'Installation en cours',updating:'Signatures en cours',scanning:'Analyse en cours',error:'Intervention nécessaire'})[av.state]||'État à confirmer';
       let html='<div class="agent-protection-feedback"><p role="status" data-protection-feedback>'+esc(message)+'</p><p role="alert" data-protection-error>'+esc(error)+'</p></div>';
       if(!known&&mode!=='webfilter')html+='<p class="agent-record-notice">'+(model.stale?'Les relevés sont indisponibles. Les dernières informations ne sont plus confirmées.':'Un poste connecté et un relevé récent sont nécessaires pour envoyer une action.')+'</p>';
-      if(mode==='webfilter')html+=webFilterHTML()+webFilterCommonHTML();
+      if(mode==='webfilter')html+=webFilterHTML()+blockedHTML()+webFilterCommonHTML();
       else if(mode==='quarantine'){
         const all=av?.quarantine||[],rows=all.filter(file=>!query||[file.path,file.threat].some(value=>String(value).toLocaleLowerCase().includes(query)));
         html+='<div class="agent-quarantine-intro"><p>Les fichiers isolés sont conservés sous forme chiffrée sur ce poste. Restaurer remet le fichier à son emplacement initial ; supprimer la copie est définitif.</p><span>'+all.length+' fichier(s) affiché(s)</span></div><label class="agent-quarantine-search">Rechercher un fichier<input type="search" data-protection-field="search" placeholder="Nom, chemin ou détection…" value="'+esc(query)+'"></label><div class="agent-quarantine-list">';
@@ -13754,7 +13760,7 @@ window.WolfGuardAgentProtection=(()=>{
       if(!force&&Date.now()-last<8000)return Promise.resolve();
       const current=revision,target=id;loading=true;
       historyWork=(async()=>{
-        try{const result=await request('/events?agentId='+encodeURIComponent(target));if(!active()||current!==revision||target!==id)return;commands=result.commands||[];last=Date.now();historyStale=false;if(error.startsWith('Suivi des actions'))error='';const sent=commands.find(command=>command.id===submittedId);if(sent&&['completed','failed','expired','cancelled'].includes(sent.status)){message=actionName(sent.action)+' : '+states[sent.status]+'.';if(sent.status==='failed')error=sent.result?.message||'Le poste n’a pas confirmé cette action.';submittedId=null;}}
+        try{const result=await request('/events?agentId='+encodeURIComponent(target));if(!active()||current!==revision||target!==id)return;commands=result.commands||[];blocked=(result.events||[]).filter(event=>event.provider==='WolfGuard · filtrage web');last=Date.now();historyStale=false;if(error.startsWith('Suivi des actions'))error='';const sent=commands.find(command=>command.id===submittedId);if(sent&&['completed','failed','expired','cancelled'].includes(sent.status)){message=actionName(sent.action)+' : '+states[sent.status]+'.';if(sent.status==='failed')error=sent.result?.message||'Le poste n’a pas confirmé cette action.';submittedId=null;}}
         catch(problem){if(active()&&current===revision&&problem.name!=='AbortError'){historyStale=true;error='Suivi des actions indisponible : '+problem.message;}}
         finally{if(current===revision){loading=false;draw();}}
       })().finally(()=>{if(current===revision)historyWork=null;});

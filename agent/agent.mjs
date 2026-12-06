@@ -81,7 +81,8 @@ export async function runAgent(client,{signal,onStatus=()=>{},passiveCollector,s
     try{const outcome=await retiredHandler?.({client});if(outcome&&!outcome.done)onStatus('Désinstallation automatique impossible ('+outcome.reason+'). Retire l’agent sur le poste avec le désinstalleur.',{state:'stopped'});}catch{}
     protectionController.abort();
   };
-  const protection=protectionRunner(client,{signal:combined,onStatus,wakeHandler:wake=>{wakeProtection=wake;},intervalMs:()=>Date.now()-lastWork>idleAfterMs?Math.min(idlePollMs,Math.max(IDLE_PROTECTION_MS,idleMs)):ACTIVE_PROTECTION_MS}).catch(async error=>{if(error.uninstall)await retire();else if(error.status===401||error.status===403)protectionController.abort();});
+  // Windows has no separate protection service: this agent applies the automatic baseline itself.
+  const protection=protectionRunner(client,{baseline:process.platform==='win32',signal:combined,onStatus,wakeHandler:wake=>{wakeProtection=wake;},intervalMs:()=>Date.now()-lastWork>idleAfterMs?Math.min(idlePollMs,Math.max(IDLE_PROTECTION_MS,idleMs)):ACTIVE_PROTECTION_MS}).catch(async error=>{if(error.uninstall)await retire();else if(error.status===401||error.status===403)protectionController.abort();});
   try{
   onStatus('Connexion à WolfGuard…',{state:'connecting'});
   // Polling every few seconds is only needed around work. After two idle minutes the agent follows the rhythm the
