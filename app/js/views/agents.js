@@ -78,7 +78,15 @@ const agentsWorkspace = (() => {
       return '<div class="agents-protection-summary"><button type="button" class="agents-health" data-agent-security="' + esc(agent.id) + '" data-health="' + status.health + '" title="' + esc(unavailable || 'Voir la protection et les événements de ce poste') + '" ' + (unavailable || selecting ? 'disabled' : '') + '>' + status.label + '</button><span class="agents-provider" title="' + esc(status.snapshot?.provider || (status.collectedAt ? 'Dernier relev\u00e9 : ' + timestamp(status.collectedAt) : 'En attente de relev\u00e9')) + '">' + esc(status.snapshot?.provider || (status.collectedAt ? 'Dernier relevé : ' + timestamp(status.collectedAt) : 'En attente de relevé')) + '</span></div><div class="agents-protection-checks">' + [['antivirus','Antivirus'],['realtime','Temps réel'],['firewall','Pare-feu'],['signatures','Signatures']].map(([field,label]) => {
         const value = Object.hasOwn(labels,status.snapshot?.[field]) ? status.snapshot[field] : 'unknown';
         return '<span data-agent-check="' + field + '" data-check="' + value + '" title="' + label + ' : ' + labels[value] + '" aria-label="' + label + ' : ' + labels[value] + '"><i aria-hidden="true"></i>' + label + '</span>';
-      }).join('') + '</div>';
+      }).join('') + otherChecksHTML(agent,status.snapshot) + '</div>';
+    }
+    // The four other protection checks of the record, so the list shows all eight.
+    function otherChecksHTML(agent,snapshot){
+      const checks=evaluateCompliance(snapshot,Date.now(),{lastSeen:agent.lastSeen}).checks;
+      return [['engine','Moteur'],['contact','Joignable'],['asr','Anti-ransomware'],['threats','Menaces']].map(([id,label])=>{
+        const check=checks.find(row=>row.id===id),value=check?.status==='pass'?'enabled':check&&check.status!=='unknown'?'disabled':'unknown',text=label+' : '+(check?.detail||'À confirmer');
+        return '<span data-agent-check="'+id+'" data-check="'+value+'" title="'+esc(text)+'" aria-label="'+esc(text)+'"><i aria-hidden="true"></i>'+label+'</span>';
+      }).join('');
     }
     function updateInfo(agent) {
       const task = WolfGuardAgentUpdates.state(agent.id), current = !stale && !releaseStale && !!publishedRelease && agent.version === publishedRelease.version;

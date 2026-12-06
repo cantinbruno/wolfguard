@@ -19880,7 +19880,7 @@ html:has(.agents-tool-panel[open]) {overflow: hidden}
 .agent-webfilter-common textarea[hidden]{display:none}
 .agent-webfilter-common>.settings-btn{align-self:flex-end}
 /* The web filter switch is the last row of the protection checks. */
-#agentRecord-protection [data-agent-protection]{border-top:1px solid var(--ui-border)}
+#agentRecord-protection [data-agent-protection]{border-top:1px solid color-mix(in srgb,var(--agents-line,#2c4056) 60%,transparent)}
 #agentRecord-protection [data-agent-protection]:empty{display:none}
 
 /* css/users-management.css */
