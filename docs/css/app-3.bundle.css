@@ -19843,8 +19843,8 @@ html:has(.agents-tool-panel[open]) {overflow: hidden}
 .agent-webfilter-row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 16px;border:1px solid var(--ui-border);border-radius:8px;background:var(--ui-sidebar)}
 .agent-webfilter-row div{display:grid;gap:3px}
 .agent-webfilter-row span{font-size:.8125rem;color:var(--ui-muted)}
-.agent-webfilter-blocked{display:grid;gap:8px;margin:0;padding:0;list-style:none;max-height:320px;overflow:auto}
-.agent-webfilter-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px;align-items:stretch}
+.agent-webfilter-blocked{display:grid;align-content:start;gap:8px;flex:1 1 0;min-height:160px;margin:0;padding:0;list-style:none;overflow:auto}
+.agent-webfilter-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:14px;align-items:stretch;min-height:calc(100vh - 220px)}
 .agent-webfilter-card{display:flex;flex-direction:column;gap:12px;min-width:0;padding:18px;border:1px solid var(--ui-border);border-radius:12px;background:var(--ui-sidebar)}
 .agent-webfilter-card h4,.agent-webfilter-card h3,.agent-webfilter-card p{margin:0}
 .agent-webfilter-card .agent-record-notice{padding:10px 12px}
