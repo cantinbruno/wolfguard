@@ -30,9 +30,27 @@ const webScanPDF = (() => {
     logoPromise||=fetch('images/logo-loup.svg').then(response=>response.ok?response.text():'').catch(()=>'');
     return logoPromise;
   }
-  function heading(index,title){return {text:[{text:index+'   ',color:'#8194a5',fontSize:8},{text:title}],style:'section',headlineLevel:1};}
+  function heading(index,title){return {text:[{text:index+'   ',color:'#8194a5',fontSize:8},{text:title}],style:'section',headlineLevel:1,tocItem:true};}
   function note(value,color='#78cdbb',warning=false){
     return {margin:[0,8,0,4],table:{widths:['*'],body:[[{text:text(value),fontSize:8.2,lineHeight:1.35,color:warning?'#785327':muted,fillColor:warning?'#fff8ee':'#f4f7fa',border:[true,false,false,false],borderColor:[color,color,color,color]}]]},layout:{hLineWidth:()=>0,vLineWidth:i=>i===0?2:0,paddingLeft:()=>10,paddingRight:()=>10,paddingTop:()=>9,paddingBottom:()=>9}};
+  }
+  // Ports that deserve attention when open. shortcut: fixed list by port number, regardless of the actual service; extend when a new case matters.
+  const RISKY_PORTS={21:['FTP','Transfert en clair : identifiants lisibles sur le réseau.'],23:['Telnet','Administration en clair, à remplacer par SSH.'],135:['RPC Windows','Service d’administration Windows, rarement utile hors réseau local.'],139:['NetBIOS','Partage Windows hérité, cible de mouvement latéral.'],445:['SMB','Partage de fichiers Windows : cible fréquente des rançongiciels.'],1433:['SQL Server','Base de données joignable depuis le réseau.'],2375:['API Docker','API Docker sans authentification : prise de contrôle de l’hôte.'],3306:['MySQL / MariaDB','Base de données joignable depuis le réseau.'],3389:['Bureau à distance (RDP)','Service très attaqué : à limiter par VPN ou liste d’adresses.'],5432:['PostgreSQL','Base de données joignable depuis le réseau.'],5900:['VNC','Prise en main à distance souvent sans chiffrement.'],5985:['WinRM','Administration PowerShell à distance.'],6379:['Redis','Souvent sans mot de passe : lecture et écriture des données.'],27017:['MongoDB','Base de données souvent sans authentification.']};
+  function riskyPorts(rows){
+    const seen=new Set(),found=rows.filter(row=>row.status==='open'&&row.transport==='TCP'&&RISKY_PORTS[row.port]&&!seen.has(row.address+':'+row.port)&&seen.add(row.address+':'+row.port));
+    if(!found.length)return [];
+    return [{text:'Ports exposés à surveiller · '+found.length,fontSize:11,bold:true,color:ink,margin:[0,16,0,8],headlineLevel:1},table(['Adresse / port','Service','Pourquoi y regarder'],found.map(row=>[row.address+':'+row.port,RISKY_PORTS[row.port][0],RISKY_PORTS[row.port][1]]),['24%','24%','52%']),note('Un port ouvert n’est pas une faille en soi : vérifier qu’il est voulu, à jour et limité aux machines qui en ont besoin.',tones.warning,true)];
+  }
+  const GLOSSARY={
+    open:['Ouvert','Le service a répondu : quelque chose écoute sur ce port.'],closed:['Fermé','La machine répond mais rien n’écoute sur ce port.'],filtered:['Filtré','Aucune réponse : un pare-feu bloque probablement le test. Ne prouve pas que le port est fermé.'],
+    severity:['Gravité','Critique > élevée > moyenne > faible > information. Estimée par WolfGuard, à confirmer selon le contexte.'],notchecked:['Non vérifié','Le contrôle n’a pas pu être fait (droits, outil absent). Ne vaut ni réussite ni échec.'],
+    arp:['ARP / NDP','Tables des voisins IPv4 / IPv6 déjà connues du poste : aucun paquet n’est envoyé.'],ttl:['TTL','Durée restante de validité d’une entrée avant qu’elle expire.'],
+    cve:['CVE','Identifiant public d’une vulnérabilité. Sa présence dans un avis ne prouve pas que le poste est touché.'],certfr:['CERT-FR','Avis et alertes de l’agence nationale. La correspondance se fait sur le nom et la version du logiciel.']
+  };
+  function glossary(kind){
+    const keys={active:['open','closed','filtered','cve','certfr'],map:['open','closed','filtered'],passive:['arp','ttl'],vulnerability:['severity','notchecked','cve','certfr']}[kind]||[];
+    if(!keys.length)return [];
+    return [{...heading('A','Glossaire'),pageBreak:undefined},table(['Terme','Signification'],keys.map(key=>GLOSSARY[key]),['20%','80%'])];
   }
   function table(headers,rows,widths){
     const body=[headers.map(value=>({text:value,bold:true,fontSize:8,color:'#fff',fillColor:navy})),...rows.map(values=>values.map(value=>typeof value==='object'&&value!==null?{fontSize:8.2,lineHeight:1.3,...value}:{text:text(value)||'—',fontSize:8.2,lineHeight:1.3}))];
@@ -97,12 +115,13 @@ const webScanPDF = (() => {
       {table:{widths:['*'],body:[[{fillColor:navy,stack:[{text:model.kicker,fontSize:7.5,bold:true,color:model.accent,characterSpacing:1.1,margin:[0,0,0,12]},{text:model.title,fontSize:23,bold:true,color:'#fff',margin:[0,0,0,7]},{text:model.target,fontSize:17,color:model.accent,margin:[0,0,0,10]},{text:model.name,fontSize:9,color:'#b9c7d7',margin:[0,0,0,20]},{columns:[metadata('DATE DU RELEVÉ',model.captured),metadata('SOURCE',model.source)],columnGap:18}]}]]},layout:{hLineWidth:()=>0,vLineWidth:()=>0,paddingLeft:()=>20,paddingRight:()=>20,paddingTop:()=>22,paddingBottom:()=>20},margin:[0,0,0,15]},
       {columns:[{text:'État : '+model.status},{text:model.rows.length.toLocaleString('fr-FR')+' observation(s)',alignment:'right'}],fontSize:8,color:muted,margin:[0,0,0,12]},
       {table:{widths:['*','*','*','*'],body:[model.metrics.map(([value,label])=>({fillColor:'#f1f5f8',stack:[{text:Number(value).toLocaleString('fr-FR'),fontSize:22,bold:true,color:ink,margin:[0,0,0,5]},{text:label,fontSize:7.5,color:muted}]}))]},layout:{hLineWidth:()=>0,vLineWidth:()=>4,vLineColor:()=>'#fff',paddingLeft:()=>9,paddingRight:()=>9,paddingTop:()=>12,paddingBottom:()=>12},margin:[0,0,0,3]},
-      heading('01','Synthèse'),{text:model.summary,fontSize:10.5,lineHeight:1.4},...distribution(model),
+      {toc:{title:{text:'SOMMAIRE',style:'eyebrow'},numberStyle:{fontSize:8.5}},margin:[0,14,0,0]},heading('01','Synthèse'),{text:model.summary,fontSize:10.5,lineHeight:1.4},...distribution(model),
       {text:'INFORMATIONS DU SCAN',style:'eyebrow',margin:[0,16,0,4]},context(model),note(model.limit,model.accent),
       ...(model.warnings.length?[{text:'Notes de collecte',fontSize:9,bold:true,color:muted,margin:[0,14,0,3]},...model.warnings.map(value=>({text:'• '+value,fontSize:8.2,color:muted,lineHeight:1.35,margin:[0,3,0,3]}))]:[])
     ];
     if(model.kind==='map')content.push(heading('02','Carte du périmètre'),...map(model));
     content.push({...heading(model.kind==='map'?'03':'02',model.kind==='vulnerability'?'Preuves & recommandations':model.kind==='passive'?'Observations réseau locales':model.kind==='map'?'Hôtes & preuves':'Services & réponses'),...(model.kind==='vulnerability'?{pageBreak:'before'}:{})},{text:'Toutes les observations reçues · Filtres de l’écran non appliqués',fontSize:7.5,color:muted,margin:[0,0,0,10]},...results(model));
+    if(model.kind==='active')content.push(...riskyPorts(model.rows));
     if(model.intelligence){
       const intel=model.intelligence;
       content.push({...heading('CERT-FR','Avis, CVE et applicabilité'),pageBreak:'before'},note(intel.message||'La consultation CERT-FR n’est pas disponible pour ce rapport.',model.accent),{text:'État : '+intel.status+' · Consultation : '+(intel.checkedAt||'Non fournie')+' · '+intel.bulletinsExamined+' bulletin(s) examiné(s) / '+intel.candidates+' candidat(s)',fontSize:8,color:muted,margin:[0,8,0,12]});
@@ -117,6 +136,7 @@ const webScanPDF = (() => {
       const changes=model.reference.changes;
       content.push(changes.length?table(['Évolution','Adresse / contrôle','Avant','Actuellement'],changes.map(change=>[names[change.type],[change.row.address,change.row.port==null?'':'Port '+change.row.port,change.row.checkId].filter(Boolean).join('\n'),change.before?describe(change.before):change.type==='removed'?describe(change.row):'—',change.type==='removed'?'—':describe(change.row)]),['13%','23%','32%','32%']):{text:'Aucun changement dans les observations détaillées.',fontSize:9,color:muted,margin:[0,8,0,0]});
     }
+    content.push(...glossary(model.kind));
     return {
       pageSize:'A4',pageMargins:[36,64,36,48],compress:true,
       info:{title:'WolfGuard · '+model.short+' · '+model.target,author:'WolfGuard',subject:model.name,creator:'WolfGuard'},

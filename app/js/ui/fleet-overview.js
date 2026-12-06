@@ -19,7 +19,10 @@ const fleetOverview = (() => {
       if (health === 'attention') reasons.push('Protection à vérifier');
       if (alerts) reasons.push(alerts + ' alerte' + (alerts > 1 ? 's' : '') + ' non acquittée' + (alerts > 1 ? 's' : ''));
       if (outdated) reasons.push('Agent à mettre à jour');
-      return {id: agent.id, name: agent.name || 'Poste sans nom', platform: agent.platform || '', online: !!agent.online, lastSeen: agent.lastSeen || endpoint.lastSeen || null, health, alerts, blocks, outdated, reasons};
+      // Same compliance score as the workstation page; absent when the agent has sent no report yet.
+      const compliance = endpoint.snapshot && typeof evaluateCompliance === 'function' ? evaluateCompliance(endpoint.snapshot, Date.now(), {lastSeen: agent.lastSeen}) : null;
+      const score = compliance?.score ?? null, failures = (compliance?.checks || []).filter(check => check.status === 'fail' || check.status === 'warn').map(check => ({label: check.label, advice: check.advice || check.detail, critical: check.status === 'fail'}));
+      return {id: agent.id, score, failures, name: agent.name || 'Poste sans nom', platform: agent.platform || '', online: !!agent.online, lastSeen: agent.lastSeen || endpoint.lastSeen || null, health, alerts, blocks, outdated, reasons};
     });
     const count = test => rows.filter(test).length;
     return {
@@ -49,6 +52,9 @@ const fleetOverview = (() => {
     figures.push(['Agents à mettre à jour', summary.outdated]);
     const table = (headers, rows, widths) => ({table: {headerRows: 1, widths, body: [headers.map(text => ({text, bold: true, color: muted, fontSize: 8})), ...rows]}, layout: 'lightHorizontalLines', margin: [0, 4, 0, 14]});
     const line = row => [row.name, row.online ? 'En ligne' : 'Hors ligne', HEALTH[row.health], row.reasons.join(' · ') || '—', row.lastSeen ? new Date(row.lastSeen).toLocaleString('fr-FR') : '—'];
+    const heading = (text, extra = {}) => ({text, fontSize: 14, bold: true, margin: [0, 6, 0, 8], tocItem: true, ...extra});
+    const scored = withProtection ? summary.rows.filter(row => row.score !== null || row.failures.length).sort((a, b) => (a.score ?? 101) - (b.score ?? 101) || a.name.localeCompare(b.name, 'fr')) : [];
+    const glossary = [['Protégé', 'Protection active et à jour, aucune alerte ouverte.'], ['À surveiller', 'Protection à vérifier ou alerte non acquittée sur le poste.'], ['Score de conformité', 'Pourcentage pondéré des contrôles confirmés (antivirus, pare-feu, chiffrement, mises à jour, comptes). Un contrôle non remonté par le poste n’est pas compté.'], ['Contrôle à corriger', 'Échec confirmé (rouge) ou réussite partielle (orange). Le correctif proposé figure à côté.']];
     const sorted = [...summary.rows].sort((a, b) => (ORDER[a.health] - ORDER[b.health]) || a.name.localeCompare(b.name, 'fr'));
     return {
       pageSize: 'A4', pageOrientation: 'landscape', pageMargins: [36, 64, 36, 48], compress: true,
@@ -58,12 +64,15 @@ const fleetOverview = (() => {
       header: () => ({margin: [36, 11, 36, 0], columns: [...(mark ? [{svg: mark, width: 25, margin: [0, 0, 9, 0]}] : []), {text: 'WolfGuard · État du parc', bold: true, fontSize: 13, color: '#fff', margin: [0, 5, 0, 0]}]}),
       footer: (page, total) => ({margin: [36, 12, 36, 0], columns: [{text: 'Rapport généré le ' + generated, fontSize: 7, color: muted}, {text: page + ' / ' + total, fontSize: 7, color: muted, alignment: 'right'}]}),
       content: [
-        {text: 'Synthèse', fontSize: 14, bold: true, margin: [0, 0, 0, 8]},
+        {toc: {title: {text: 'SOMMAIRE', fontSize: 8, bold: true, color: muted}, numberStyle: {fontSize: 9}}, margin: [0, 0, 0, 8]},
+        heading('Synthèse'),
         table(['Indicateur', 'Valeur'], figures.map(([label, value]) => [label, String(value)]), ['*', 80]),
-        {text: 'Postes à surveiller', fontSize: 14, bold: true, margin: [0, 6, 0, 8]},
+        heading('Postes à surveiller'),
         summary.attentionRows.length ? table(['Poste', 'Connexion', 'Protection', 'Raisons', 'Dernier contact'], summary.attentionRows.map(line), ['*', 60, 80, '*', 100]) : {text: 'Aucun poste ne demande d’attention.', margin: [0, 0, 0, 14]},
-        {text: 'Tous les postes', fontSize: 14, bold: true, margin: [0, 6, 0, 8], pageBreak: summary.attentionRows.length > 12 ? 'before' : undefined},
+        heading('Tous les postes', {pageBreak: summary.attentionRows.length > 12 ? 'before' : undefined}),
         sorted.length ? table(['Poste', 'Connexion', 'Protection', 'Raisons', 'Dernier contact'], sorted.map(line), ['*', 60, 80, '*', 100]) : {text: 'Aucun poste.'},
+        ...(scored.length ? [heading('Conformité par poste', {pageBreak: 'before'}), table(['Poste', 'Score', 'Contrôles à corriger'], scored.map(row => [row.name, {text: row.score === null ? '—' : row.score + ' %', bold: true, color: row.score === null ? muted : row.score >= 85 ? '#24715a' : row.score >= 60 ? '#a05d23' : '#a03030'}, row.failures.length ? {stack: row.failures.map(item => ({text: [{text: item.label, bold: true, color: item.critical ? '#a03030' : '#a05d23'}, {text: item.advice ? ' — ' + item.advice : ''}], fontSize: 8, margin: [0, 0, 0, 2]}))} : 'Aucun']), ['25%', 45, '*'])] : []),
+        heading('Glossaire', {pageBreak: scored.length ? undefined : 'before'}), table(['Terme', 'Signification'], glossary, [150, '*']),
         withProtection ? {} : {text: 'L’état de protection n’est pas inclus : le compte n’a pas le droit de consulter la protection des postes.', color: muted, margin: [0, 8, 0, 0]}
       ]
     };

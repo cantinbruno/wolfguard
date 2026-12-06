@@ -139,3 +139,12 @@ test('history ZIP keeps PDF bytes and UTF-8 names intact and rejects path traver
   assert.equal(view.getUint32(offset,true),0x02014b50);assert.equal(view.getUint32(data.length-22,true),0x06054b50);assert.equal(view.getUint16(data.length-12,true),2);
   assert.throws(()=>archive([{name:'../../evil.pdf',content:'x'}]));assert.throws(()=>archive([]));
 });
+
+test('a port scan flags sensitive open ports and every report carries a table of contents and a glossary',()=>{
+  const parse=vm.runInContext('webScanModel.parse',context);
+  const value=parse(JSON.stringify({strategy:'active',workspace:'active',results:[{...row,port:3389,service:'ms-wbt-server'},{...row,port:3389,status:'closed',address:'192.0.2.9'},{...row,port:22}]}),'active','Scan de ports','active');
+  const output=JSON.stringify(document(model('active',value)));
+  assert.ok(output.includes('Ports exposés à surveiller · 1'),'only the open sensitive port is listed');
+  assert.ok(output.includes('Bureau à distance (RDP)'));
+  assert.ok(output.includes('SOMMAIRE'),'toc');assert.ok(output.includes('Glossaire'),'glossary');
+});
