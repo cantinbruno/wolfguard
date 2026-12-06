@@ -14459,13 +14459,15 @@ const agentsWorkspace = (() => {
     // Vulnerabilities: installed software matched against the CERT-FR bulletins (computed on the server, cached).
     let vulnView={id:null,loading:false,error:'',data:null,at:0,cachedAt:0};
     const APPLICABILITY={'version-in-range':['Version concernée','bad'],'needs-verification':['À vérifier','warn']};
+    const SYSTEM_SOURCE='Système du poste';
     function certfrHTML(){
-      const view=vulnView,data=view.id===detailAgentId?view.data:null,findings=data?.findings||[];
+      // Only the installed system here; the software advisories stay on their lines in the software tab.
+      const view=vulnView,data=view.id===detailAgentId?view.data:null,findings=(data?.findings||[]).filter(item=>item.source===SYSTEM_SOURCE);
       const body=view.error?'<p class="agent-software-empty" role="alert">'+esc(view.error)+'</p>'
         :!data?.available?'<p class="agent-software-empty" role="status">'+(view.loading?'Analyse avec les avis du CERT-FR…':data?.reason==='no-software'?'Aucun inventaire reçu pour l’instant : l’analyse commence dès que l’agent l’a envoyé.':'Analyse pas encore disponible.')+'</p>'
         :findings.length?findings.map(item=>'<div class="agent-sw-orphan"><strong>'+esc(item.product||'')+(item.version?' '+esc(item.version):'')+'</strong>'+advisoryHTML(item)+'</div>').join('')
-        :'<p class="agent-software-empty">Aucun avis ne correspond dans les bulletins examinés.</p>';
-      return '<section class="agent-compliance-group agent-certfr"><h4>Avis CERT-FR (ANSSI)<small>'+(data?.available?findings.length:'—')+'</small></h4>'+body+'</section><p class="agent-software-foot"><button type="button" class="agent-fix" data-vuln-refresh '+(view.loading?'disabled':'')+'>'+(view.loading?'Analyse…':'Relancer l’analyse')+'</button></p>';
+        :'<p class="agent-software-empty">Aucun avis sur le système dans les bulletins examinés. Cela ne prouve pas qu’il est sans faille.</p>';
+      return '<section class="agent-compliance-group agent-certfr"><h4>Avis CERT-FR sur ce système<small>'+(data?.available?findings.length:'—')+'</small></h4>'+body+'</section><p class="agent-software-foot"><button type="button" class="agent-fix" data-vuln-refresh '+(view.loading?'disabled':'')+'>'+(view.loading?'Analyse…':'Relancer l’analyse')+'</button></p>';
     }
     function paintVulns(){const host=find('[data-agent-certfr]');if(host)host.innerHTML=certfrHTML();paintSoftware();}
     async function syncVulns(force=false){
@@ -14683,7 +14685,7 @@ const agentsWorkspace = (() => {
       if(view.loading&&!data)return '<p class="agent-software-empty" role="status">Chargement de l’inventaire…</p>';
       if(view.error)return '<p class="agent-software-empty" role="alert">'+esc(view.error)+'</p>';
       if(!data?.available)return '<p class="agent-software-empty">Aucun inventaire reçu pour l’instant. Les agents récents envoient leur liste de logiciels dans l’heure qui suit leur démarrage.</p>';
-      const findings=vulnView.id===softwareView.id&&vulnView.data?.available?vulnView.data.findings||[]:[],analysed=vulnView.id===softwareView.id&&!!vulnView.data?.available,used=new Set();
+      const findings=vulnView.id===softwareView.id&&vulnView.data?.available?(vulnView.data.findings||[]).filter(item=>item.source!==SYSTEM_SOURCE):[],analysed=vulnView.id===softwareView.id&&!!vulnView.data?.available,used=new Set();
       const query=normalized(view.query);
       const enriched=data.items.filter(row=>!query||normalized(row.name+' '+row.publisher+' '+row.version).includes(query)).map(row=>{const list=softwareFindings(row,findings);for(const item of list)used.add(item);return {row,list,bad:list.some(item=>item.applicability==='version-in-range')};});
       const withAdvisories=enriched.filter(item=>item.list.length).length;
@@ -14736,7 +14738,7 @@ const agentsWorkspace = (() => {
       const removal=!agent.local&&can('agents.revoke',agent)?'<section class="agent-record-removal"><div><h3>Retirer ce poste</h3><p>Révoquer son accès arrête ses scans et ses partages en cours. Une nouvelle association sera nécessaire pour le reconnecter.</p></div><div class="agent-record-removal-actions"><button type="button" class="settings-btn" data-record-uninstall="'+esc(agent.id)+'">Désinstaller l’agent</button><button type="button" data-record-revoke="'+esc(agent.id)+'" '+(busy||stale||revoking?'disabled':'')+'>'+esc(revoking?'Révocation…':'Révoquer l’accès')+'</button></div>'+(revokeError?.id===agent.id?'<p class="access-error" role="alert">'+esc(revokeError.message)+'</p>':'')+'</section>':'';
       if(!mergedProtection)tabs.splice(1,0,['compliance','Conformité','shield-check']);
       else if(detailTab==='compliance')detailTab='protection';
-      if(edrAllowed&&!agent.local)tabs.splice(tabs.findIndex(([id])=>id==='history'),0,['software','Logiciels','package'],['updates','Système (OS)','refresh-cw']);
+      if(edrAllowed&&!agent.local)tabs.splice(tabs.findIndex(([id])=>id==='history'),0,['software','Logiciels','package'],['updates','Système','refresh-cw']);
       const TAB_META={overview:['Poste','layout-dashboard'],compliance:['Sécurité','check-square'],vulns:['Sécurité','shield-alert'],protection:['Sécurité','shield-check'],agent:['Sécurité','activity'],quarantine:['Sécurité','lock'],webfilter:['Sécurité','globe'],timeline:['Activité','clock'],journal:['Activité','list'],history:['Activité','history'],software:['Inventaire','package'],updates:['Inventaire','refresh-cw'],tools:['Gestion','wrench'],details:['Gestion','sliders-horizontal']};
       const GROUP_ORDER=['Poste','Sécurité','Activité','Inventaire','Gestion'],TAB_ORDER=Object.keys(TAB_META);
       tabs.sort((a,b)=>GROUP_ORDER.indexOf(TAB_META[a[0]]?.[0])-GROUP_ORDER.indexOf(TAB_META[b[0]]?.[0])||TAB_ORDER.indexOf(a[0])-TAB_ORDER.indexOf(b[0]));

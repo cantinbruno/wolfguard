@@ -79,7 +79,7 @@ def run():
         owner.locator('[data-record-tab=software]').click();owner.locator('[data-software-search]').fill('')
         expect(owner.locator('.agent-sw-risk')).to_contain_text('OpenSSH');expect(owner.locator('.agent-sw-risk')).to_contain_text('9.2p1');owner.locator('.agent-sw-risk summary').first.click()
         expect(owner.locator('#agentRecord-software .agent-vuln-body')).to_contain_text('CVE-2024-6387');expect(owner.locator('#agentRecord-software .agent-vuln-body a')).to_have_attribute('href',__import__('re').compile('cert.cyber.gouv.fr'))
-        owner.locator('[data-record-tab=updates]').click();expect(owner.locator('.agent-updates')).to_contain_text('Mises à jour en attente');expect(owner.locator('.agent-certfr')).to_contain_text('CVE-2024-6387',timeout=30000)
+        owner.locator('[data-record-tab=updates]').click();expect(owner.locator('.agent-updates')).to_contain_text('Mises à jour en attente');expect(owner.locator('.agent-certfr')).to_contain_text('Aucun avis sur le système',timeout=30000)
         owner.screenshot(path=str(ROOT/'.cache/agent-updates.png'),animations='disabled')
         owner.locator('[data-record-tab=protection]').click();expect(owner.locator('[data-check-id=vulns]')).to_have_attribute('data-status','warn',timeout=15000)
         # Timeline: events, actions and filters in one list.

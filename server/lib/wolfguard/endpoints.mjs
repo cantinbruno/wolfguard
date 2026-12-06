@@ -412,9 +412,13 @@ export async function handleEndpointAPI(request, env, now, h) {
       .bind(agent.id, agent.generation)
       .first();
     if (!software) return json({ available: false, reason: 'no-software' });
+    // The installed system is examined too, from the latest report of the poste.
+    const stored = await env.DB.prepare('SELECT snapshot_cipher FROM endpoint_states WHERE agent_id=? AND generation=?').bind(agent.id, agent.generation).first(),
+      system = stored?.snapshot_cipher ? (await open(stored.snapshot_cipher, agent.id + ':endpoint-state')).inventory : null,
+      fingerprint = software.fingerprint + (system?.os ? '|' + system.os + ' ' + (system.osVersion || '') : '');
     const saved = await env.DB.prepare('SELECT * FROM endpoint_vulnerabilities WHERE agent_id=?').bind(agent.id).first();
     const refresh = url.searchParams.get('refresh') === '1',
-      kept = saved && saved.fingerprint === software.fingerprint ? await open(saved.result_cipher, agent.id + ':endpoint-vulnerabilities') : null;
+      kept = saved && saved.fingerprint === fingerprint ? await open(saved.result_cipher, agent.id + ':endpoint-vulnerabilities') : null;
     // A consultation examines 20 products at a time. While batches remain, each request examines the next one and adds
     // its findings to the stored result; a complete result (or a failed one) is then kept for six hours.
     const continuing = !refresh && kept && kept.status !== 'unavailable' && Number.isSafeInteger(kept.nextOffset) && now - saved.checked_at < 6 * 3600000;
@@ -424,7 +428,7 @@ export async function handleEndpointAPI(request, env, now, h) {
       return kept && kept.status !== 'unavailable' ? json({ available: true, cached: true, ...kept }) : json({ available: false, reason: 'not-computed' });
     const inventory = await open(software.software_cipher, agent.id + ':endpoint-software');
     let result = await consultCERTFR(
-      { software: inventory.items.slice(0, 250).map(row => ({ name: row.name, version: row.version, source: 'Inventaire du poste' })) },
+      { software: [...(system?.os ? [{ name: system.os, version: system.osVersion, source: 'Système du poste' }] : []), ...inventory.items.map(row => ({ name: row.name, version: row.version, source: 'Inventaire du poste' }))].slice(0, 250) },
       env,
       now,
       { offset: continuing ? kept.nextOffset : 0 }
@@ -452,7 +456,7 @@ export async function handleEndpointAPI(request, env, now, h) {
       `INSERT INTO endpoint_vulnerabilities(agent_id,fingerprint,checked_at,result_cipher) VALUES(?,?,?,?)
       ON CONFLICT(agent_id) DO UPDATE SET fingerprint=excluded.fingerprint,checked_at=excluded.checked_at,result_cipher=excluded.result_cipher`
     )
-      .bind(agent.id, software.fingerprint, continuing ? saved.checked_at : now, await seal(result, agent.id + ':endpoint-vulnerabilities'))
+      .bind(agent.id, fingerprint, continuing ? saved.checked_at : now, await seal(result, agent.id + ':endpoint-vulnerabilities'))
       .run();
     return json({ available: true, cached: false, ...result });
   }
