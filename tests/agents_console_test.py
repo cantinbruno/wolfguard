@@ -200,7 +200,7 @@ def run():
             page.locator('[data-record-tab="overview"]').focus()
             page.keyboard.press('ArrowDown')
             expect(page.locator('[data-record-tab="compliance"]')).to_be_focused()
-            expect(page.locator('#agentRecord-compliance')).to_be_visible()
+            expect(page.locator('#agentRecord-protection')).to_be_visible()
             page.keyboard.press('ArrowDown')
             expect(page.locator('[data-record-tab="vulns"]')).to_be_focused()
             page.keyboard.press('ArrowDown')
