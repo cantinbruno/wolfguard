@@ -30,17 +30,20 @@ window.WolfGuardAgentProtection=(()=>{
       const real=model.endpoint?.snapshot?.webFilter,REAL={active:['Actif sur ce poste','ready'],hosts:['Partiel sur ce poste','warning'],'admin-required':['Non appliqué sur ce poste','warning'],'dns-failed':['Non appliqué sur ce poste','warning'],disabled:['Désactivé','unknown'],unsupported:['Non pris en charge sur ce poste','unknown']};
       // Asked for is not applied: the banner follows what the poste reports.
       const failed=on&&['admin-required','dns-failed'].includes(real?.state);
-      let html='<div class="agent-webfilter-state" data-state="'+(failed?'warning':on?'ready':'unknown')+'"><span aria-hidden="true">'+settingsIcon('globe')+'</span><div><h3>'+(failed?'Filtrage pas encore actif':on?'Filtrage activé':'Filtrage désactivé sur ce poste')+'</h3><p>'+(failed&&real.state==='admin-required'?'Sur le poste, relance une fois WolfGuard-Agent.exe avec « Exécuter en tant qu’administrateur ».':failed?'Le filtre n’a pas démarré sur ce poste : voir le détail ci-dessous.':on?'Sites malveillants et d’hameçonnage bloqués.':model.endpoint?.filterAllOff?'Désactivé pour tous les postes.':'Aucun blocage sur ce poste. Réactive-le depuis « Protection et conformité ».')+'</p></div></div>';
-      if(!capable)html+='<p class="agent-record-notice">Cet agent doit être mis à jour pour appliquer le filtrage web.</p>';
-      else if(real&&REAL[real.state]){const at=real.listAt?' · listes du '+new Date(real.listAt).toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'}):'';html+='<p class="agent-record-notice agent-webfilter-real" data-state="'+esc(REAL[real.state][1])+'"><strong>'+esc(REAL[real.state][0])+'</strong>'+(real.state==='active'?' : '+(real.threats+real.phishing+real.domains).toLocaleString('fr-FR')+' domaines bloqués'+at:'')+(real.message?' — '+esc(real.message):'')+'</p>';}
-      else html+='<p class="agent-record-notice">État du filtrage pas encore reçu : il apparaît au prochain relevé du poste.</p>';
-      return html;
+      const help=(failed&&real.state==='admin-required'?'Sur le poste, relance une fois WolfGuard-Agent.exe avec « Exécuter en tant qu’administrateur ».':failed?'Le filtre n’a pas démarré sur ce poste : voir le détail ci-dessous.':on?'Sites malveillants et d’hameçonnage bloqués.':model.endpoint?.filterAllOff?'Désactivé pour tous les postes.':'Aucun blocage sur ce poste. Réactive-le depuis « Protection et conformité ».');
+      const known=real&&REAL[real.state],active=real?.state==='active',date=real?.listAt?'Listes du '+new Date(real.listAt).toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'}):'Listes publiques';
+      const tile=(label,value,detail,state)=>'<section class="agent-webfilter-card agent-webfilter-tile" data-state="'+state+'"><h4>'+label+'</h4><strong>'+esc(value)+'</strong><p>'+esc(detail)+'</p></section>';
+      // What the poste says about itself comes first: partial, refused, not received yet, agent to update.
+      const note=!capable?'Cet agent doit être mis à jour pour appliquer le filtrage web.':!known?'État du filtrage pas encore reçu : il apparaît au prochain relevé du poste.':active&&!real.message?'':known[0]+(real.message?' — '+real.message:'');
+      return tile('Ce poste',failed?'Pas encore actif':on?'Activé':'Désactivé',note||help,failed?'warning':on?'ready':'unknown')
+        +tile('Domaines bloqués',active?(real.threats+real.phishing+real.domains).toLocaleString('fr-FR'):'—',active?date:'Non confirmé par le poste','unknown')
+        +tile('Blocages récents',String(blocked.length),blocked.length?'Détail ci-dessous':'Aucun sur ce poste','unknown');
     }
     // shortcut: only what is among the 50 latest events of the poste; page through the history if that gets too short.
     let blocked=[];
     function blockedHTML(){
       const rows=blocked.map(event=>'<li class="agent-webfilter-row"><div><strong>'+esc(event.resource||event.title)+'</strong><span>'+esc(event.detail||'')+'</span></div><span>'+esc(time(event.occurredAt))+'</span></li>').join('');
-      return rows?'<h4>Derniers blocages</h4><ul class="agent-webfilter-blocked">'+rows+'</ul>':'<p class="agent-record-notice">Aucun blocage récent sur ce poste.</p>';
+      return '<h4>Derniers blocages</h4>'+(rows?'<ul class="agent-webfilter-blocked">'+rows+'</ul>':'<p class="agent-webfilter-empty">Aucun blocage récent sur ce poste.</p>');
     }
     // Rules shared by every poste. Typed text is kept in wfDraft: the panel is redrawn on each refresh.
     let wfDraft='';
@@ -49,7 +52,7 @@ window.WolfGuardAgentProtection=(()=>{
       if(!model.endpoint||!manage())return '';
       const filter=model.endpoint.policy?.webFilter||{},allOff=!!model.endpoint.filterAllOff,off=busy?'disabled':'';
       const rows=Object.keys(WF_KINDS).flatMap(key=>(filter[key]||[]).map(value=>'<li class="agent-webfilter-row" data-kind="'+key+'"><strong>'+esc(value)+'</strong><span>'+WF_KINDS[key]+'</span><button type="button" class="settings-btn" data-wf-remove="'+key+'" data-wf-value="'+esc(value)+'" aria-label="Retirer '+esc(value)+'" '+off+'>✕</button></li>')).join('');
-      return '<section class="agent-webfilter-card agent-webfilter-common"><h4>Règles de tous les postes</h4>'+(allOff?'<div class="agent-webfilter-row"><strong>Filtrage désactivé partout</strong><button type="button" class="settings-btn" data-webfilter-all="on" '+off+'>Activer partout</button></div>':'')+'<div class="agent-webfilter-add"><input type="text" data-protection-field="wf-add" value="'+esc(wfDraft)+'" placeholder="exemple.com ou 203.0.113.7" aria-label="Site ou adresse IP" autocomplete="off" spellcheck="false"><button type="button" class="settings-btn" data-wf-add="block" '+off+'>Bloquer</button><button type="button" class="settings-btn" data-wf-add="allow" '+off+'>Autoriser</button></div>'+(rows?'<ul class="agent-webfilter-rules">'+rows+'</ul>':'<p class="agent-webfilter-hint">Aucune règle ajoutée : seules les listes publiques s’appliquent.</p>')+'</section>';
+      return '<section class="agent-webfilter-card agent-webfilter-common"><h4>Règles de tous les postes</h4>'+(allOff?'<div class="agent-webfilter-row"><strong>Filtrage désactivé partout</strong><button type="button" class="settings-btn" data-webfilter-all="on" '+off+'>Activer partout</button></div>':'')+'<div class="agent-webfilter-add"><input type="text" data-protection-field="wf-add" value="'+esc(wfDraft)+'" placeholder="exemple.com ou 203.0.113.7" aria-label="Site ou adresse IP" autocomplete="off" spellcheck="false"><button type="button" class="settings-btn" data-wf-add="block" '+off+'>Bloquer</button><button type="button" class="settings-btn" data-wf-add="allow" '+off+'>Autoriser</button></div>'+(rows?'<ul class="agent-webfilter-rules">'+rows+'</ul>':'<p class="agent-webfilter-empty">Aucune règle ajoutée : seules les listes publiques s’appliquent.</p>')+'</section>';
     }
     async function saveCommon(change,prompt){
       if(!manage()||busy||confirming)return;
@@ -107,7 +110,7 @@ window.WolfGuardAgentProtection=(()=>{
       const label=!known?'État à confirmer':!av?'Agent à mettre à jour':({ready:'Surveillance active',paused:'Surveillance suspendue',missing:'Installation en attente',installing:'Installation en cours',updating:'Signatures en cours',scanning:'Analyse en cours',error:'Intervention nécessaire'})[av.state]||'État à confirmer';
       let html='<div class="agent-protection-feedback"><p role="status" data-protection-feedback>'+esc(message)+'</p><p role="alert" data-protection-error>'+esc(error)+'</p></div>';
       if(model.stale&&mode!=='webfilter')html+='<p class="agent-record-notice">Les relevés sont indisponibles. Les dernières informations ne sont plus confirmées.</p>';
-      if(mode==='webfilter')html+='<div class="agent-webfilter-cards"><section class="agent-webfilter-card" aria-label="Ce poste">'+webFilterHTML()+'</section>'+webFilterCommonHTML()+'<section class="agent-webfilter-card" aria-label="Blocages">'+blockedHTML()+'</section></div>';
+      if(mode==='webfilter')html+='<div class="agent-webfilter-cards">'+webFilterHTML()+webFilterCommonHTML()+'<section class="agent-webfilter-card agent-webfilter-history">'+blockedHTML()+'</section></div>';
       else if(mode==='quarantine'){
         const all=av?.quarantine||[],rows=all.filter(file=>!query||[file.path,file.threat].some(value=>String(value).toLocaleLowerCase().includes(query)));
         html+='<div class="agent-quarantine-intro"><p>Les fichiers isolés sont conservés sous forme chiffrée sur ce poste. Restaurer remet le fichier à son emplacement initial ; supprimer la copie est définitif.</p><span>'+all.length+' fichier(s) affiché(s)</span></div><label class="agent-quarantine-search">Rechercher un fichier<input type="search" data-protection-field="search" placeholder="Nom, chemin ou détection…" value="'+esc(query)+'"></label><div class="agent-quarantine-list">';
