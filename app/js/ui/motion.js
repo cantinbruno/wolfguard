@@ -74,7 +74,7 @@
   const BOXED = '.primary,.secondary,.danger,.settings-btn,.agents-primary,.agent-fix,.wb-btn,.modal button,[role=dialog] button';
   const paint = button => {
     // Only real boxed buttons: text links in toolbars and menus keep their own style.
-    if (!button.matches(BOXED) || button.closest('[role=menu],.context-menu,.folder-menu')) return;
+    if (!button.matches(BOXED) || button.closest('[role=menu],.context-menu,.folder-menu,[class*=-menu]')) return;
     const tone = TONES.find(([, words]) => words.test(button.textContent.trim()))?.[0];
     if (tone) button.dataset.tone = tone; else delete button.dataset.tone;
   };
