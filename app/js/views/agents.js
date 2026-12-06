@@ -512,7 +512,7 @@ const agentsWorkspace = (() => {
     async function openHistory(id){dismissTool();if(await openDetails(id,'history'))selectRecordTab('history',true);}
     function syncProtection(){
       const agent=agents.find(row=>row.id===detailAgentId);
-      if(agent&&!agent.local&&can('edr.read',agent)&&workspaceModules.allows('edr')&&['protection','quarantine','webfilter'].includes(detailTab))protectionControls.show(find(detailTab==='quarantine'?'[data-agent-quarantine]':detailTab==='webfilter'?'[data-agent-webfilter]':'[data-agent-protection]'),{agent,endpoint:protections.get(agent.id),stale:stale||protectionStale},detailTab);else protectionControls.hide();
+      if(agent&&!agent.local&&can('edr.read',agent)&&workspaceModules.allows('edr')&&['protection','agent','quarantine','webfilter'].includes(detailTab))protectionControls.show(find(detailTab==='quarantine'?'[data-agent-quarantine]':detailTab==='webfilter'?'[data-agent-webfilter]':detailTab==='agent'?'[data-agent-engine]':'[data-agent-protection]'),{agent,endpoint:protections.get(agent.id),stale:stale||protectionStale},detailTab);else protectionControls.hide();
     }
     function syncJournal(){
       const agent=agents.find(item=>item.id===detailAgentId);
@@ -882,12 +882,12 @@ const agentsWorkspace = (() => {
       find('#agentDetailsTarget').textContent = agent.name;
       find('#agentDetailsTitle').textContent = agent.name;
       const tabs=[['overview','Vue d’ensemble','layout-dashboard'],['history','Historique','history'],['tools','Outils','wrench']];
-      if(edrAllowed&&!agent.local)tabs.splice(1,0,['protection','Protection et conformité','shield-check'],['quarantine','Quarantaine','lock'],['webfilter','Filtrage web','globe'],['journal','Journal','list']);else protectionControls.close();
+      if(edrAllowed&&!agent.local)tabs.splice(1,0,['protection','Protection et conformité','shield-check'],['agent','Agent','cpu'],['quarantine','Quarantaine','lock'],['webfilter','Filtrage web','globe'],['journal','Journal','list']);else protectionControls.close();
       const mergedProtection=edrAllowed&&!agent.local;
       if(!mergedProtection)tabs.splice(1,0,['compliance','Conformité','shield-check']);
       else if(detailTab==='compliance')detailTab='protection';
       if(edrAllowed&&!agent.local)tabs.splice(tabs.findIndex(([id])=>id==='history'),0,['software','Logiciels','package']);
-      const TAB_META={overview:['Poste','layout-dashboard'],compliance:['Sécurité','check-square'],vulns:['Sécurité','shield-alert'],protection:['Sécurité','shield-check'],quarantine:['Sécurité','lock'],webfilter:['Sécurité','globe'],timeline:['Activité','clock'],journal:['Activité','list'],history:['Activité','history'],software:['Inventaire','package'],tools:['Gestion','wrench'],details:['Gestion','sliders-horizontal']};
+      const TAB_META={overview:['Poste','layout-dashboard'],compliance:['Sécurité','check-square'],vulns:['Sécurité','shield-alert'],protection:['Sécurité','shield-check'],agent:['Sécurité','cpu'],quarantine:['Sécurité','lock'],webfilter:['Sécurité','globe'],timeline:['Activité','clock'],journal:['Activité','list'],history:['Activité','history'],software:['Inventaire','package'],tools:['Gestion','wrench'],details:['Gestion','sliders-horizontal']};
       const GROUP_ORDER=['Poste','Sécurité','Activité','Inventaire','Gestion'],TAB_ORDER=Object.keys(TAB_META);
       tabs.sort((a,b)=>GROUP_ORDER.indexOf(TAB_META[a[0]]?.[0])-GROUP_ORDER.indexOf(TAB_META[b[0]]?.[0])||TAB_ORDER.indexOf(a[0])-TAB_ORDER.indexOf(b[0]));
       for(const tab of tabs)if(TAB_META[tab[0]])tab[2]=TAB_META[tab[0]][1];
@@ -926,7 +926,7 @@ const agentsWorkspace = (() => {
               </section></div>`)}</section>
           ${edrAllowed&&!agent.local?'':''}
           ${edrAllowed&&!agent.local?'<section '+panel('software')+'><div class="agent-record-page-heading"><h3>Logiciels installés</h3></div><div data-agent-vulns></div><div data-agent-software></div></section>':''}
-          ${edrAllowed&&!agent.local?'<section '+panel('protection')+'><div class="agent-record-page-heading"><h3>Protection du poste</h3></div><div data-agent-protection></div></section><section '+panel('quarantine')+'><div class="agent-record-page-heading"><h3>Quarantaine</h3></div><div data-agent-quarantine></div></section><section '+panel('webfilter')+'><div class="agent-record-page-heading"><h3>Filtrage web</h3></div><div data-agent-webfilter></div></section><section '+panel('journal')+'><div class="agent-record-page-heading"><h3>Journal du poste</h3></div><div data-agent-timeline></div></section>':''}
+          ${edrAllowed&&!agent.local?'<section '+panel('protection')+'><div class="agent-record-page-heading"><h3>Protection du poste</h3></div><div data-agent-protection></div></section><section '+panel('agent')+'><div class="agent-record-page-heading"><h3>Agent WolfGuard</h3></div><div data-agent-engine></div></section><section '+panel('quarantine')+'><div class="agent-record-page-heading"><h3>Quarantaine</h3></div><div data-agent-quarantine></div></section><section '+panel('webfilter')+'><div class="agent-record-page-heading"><h3>Filtrage web</h3></div><div data-agent-webfilter></div></section><section '+panel('journal')+'><div class="agent-record-page-heading"><h3>Journal du poste</h3></div><div data-agent-timeline></div></section>':''}
           <section ${panel('history')}><div data-agent-history></div></section>
           <section ${panel('tools')} class="agent-record-tools">
             <div class="agent-record-page-heading"><h3>Outils et diagnostics</h3></div>
@@ -937,12 +937,12 @@ const agentsWorkspace = (() => {
         </div>
       </div>`;
       if (html !== detailHTML) {
-        const preserved=[find('[data-agent-protection]'),find('[data-agent-quarantine]'),find('[data-agent-history]'),find('[data-agent-software]'),find('[data-agent-vulns]'),find('[data-agent-timeline]')].filter(Boolean);
+        const preserved=[find('[data-agent-protection]'),find('[data-agent-engine]'),find('[data-agent-quarantine]'),find('[data-agent-history]'),find('[data-agent-software]'),find('[data-agent-vulns]'),find('[data-agent-timeline]')].filter(Boolean);
         const activeProtection=document.activeElement?.dataset.protectionField||document.activeElement?.dataset.protectionAction;
         const scrollTop=find('.agent-record-content')?.scrollTop||0;
         const focused = document.activeElement, action = focused?.dataset.detailAction, update = focused?.dataset.agentInstallUpdate, tab = focused?.dataset.recordTab, log = focused?.hasAttribute('data-record-journal'), revoke = focused?.dataset.recordRevoke, disclosure = focused?.tagName==='SUMMARY'&&focused.parentElement?.id;
         find('#agentDetailsBody').innerHTML = html; detailHTML = html;
-        for(const node of preserved){const selector=node.hasAttribute('data-agent-protection')?'[data-agent-protection]':node.hasAttribute('data-agent-quarantine')?'[data-agent-quarantine]':node.hasAttribute('data-agent-software')?'[data-agent-software]':node.hasAttribute('data-agent-vulns')?'[data-agent-vulns]':node.hasAttribute('data-agent-timeline')?'[data-agent-timeline]':'[data-agent-history]';find(selector)?.replaceWith(node);}
+        for(const node of preserved){const selector=node.hasAttribute('data-agent-protection')?'[data-agent-protection]':node.hasAttribute('data-agent-engine')?'[data-agent-engine]':node.hasAttribute('data-agent-quarantine')?'[data-agent-quarantine]':node.hasAttribute('data-agent-software')?'[data-agent-software]':node.hasAttribute('data-agent-vulns')?'[data-agent-vulns]':node.hasAttribute('data-agent-timeline')?'[data-agent-timeline]':'[data-agent-history]';find(selector)?.replaceWith(node);}
         if(activeProtection)find('[data-protection-field="'+CSS.escape(activeProtection)+'"],[data-protection-action="'+CSS.escape(activeProtection)+'"]')?.focus({preventScroll:true});
         find('.agent-record-content').scrollTop=scrollTop;
         if (action) (find('[data-detail-action="' + CSS.escape(action) + '"]:not(:disabled)') || find('#agentDetailsClose')).focus({preventScroll:true});
