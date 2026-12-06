@@ -13077,9 +13077,8 @@ const webScanHistory = (() => {
     unmount();if(!panel||!agentId)return;root=panel;const token=generation,key=state.vaultKey;
     const live=()=>token===generation&&panel.isConnected&&state.vaultKey===key&&!$('#app').classList.contains('hidden');
     const find=selector=>panel.querySelector(selector);
-    const lifetime=new AbortController();let exportController=null,previewURL='';
-    const dropPreview=()=>{if(previewURL)URL.revokeObjectURL(previewURL);previewURL='';};
-    dispose=()=>{lifetime.abort();exportController?.abort();dropPreview();};
+    const lifetime=new AbortController();let exportController=null;const previewURLs=[];
+    dispose=()=>{lifetime.abort();exportController?.abort();previewURLs.forEach(url=>URL.revokeObjectURL(url));};
     let items=[],kind=section||'all',query='',stateFilter='all',from='',to='',sort='recent',page=0,loading=false,complete=false,busy=false;const selected=new Set();
     panel.innerHTML=`<header class="settings-panel-head scan-history-heading"><div class="settings-heading">${settingsIcon('history')}<h3>Historique des scans</h3></div><span class="settings-status" id="wgHistoryCount">Chargement…</span></header>
       <p class="scan-history-intro">Retrouve les rapports PDF de ce poste. Les rapports et les journaux sont conservés 30 jours.</p>
@@ -13206,25 +13205,22 @@ const webScanHistory = (() => {
       if(data.id!==item.id||data.agentId!==agentId||(data.workspace||data.spec?.workspace)!==item.kind)throw new Error('Le rapport reçu ne correspond pas au scan demandé.');
       return webScanAgent.fromJob({...data,agentName:item.agentName,platform:item.platform});
     }
-    // The same PDF as the export, shown in place instead of downloaded.
+    // The same PDF as the export, opened in a new tab instead of downloaded.
     async function preview(item){
       if(busy||!live()||!item)return;
       if(window.WolfGuardAccess&&!WolfGuardAccess.can('scan.'+item.kind+'.export')){status('La lecture de ce rapport ne fait pas partie de vos droits.',true);return;}
-      busy=true;controls();status('Préparation de l’aperçu…');
+      // Opened during the click, before any wait, so the browser does not block it as a pop-up.
+      const tab=window.open('','_blank');
+      if(!tab){status('Le navigateur a bloqué le nouvel onglet : autorise les fenêtres pour ce site.',true);return;}
+      tab.opener=null;tab.document.title='Préparation du rapport…';
+      busy=true;controls();status('Préparation du rapport…');let shown=false;
       try{
         const report=await resolve(item,lifetime.signal);if(!live()||!report)return;
         const output=await webScanReport.file(item.kind,report);if(!live())return;
-        // Phones have no built-in PDF reader: say so rather than show an empty frame.
-        if(navigator.pdfViewerEnabled===false){status('Ce navigateur ne sait pas afficher un PDF ici : utilise « Exporter PDF ».',true);return;}
-        find('.scan-history-preview')?.remove();dropPreview();
-        previewURL=URL.createObjectURL(new Blob([output.content],{type:'application/pdf'}));
-        const dialog=document.createElement('dialog');dialog.className='scan-history-preview';dialog.setAttribute('aria-label','Aperçu du rapport');
-        dialog.innerHTML='<header><strong>'+esc(item.name)+'</strong><button type="button" class="settings-btn">'+settingsIcon('x')+'Fermer</button></header><iframe title="Rapport PDF" src="'+previewURL+'"></iframe>';
-        dialog.querySelector('button').onclick=()=>dialog.close();
-        dialog.onclose=()=>{dialog.remove();dropPreview();};
-        panel.append(dialog);dialog.showModal();status('');
+        const url=URL.createObjectURL(new Blob([output.content],{type:'application/pdf'}));previewURLs.push(url);
+        tab.location.replace(url);shown=true;status('Rapport ouvert dans un nouvel onglet.');
       }catch(error){if(live())status('Aperçu impossible : '+error.message,true);}
-      finally{busy=false;if(live())controls();}
+      finally{if(!shown)tab.close();busy=false;if(live())controls();}
     }
     async function exportRows(rows,bulk){
       if(window.WolfGuardAccess&&rows.some(item=>!WolfGuardAccess.can('scan.'+item.kind+'.export'))){status('L’export de ces rapports ne fait pas partie de vos droits.',true);return;}
