@@ -57,7 +57,7 @@ function evaluateCompliance(snapshot, now = Date.now(), context = {}) {
     if (value === 'unknown' || !posture) return add(id, group, label, weight, 'unknown', 'Non remonté par ce poste.', 'L’agent doit avoir des droits suffisants ou être mis à jour.');
     add(id, group, label, weight, value === good ? 'pass' : bad, value === good ? passText : failText, value === good ? '' : advice, fix);
   };
-  yes('diskEncryption', 'system', 'Chiffrement du disque', 3, 'diskEncryption', {good: 'yes', passText: 'Le disque système est chiffré.', failText: 'Le disque système n’est pas chiffré.', advice: 'Active BitLocker, FileVault ou LUKS.'});
+  yes('diskEncryption', 'system', 'Chiffrement du disque', 3, 'diskEncryption', {good: 'yes', passText: 'Le disque système est chiffré.', failText: 'Le disque système n’est pas chiffré.', advice: 'Active BitLocker, FileVault ou LUKS.', fix: {action: 'fix-bitlocker', label: 'Activer BitLocker', needs: 'remediation', warning: 'Le chiffrement démarre. La clé de récupération s’affiche une seule fois : note-la hors de ce PC.'}});
   yes('secureBoot', 'system', 'Démarrage sécurisé', 2, 'secureBoot', {good: 'yes', passText: 'Secure Boot est actif.', failText: 'Secure Boot est désactivé.', advice: 'Active Secure Boot dans le firmware.', bad: 'warn'});
   yes('tpm', 'system', 'Puce TPM', 1, 'tpm', {good: 'yes', passText: 'Une puce TPM est active.', failText: 'Aucune puce TPM active.', advice: 'Active le TPM dans le firmware.', bad: 'warn'});
   yes('autoUpdates', 'system', 'Mises à jour automatiques', 2, 'autoUpdates', {good: 'yes', passText: 'Les mises à jour automatiques sont actives.', failText: 'Les mises à jour automatiques sont désactivées.', advice: 'Réactive les mises à jour automatiques.', bad: 'warn'});

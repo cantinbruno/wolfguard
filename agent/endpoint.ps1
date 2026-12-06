@@ -1,4 +1,4 @@
-param([ValidateSet('collect','software','fix','enable-protection','harden','quick-scan','webfilter','dns')][string]$Operation='collect',[ValidateSet('','smb1','rdp','guest','autologon','asr-audit','asr-block','asr-off','firewall-off','firewall-on')][string]$Fix='',[switch]$Deep,[switch]$NoAsr,[switch]$NoFirewall)
+param([ValidateSet('collect','software','fix','enable-protection','harden','quick-scan','webfilter','dns')][string]$Operation='collect',[ValidateSet('','smb1','rdp','guest','autologon','asr-audit','asr-block','asr-off','firewall-off','firewall-on','bitlocker')][string]$Fix='',[switch]$Deep,[switch]$NoAsr,[switch]$NoFirewall)
 $ErrorActionPreference='Stop'
 [Console]::OutputEncoding=New-Object Text.UTF8Encoding($false)
 $identity=[Security.Principal.WindowsIdentity]::GetCurrent()
@@ -15,6 +15,15 @@ if($Operation -eq 'fix'){
       'autologon'{Set-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon' -Name AutoAdminLogon -Value '0';Remove-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon' -Name DefaultPassword -ErrorAction SilentlyContinue;$message='Ouverture de session automatique désactivée.'}
       'firewall-off'{Get-NetFirewallProfile|ForEach-Object{Set-NetFirewallProfile -Name $_.Name -Enabled False};$message='Pare-feu désactivé.'}
       'firewall-on'{Get-NetFirewallProfile|ForEach-Object{Set-NetFirewallProfile -Name $_.Name -Enabled True};$message='Pare-feu activé.'}
+      'bitlocker'{
+        # Resumes a suspended protection, else turns BitLocker on (TPM + recovery key). The key is returned once so the owner can store it off this PC.
+        $drive=$env:SystemDrive;$volume=Get-BitLockerVolume -MountPoint $drive
+        if([string]$volume.VolumeStatus -match 'FullyEncrypted|EncryptionInProgress'){Resume-BitLocker -MountPoint $drive|Out-Null}
+        else{Enable-BitLocker -MountPoint $drive -EncryptionMethod XtsAes256 -UsedSpaceOnly -TpmProtector -SkipHardwareTest|Out-Null}
+        $key=(Get-BitLockerVolume -MountPoint $drive).KeyProtector|Where-Object KeyProtectorType -eq 'RecoveryPassword'|Select-Object -First 1
+        if(-not $key){Add-BitLockerKeyProtector -MountPoint $drive -RecoveryPasswordProtector|Out-Null;$key=(Get-BitLockerVolume -MountPoint $drive).KeyProtector|Where-Object KeyProtectorType -eq 'RecoveryPassword'|Select-Object -First 1}
+        $message='BitLocker activé. Note cette clé de récupération hors de ce PC : '+$key.RecoveryPassword+'.'
+      }
       {$_ -in 'asr-audit','asr-block','asr-off'}{
         $status=Get-MpComputerStatus -ErrorAction Stop
         if(-not $status.AMServiceEnabled -or [string]$status.AMRunningMode -in @('Passive','SxS Passive Mode','EDR Block Mode','Not running')){throw 'DEFENDER_INACTIVE'}
