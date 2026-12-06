@@ -71,7 +71,6 @@ def run():
         owner.locator('[data-software-search]').fill('microsoft');expect(owner.locator('.agent-software-table [role=row]:not(.agent-software-head)')).to_have_count(1)
         expect(owner.locator('.agent-software-bar')).to_contain_text('1 sur 5')
         owner.screenshot(path=str(ROOT/'.cache/agent-software.png'),animations='disabled')
-        expect(owner.locator('.agent-updates')).to_contain_text('Mises à jour en attente')
         # Anti-ransomware rules are offered as a fix; unreachable agents are flagged from their last contact.
         expect(owner.locator('[data-check-id=asr]')).to_have_attribute('data-status','warn')
         owner.locator('[data-record-tab=protection]').click();expect(owner.locator('[data-check-id=asr] [data-asr-toggle=off]')).to_be_enabled()
@@ -79,7 +78,9 @@ def run():
         # Vulnerabilities: installed software matched against the (stubbed) CERT-FR bulletins.
         owner.locator('[data-record-tab=software]').click();owner.locator('[data-software-search]').fill('')
         expect(owner.locator('.agent-sw-risk')).to_contain_text('OpenSSH');expect(owner.locator('.agent-sw-risk')).to_contain_text('9.2p1');owner.locator('.agent-sw-risk summary').first.click()
-        expect(owner.locator('.agent-vuln-body')).to_contain_text('CVE-2024-6387');expect(owner.locator('.agent-vuln-body a')).to_have_attribute('href',__import__('re').compile('cert.cyber.gouv.fr'))
+        expect(owner.locator('#agentRecord-software .agent-vuln-body')).to_contain_text('CVE-2024-6387');expect(owner.locator('#agentRecord-software .agent-vuln-body a')).to_have_attribute('href',__import__('re').compile('cert.cyber.gouv.fr'))
+        owner.locator('[data-record-tab=updates]').click();expect(owner.locator('.agent-updates')).to_contain_text('Mises à jour en attente');expect(owner.locator('.agent-certfr')).to_contain_text('CVE-2024-6387',timeout=30000)
+        owner.screenshot(path=str(ROOT/'.cache/agent-updates.png'),animations='disabled')
         owner.locator('[data-record-tab=protection]').click();expect(owner.locator('[data-check-id=vulns]')).to_have_attribute('data-status','warn',timeout=15000)
         # Timeline: events, actions and filters in one list.
         owner.locator('[data-record-tab=journal]').click()

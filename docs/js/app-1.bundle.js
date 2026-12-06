@@ -14456,12 +14456,20 @@ const agentsWorkspace = (() => {
     // Vulnerabilities: installed software matched against the CERT-FR bulletins (computed on the server, cached).
     let vulnView={id:null,loading:false,error:'',data:null,at:0,cachedAt:0};
     const APPLICABILITY={'version-in-range':['Version concernée','bad'],'needs-verification':['À vérifier','warn']};
-    function paintVulns(){paintSoftware();}
+    function certfrHTML(){
+      const view=vulnView,data=view.id===detailAgentId?view.data:null,findings=data?.findings||[];
+      const body=view.error?'<p class="agent-software-empty" role="alert">'+esc(view.error)+'</p>'
+        :!data?.available?'<p class="agent-software-empty" role="status">'+(view.loading?'Analyse avec les avis du CERT-FR…':data?.reason==='no-software'?'Aucun inventaire reçu pour l’instant : l’analyse commence dès que l’agent l’a envoyé.':'Analyse pas encore disponible.')+'</p>'
+        :findings.length?findings.map(item=>'<div class="agent-sw-orphan"><strong>'+esc(item.product||'')+(item.version?' '+esc(item.version):'')+'</strong>'+advisoryHTML(item)+'</div>').join('')
+        :'<p class="agent-software-empty">Aucun avis ne correspond dans les bulletins examinés.</p>';
+      return '<section class="agent-compliance-group agent-certfr"><h4>Avis CERT-FR (ANSSI)<small>'+(data?.available?findings.length:'—')+'</small></h4>'+body+'</section><p class="agent-software-foot"><button type="button" class="agent-fix" data-vuln-refresh '+(view.loading?'disabled':'')+'>'+(view.loading?'Analyse…':'Relancer l’analyse')+'</button></p>';
+    }
+    function paintVulns(){const host=find('[data-agent-certfr]');if(host)host.innerHTML=certfrHTML();paintSoftware();}
     async function syncVulns(force=false){
       const agent=agents.find(row=>row.id===detailAgentId);
       if(!agent||agent.local||!can('edr.read',agent)||!workspaceModules.allows('edr'))return;
       if(vulnView.id!==agent.id)vulnView={id:agent.id,loading:false,error:'',data:null,at:0,cachedAt:0};
-      const onTab=detailTab==='software',inventory=softwareView.id===agent.id?softwareView.data?.collectedAt||0:0;
+      const onTab=['software','updates'].includes(detailTab),inventory=softwareView.id===agent.id?softwareView.data?.collectedAt||0:0;
       if(vulnView.loading)return;
       // Everywhere else only the cache is read (cheap), so the score can include vulnerabilities once an analysis exists.
       if(!onTab){if(Date.now()-vulnView.cachedAt<300000)return;}
@@ -14469,7 +14477,7 @@ const agentsWorkspace = (() => {
       vulnView.loading=true;if(onTab)paintVulns();const id=agent.id,before=JSON.stringify(vulnView.data?.findings?.length??null);
       try{const data=await WolfGuardCloud.agentRequest('edr/vulnerabilities?id='+encodeURIComponent(id)+(onTab?(force?'&refresh=1':''):'&cached=1'),undefined,{signal});if(vulnView.id===id){if(onTab||data.available)vulnView.data=data;vulnView.error='';}}
       catch(error){if(vulnView.id===id&&!signal.aborted&&onTab)vulnView.error='Analyse indisponible : '+error.message;}
-      finally{if(vulnView.id===id){vulnView.loading=false;if(onTab){vulnView.at=Date.now();vulnView.inventory=inventory;if(Number.isSafeInteger(vulnView.data?.nextOffset)&&!vulnView.error)setTimeout(()=>{if(live()&&detailTab==='software'&&vulnView.id===id)syncVulns();},1500);}else vulnView.cachedAt=Date.now();}if(live()){if(onTab)paintVulns();if(before!==JSON.stringify(vulnView.data?.findings?.length??null))renderDetails();}}
+      finally{if(vulnView.id===id){vulnView.loading=false;if(onTab){vulnView.at=Date.now();vulnView.inventory=inventory;if(Number.isSafeInteger(vulnView.data?.nextOffset)&&!vulnView.error)setTimeout(()=>{if(live()&&['software','updates'].includes(detailTab)&&vulnView.id===id)syncVulns();},1500);}else vulnView.cachedAt=Date.now();}if(live()){if(onTab)paintVulns();if(before!==JSON.stringify(vulnView.data?.findings?.length??null))renderDetails();}}
     }
     // Timeline: alerts, protection and conformity changes, actions asked of the agent, in one list.
     let timelineView={id:null,loading:false,error:'',events:[],commands:[],next:null,filter:'all',loaded:false,selected:new Set(),query:''},timelinePreset='';
@@ -14643,7 +14651,7 @@ const agentsWorkspace = (() => {
         +'<section class="agent-compliance-summary" data-grade="'+compliance.grade+'"><div class="agent-compliance-ring" style="--score:'+(compliance.score??0)+'%" role="img" aria-label="Score de conformité '+(compliance.score===null?'indisponible':compliance.score+' sur 100')+'"><strong>'+(compliance.score===null?'—':compliance.score)+'</strong><small>/ 100</small></div><div class="agent-compliance-verdict"><strong>'+GRADE_LABEL[compliance.grade]+'</strong><p>'+(compliance.score===null?'Le poste n’a remonté aucune information exploitable pour le moment.':compliance.checked+' contrôle'+(compliance.checked>1?'s':'')+' évalué'+(compliance.checked>1?'s':'')+' sur '+compliance.total+(compliance.counts.unknown?' · '+compliance.counts.unknown+' non confirmé'+(compliance.counts.unknown>1?'s':'')+' par l’agent':'')+'.')+'</p><div class="agent-compliance-counts"><span data-status="pass">'+compliance.counts.pass+' conforme'+(compliance.counts.pass>1?'s':'')+'</span><span data-status="warn">'+compliance.counts.warn+' à surveiller</span><span data-status="fail">'+compliance.counts.fail+' non conforme'+(compliance.counts.fail>1?'s':'')+'</span></div></div>'+'</section>'
         +extra+'<div class="agent-compliance-groups">'+groupsHTML+'</div>';
     }
-    // The system and its updates, above the installed software; the fix buttons stay in the protection tab.
+    // The system and its updates, with the CERT-FR advisories below; the fix buttons stay in the protection tab.
     function updatesHTML(agent,snapshot,compliance){
       const inventory=snapshot?.inventory,pending=snapshot?.posture?.pendingUpdates;
       const row=(status,label,detail)=>'<div class="agent-compliance-check" data-status="'+status+'"><span class="agent-compliance-mark" aria-hidden="true">'+CHECK_ICON[status]+'</span><div><strong>'+esc(label)+'</strong><small>'+esc(detail)+'</small></div></div>';
@@ -14725,8 +14733,8 @@ const agentsWorkspace = (() => {
       const removal=!agent.local&&can('agents.revoke',agent)?'<section class="agent-record-removal"><div><h3>Retirer ce poste</h3><p>Révoquer son accès arrête ses scans et ses partages en cours. Une nouvelle association sera nécessaire pour le reconnecter.</p></div><div class="agent-record-removal-actions"><button type="button" class="settings-btn" data-record-uninstall="'+esc(agent.id)+'">Désinstaller l’agent</button><button type="button" data-record-revoke="'+esc(agent.id)+'" '+(busy||stale||revoking?'disabled':'')+'>'+esc(revoking?'Révocation…':'Révoquer l’accès')+'</button></div>'+(revokeError?.id===agent.id?'<p class="access-error" role="alert">'+esc(revokeError.message)+'</p>':'')+'</section>':'';
       if(!mergedProtection)tabs.splice(1,0,['compliance','Conformité','shield-check']);
       else if(detailTab==='compliance')detailTab='protection';
-      if(edrAllowed&&!agent.local)tabs.splice(tabs.findIndex(([id])=>id==='history'),0,['software','Logiciels','package']);
-      const TAB_META={overview:['Poste','layout-dashboard'],compliance:['Sécurité','check-square'],vulns:['Sécurité','shield-alert'],protection:['Sécurité','shield-check'],agent:['Sécurité','activity'],quarantine:['Sécurité','lock'],webfilter:['Sécurité','globe'],timeline:['Activité','clock'],journal:['Activité','list'],history:['Activité','history'],software:['Inventaire','package'],tools:['Gestion','wrench'],details:['Gestion','sliders-horizontal']};
+      if(edrAllowed&&!agent.local)tabs.splice(tabs.findIndex(([id])=>id==='history'),0,['software','Logiciels','package'],['updates','Mises à jour','refresh-cw']);
+      const TAB_META={overview:['Poste','layout-dashboard'],compliance:['Sécurité','check-square'],vulns:['Sécurité','shield-alert'],protection:['Sécurité','shield-check'],agent:['Sécurité','activity'],quarantine:['Sécurité','lock'],webfilter:['Sécurité','globe'],timeline:['Activité','clock'],journal:['Activité','list'],history:['Activité','history'],software:['Inventaire','package'],updates:['Inventaire','refresh-cw'],tools:['Gestion','wrench'],details:['Gestion','sliders-horizontal']};
       const GROUP_ORDER=['Poste','Sécurité','Activité','Inventaire','Gestion'],TAB_ORDER=Object.keys(TAB_META);
       tabs.sort((a,b)=>GROUP_ORDER.indexOf(TAB_META[a[0]]?.[0])-GROUP_ORDER.indexOf(TAB_META[b[0]]?.[0])||TAB_ORDER.indexOf(a[0])-TAB_ORDER.indexOf(b[0]));
       for(const tab of tabs)if(TAB_META[tab[0]])tab[2]=TAB_META[tab[0]][1];
@@ -14753,7 +14761,7 @@ const agentsWorkspace = (() => {
                 <div data-metric="threats" data-alert="${snapshot?.activeThreats>0}" data-known="${Number.isSafeInteger(snapshot?.activeThreats)&&snapshot.activeThreats>=0}"><strong>${metric(snapshot?.activeThreats)}</strong><span>${settingsIcon('shield-alert')}Menaces actives</span></div>
               </div></div></div>`)}</section>
           ${edrAllowed&&!agent.local?'':''}
-          ${edrAllowed&&!agent.local?'<section '+panel('software')+'><div class="agent-record-page-heading"><h3>Logiciels et mises à jour</h3></div>'+updatesHTML(agent,snapshot,compliance)+'<div data-agent-software></div></section>':''}
+          ${edrAllowed&&!agent.local?'<section '+panel('software')+'><div class="agent-record-page-heading"><h3>Logiciels installés</h3></div><div data-agent-software></div></section><section '+panel('updates')+'><div class="agent-record-page-heading"><h3>Mises à jour</h3></div>'+updatesHTML(agent,snapshot,compliance)+'<div data-agent-certfr></div></section>':''}
           ${edrAllowed&&!agent.local?'<section '+panel('agent')+'><div class="agent-record-page-heading"><h3>Agent WolfGuard</h3></div><div data-agent-engine></div>'+removal+'</section><section '+panel('quarantine')+'><div class="agent-record-page-heading"><h3>Quarantaine</h3></div><div data-agent-quarantine></div></section><section '+panel('webfilter')+'><div class="agent-record-page-heading"><h3>Filtrage web</h3></div><div data-agent-webfilter></div></section><section '+panel('journal')+'><div class="agent-record-page-heading"><h3>Journal du poste</h3></div><div data-agent-timeline></div></section>':''}
           <section ${panel('history')}><div data-agent-history></div></section>
           <section ${panel('tools')} class="agent-record-tools">
@@ -14765,12 +14773,12 @@ const agentsWorkspace = (() => {
         </div>
       </div>`;
       if (html !== detailHTML) {
-        const preserved=[find('[data-agent-protection]'),find('[data-agent-engine]'),find('[data-agent-quarantine]'),find('[data-agent-history]'),find('[data-agent-software]'),find('[data-agent-timeline]')].filter(Boolean);
+        const preserved=[find('[data-agent-protection]'),find('[data-agent-engine]'),find('[data-agent-quarantine]'),find('[data-agent-history]'),find('[data-agent-software]'),find('[data-agent-certfr]'),find('[data-agent-timeline]')].filter(Boolean);
         const activeProtection=document.activeElement?.dataset.protectionField||document.activeElement?.dataset.protectionAction;
         const scrollTop=find('.agent-record-content')?.scrollTop||0;
         const focused = document.activeElement, action = focused?.dataset.detailAction, update = focused?.dataset.agentInstallUpdate, tab = focused?.dataset.recordTab, log = focused?.hasAttribute('data-record-journal'), revoke = focused?.dataset.recordRevoke, disclosure = focused?.tagName==='SUMMARY'&&focused.parentElement?.id;
         find('#agentDetailsBody').innerHTML = html; detailHTML = html;
-        for(const node of preserved){const selector=node.hasAttribute('data-agent-protection')?'[data-agent-protection]':node.hasAttribute('data-agent-engine')?'[data-agent-engine]':node.hasAttribute('data-agent-quarantine')?'[data-agent-quarantine]':node.hasAttribute('data-agent-software')?'[data-agent-software]':node.hasAttribute('data-agent-timeline')?'[data-agent-timeline]':'[data-agent-history]';find(selector)?.replaceWith(node);}
+        for(const node of preserved){const selector=node.hasAttribute('data-agent-protection')?'[data-agent-protection]':node.hasAttribute('data-agent-engine')?'[data-agent-engine]':node.hasAttribute('data-agent-quarantine')?'[data-agent-quarantine]':node.hasAttribute('data-agent-software')?'[data-agent-software]':node.hasAttribute('data-agent-certfr')?'[data-agent-certfr]':node.hasAttribute('data-agent-timeline')?'[data-agent-timeline]':'[data-agent-history]';find(selector)?.replaceWith(node);}
         if(activeProtection)find('[data-protection-field="'+CSS.escape(activeProtection)+'"],[data-protection-action="'+CSS.escape(activeProtection)+'"]')?.focus({preventScroll:true});
         find('.agent-record-content').scrollTop=scrollTop;
         if (action) (find('[data-detail-action="' + CSS.escape(action) + '"]:not(:disabled)') || find('#agentDetailsClose')).focus({preventScroll:true});

@@ -79,3 +79,4 @@
 #agentRecord-protection [data-agent-protection]{border-top:1px solid color-mix(in srgb,var(--agents-line,#2c4056) 60%,transparent)}
 #agentRecord-protection [data-agent-protection]:empty{display:none}
 .agent-updates{margin-bottom:14px}
+.agent-certfr .agent-sw-orphan,.agent-certfr .agent-software-empty{padding:12px 14px}
