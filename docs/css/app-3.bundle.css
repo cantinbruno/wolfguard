@@ -19844,13 +19844,21 @@ html:has(.agents-tool-panel[open]) {overflow: hidden}
 .agent-webfilter-row div{display:grid;gap:3px}
 .agent-webfilter-row span{font-size:.8125rem;color:var(--ui-muted)}
 .agent-webfilter-blocked{display:grid;gap:8px;margin:0;padding:0;list-style:none;max-height:320px;overflow:auto}
-.agent-webfilter-common h4{margin:0}
-.agent-webfilter-common{display:grid;gap:10px;margin-top:14px}
-.agent-webfilter-lists{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
-.agent-webfilter-lists label{display:grid;gap:6px;font-size:.8125rem;font-weight:600}
-.agent-webfilter-lists textarea{box-sizing:border-box;width:100%;padding:9px 11px;border:1px solid var(--ui-border);border-radius:8px;background:var(--ui-page);color:var(--ui-text);font:inherit;font-weight:400;resize:vertical}
-.agent-webfilter-common>.settings-btn{justify-self:start}
-.agent-webfilter-common .agent-record-caption{padding:0}
+.agent-webfilter-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px;align-items:stretch}
+.agent-webfilter-card{display:flex;flex-direction:column;gap:12px;min-width:0;padding:18px;border:1px solid var(--ui-border);border-radius:12px;background:var(--ui-sidebar)}
+.agent-webfilter-card h4,.agent-webfilter-card h3,.agent-webfilter-card p{margin:0}
+.agent-webfilter-card .agent-record-notice{padding:10px 12px}
+.agent-webfilter-state{display:flex;gap:12px;align-items:center}
+.agent-webfilter-state>span{display:grid;place-items:center;width:44px;height:44px;border-radius:10px;color:var(--ui-muted);border:1px solid var(--ui-border)}
+.agent-webfilter-state[data-state=ready]>span{color:#3ecf8e;border-color:#3ecf8e}
+.agent-webfilter-state[data-state=warning]>span{color:#f2c14e;border-color:#f2c14e}
+.agent-webfilter-state p,.agent-webfilter-hint{font-size:.8125rem;color:var(--ui-muted)}
+.agent-webfilter-tabs{display:flex;gap:4px;border-bottom:1px solid var(--ui-border)}
+.agent-webfilter-tabs button{padding:8px 12px;border:0;border-bottom:2px solid transparent;background:none;color:var(--ui-muted);font:inherit;cursor:pointer}
+.agent-webfilter-tabs button[aria-pressed=true]{color:var(--ui-text);border-bottom-color:var(--ui-accent)}
+.agent-webfilter-common textarea{box-sizing:border-box;width:100%;flex:1;padding:10px 12px;border:1px solid var(--ui-border);border-radius:8px;background:var(--ui-page);color:var(--ui-text);font:inherit;resize:vertical}
+.agent-webfilter-common textarea[hidden]{display:none}
+.agent-webfilter-common>.settings-btn{align-self:flex-end}
 
 /* css/users-management.css */
 /* One account workspace: directory, identity and permissions. */
