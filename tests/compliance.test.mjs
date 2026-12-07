@@ -16,10 +16,12 @@ test('a healthy machine scores 100 and unknown checks stay out of the score', ()
   const result = evaluate(healthy, now);
   assert.equal(result.score, 100);
   assert.equal(result.grade, 'good');
-  assert.equal(result.checks.find(c => c.id === 'sshRoot').status, 'unknown');
+  assert.equal(result.checks.find(c => c.id === 'sshRoot'), undefined, 'Linux-only check');
+  assert.equal(evaluate({...healthy, platform: 'linux'}, now).checks.find(c => c.id === 'sshRoot').status, 'unknown');
+  assert.equal(evaluate({...healthy, platform: 'darwin'}, now).checks.find(c => c.id === 'uac'), undefined, 'Windows-only check');
   assert.equal(result.checks.find(c => c.id === 'vulns').status, 'unknown', 'no analysis yet');
-  assert.equal(result.counts.unknown, 2);
-  assert.equal(result.checked, result.total - 2);
+  assert.equal(result.counts.unknown, 1);
+  assert.equal(result.checked, result.total - 1);
 });
 
 test('failures and warnings lower the score with their weight and give advice', () => {

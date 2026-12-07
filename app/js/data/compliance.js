@@ -8,6 +8,9 @@ const COMPLIANCE_GROUPS = [
   ['access', 'Accès et comptes']
 ];
 
+// Systems where the agent can read each setting; elsewhere the check does not apply and is not shown.
+const POSTURE_PLATFORMS = {secureBoot: ['win32', 'linux'], tpm: ['win32', 'linux'], pendingReboot: ['win32', 'linux'], autoLogon: ['win32', 'darwin'], guestEnabled: ['win32', 'darwin'], uacEnabled: ['win32'], rdpEnabled: ['win32'], smb1Enabled: ['win32'], sshRootLogin: ['linux']};
+
 // context: {lastSeen} (ms) for the agent contact check, {vulnerabilities} (CERT-FR analysis of the installed software).
 function evaluateCompliance(snapshot, now = Date.now(), context = {}) {
   const known = !!snapshot;
@@ -53,6 +56,7 @@ function evaluateCompliance(snapshot, now = Date.now(), context = {}) {
   }
 
   const yes = (id, group, label, weight, field, {good, passText, failText, advice, bad = 'fail', fix = null}) => {
+    if (snapshot?.platform && POSTURE_PLATFORMS[field] && !POSTURE_PLATFORMS[field].includes(snapshot.platform)) return;
     const value = posture?.[field];
     if (value === 'unknown' || !posture) return add(id, group, label, weight, 'unknown', 'Non remonté par ce poste.', 'L’agent doit avoir des droits suffisants ou être mis à jour.');
     add(id, group, label, weight, value === good ? 'pass' : bad, value === good ? passText : failText, value === good ? '' : advice, fix);
