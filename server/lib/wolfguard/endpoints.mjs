@@ -6,6 +6,7 @@ import {
   endpointSnapshot,
   endpointInventory,
   softwareInventory,
+  recoveryKeys,
   endpointPolicy,
   endpointHealth,
   independentWindowsProtection,
@@ -25,6 +26,7 @@ import { antivirusCommand } from './antivirus-spec.mjs';
 import { retainRecentLogs, LOG_RETENTION_MS } from './retention.mjs';
 import { consultCERTFR } from './certfr.mjs';
 import { requestIP } from './access.mjs';
+import { logEvent } from './journal.mjs';
 
 const idOK = value => typeof value === 'string' && /^[a-f0-9]{32}$/.test(value);
 export const canReadEndpoints = (user, now) =>
@@ -190,6 +192,22 @@ export async function handleEndpointAPI(request, env, now, h) {
         )
         .run();
       return json({ accepted: !!written.meta?.changes });
+    }
+    if (path === '/api/agent/edr/recovery') {
+      const sent = recoveryKeys(await body(8000));
+      if (!sent.length) fail(400, 'Clé de récupération invalide.');
+      const row = await env.DB.prepare('SELECT keys_cipher FROM endpoint_recovery_keys WHERE agent_id=?').bind(agent.id).first();
+      const stored = row ? await open(row.keys_cipher, agent.id + ':endpoint-recovery') : [];
+      // Older keys are kept: a disk image or another volume may still need them.
+      const kept = [...sent, ...stored.filter(old => !sent.some(item => item.id === old.id))].slice(0, 20);
+      if (JSON.stringify(kept) === JSON.stringify(stored)) return json({ accepted: false });
+      await env.DB.prepare(
+        `INSERT INTO endpoint_recovery_keys(agent_id,received_at,keys_cipher) VALUES(?,?,?)
+        ON CONFLICT(agent_id) DO UPDATE SET received_at=excluded.received_at,keys_cipher=excluded.keys_cipher`
+      )
+        .bind(agent.id, now, await seal(kept, agent.id + ':endpoint-recovery'))
+        .run();
+      return json({ accepted: true });
     }
     // Inventory sent by the user's agent while the administrator component reports the protection: it is merged into
     // the stored snapshot without touching what the other component reported.
@@ -403,6 +421,15 @@ export async function handleEndpointAPI(request, env, now, h) {
       receivedAt: row.received_at,
       ...(await open(row.software_cipher, agent.id + ':endpoint-software'))
     });
+  }
+  if (path === '/api/edr/recovery' && request.method === 'GET') {
+    const agent = await permit(url.searchParams.get('id'), 'edr.manage');
+    requirePermission(user, 'edr.manage', fail, now);
+    const row = await env.DB.prepare('SELECT * FROM endpoint_recovery_keys WHERE agent_id=?').bind(agent.id).first();
+    if (!row) return json({ keys: [] });
+    const { name } = await open(agent.name_cipher, agent.id + ':name');
+    await logEvent(env, now, { level: 'warning', kind: 'recovery-key', details: { poste: name, user: user.email || user.id } });
+    return json({ receivedAt: row.received_at, keys: await open(row.keys_cipher, agent.id + ':endpoint-recovery') });
   }
   if (path === '/api/edr/vulnerabilities' && request.method === 'GET') {
     // Installed software matched against the CERT-FR bulletins already used for network scans. The result is cached

@@ -14,6 +14,7 @@ const KINDS = new Set([
   'share-opened',
   'website',
   'access-refused',
+  'recovery-key',
   'error'
 ]);
 const hex = bytes => [...bytes].map(n => n.toString(16).padStart(2, '0')).join('');

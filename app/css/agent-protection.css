@@ -93,6 +93,11 @@
 .agent-adv-row summary code{display:block;font-size:.75rem;color:var(--ui-muted,#8793a8)}
 .agent-adv-row a{text-decoration:none}
 .agent-adv-row .agent-vuln-itemhead{display:none}
+.agent-recovery-panel{margin-top:14px}
+.agent-recovery-panel .agent-adv-row{align-items:center}
+.agent-recovery-panel .agent-adv-row div{flex:1;min-width:220px;overflow-wrap:anywhere}
+.agent-recovery-panel code{display:block;font-size:.95rem;user-select:all}
+.agent-recovery-panel small{color:var(--ui-muted,#8793a8)}
 .agent-certfr .agent-software-empty{padding:12px 18px;border-top:1px solid var(--agents-line,#2c4056)}
 
 /* A squared grid filling the tab: three equal tiles, then rules and blocks side by side down to the bottom. */

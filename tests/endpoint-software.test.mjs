@@ -89,6 +89,25 @@ test('an agent sends its software list; managers read it on demand, once changed
   } finally { await s.close?.(); }
 });
 
+test('BitLocker recovery keys are kept encrypted, older ones too, and read only by a signed-in manager', async () => {
+  const s = await setup();
+  try {
+    await s.initialize();
+    const owner = await s.login('owner@example.test', '09876543');
+    const ticket = await (await s.api('agents/pair', {}, owner.token)).json();
+    const agent = await (await s.api('agent/enroll', {code: ticket.code, name: 'Poste chiffré', platform: 'win32'})).json();
+    const send = keys => s.api('agent/edr/recovery', {keys}, null, {Authorization: 'Agent ' + agent.token});
+    const key = n => ({drive: 'C:', id: '{0000000' + n + '-1111-2222-3333-444444444444}', key: Array(8).fill(String(n).repeat(6)).join('-')});
+    assert.equal((await send([{drive: 'C:', id: 'x', key: 'pas une clé'}])).status, 400);
+    assert.equal((await (await send([key(1)])).json()).accepted, true);
+    assert.equal((await (await send([key(1)])).json()).accepted, false, 'unchanged keys are not rewritten');
+    await send([key(2)]);
+    const read = await (await s.api('edr/recovery?id=' + agent.id, undefined, owner.token)).json();
+    assert.deepEqual(read.keys.map(row => row.key), [key(2).key, key(1).key]);
+    assert.equal((await s.api('edr/recovery?id=' + agent.id, undefined, null)).status, 401);
+  } finally { await s.close?.(); }
+});
+
 test('a fix is only queued for an agent that announced remediation, and only from the fixed list', async () => {
   const s = await setup();
   try {
