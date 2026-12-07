@@ -4,6 +4,8 @@ $ErrorActionPreference='Stop'
 $identity=[Security.Principal.WindowsIdentity]::GetCurrent()
 $admin=(New-Object Security.Principal.WindowsPrincipal($identity)).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 $asrRules=@('D4F940AB-401B-4EFC-AADC-AD5F3C50688A','5BEB7EFE-FD9A-4556-801D-275E5FFC04CC','9E6C4E1F-7D60-472F-BA1A-A39EF669E4B2','75668C1F-73B5-4CF0-BB93-3ECF5CB7CC84','92E97FA1-2EDF-4476-BDD6-9DD0B4DDDC7B','BE9BA2D9-53EA-4CDC-84E5-9B1EEEE46550','D3E037E1-3EB8-44C8-A917-57927947596D')
+# The guest account name is translated (Invité on French Windows); its SID always ends in -501.
+function Get-Guest{Get-LocalUser -ErrorAction Stop|Where-Object{$_.SID.Value -like 'S-1-5-21-*-501'}}
 if($Operation -eq 'fix'){
   # Fixed remediations, one branch per allowed name. Needs administrator rights; changes nothing otherwise.
   try{
@@ -11,7 +13,7 @@ if($Operation -eq 'fix'){
     switch($Fix){
       'smb1'{Set-SmbServerConfiguration -EnableSMB1Protocol $false -Force -Confirm:$false;$message='SMBv1 désactivé.'}
       'rdp'{Set-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server' -Name fDenyTSConnections -Value 1;Disable-NetFirewallRule -DisplayGroup 'Remote Desktop','Bureau à distance' -ErrorAction SilentlyContinue;$message='Bureau à distance désactivé.'}
-      'guest'{Disable-LocalUser -Name Guest -ErrorAction Stop;$message='Compte invité désactivé.'}
+      'guest'{Get-Guest|Disable-LocalUser -ErrorAction Stop;$message='Compte invité désactivé.'}
       'autologon'{Set-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon' -Name AutoAdminLogon -Value '0';Remove-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon' -Name DefaultPassword -ErrorAction SilentlyContinue;$message='Ouverture de session automatique désactivée.'}
       'firewall-off'{Get-NetFirewallProfile|ForEach-Object{Set-NetFirewallProfile -Name $_.Name -Enabled False};$message='Pare-feu désactivé.'}
       'firewall-on'{Get-NetFirewallProfile|ForEach-Object{Set-NetFirewallProfile -Name $_.Name -Enabled True};$message='Pare-feu activé.'}
@@ -51,7 +53,7 @@ if($Operation -eq 'harden'){
       if(-not $NoAsr){Add-Step 'Règles anti-ransomware' {Add-MpPreference -AttackSurfaceReductionRules_Ids $asrRules -AttackSurfaceReductionRules_Actions @($asrRules|ForEach-Object{'Enabled'}) -ErrorAction Stop;'en blocage'}}
     }else{[void]$steps.Add(@{name='Microsoft Defender';ok=$true;detail='inactif : un autre antivirus est en service'})}
     Add-Step 'SMBv1' {Set-SmbServerConfiguration -EnableSMB1Protocol $false -Force -Confirm:$false;'désactivé'}
-    Add-Step 'Compte invité' {$guest=Get-LocalUser -Name Guest -ErrorAction SilentlyContinue;if($guest -and $guest.Enabled){Disable-LocalUser -Name Guest};'désactivé'}
+    Add-Step 'Compte invité' {Get-Guest|Where-Object Enabled|Disable-LocalUser -ErrorAction Stop;'désactivé'}
     Add-Step 'Session automatique' {Set-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon' -Name AutoAdminLogon -Value '0';Remove-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon' -Name DefaultPassword -ErrorAction SilentlyContinue;'désactivée'}
     Add-Step 'SmartScreen' {Set-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer' -Name SmartScreenEnabled -Value 'Warn';'activé'}
     Add-Step 'Contrôle de compte (UAC)' {$key='HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System';if((Get-ItemProperty -Path $key).EnableLUA -ne 1){Set-ItemProperty -Path $key -Name EnableLUA -Value 1;'activé (redémarrage requis)'}else{'déjà actif'}}
@@ -172,7 +174,7 @@ try{$auto=(Get-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUp
 if($Deep){try{$posture.secureBoot=if(Confirm-SecureBootUEFI -ErrorAction Stop){'yes'}else{'no'}}catch{}}
 if($Deep){try{$tpm=Get-CimInstance -Namespace 'root\cimv2\security\microsofttpm' -ClassName Win32_Tpm -ErrorAction Stop|Select-Object -First 1;if($tpm){$posture.tpm=if($tpm.IsEnabled_InitialValue -and $tpm.IsActivated_InitialValue){'yes'}else{'no'}}}catch{}}
 if($Deep){try{$volume=Get-BitLockerVolume -MountPoint $env:SystemDrive -ErrorAction Stop;$posture.diskEncryption=if([string]$volume.ProtectionStatus -in @('On','1')){'yes'}else{'no'}}catch{}}
-if($Deep){try{$guest=Get-LocalUser -Name Guest -ErrorAction Stop;$posture.guestEnabled=if($guest.Enabled){'yes'}else{'no'}}catch{}}
+if($Deep){try{$guest=Get-Guest;if($guest){$posture.guestEnabled=if($guest.Enabled){'yes'}else{'no'}}}catch{}}
 if($Deep){try{$posture.smb1Enabled=if((Get-SmbServerConfiguration -ErrorAction Stop).EnableSMB1Protocol){'yes'}else{'no'}}catch{}}
 try{$posture.listeningPorts=@(Get-NetTCPConnection -State Listen -ErrorAction Stop).Count}catch{}
 if($Deep){try{$posture.localAdmins=@(Get-LocalGroupMember -SID 'S-1-5-32-544' -ErrorAction Stop).Count}catch{}}
