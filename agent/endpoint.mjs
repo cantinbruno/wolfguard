@@ -16,7 +16,7 @@ import {collectAgentLogs} from './recent-log.mjs';
 import {AGENT_VERSION} from './version.mjs';
 
 // Slow Windows checks (BitLocker, TPM, updates, SMB) run about once an hour; their last values are reused between runs.
-const DEEP_FIELDS=['diskEncryption','secureBoot','tpm','smb1Enabled','guestEnabled','lastUpdateAt','localAdmins'];
+const DEEP_FIELDS=['diskEncryption','secureBoot','tpm','smb1Enabled','guestEnabled','lastUpdateAt','pendingUpdates','localAdmins'];
 const deepState={at:0,values:{},hardware:null};
 export function resetDeepPosture(){deepState.at=0;deepState.values={};deepState.hardware=null;}
 async function windowsReport(run,signal){
