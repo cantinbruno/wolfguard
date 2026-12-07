@@ -66,7 +66,8 @@ def run():
             page.set_viewport_size({'width':1440,'height':1000})
             page.locator('#wgRemoteConnect').click();expect(page.locator('#wgRemoteSession')).to_be_visible()
             assert started==[{'agentId':agent['id']}];expect(page.locator('#wgRemoteCanvas')).to_be_hidden();assert inputs==[]
-            expect(page.locator('#wgRemoteWaiting')).to_contain_text('Connexion au poste')
+            expect(page.locator('#wgRemoteWaiting')).to_contain_text('En attente du poste')
+            page.screenshot(path='.cache/remote-waiting.png',animations='disabled')
             control['status']='preparing';expect(page.locator('#wgRemoteSessionState')).to_contain_text('accord',timeout=10000)
             expect(page.locator('#wgRemoteCanvas')).to_be_hidden();control['status']='active'
             expect(page.locator('#wgRemoteCanvas')).to_be_visible(timeout=10000)
