@@ -627,9 +627,11 @@ const agentsWorkspace = (() => {
       const view=vulnView,data=view.id===detailAgentId?view.data:null,findings=(data?.findings||[]).filter(item=>item.source===SYSTEM_SOURCE);
       const body=view.error?'<p class="agent-software-empty" role="alert">'+esc(view.error)+'</p>'
         :!data?.available?'<p class="agent-software-empty" role="status">'+(view.loading?'Analyse avec les avis du CERT-FR…':data?.reason==='no-software'?'Aucun inventaire reçu pour l’instant : l’analyse commence dès que l’agent l’a envoyé.':'Analyse pas encore disponible.')+'</p>'
-        :findings.length?'<div class="agent-software-table" role="table"><div class="agent-software-head" role="row"><span>Système</span><span>Version</span><span>Éditeur</span><span>Sécurité</span></div>'+Object.values(findings.reduce((groups,item)=>{const key=(item.product||'')+'|'+(item.version||'');(groups[key]=groups[key]||[]).push(item);return groups;},{})).map(list=>{const bad=list.some(item=>item.applicability==='version-in-range'),first=list[0];return '<details class="agent-sw-risk" data-risk="'+(bad?'bad':'warn')+'"><summary role="row" class="agent-sw-line"><span>'+esc(first.product||'Système')+'</span><span><code>'+esc(first.version||'—')+'</code></span><span>'+esc(first.publisher||(/windows/i.test(first.product||'')?'Microsoft':'—'))+'</span><span class="agent-sw-security">'+(bad?'<span class="agent-activity-badge" data-tone="bad">'+list.filter(item=>item.applicability==='version-in-range').length+' avis · version concernée</span>':'<span class="agent-activity-badge" data-tone="info">'+list.length+' à vérifier</span>')+'</span></summary>'+list.map(advisoryHTML).join('')+'</details>';}).join('')+'</div>'
+        :findings.length?[...findings].sort((a,b)=>(b.applicability==='version-in-range')-(a.applicability==='version-in-range')).map(item=>{const [label,tone]=APPLICABILITY[item.applicability]||APPLICABILITY['needs-verification'];return '<div class="agent-adv-row"><span class="agent-sys-pill" data-tone="'+tone+'">'+label+'</span><details><summary><strong>'+esc(item.title)+'</strong><code>'+esc(item.reference)+'</code></summary>'+advisoryHTML(item)+'</details><a class="agent-fix" href="'+esc(item.url)+'" target="_blank" rel="noopener noreferrer">Lire l’avis ↗</a></div>';}).join('')
         :'<p class="agent-software-empty">Aucun avis sur le système dans les bulletins examinés. Cela ne prouve pas qu’il est sans faille.</p>';
-      return '<section class="agent-compliance-group agent-certfr"><h4>Avis CERT-FR sur ce système<small>'+(data?.available?findings.length:'—')+'</small></h4>'+body+'</section><p class="agent-software-foot"><button type="button" class="agent-fix" data-vuln-refresh '+(view.loading?'disabled':'')+'>'+(view.loading?'Analyse…':'Relancer l’analyse')+'</button></p>';
+      const bad=findings.filter(item=>item.applicability==='version-in-range').length;
+      const count=!data?.available?'':'<span class="agent-sys-pill" data-tone="'+(bad?'bad':findings.length?'warn':'ok')+'">'+(bad?bad+' · version concernée':findings.length?findings.length+' à vérifier':'Aucun avis')+'</span>';
+      return '<section class="agent-sys-panel agent-certfr"><header><h4>Avis CERT-FR sur ce système</h4>'+count+'<button type="button" class="agent-fix" data-vuln-refresh '+(view.loading?'disabled':'')+'>'+(view.loading?'Analyse…':'Relancer l’analyse')+'</button></header>'+body+'</section>';
     }
     function paintVulns(){const host=find('[data-agent-certfr]');if(host)host.innerHTML=certfrHTML();paintSoftware();}
     async function syncVulns(force=false){
@@ -820,12 +822,21 @@ const agentsWorkspace = (() => {
     }
     // The system and its updates, with the CERT-FR advisories below; the fix buttons stay in the protection tab.
     function updatesHTML(agent,snapshot,compliance){
-      const inventory=snapshot?.inventory,pending=snapshot?.posture?.pendingUpdates;
-      const row=(status,label,detail)=>'<div class="agent-compliance-check" data-status="'+status+'"><span class="agent-compliance-mark" aria-hidden="true">'+CHECK_ICON[status]+'</span><div><strong>'+esc(label)+'</strong><small>'+esc(detail)+'</small></div></div>';
-      const system=[inventory?.os||workspaceAgents.platformName(agent.platform),inventory?.osVersion].filter(Boolean).join(' · ');
-      return '<section class="agent-compliance-group agent-updates"><h4>Système et mises à jour</h4>'+row(inventory?.os?'pass':'unknown','Système',system)
-        +(Number.isSafeInteger(pending)&&pending>=0?row(pending?'warn':'pass','Mises à jour en attente',pending?pending+' à installer.':'Aucune.'):row('unknown','Mises à jour en attente','Non remonté par ce poste.'))
-        +['updates','autoUpdates','pendingReboot','uptime'].map(id=>compliance.checks.find(check=>check.id===id)).filter(Boolean).map(check=>row(check.status,check.label,check.detail)).join('')+'</section>';
+      const inventory=snapshot?.inventory,posture=snapshot?.posture,tiles=[];
+      const find=id=>compliance.checks.find(check=>check.id===id);
+      const tile=(status,label,value,detail)=>tiles.push({status,html:'<div class="agent-sys-card" data-status="'+status+'"><h4>'+label+'</h4><b>'+esc(value)+'</b><small>'+esc(detail)+'</small></div>'});
+      // Only the Windows agent counts pending updates.
+      if(agent.platform==='win32'){const pending=posture?.pendingUpdates,known=Number.isSafeInteger(pending)&&pending>=0;tile(known?(pending?'warn':'pass'):'unknown','En attente',known?String(pending):'—',known?(pending>1?'mises à jour à installer':'mise à jour à installer'):'Non confirmé par le poste.');}
+      const updates=find('updates');
+      if(updates)tile(updates.status,'Dernière installée',updates.status==='unknown'?'—':Math.max(0,Math.floor((Date.now()-posture.lastUpdateAt)/86400000))+' j',updates.detail);
+      const auto=find('autoUpdates');
+      if(auto)tile(auto.status,'Automatiques',auto.status==='unknown'?'—':auto.status==='pass'?'Actives':'Coupées',auto.detail);
+      const reboot=find('pendingReboot');
+      if(reboot)tile(reboot.status,'Redémarrage requis',reboot.status==='unknown'?'—':reboot.status==='pass'?'Non':'Oui',reboot.detail);
+      const uptime=find('uptime');
+      if(uptime){const days=Math.max(0,Math.floor((Date.now()-Date.parse(inventory.bootTime))/86400000));tile(uptime.status,'Allumé depuis',days?days+' j':'< 1 j',uptime.detail);}
+      const [tone,verdict]=tiles.some(item=>item.status==='fail')?['bad','Mises à jour à faire']:tiles.some(item=>item.status==='warn')?['warn','À surveiller']:tiles.some(item=>item.status==='pass')?['ok','Système à jour']:['info','État non confirmé'];
+      return '<div class="agent-updates"><section class="agent-sys-panel agent-sys-hero"><span class="agent-sys-logo" aria-hidden="true">'+settingsIcon('monitor')+'</span><div><strong>'+esc(inventory?.os||workspaceAgents.platformName(agent.platform))+'</strong><small>'+esc(inventory?.osVersion?'Version '+inventory.osVersion:'Version non remontée')+'</small></div><span class="agent-sys-pill" data-tone="'+tone+'">'+verdict+'</span></section><div class="agent-sys-tiles">'+tiles.map(item=>item.html).join('')+'</div></div>';
     }
     // Software tab: loaded on demand (the list is stored apart from the protection report) and filtered locally.
     let softwareView={id:null,loading:false,error:'',data:null,query:'',at:0,onlyRisk:false};

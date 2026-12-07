@@ -19901,8 +19901,34 @@ html:has(.agents-tool-panel[open]) {overflow: hidden}
 /* The web filter switch is the last row of the protection checks. */
 #agentRecord-protection [data-agent-protection]{border-top:1px solid color-mix(in srgb,var(--agents-line,#2c4056) 60%,transparent)}
 #agentRecord-protection [data-agent-protection]:empty{display:none}
-.agent-updates{margin-bottom:14px}
-.agent-certfr .agent-sw-orphan,.agent-certfr .agent-software-empty{padding:12px 14px}
+.agent-updates{display:grid;gap:12px;margin-bottom:12px}
+.agent-sys-panel,.agent-sys-card{border:1px solid var(--agents-line,#2c4056);border-radius:12px;background:var(--ui-sidebar,#101c2b);min-width:0}
+.agent-sys-hero{display:flex;flex-wrap:wrap;align-items:center;gap:14px;padding:18px}
+.agent-sys-hero>div{flex:1;min-width:160px}
+.agent-sys-hero strong{display:block;font-size:1.15rem}
+.agent-sys-hero small,.agent-sys-card small{color:var(--ui-muted,#8793a8);font-size:.8125rem}
+.agent-sys-logo{display:grid;place-items:center;width:46px;height:46px;border-radius:12px;background:rgba(111,183,255,.14);color:#6fb7ff}
+.agent-sys-logo svg{width:24px;height:24px}
+.agent-sys-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.agent-sys-card{padding:14px 16px;border-top:3px solid var(--agents-line,#2c4056)}
+.agent-sys-card[data-status=pass]{border-top-color:#2fbf7f}
+.agent-sys-card[data-status=warn]{border-top-color:#e5b43c}
+.agent-sys-card[data-status=fail]{border-top-color:#e5605a}
+.agent-sys-card h4,.agent-sys-panel header h4{margin:0;font-size:.75rem;text-transform:uppercase;letter-spacing:.05em;color:var(--ui-muted,#8793a8)}
+.agent-sys-card b{display:block;margin:8px 0 2px;font-size:1.35rem}
+.agent-sys-pill{padding:4px 12px;border-radius:99px;font-size:.75rem;font-weight:700;white-space:nowrap;background:rgba(135,147,168,.18)}
+.agent-sys-pill[data-tone=ok]{background:rgba(47,191,127,.18);color:#3fcf8e}
+.agent-sys-pill[data-tone=warn]{background:rgba(229,180,60,.18);color:#d9a62e}
+.agent-sys-pill[data-tone=bad]{background:rgba(229,96,90,.18);color:#ee6f69}
+.agent-sys-panel header{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:12px 18px}
+.agent-sys-panel header button{margin-left:auto}
+.agent-adv-row{display:flex;flex-wrap:wrap;align-items:flex-start;gap:14px;padding:13px 18px;border-top:1px solid var(--agents-line,#2c4056)}
+.agent-adv-row details{flex:1;min-width:220px;overflow-wrap:anywhere}
+.agent-adv-row summary{cursor:pointer}
+.agent-adv-row summary code{display:block;font-size:.75rem;color:var(--ui-muted,#8793a8)}
+.agent-adv-row a{text-decoration:none}
+.agent-adv-row .agent-vuln-itemhead{display:none}
+.agent-certfr .agent-software-empty{padding:12px 18px;border-top:1px solid var(--agents-line,#2c4056)}
 
 /* A squared grid filling the tab: three equal tiles, then rules and blocks side by side down to the bottom. */
 .agent-webfilter-cards{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));grid-template-rows:auto 1fr;gap:12px;min-height:calc(100vh - 260px)}
