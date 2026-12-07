@@ -47,10 +47,10 @@ def run():
             page.locator('[data-fleet-agent]').click(button='right');page.locator('[data-fleet-action=tools]').click();page.locator('[data-fleet-action=terminal]').click()
             expect(page.locator('#wgRemoteAgent')).to_contain_text('Poste terminal',timeout=15000)
             expect(page.locator('#wgRemoteModeTerminal')).to_have_attribute('aria-pressed','true')
-            page.locator('#wgRemoteConnect').click();expect(page.locator('#wgRemoteTerminal')).to_be_visible();expect(page.locator('#wgTerminalCommand')).to_be_disabled()
+            page.locator('#wgRemoteConnect').click();expect(page.locator('#wgRemoteWaiting')).to_contain_text('Terminal ouvert');expect(page.locator('#wgRemoteTerminal')).to_be_hidden()
             assert started==[{'agentId':agent['id'],'mode':'terminal'}]
-            expect(page.locator('#wgRemoteModeDesktop')).to_be_disabled();expect(page.locator('#wgRemoteViewport')).to_be_hidden();expect(page.locator('#wgRemoteTextForm')).to_have_count(0)
-            control['status']='active';expect(page.locator('#wgTerminalCommand')).to_be_enabled(timeout=10000)
+            expect(page.locator('#wgRemoteModeDesktop')).to_be_disabled();expect(page.locator('#wgRemoteTextForm')).to_have_count(0)
+            control['status']='active';expect(page.locator('#wgTerminalCommand')).to_be_enabled(timeout=10000);expect(page.locator('#wgRemoteViewport')).to_be_hidden()
             page.locator('#wgTerminalCommand').fill('Write-Output "<img src=x onerror=alert(1)>"');page.locator('#wgTerminalCommand').press('Enter')
             expect(page.locator('#wgTerminalCommand')).to_be_disabled();expect(page.locator('#wgTerminalCancel')).to_be_enabled()
             control['commands'][0].update(stdout='<script>window.terminalInjection=true</script>\n\x1b[32mRésultat reçu é ✓\x1b[0m',revision=2)
