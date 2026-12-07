@@ -45,6 +45,11 @@ export async function collectSoftware({platform=process.platform,run=fixedProces
   return {...inventory,digest:createHash('sha256').update(JSON.stringify(inventory.items)).digest('hex')};
 }
 
+export async function collectRecoveryKeys({run=fixedProcess,signal}={}){
+  const output=await run('powershell.exe',['-NoLogo','-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',fileURLToPath(new URL('./endpoint.ps1',import.meta.url)),'-Operation','recovery'],{signal,timeout:30000,maxBytes:16000});
+  return JSON.parse(output.replace(/^\uFEFF/,'')).keys||[];
+}
+
 export async function collectEndpoint({platform=process.platform,run=fixedProcess,signal,antivirus}={}){
   if(platform!=='win32')return endpointSnapshot(await collectPosixEndpoint({platform,run,signal}));
   const manager=antivirus||getAntivirusManager();
@@ -166,8 +171,8 @@ export async function interruptionEvent(file,now=Date.now(),read=readFile){
 async function writeRunState(file,clean){
   try{await mkdir(path.dirname(file),{recursive:true});await writeFile(file,JSON.stringify({lastAt:Date.now(),clean}),{mode:0o600});}catch{}
 }
-export async function runEndpointProtection(client,{signal,wakeHandler=null,baseline=false,onStatus=()=>{},collect=collectEndpoint,execute=executeEndpointAction,intervalMs=30000,onReport=()=>{},antivirus=process.platform==='win32'&&collect===collectEndpoint&&execute===executeEndpointAction?getAntivirusManager():null,software=collect===collectEndpoint?collectSoftware:null,stateFile=collect===collectEndpoint?runStatePath():null,webfilter=collect===collectEndpoint&&execute===executeEndpointAction?applyWebFilter:null,dns=webfilter===applyWebFilter&&stateFile?new DnsFilterController({run:fixedProcess,stateFile:path.join(path.dirname(stateFile),'dns-filter.json')}):null}={}){
-  let webFilterReport=null,dnsCode='',hostsCode='',webFilterDone='',dnsNote='',webFilterAt=0,webFilterNote='',softwareAt=0,softwareDigest='',softwareSentAt=0,inventorySentAt=0,baselineAt=0,baselineNote='',asrApplied=null,firewallApplied=null,engineApplied=null;
+export async function runEndpointProtection(client,{signal,wakeHandler=null,baseline=false,onStatus=()=>{},collect=collectEndpoint,execute=executeEndpointAction,intervalMs=30000,onReport=()=>{},antivirus=process.platform==='win32'&&collect===collectEndpoint&&execute===executeEndpointAction?getAntivirusManager():null,software=collect===collectEndpoint?collectSoftware:null,recovery=collect===collectEndpoint&&process.platform==='win32'?collectRecoveryKeys:null,stateFile=collect===collectEndpoint?runStatePath():null,webfilter=collect===collectEndpoint&&execute===executeEndpointAction?applyWebFilter:null,dns=webfilter===applyWebFilter&&stateFile?new DnsFilterController({run:fixedProcess,stateFile:path.join(path.dirname(stateFile),'dns-filter.json')}):null}={}){
+  let webFilterReport=null,dnsCode='',hostsCode='',webFilterDone='',dnsNote='',webFilterAt=0,webFilterNote='',softwareAt=0,softwareDigest='',softwareSentAt=0,inventorySentAt=0,baselineAt=0,baselineNote='',recoveryAt=0,recoverySent='',recoverySentAt=0,asrApplied=null,firewallApplied=null,engineApplied=null;
   // The platform baseline (firewall, Defender, hardening, updates…) is applied on start and re-applied every 6 hours when the poste is in protect mode.
   const baselineAuto=baseline===true;
   let policy={...DEFAULT_ENDPOINT_POLICY},revision=0,appliedRevision=0,lastAttempt=0;const sent=new Map();
@@ -202,6 +207,14 @@ export async function runEndpointProtection(client,{signal,wakeHandler=null,base
         try{
           const {digest,...inventory}=await software({signal});
           if(digest!==softwareDigest||Date.now()-softwareSentAt>20*3600000){await client.post('edr/software',inventory,{signal});softwareDigest=digest;softwareSentAt=Date.now();}
+        }catch(error){if(signal?.aborted)break;if(error.status===401||error.status===403)throw error;}
+      }
+      // BitLocker recovery keys: read at most hourly, sent when they change (or once a day).
+      if(recovery&&Date.now()-recoveryAt>3600000){
+        recoveryAt=Date.now();
+        try{
+          const keys=await recovery({signal}),value=JSON.stringify(keys);
+          if(keys.length&&(value!==recoverySent||Date.now()-recoverySentAt>20*3600000)){await client.post('edr/recovery',{keys},{signal});recoverySent=value;recoverySentAt=Date.now();}
         }catch(error){if(signal?.aborted)break;if(error.status===401||error.status===403)throw error;}
       }
       policy=endpointPolicy(response.policy);revision=response.revision;
@@ -285,6 +298,7 @@ export async function runEndpointProtection(client,{signal,wakeHandler=null,base
         }else{
           let result;try{result=await execute(command.action,policy,{signal});}catch{result={ok:false,message:'L’action de protection n’a pas été confirmée.'};}
           await client.post('edr/result',{id:command.id,lease:command.lease,...result},{signal});lastAttempt=0;
+          if(command.action==='fix-bitlocker')recoveryAt=0;
         }
       }
       if(policy.mode==='protect'&&snapshot.canEnforce&&(appliedRevision!==revision||Date.now()-lastAttempt>300000)){

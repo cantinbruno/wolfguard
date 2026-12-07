@@ -1,4 +1,4 @@
-param([ValidateSet('collect','software','fix','enable-protection','harden','quick-scan','webfilter','dns')][string]$Operation='collect',[ValidateSet('','smb1','rdp','guest','autologon','asr-audit','asr-block','asr-off','firewall-off','firewall-on','bitlocker')][string]$Fix='',[switch]$Deep,[switch]$NoAsr,[switch]$NoFirewall)
+param([ValidateSet('collect','software','recovery','fix','enable-protection','harden','quick-scan','webfilter','dns')][string]$Operation='collect',[ValidateSet('','smb1','rdp','guest','autologon','asr-audit','asr-block','asr-off','firewall-off','firewall-on','bitlocker')][string]$Fix='',[switch]$Deep,[switch]$NoAsr,[switch]$NoFirewall)
 $ErrorActionPreference='Stop'
 [Console]::OutputEncoding=New-Object Text.UTF8Encoding($false)
 $identity=[Security.Principal.WindowsIdentity]::GetCurrent()
@@ -6,6 +6,13 @@ $admin=(New-Object Security.Principal.WindowsPrincipal($identity)).IsInRole([Sec
 $asrRules=@('D4F940AB-401B-4EFC-AADC-AD5F3C50688A','5BEB7EFE-FD9A-4556-801D-275E5FFC04CC','9E6C4E1F-7D60-472F-BA1A-A39EF669E4B2','75668C1F-73B5-4CF0-BB93-3ECF5CB7CC84','92E97FA1-2EDF-4476-BDD6-9DD0B4DDDC7B','BE9BA2D9-53EA-4CDC-84E5-9B1EEEE46550','D3E037E1-3EB8-44C8-A917-57927947596D')
 # The guest account name is translated (Invité on French Windows); its SID always ends in -501.
 function Get-Guest{Get-LocalUser -ErrorAction Stop|Where-Object{$_.SID.Value -like 'S-1-5-21-*-501'}}
+if($Operation -eq 'recovery'){
+  # BitLocker recovery passwords, sent apart from the report so the poste record can give them back. Empty without administrator rights.
+  $keys=@()
+  try{$keys=@(Get-BitLockerVolume -ErrorAction Stop|ForEach-Object{$drive=[string]$_.MountPoint;$_.KeyProtector|Where-Object{[string]$_.KeyProtectorType -eq 'RecoveryPassword'}|ForEach-Object{@{drive=$drive;id=[string]$_.KeyProtectorId;key=[string]$_.RecoveryPassword}}})}catch{}
+  @{keys=$keys}|ConvertTo-Json -Compress -Depth 4
+  exit
+}
 if($Operation -eq 'fix'){
   # Fixed remediations, one branch per allowed name. Needs administrator rights; changes nothing otherwise.
   try{
@@ -18,13 +25,13 @@ if($Operation -eq 'fix'){
       'firewall-off'{Get-NetFirewallProfile|ForEach-Object{Set-NetFirewallProfile -Name $_.Name -Enabled False};$message='Pare-feu désactivé.'}
       'firewall-on'{Get-NetFirewallProfile|ForEach-Object{Set-NetFirewallProfile -Name $_.Name -Enabled True};$message='Pare-feu activé.'}
       'bitlocker'{
-        # Resumes a suspended protection, else turns BitLocker on (TPM + recovery key). The key is returned once so the owner can store it off this PC.
+        # Resumes a suspended protection, else turns BitLocker on (TPM + recovery key). The agent then sends the key to the poste record.
         $drive=$env:SystemDrive;$volume=Get-BitLockerVolume -MountPoint $drive
         if([string]$volume.VolumeStatus -match 'FullyEncrypted|EncryptionInProgress'){Resume-BitLocker -MountPoint $drive|Out-Null}
         else{Enable-BitLocker -MountPoint $drive -EncryptionMethod XtsAes256 -UsedSpaceOnly -TpmProtector -SkipHardwareTest|Out-Null}
         $key=(Get-BitLockerVolume -MountPoint $drive).KeyProtector|Where-Object KeyProtectorType -eq 'RecoveryPassword'|Select-Object -First 1
         if(-not $key){Add-BitLockerKeyProtector -MountPoint $drive -RecoveryPasswordProtector|Out-Null;$key=(Get-BitLockerVolume -MountPoint $drive).KeyProtector|Where-Object KeyProtectorType -eq 'RecoveryPassword'|Select-Object -First 1}
-        $message='BitLocker activé. Note cette clé de récupération hors de ce PC : '+$key.RecoveryPassword+'.'
+        $message='BitLocker activé. La clé de récupération arrive dans la fiche du poste (Protection et conformité).'
       }
       {$_ -in 'asr-audit','asr-block','asr-off'}{
         $status=Get-MpComputerStatus -ErrorAction Stop

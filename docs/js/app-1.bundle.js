@@ -4214,7 +4214,7 @@ function evaluateCompliance(snapshot, now = Date.now(), context = {}) {
     if (value === 'unknown' || !posture) return add(id, group, label, weight, 'unknown', 'Non remonté par ce poste.', 'L’agent doit avoir des droits suffisants ou être mis à jour.');
     add(id, group, label, weight, value === good ? 'pass' : bad, value === good ? passText : failText, value === good ? '' : advice, fix);
   };
-  yes('diskEncryption', 'system', 'Chiffrement du disque', 3, 'diskEncryption', {good: 'yes', passText: 'Le disque système est chiffré.', failText: 'Le disque système n’est pas chiffré.', advice: 'Active BitLocker, FileVault ou LUKS.', fix: {action: 'fix-bitlocker', label: 'Activer BitLocker', needs: 'remediation', warning: 'Le chiffrement démarre. La clé de récupération s’affiche une seule fois : note-la hors de ce PC.'}});
+  yes('diskEncryption', 'system', 'Chiffrement du disque', 3, 'diskEncryption', {good: 'yes', passText: 'Le disque système est chiffré.', failText: 'Le disque système n’est pas chiffré.', advice: 'Active BitLocker, FileVault ou LUKS.', fix: {action: 'fix-bitlocker', label: 'Activer BitLocker', needs: 'remediation', warning: 'Le chiffrement démarre. La clé de récupération est enregistrée dans la fiche du poste.'}});
   yes('secureBoot', 'system', 'Démarrage sécurisé', 2, 'secureBoot', {good: 'yes', passText: 'Secure Boot est actif.', failText: 'Secure Boot est désactivé.', advice: 'Active Secure Boot dans le firmware.', bad: 'warn'});
   yes('tpm', 'system', 'Puce TPM', 1, 'tpm', {good: 'yes', passText: 'Une puce TPM est active.', failText: 'Aucune puce TPM active.', advice: 'Active le TPM dans le firmware.', bad: 'warn'});
   yes('autoUpdates', 'system', 'Mises à jour automatiques', 2, 'autoUpdates', {good: 'yes', passText: 'Les mises à jour automatiques sont actives.', failText: 'Les mises à jour automatiques sont désactivées.', advice: 'Réactive les mises à jour automatiques.', bad: 'warn'});
@@ -14360,6 +14360,7 @@ const agentsWorkspace = (() => {
       closeMenu();
       if(detailAgentId!==id)detailTab='overview';
       if(detailAgentId!==id)protectionControls.close();
+      recoveryView={id:null,keys:null,error:'',loading:false};
       detailAgentId = id;if(tab){if(tab==='timeline'){journalPane='timeline';detailTab='journal';}else detailTab=tab;}renderDetails();
       const panel = find('#agentDetailsPanel'); panel.hidden = false;
       if (!panel.open) panel.showModal();
@@ -14498,6 +14499,26 @@ const agentsWorkspace = (() => {
       const bad=findings.filter(item=>item.applicability==='version-in-range').length;
       const count=!data?.available?'':'<span class="agent-sys-pill" data-tone="'+(bad?'bad':findings.length?'warn':'ok')+'">'+(bad?bad+' · version concernée':findings.length?findings.length+' à vérifier':'Aucun avis')+'</span>';
       return '<section class="agent-sys-panel agent-certfr"><header><h4>Avis CERT-FR sur ce système</h4>'+count+'<button type="button" class="agent-fix" data-vuln-refresh '+(view.loading?'disabled':'')+'>'+(view.loading?'Analyse…':'Relancer l’analyse')+'</button></header>'+body+'</section>';
+    }
+    // BitLocker recovery keys are fetched only when asked, and forgotten when the record is reopened.
+    let recoveryView={id:null,keys:null,error:'',loading:false};
+    function recoveryHTML(agent){
+      if(agent.platform!=='win32'||!can('edr.manage',agent))return '';
+      const view=recoveryView.id===agent.id?recoveryView:{},keys=view.keys;
+      return '<section class="agent-sys-panel agent-recovery-panel"><header><h4>Clé de récupération BitLocker</h4><button type="button" class="agent-fix" data-recovery-toggle '+(view.loading?'disabled':'')+'>'+(view.loading?'Lecture…':keys?'Masquer':'Afficher')+'</button></header>'
+        +(view.error?'<p class="agent-software-empty" role="alert">'+esc(view.error)+'</p>'
+        :!keys?''
+        :keys.length?keys.map((row,index)=>'<div class="agent-adv-row"><span class="agent-sys-pill">'+esc(row.drive||'Disque')+'</span><div><code>'+esc(row.key)+'</code><small>Identifiant '+esc(row.id.slice(1,9))+'</small></div><button type="button" class="agent-fix" data-recovery-copy="'+index+'">Copier</button></div>').join('')
+        :'<p class="agent-software-empty">Aucune clé reçue. L’agent l’envoie dans l’heure si le disque est protégé par BitLocker et qu’il a les droits administrateur.</p>')+'</section>';
+    }
+    async function toggleRecovery(){
+      const id=detailAgentId;
+      if(recoveryView.id===id&&recoveryView.keys){recoveryView={id,keys:null,error:'',loading:false};renderDetails();return;}
+      recoveryView={id,keys:null,error:'',loading:true};renderDetails();
+      try{const data=await WolfGuardCloud.agentRequest('edr/recovery?id='+encodeURIComponent(id),undefined,{signal});if(recoveryView.id===id)recoveryView.keys=data.keys;}
+      catch(error){if(recoveryView.id===id)recoveryView.error='Clé indisponible : '+error.message;}
+      if(recoveryView.id===id)recoveryView.loading=false;
+      if(live())renderDetails();
     }
     function paintVulns(){const host=find('[data-agent-certfr]');if(host)host.innerHTML=certfrHTML();paintSoftware();}
     async function syncVulns(force=false){
@@ -14803,7 +14824,7 @@ const agentsWorkspace = (() => {
                 <div data-metric="alerts" data-alert="${status.alerts>0}" data-known="${Number.isSafeInteger(status.alerts)&&status.alerts>=0}"><strong>${metric(status.alerts)}</strong><span>${settingsIcon('circle-alert')}Alertes ouvertes</span></div>
                 <div data-metric="blocks" data-known="${Number.isSafeInteger(endpoint?.blocks)&&endpoint.blocks>=0}"><strong>${metric(endpoint?.blocks)}</strong><span>${settingsIcon('lock')}Blocages · 24 h</span></div>
                 <div data-metric="threats" data-alert="${snapshot?.activeThreats>0}" data-known="${Number.isSafeInteger(snapshot?.activeThreats)&&snapshot.activeThreats>=0}"><strong>${metric(snapshot?.activeThreats)}</strong><span>${settingsIcon('shield-alert')}Menaces actives</span></div>
-              </div></div></div>`)}</section>
+              </div></div></div>`)}${mergedProtection?recoveryHTML(agent):''}</section>
           ${edrAllowed&&!agent.local?'':''}
           ${edrAllowed&&!agent.local?'<section '+panel('software')+'><div class="agent-record-page-heading"><h3>Logiciels installés</h3></div><div data-agent-software></div></section><section '+panel('updates')+'><div class="agent-record-page-heading"><h3>Système d’exploitation et mises à jour</h3></div>'+updatesHTML(agent,snapshot,compliance)+'<div data-agent-certfr></div></section>':''}
           ${edrAllowed&&!agent.local?'<section '+panel('agent')+'><div class="agent-record-page-heading"><h3>Agent WolfGuard</h3></div><div data-agent-engine></div>'+removal+'</section><section '+panel('quarantine')+'><div class="agent-record-page-heading"><h3>Quarantaine</h3></div><div data-agent-quarantine></div></section><section '+panel('webfilter')+'><div class="agent-record-page-heading"><h3>Filtrage web</h3></div><div data-agent-webfilter></div></section><section '+panel('journal')+'><div class="agent-record-page-heading"><h3>Journal du poste</h3></div><div data-agent-timeline></div></section>':''}
@@ -15152,6 +15173,9 @@ const agentsWorkspace = (() => {
       if (asr) { if (!asr.disabled) toggleAsr(asr); return; }
       const single = event.target.closest('[data-function-toggle]');
       if (single) { if (!single.disabled) toggleFunction(single); return; }
+      if (event.target.closest('[data-recovery-toggle]')) { toggleRecovery(); return; }
+      const copyKey = event.target.closest('[data-recovery-copy]');
+      if (copyKey) { const row=recoveryView.keys?.[Number(copyKey.dataset.recoveryCopy)]; if(row)appNotify(await copySecret(row.key)?'Clé copiée.':'Copie impossible : sélectionne la clé à la main.'); return; }
       const fix = event.target.closest('[data-agent-fix]');
       if (fix) { if (!fix.disabled) requestFix(fix); return; }
       const button = event.target.closest('[data-detail-action],[data-hero-action]');
@@ -17473,7 +17497,7 @@ const workspaceJournal=(()=>{
   const LABELS={
     'login':'Connexion','login-failed':'Code ou OTP incorrect','logout':'Déconnexion',
     'ip-blocked':'Adresse IP bloquée','ip-unblocked':'Adresse IP débloquée',
-    'session-revoked':'Session déconnectée','share-created':'Lien de partage créé','share-opened':'Lien de partage ouvert','website':'Site web','access-refused':'Accès refusé','error':'Erreur du serveur'
+    'session-revoked':'Session déconnectée','share-created':'Lien de partage créé','share-opened':'Lien de partage ouvert','website':'Site web','access-refused':'Accès refusé','recovery-key':'Clé BitLocker affichée','error':'Erreur du serveur'
   };
   const LEVELS={info:'Information',warning:'Avertissement',error:'Erreur'};
   let generation=0,controller=null,mountedRoot=null;
@@ -17481,6 +17505,7 @@ const workspaceJournal=(()=>{
   function describe(event){
     const d=event.details||{},parts=[];
     if(d.user)parts.push(d.user);
+    if(d.poste)parts.push('poste '+d.poste);
     if(d.by)parts.push('par '+d.by);
     if(d.ip)parts.push('IP '+d.ip);
     if(Number.isSafeInteger(d.hours))parts.push('valable '+d.hours+' h');

@@ -6,7 +6,7 @@ const workspaceJournal=(()=>{
   const LABELS={
     'login':'Connexion','login-failed':'Code ou OTP incorrect','logout':'Déconnexion',
     'ip-blocked':'Adresse IP bloquée','ip-unblocked':'Adresse IP débloquée',
-    'session-revoked':'Session déconnectée','share-created':'Lien de partage créé','share-opened':'Lien de partage ouvert','website':'Site web','access-refused':'Accès refusé','error':'Erreur du serveur'
+    'session-revoked':'Session déconnectée','share-created':'Lien de partage créé','share-opened':'Lien de partage ouvert','website':'Site web','access-refused':'Accès refusé','recovery-key':'Clé BitLocker affichée','error':'Erreur du serveur'
   };
   const LEVELS={info:'Information',warning:'Avertissement',error:'Erreur'};
   let generation=0,controller=null,mountedRoot=null;
@@ -14,6 +14,7 @@ const workspaceJournal=(()=>{
   function describe(event){
     const d=event.details||{},parts=[];
     if(d.user)parts.push(d.user);
+    if(d.poste)parts.push('poste '+d.poste);
     if(d.by)parts.push('par '+d.by);
     if(d.ip)parts.push('IP '+d.ip);
     if(Number.isSafeInteger(d.hours))parts.push('valable '+d.hours+' h');
