@@ -130,7 +130,7 @@ async function renderVaultDetail(item, isCurrent=()=>true) {
       <div class="vault-view-body"><div class="info-box"><div class="label">Nom</div><div class="value secret-line"><span>${esc(item.title||'Sans titre')}</span><button type="button" id="copyVaultTitle" class="ghost" aria-label="Copier le nom">Copier</button></div></div>
         <div class="info-box"><div class="label">Identifiant</div><div class="value secret-line"><span>${esc(d.username||'—')}</span>${d.username?'<button type="button" id="copyUsername" class="ghost" aria-label="Copier l’identifiant">Copier</button>':''}</div></div>
         <div class="info-box"><div class="label">Mot de passe</div><div class="value secret-line"><span id="passMask" class="secret-mask">${password?'••••••••••••':'Aucun mot de passe'}</span><button type="button" id="showPassword" class="ghost" aria-label="Afficher le mot de passe" aria-controls="passMask" aria-pressed="false" ${password?'':'disabled'}>Afficher</button><button type="button" id="copyPassword" class="ghost" aria-label="Copier le mot de passe" ${password?'':'disabled'}>Copier</button></div></div>
-        ${password?'<div class="info-box password-health"><div class="label">Robustesse</div><div class="value"><div class="strength-meter" id="strengthMeter" data-score="0"><span></span></div><div class="health-line"><span id="strengthText"></span><button type="button" id="checkPwned" class="ghost" title="Seuls 5 caractères d’une empreinte du mot de passe sont envoyés à haveibeenpwned.com, jamais le mot de passe.">Vérifier les fuites</button></div><div class="health-line" id="reuseText" role="status"></div><div class="health-line" id="pwnedText" role="status" aria-live="polite"></div></div></div>':''}
+        ${password?'<div class="info-box password-health"><div class="label">Robustesse</div><div class="value"><div class="strength-meter" id="strengthMeter" data-score="0"><span></span></div><div class="health-line"><span id="strengthText"></span><button type="button" id="checkPwned" class="ghost" title="Seuls 5 caractères d’une empreinte du mot de passe sont envoyés à haveibeenpwned.com, jamais le mot de passe.">Vérifier les fuites</button></div><div class="health-line" id="pwnedText" role="status" aria-live="polite"></div></div></div>':''}
         ${d.totp?'<div class="info-box"><div class="label">Code à usage unique (TOTP)</div><div class="value secret-line"><span id="totpCode" class="totp-code" aria-label="Code TOTP actuel">••• •••</span><span id="totpTimer" class="muted"></span><button type="button" id="copyTotp" class="ghost" aria-label="Copier le code TOTP">Copier</button></div></div>':''}
         <div class="info-box"><div class="label">URL</div><div class="value secret-line"><span>${esc(d.url||'—')}</span>${d.url?'<button type="button" id="copyUrl" class="ghost" aria-label="Copier l’URL">Copier</button>':''}</div></div>
         <div class="info-box"><div class="label">IP / Hostname</div><div class="value secret-line"><span>${esc(d.host||'—')}</span>${d.host?'<button type="button" id="copyHost" class="ghost" aria-label="Copier l’hôte">Copier</button>':''}</div></div>
@@ -268,19 +268,7 @@ async function persistVault(id) {
   await renderWorkspace();
 }
 
-// Other vault entries that use exactly the same password.
-async function findPasswordReuse(excludeId, password) {
-  if (!password) return [];
-  const names = [];
-  for (const other of await all('items')) {
-    if (other.id === excludeId || other.type !== 'vault' || other.deletedAt || other.secretsRestricted) continue;
-    const data = await vaultData(other, false);
-    if (data.password && data.password === password) names.push(other.title || 'Sans titre');
-  }
-  return names;
-}
-
-// Strength, reuse, breach check and the live TOTP code of the open entry.
+// Strength, breach check and the live TOTP code of the open entry.
 function wireVaultHealth(item, password, totpInput, key) {
   const tools = WolfGuardVaultTools;
   const meter = $('#strengthMeter');
@@ -290,12 +278,6 @@ function wireVaultHealth(item, password, totpInput, key) {
     meter.setAttribute('role', 'img');
     meter.setAttribute('aria-label', 'Robustesse : ' + result.label);
     $('#strengthText').textContent = result.label + ' · ≈' + result.bits + ' bits';
-    findPasswordReuse(item.id, password).then(names => {
-      const line = $('#reuseText');
-      if (!line || !line.isConnected || !itemActionSessionValid(key) || !names.length) return;
-      line.dataset.state = 'bad';
-      line.textContent = '⚠ Même mot de passe que : ' + names.slice(0, 5).join(', ') + (names.length > 5 ? ' et ' + (names.length - 5) + ' autre(s)' : '') + '.';
-    }).catch(() => {});
     $('#checkPwned').onclick = async () => {
       if (!itemActionSessionValid(key)) return;
       const button = $('#checkPwned'), out = $('#pwnedText');
