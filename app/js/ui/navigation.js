@@ -88,8 +88,40 @@ function readDragPayload(e) {
   return dragState?.id ? dragState : null;
 }
 
+// Several records picked with Ctrl+click (or the context menu) move together, by drag or with "Déplacer la sélection".
+const treeSelection = new Set();
+const selectedTreeItems = () => [...treeSelection].filter(id => document.querySelector('[data-tree-item="' + CSS.escape(id) + '"]'));
+function toggleTreeSelection(id) {
+  if (!treeSelection.delete(id)) treeSelection.add(id);
+  const row = document.querySelector('[data-tree-item="' + CSS.escape(id) + '"]');
+  row?.classList.toggle('multi-selected', treeSelection.has(id));
+  row?.setAttribute('aria-selected', String(treeSelection.has(id)));
+}
+document.addEventListener('click', event => {
+  const row = (event.ctrlKey || event.metaKey) && event.target.closest?.('.tree-item-row[data-tree-item]');
+  if (!row) return;
+  event.preventDefault(); event.stopImmediatePropagation();
+  toggleTreeSelection(row.dataset.treeItem);
+}, true);
+async function moveItemsTo(ids, folderId) {
+  for (const id of ids) {
+    const item = await get('items', id);
+    if (item && item.folderId !== folderId) { item.folderId = folderId; item.updatedAt = now(); await put('items', item); }
+  }
+  ids.forEach(id => treeSelection.delete(id));
+}
+async function moveSelectionDialog() {
+  const ids = selectedTreeItems();
+  if (!ids.length) return;
+  const folders = await foldersForSection(state.section);
+  modal('Déplacer ' + ids.length + ' fiche' + (ids.length > 1 ? 's' : ''), '<div class="field"><label for="moveTarget">Dossier de destination</label><select id="moveTarget"><option value="' + esc(workspaceRootFolder()) + '">Racine</option>' + folderSelectOptions(folders, '') + '</select></div><div class="actions"><button class="primary" id="moveRun">Déplacer</button><button class="secondary" data-wg-click="closeModal()">Annuler</button></div>');
+  $('#moveRun').onclick = async () => { const target = $('#moveTarget').value; closeModal(); await moveItemsTo(ids, target); await renderWorkspace(); };
+}
+
 function itemDragStart(e, id) {
-  writeDragPayload(e, 'item', id);
+  const group = treeSelection.has(id) ? selectedTreeItems() : [];
+  if (group.length > 1) writeDragPayload(e, 'items', group.join(','));
+  else writeDragPayload(e, 'item', id);
   e.currentTarget.classList.add('dragging');
 }
 
@@ -135,14 +167,9 @@ async function dropOnFolder(e, targetFolderId) {
   const payload = readDragPayload(e);
   if (!payload?.id) return;
 
-  if (payload.kind === 'item') {
-    const item = await get('items', payload.id);
-    if (item) {
-      item.folderId = targetFolderId;
-      item.updatedAt = now();
-      await put('items', item);
-      // Keep the current collection after a move.
-    }
+  if (payload.kind === 'item' || payload.kind === 'items') {
+    // Keep the current collection after a move.
+    await moveItemsTo(payload.id.split(','), targetFolderId);
   } else if (payload.kind === 'folder') {
     if (payload.id === targetFolderId) return dragEnd(e);
     if (await isFolderDescendant(targetFolderId, payload.id)) {
@@ -172,13 +199,8 @@ async function dropOnRoot(e) {
   const root = workspaceRootFolder();
   if (payload.kind === 'folder' && payload.id === root) return dragEnd(e);
 
-  if (payload.kind === 'item') {
-    const item = await get('items', payload.id);
-    if (item) {
-      item.folderId = root;
-      item.updatedAt = now();
-      await put('items', item)
-    }
+  if (payload.kind === 'item' || payload.kind === 'items') {
+    await moveItemsTo(payload.id.split(','), root);
   } else if (payload.kind === 'folder') {
     const folder = await get('folders', payload.id);
     if (folder) {
@@ -305,7 +327,7 @@ function renderUnifiedTree(folders, items, parentId = null, depth = 0, counts = 
 
   for (const item of childItems) {
     out += `
-      <div class="tree-row tree-item-row ${state.item===item.id?'active':''}"
+      <div class="tree-row tree-item-row ${state.item===item.id?'active':''}${treeSelection.has(item.id)?' multi-selected':''}"
            data-tree-item="${esc(item.id)}"
            style="padding-left:${8+depth*10}px"
            draggable="true"

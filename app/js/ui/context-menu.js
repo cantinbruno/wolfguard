@@ -128,7 +128,16 @@ async function itemContextMenu(e, id) {
       run: () => copy(libraryText(item))
     });
   }
+  const picked = selectedTreeItems().length;
   actions.push(null, {
+    id: 'select-item',
+    label: treeSelection.has(id) ? 'Retirer de la sélection' : 'Ajouter à la sélection (Ctrl+clic)',
+    run: () => toggleTreeSelection(id)
+  }, ...(picked ? [{
+    id: 'move-selection',
+    label: 'Déplacer la sélection (' + picked + ')…',
+    run: moveSelectionDialog
+  }] : []), null, {
     id: 'duplicate-item',
     label: 'Dupliquer',
     run: () => duplicateItem(id)

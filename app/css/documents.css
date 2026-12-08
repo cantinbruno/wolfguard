@@ -978,3 +978,6 @@
 .memo-version-preview {margin: 0; font-size: .8125rem; color: var(--ui-muted); overflow-wrap: anywhere}
 
 #richEditor.editor :is(td, th) > p { margin: 0 }
+
+/* Records picked with Ctrl+click to move together */
+#unifiedTree .tree-row.multi-selected{outline:2px solid var(--accent,#2563eb);outline-offset:-2px;background:color-mix(in srgb,var(--accent,#2563eb) 12%,transparent)}

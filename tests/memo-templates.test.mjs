@@ -16,13 +16,13 @@ function apply(source, operations) {
   return result;
 }
 
-test('six memo templates fill a "Modèles" folder once, as ordinary memos with a template tag', () => {
+test('seven memo templates fill a "Modèles" folder once, as ordinary memos with a template tag', () => {
   const source = empty(), before = JSON.stringify(source), result = apply(source, plan(source).operations);
   assert.equal(JSON.stringify(source), before, 'the input snapshot is not modified');
   assert.equal(result.folders.length, 1);
   assert.deepEqual({name: result.folders[0].name, section: result.folders[0].section, parentId: result.folders[0].parentId}, {name: 'Modèles', section: 'library', parentId: null});
-  assert.equal(result.items.length, 6);
-  assert.equal(new Set(result.items.map(item => item.id)).size, 6);
+  assert.equal(result.items.length, 7);
+  assert.equal(new Set(result.items.map(item => item.id)).size, 7);
   for (const item of result.items) {
     assert.equal(item.folderId, result.folders[0].id);
     assert.equal(item.type, 'memo');
@@ -30,7 +30,7 @@ test('six memo templates fill a "Modèles" folder once, as ordinary memos with a
     assert.match(item.content, /<h2>/);
     assert.ok(!/<script|onerror|javascript:/i.test(item.content));
   }
-  assert.equal(result.settings.find(row => row.key === 'memo-templates-version').value, 1);
+  assert.equal(result.settings.find(row => row.key === 'memo-templates-version').value, 2);
   assert.equal(plan(result).operations.length, 0, 'a second run adds nothing');
 });
 
@@ -54,6 +54,6 @@ test('deleted or edited templates and a deleted folder are never restored or ove
 
 test('template titles map to a copy title and cover the usual documentation needs', () => {
   const ids = vm.runInContext('MEMO_TEMPLATES.map(t=>t.id)', context);
-  assert.deepEqual(JSON.parse(JSON.stringify(ids)), ['procedure', 'incident', 'poste', 'reunion', 'equipement', 'changement']);
+  assert.deepEqual(JSON.parse(JSON.stringify(ids)), ['procedure', 'incident', 'poste', 'reunion', 'equipement', 'changement', 'depannage']);
   for (const template of context.templates) assert.ok(template.copyTitle && !template.copyTitle.startsWith('Modèle'));
 });

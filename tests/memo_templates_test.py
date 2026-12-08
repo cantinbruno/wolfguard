@@ -16,7 +16,7 @@ def run():
             browser=p.chromium.launch(headless=True);page=browser.new_page(viewport={'width':1440,'height':1000},reduced_motion='reduce')
             errors=[];page.on('pageerror',lambda error:errors.append(str(error)))
             page.goto(origin+'/');enter_code(page,CODE,creating=True);expect(page.locator('#app')).to_be_visible(timeout=20000);page.wait_for_function('()=>!document.querySelector("#app").inert')
-            page.wait_for_function("async()=>(await all('items')).filter(item=>item.memoTemplateId).length===6",timeout=20000)
+            page.wait_for_function("async()=>(await all('items')).filter(item=>item.memoTemplateId).length===7",timeout=20000)
             folder=page.evaluate("async()=>(await all('folders')).find(folder=>folder.id==='memo-templates')")
             assert folder['name']=='Modèles' and folder['parentId'] is None
             template=page.evaluate("async()=>(await all('items')).find(item=>item.memoTemplateId==='incident').id")
@@ -30,10 +30,10 @@ def run():
             original=page.evaluate(f"async()=>(await get('items','{template}'))")
             assert original['memoTemplateId']=='incident' and original['folderId']=='memo-templates','the template itself is unchanged'
             page.reload();expect(page.locator('#app')).to_be_visible(timeout=20000)
-            assert page.evaluate("async()=>(await all('items')).filter(item=>item.memoTemplateId).length")==6,'templates are not added twice'
+            assert page.evaluate("async()=>(await all('items')).filter(item=>item.memoTemplateId).length")==7,'templates are not added twice'
             assert not errors,errors
             browser.close()
     finally:server.shutdown();server.server_close()
-    print('PASS: six memo templates in a Modèles folder, "Utiliser ce modèle" creates an editable memo at the root, templates unchanged and added once')
+    print('PASS: seven memo templates in a Modèles folder, "Utiliser ce modèle" creates an editable memo at the root, templates unchanged and added once')
 
 if __name__=='__main__':run()

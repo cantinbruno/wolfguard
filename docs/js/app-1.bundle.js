@@ -4005,7 +4005,7 @@ function buildMemoCitationCleanup(snapshot, stamp = new Date().toISOString()) {
 // A "Modèles" folder with ready-to-fill memo templates. Duplicating one creates
 // a normal memo outside the folder. Added once; whatever the user deletes or
 // edits afterwards is never restored or overwritten.
-const MEMO_TEMPLATES_VERSION = 1;
+const MEMO_TEMPLATES_VERSION = 2;
 const MEMO_TEMPLATES_SETTING = 'memo-templates-version';
 const MEMO_TEMPLATES_FOLDER = 'memo-templates';
 
@@ -4060,6 +4060,17 @@ const MEMO_TEMPLATES = [
       + '<h2>Plan de test</h2><ol><li>Test avant</li><li>Test après</li></ol>'
       + '<h2>Retour arrière</h2><p>Comment revenir à l’état précédent.</p>'
       + '<h2>Validation</h2><p>Qui valide et à quelle date.</p>'
+  },
+  {
+    // Version 2: a yes/no troubleshooting tree, filled with a real example to adapt.
+    id: 'depannage', title: 'Modèle — Arbre de dépannage', copyTitle: 'Dépannage : pas d’accès à Internet', description: 'Questions oui/non menant à la bonne action.',
+    content: '<h2>Symptôme</h2><p>Ce que voit l’utilisateur, en une phrase. Exemple : pas d’accès à Internet.</p>'
+      + '<h2>Arbre de dépannage</h2><p>Suivre les questions dans l’ordre ; chaque réponse mène à une action ou à la question suivante.</p>'
+      + '<ol><li><strong>Les autres postes ont-ils Internet ?</strong><ul><li>Non → panne générale : vérifier la box ou le routeur, puis prévenir le fournisseur.</li><li>Oui → question 2.</li></ul></li>'
+      + '<li><strong>Le poste a-t-il une adresse IP valide (pas 169.254.x.x) ?</strong><ul><li>Non → câble ou Wi-Fi : reconnecter, puis <code>ipconfig /renew</code>.</li><li>Oui → question 3.</li></ul></li>'
+      + '<li><strong>Le poste joint-il la passerelle (<code>ping</code> de la passerelle) ?</strong><ul><li>Non → pare-feu ou réseau local : vérifier le port du switch et le VLAN.</li><li>Oui → question 4.</li></ul></li>'
+      + '<li><strong>Les noms se résolvent-ils (<code>nslookup exemple.fr</code>) ?</strong><ul><li>Non → DNS : vérifier les serveurs DNS reçus, puis <code>ipconfig /flushdns</code>.</li><li>Oui → proxy, filtrage web ou navigateur : tester un autre navigateur.</li></ul></li></ol>'
+      + '<h2>Si rien ne marche</h2><p>Qui appeler et quelles informations lui donner.</p>'
   }
 ];
 
@@ -7072,8 +7083,40 @@ function readDragPayload(e) {
   return dragState?.id ? dragState : null;
 }
 
+// Several records picked with Ctrl+click (or the context menu) move together, by drag or with "Déplacer la sélection".
+const treeSelection = new Set();
+const selectedTreeItems = () => [...treeSelection].filter(id => document.querySelector('[data-tree-item="' + CSS.escape(id) + '"]'));
+function toggleTreeSelection(id) {
+  if (!treeSelection.delete(id)) treeSelection.add(id);
+  const row = document.querySelector('[data-tree-item="' + CSS.escape(id) + '"]');
+  row?.classList.toggle('multi-selected', treeSelection.has(id));
+  row?.setAttribute('aria-selected', String(treeSelection.has(id)));
+}
+document.addEventListener('click', event => {
+  const row = (event.ctrlKey || event.metaKey) && event.target.closest?.('.tree-item-row[data-tree-item]');
+  if (!row) return;
+  event.preventDefault(); event.stopImmediatePropagation();
+  toggleTreeSelection(row.dataset.treeItem);
+}, true);
+async function moveItemsTo(ids, folderId) {
+  for (const id of ids) {
+    const item = await get('items', id);
+    if (item && item.folderId !== folderId) { item.folderId = folderId; item.updatedAt = now(); await put('items', item); }
+  }
+  ids.forEach(id => treeSelection.delete(id));
+}
+async function moveSelectionDialog() {
+  const ids = selectedTreeItems();
+  if (!ids.length) return;
+  const folders = await foldersForSection(state.section);
+  modal('Déplacer ' + ids.length + ' fiche' + (ids.length > 1 ? 's' : ''), '<div class="field"><label for="moveTarget">Dossier de destination</label><select id="moveTarget"><option value="' + esc(workspaceRootFolder()) + '">Racine</option>' + folderSelectOptions(folders, '') + '</select></div><div class="actions"><button class="primary" id="moveRun">Déplacer</button><button class="secondary" data-wg-click="closeModal()">Annuler</button></div>');
+  $('#moveRun').onclick = async () => { const target = $('#moveTarget').value; closeModal(); await moveItemsTo(ids, target); await renderWorkspace(); };
+}
+
 function itemDragStart(e, id) {
-  writeDragPayload(e, 'item', id);
+  const group = treeSelection.has(id) ? selectedTreeItems() : [];
+  if (group.length > 1) writeDragPayload(e, 'items', group.join(','));
+  else writeDragPayload(e, 'item', id);
   e.currentTarget.classList.add('dragging');
 }
 
@@ -7119,14 +7162,9 @@ async function dropOnFolder(e, targetFolderId) {
   const payload = readDragPayload(e);
   if (!payload?.id) return;
 
-  if (payload.kind === 'item') {
-    const item = await get('items', payload.id);
-    if (item) {
-      item.folderId = targetFolderId;
-      item.updatedAt = now();
-      await put('items', item);
-      // Keep the current collection after a move.
-    }
+  if (payload.kind === 'item' || payload.kind === 'items') {
+    // Keep the current collection after a move.
+    await moveItemsTo(payload.id.split(','), targetFolderId);
   } else if (payload.kind === 'folder') {
     if (payload.id === targetFolderId) return dragEnd(e);
     if (await isFolderDescendant(targetFolderId, payload.id)) {
@@ -7156,13 +7194,8 @@ async function dropOnRoot(e) {
   const root = workspaceRootFolder();
   if (payload.kind === 'folder' && payload.id === root) return dragEnd(e);
 
-  if (payload.kind === 'item') {
-    const item = await get('items', payload.id);
-    if (item) {
-      item.folderId = root;
-      item.updatedAt = now();
-      await put('items', item)
-    }
+  if (payload.kind === 'item' || payload.kind === 'items') {
+    await moveItemsTo(payload.id.split(','), root);
   } else if (payload.kind === 'folder') {
     const folder = await get('folders', payload.id);
     if (folder) {
@@ -7289,7 +7322,7 @@ function renderUnifiedTree(folders, items, parentId = null, depth = 0, counts = 
 
   for (const item of childItems) {
     out += `
-      <div class="tree-row tree-item-row ${state.item===item.id?'active':''}"
+      <div class="tree-row tree-item-row ${state.item===item.id?'active':''}${treeSelection.has(item.id)?' multi-selected':''}"
            data-tree-item="${esc(item.id)}"
            style="padding-left:${8+depth*10}px"
            draggable="true"
@@ -7674,7 +7707,16 @@ async function itemContextMenu(e, id) {
       run: () => copy(libraryText(item))
     });
   }
+  const picked = selectedTreeItems().length;
   actions.push(null, {
+    id: 'select-item',
+    label: treeSelection.has(id) ? 'Retirer de la sélection' : 'Ajouter à la sélection (Ctrl+clic)',
+    run: () => toggleTreeSelection(id)
+  }, ...(picked ? [{
+    id: 'move-selection',
+    label: 'Déplacer la sélection (' + picked + ')…',
+    run: moveSelectionDialog
+  }] : []), null, {
     id: 'duplicate-item',
     label: 'Dupliquer',
     run: () => duplicateItem(id)
@@ -10844,7 +10886,7 @@ async function renderLibraryCatalog(isCurrent=()=>true) {
   const typeOptions = [...new Set(scoped.map(item => item.originalType || item.type))].filter(Boolean).map(value => [value, typeLabels[value] || value]);
   if (view.typeFilter && !typeOptions.some(([value]) => value === view.typeFilter)) view.typeFilter = '';
   $('#detailHost').innerHTML = `<div class="workspace-catalog library-catalog">
-    <header class="library-heading">${workspaceNavigationButton()}<div><h1>${esc(folder?.name||'Toutes les fiches')}</h1></div><button type="button" class="secondary library-import" aria-label="Importer un fichier Markdown ou texte" title="Importer un fichier Markdown ou texte" data-wg-click="openMemoImport()"><span>Importer</span></button><button type="button" class="primary library-create" aria-label="Nouvelle fiche" data-wg-click="newLibraryItem()">${PROTOCOL_ICONS.plus}<span>Nouvelle fiche</span></button></header>
+    <header class="library-heading">${workspaceNavigationButton()}<div><h1>${esc(folder?.name||'Toutes les fiches')}</h1></div><button type="button" class="secondary library-import" aria-label="Importer des fichiers ou un dossier" title="Importer des fichiers ou un dossier (Markdown, texte, HTML)" data-wg-click="openMemoImport()"><span>Importer</span></button><button type="button" class="primary library-create" aria-label="Nouvelle fiche" data-wg-click="newLibraryItem()">${PROTOCOL_ICONS.plus}<span>Nouvelle fiche</span></button></header>
     <div class="catalog-controls"><label class="workspace-catalog-search">${PROTOCOL_ICONS.search}<input id="workspaceLocalSearch" type="search" maxlength="200" aria-label="Rechercher dans les fiches" placeholder="Titre, contenu, commande, dossier…" value="${esc(view.query)}">${collectionSearchClearHTML('clearWorkspaceSearch')}</label><label class="catalog-select"><span>Tri</span><select id="workspaceCatalogSort"><option value="title" ${view.sort==='title'?'selected':''}>Titre A–Z</option><option value="recent" ${view.sort==='recent'?'selected':''}>Modification récente</option></select></label><label class="catalog-select"><span>Type</span><select id="workspaceTypeFilter"><option value="">Tous</option>${typeOptions.map(([value,label])=>'<option value="'+esc(value)+'" '+(view.typeFilter===value?'selected':'')+'>'+esc(label)+'</option>').join('')}</select></label><span id="workspaceResultsCount" role="status" aria-live="polite"></span></div>
     <div class="library-legend" aria-label="Légende des couleurs">${[['violet','Automatisation'],['coral','Sécurité'],['cyan','Réseau'],['amber','Données'],['mint','Cloud et messagerie'],['blue','Systèmes']].map(([tone,label])=>'<span><i data-tone="'+tone+'"></i>'+label+'</span>').join('')}</div>
     <div class="workspace-catalog-scroll ${view.layout==='cards'?'library-grid-view':'library-list-view'}"><div class="library-list-columns" aria-hidden="true"><span>Fiche</span><span>Dossier</span><span>Commandes</span><span>Mise à jour</span><span></span></div><div id="workspaceCatalogItems" class="workspace-catalog-items ${view.layout==='cards'?'is-grid':'is-list'}"></div><div id="workspaceCatalogEmpty" class="workspace-catalog-empty" hidden></div></div></div>`;
@@ -18445,31 +18487,66 @@ async function exportMemoDialog(id) {
   };
 }
 
+const MEMO_IMPORT_TYPES = /.(md|markdown|txt|html?)$/i;
 function openMemoImport() {
-  const input = document.createElement('input');
-  input.type = 'file';
-  input.accept = '.md,.markdown,.txt,text/markdown,text/plain';
-  input.multiple = true;
-  input.onchange = () => importMemoFiles([...input.files]);
-  input.click();
+  modal('Importer des fiches', '<p class="muted">Markdown, texte ou pages HTML (export OneNote « page web », Evernote, Notion). Les fichiers restent dans ton navigateur.</p><div class="actions"><button type="button" class="primary" id="memoImportFiles">Des fichiers</button><button type="button" class="secondary" id="memoImportFolder">Un dossier entier</button><button type="button" class="secondary" data-wg-click="closeModal()">Annuler</button></div>');
+  const pick = folder => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.multiple = true;
+    if (folder) input.webkitdirectory = true;
+    else input.accept = '.md,.markdown,.txt,.html,.htm,text/markdown,text/plain,text/html';
+    input.onchange = () => { closeModal(); importMemoFiles([...input.files], folder); };
+    input.click();
+  };
+  $('#memoImportFiles').onclick = () => pick(false);
+  $('#memoImportFolder').onclick = () => pick(true);
 }
 
-async function importMemoFiles(files) {
+// An HTML page keeps its body, cleaned like any memo; its title comes from <title> or the first heading.
+function memoFromHTML(text, fileName) {
+  const doc = new DOMParser().parseFromString(text, 'text/html');
+  const title = (doc.title || doc.querySelector('h1,h2')?.textContent || '').trim() || fileName.replace(/.[^.]+$/, '');
+  return {title: title.slice(0, 200), content: documentHTML(doc.body?.innerHTML || '')};
+}
+
+// The sub-folders of an imported folder are recreated under the open one (same names are reused).
+async function memoImportFolder(path, base, made) {
+  let parent = base && !String(base).startsWith('@') ? base : null;
+  for (const name of path) {
+    const key = parent + '/' + name;
+    if (!made.has(key)) {
+      const existing = (await all('folders')).find(folder => folder.section === 'library' && (folder.parentId || null) === (parent || null) && folder.name === name && !folder.deletedAt);
+      const id = existing?.id || uid();
+      if (!existing) await put('folders', {id, section: 'library', name, parentId: parent || null});
+      made.set(key, id);
+    }
+    parent = made.get(key);
+  }
+  return parent;
+}
+
+async function importMemoFiles(files, keepFolders = false) {
   const key = state.vaultKey;
+  // A picked folder also holds images and other files: only text pages become memos.
+  files = files.filter(file => MEMO_IMPORT_TYPES.test(file.name));
   if (!files.length || !itemActionSessionValid(key)) return;
   const folderId = normalFolder();
-  let imported = 0, refused = 0, last = null;
-  for (const file of files.slice(0, 20)) {
+  let imported = 0, refused = Math.max(0, files.length - 500), last = null;
+  const made = new Map();
+  for (const file of files.slice(0, keepFolders ? 500 : 20)) {
     if (file.size > 1048576) { refused++; continue; }
     try {
       const text = await file.text();
       if (!itemActionSessionValid(key)) return;
-      const html = markdownToHtml(text);
+      const page = /.html?$/i.test(file.name) ? memoFromHTML(text, file.name) : {title: memoTitleFromMarkdown(text, file.name), content: markdownToHtml(text)};
+      const path = keepFolders ? String(file.webkitRelativePath || '').split('/').slice(0, -1) : [];
+      const target = path.length ? await memoImportFolder(path, folderId, made) : folderId;
       const stamp = now();
       const item = {
         id: uid(), type: 'memo', originalType: 'memo', unifiedDocument: true, unifiedDocumentVersion: 2,
-        title: memoTitleFromMarkdown(text, file.name), content: html, description: '', facets: libraryFacets(), commandBlocks: [],
-        tags: ['Importé'], attachments: [], folderId, createdAt: stamp, updatedAt: stamp
+        title: page.title, content: page.content, description: '', facets: libraryFacets(), commandBlocks: [],
+        tags: ['Importé'], attachments: [], folderId: target, createdAt: stamp, updatedAt: stamp
       };
       await put('items', item);
       imported++;

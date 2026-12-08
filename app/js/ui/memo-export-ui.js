@@ -46,31 +46,66 @@ async function exportMemoDialog(id) {
   };
 }
 
+const MEMO_IMPORT_TYPES = /.(md|markdown|txt|html?)$/i;
 function openMemoImport() {
-  const input = document.createElement('input');
-  input.type = 'file';
-  input.accept = '.md,.markdown,.txt,text/markdown,text/plain';
-  input.multiple = true;
-  input.onchange = () => importMemoFiles([...input.files]);
-  input.click();
+  modal('Importer des fiches', '<p class="muted">Markdown, texte ou pages HTML (export OneNote « page web », Evernote, Notion). Les fichiers restent dans ton navigateur.</p><div class="actions"><button type="button" class="primary" id="memoImportFiles">Des fichiers</button><button type="button" class="secondary" id="memoImportFolder">Un dossier entier</button><button type="button" class="secondary" data-wg-click="closeModal()">Annuler</button></div>');
+  const pick = folder => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.multiple = true;
+    if (folder) input.webkitdirectory = true;
+    else input.accept = '.md,.markdown,.txt,.html,.htm,text/markdown,text/plain,text/html';
+    input.onchange = () => { closeModal(); importMemoFiles([...input.files], folder); };
+    input.click();
+  };
+  $('#memoImportFiles').onclick = () => pick(false);
+  $('#memoImportFolder').onclick = () => pick(true);
 }
 
-async function importMemoFiles(files) {
+// An HTML page keeps its body, cleaned like any memo; its title comes from <title> or the first heading.
+function memoFromHTML(text, fileName) {
+  const doc = new DOMParser().parseFromString(text, 'text/html');
+  const title = (doc.title || doc.querySelector('h1,h2')?.textContent || '').trim() || fileName.replace(/.[^.]+$/, '');
+  return {title: title.slice(0, 200), content: documentHTML(doc.body?.innerHTML || '')};
+}
+
+// The sub-folders of an imported folder are recreated under the open one (same names are reused).
+async function memoImportFolder(path, base, made) {
+  let parent = base && !String(base).startsWith('@') ? base : null;
+  for (const name of path) {
+    const key = parent + '/' + name;
+    if (!made.has(key)) {
+      const existing = (await all('folders')).find(folder => folder.section === 'library' && (folder.parentId || null) === (parent || null) && folder.name === name && !folder.deletedAt);
+      const id = existing?.id || uid();
+      if (!existing) await put('folders', {id, section: 'library', name, parentId: parent || null});
+      made.set(key, id);
+    }
+    parent = made.get(key);
+  }
+  return parent;
+}
+
+async function importMemoFiles(files, keepFolders = false) {
   const key = state.vaultKey;
+  // A picked folder also holds images and other files: only text pages become memos.
+  files = files.filter(file => MEMO_IMPORT_TYPES.test(file.name));
   if (!files.length || !itemActionSessionValid(key)) return;
   const folderId = normalFolder();
-  let imported = 0, refused = 0, last = null;
-  for (const file of files.slice(0, 20)) {
+  let imported = 0, refused = Math.max(0, files.length - 500), last = null;
+  const made = new Map();
+  for (const file of files.slice(0, keepFolders ? 500 : 20)) {
     if (file.size > 1048576) { refused++; continue; }
     try {
       const text = await file.text();
       if (!itemActionSessionValid(key)) return;
-      const html = markdownToHtml(text);
+      const page = /.html?$/i.test(file.name) ? memoFromHTML(text, file.name) : {title: memoTitleFromMarkdown(text, file.name), content: markdownToHtml(text)};
+      const path = keepFolders ? String(file.webkitRelativePath || '').split('/').slice(0, -1) : [];
+      const target = path.length ? await memoImportFolder(path, folderId, made) : folderId;
       const stamp = now();
       const item = {
         id: uid(), type: 'memo', originalType: 'memo', unifiedDocument: true, unifiedDocumentVersion: 2,
-        title: memoTitleFromMarkdown(text, file.name), content: html, description: '', facets: libraryFacets(), commandBlocks: [],
-        tags: ['Importé'], attachments: [], folderId, createdAt: stamp, updatedAt: stamp
+        title: page.title, content: page.content, description: '', facets: libraryFacets(), commandBlocks: [],
+        tags: ['Importé'], attachments: [], folderId: target, createdAt: stamp, updatedAt: stamp
       };
       await put('items', item);
       imported++;

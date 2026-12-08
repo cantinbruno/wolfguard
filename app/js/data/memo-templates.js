@@ -3,7 +3,7 @@
 // A "Modèles" folder with ready-to-fill memo templates. Duplicating one creates
 // a normal memo outside the folder. Added once; whatever the user deletes or
 // edits afterwards is never restored or overwritten.
-const MEMO_TEMPLATES_VERSION = 1;
+const MEMO_TEMPLATES_VERSION = 2;
 const MEMO_TEMPLATES_SETTING = 'memo-templates-version';
 const MEMO_TEMPLATES_FOLDER = 'memo-templates';
 
@@ -58,6 +58,17 @@ const MEMO_TEMPLATES = [
       + '<h2>Plan de test</h2><ol><li>Test avant</li><li>Test après</li></ol>'
       + '<h2>Retour arrière</h2><p>Comment revenir à l’état précédent.</p>'
       + '<h2>Validation</h2><p>Qui valide et à quelle date.</p>'
+  },
+  {
+    // Version 2: a yes/no troubleshooting tree, filled with a real example to adapt.
+    id: 'depannage', title: 'Modèle — Arbre de dépannage', copyTitle: 'Dépannage : pas d’accès à Internet', description: 'Questions oui/non menant à la bonne action.',
+    content: '<h2>Symptôme</h2><p>Ce que voit l’utilisateur, en une phrase. Exemple : pas d’accès à Internet.</p>'
+      + '<h2>Arbre de dépannage</h2><p>Suivre les questions dans l’ordre ; chaque réponse mène à une action ou à la question suivante.</p>'
+      + '<ol><li><strong>Les autres postes ont-ils Internet ?</strong><ul><li>Non → panne générale : vérifier la box ou le routeur, puis prévenir le fournisseur.</li><li>Oui → question 2.</li></ul></li>'
+      + '<li><strong>Le poste a-t-il une adresse IP valide (pas 169.254.x.x) ?</strong><ul><li>Non → câble ou Wi-Fi : reconnecter, puis <code>ipconfig /renew</code>.</li><li>Oui → question 3.</li></ul></li>'
+      + '<li><strong>Le poste joint-il la passerelle (<code>ping</code> de la passerelle) ?</strong><ul><li>Non → pare-feu ou réseau local : vérifier le port du switch et le VLAN.</li><li>Oui → question 4.</li></ul></li>'
+      + '<li><strong>Les noms se résolvent-ils (<code>nslookup exemple.fr</code>) ?</strong><ul><li>Non → DNS : vérifier les serveurs DNS reçus, puis <code>ipconfig /flushdns</code>.</li><li>Oui → proxy, filtrage web ou navigateur : tester un autre navigateur.</li></ul></li></ol>'
+      + '<h2>Si rien ne marche</h2><p>Qui appeler et quelles informations lui donner.</p>'
   }
 ];
 
