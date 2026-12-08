@@ -305,3 +305,33 @@ test('the emergency stop closes live sessions, refuses new ones and is lifted by
     assert.equal((await s.api('remote/start', {agentId: agent.id}, s.user)).status, 201);
   } finally { s.env.DB.db.close(); }
 });
+
+test('the viewer sets the image quality and fetches the poste clipboard without touching keyboard or mouse',async()=>{
+  const cancel=new AbortController(),levels=[],inputs=[],sent=[];let step=0;
+  const client={async post(route,data){
+    if(route==='remote/consent')return {status:data.status==='accepted'?'active':data.status};
+    if(data.clipboard!==undefined){sent.push(data.clipboard);cancel.abort();}
+    if(data.status==='active'&&step===0){step=1;return {status:'active',inputs:[{seq:1,events:[{type:'quality',level:'sharp'},{type:'clipboard'},{type:'key',key:'Enter',down:true}]}]};}
+    return {status:data.status,inputs:[]};
+  }};
+  await executeRemoteSession(client,{id:'a'.repeat(32),lease:'b'.repeat(64),expiresAt:Date.now()+10000},{signal:cancel.signal,requestConsent:async()=>true,intervalMs:2,captureIntervalMs:2,prepare:async()=>({}),readClip:async()=>'copié sur le poste',
+    openDesktop:async()=>({capture:async({level})=>{levels.push(level);return {...frame,width:levels.length};},input:async value=>inputs.push(value),close:async()=>{}})});
+  assert.deepEqual(inputs.map(value=>value.type),['key'],'settings never reach the adapter');
+  assert.ok(levels.includes('sharp'));assert.deepEqual(sent,['copié sur le poste']);
+  assert.throws(()=>desktopInput({type:'quality',level:'ultra'}));
+});
+
+test('the clipboard is relayed once to the viewer and a finished session is written to the journal with its length',async()=>{
+  const s=await setup(),agent=await s.pair(),session=await s.start(agent);
+  assert.equal((await s.exchange(agent,session,{frame})).status,200);
+  assert.equal((await s.exchange(agent,session,{clipboard:'x'.repeat(30000)})).status,200);
+  const first=await (await s.api('remote/session?id='+session.id,undefined,s.user)).json();
+  assert.equal(first.clipboard.text.length,20000);
+  assert.equal((await (await s.api('remote/session?id='+session.id,undefined,s.user)).json()).clipboard,undefined,'handed over once');
+  assert.ok(![...s.objects.values()].some(value=>value.includes('xxxx')),'encrypted at rest');
+  s.advance(3*60000);
+  assert.equal((await s.api('remote/stop',{id:session.id},s.user)).status,200);
+  const logs=await (await s.api('logs',undefined,s.user)).json();
+  const entry=logs.events.find(event=>event.kind==='remote-session');
+  assert.equal(entry.details.mode,'desktop');assert.equal(entry.details.poste,'Poste test');assert.ok(entry.details.minutes>=3);
+});

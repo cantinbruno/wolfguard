@@ -18,7 +18,7 @@ export function createWindowsEncoder({signal,executable=process.env.WOLFGUARD_AG
     if(buffer.length>480012){fail(new Error('Image Windows trop volumineuse.'));close();return;}
     if(buffer.length<12)return;
     const width=buffer.readInt32LE(0),height=buffer.readInt32LE(4),length=buffer.readInt32LE(8);
-    if(width<1||height<1||width>1600||height>1000||length<4||length>480000){fail(new Error('Image Windows invalide.'));close();return;}
+    if(width<1||height<1||width>1920||height>1200||length<4||length>480000){fail(new Error('Image Windows invalide.'));close();return;}
     if(buffer.length<12+length)return;
     if(!pending||buffer.length!==12+length){fail(new Error('Réponse du composant d’image invalide.'));close();return;}
     const current=pending;pending=null;clearTimeout(current.timer);
@@ -27,14 +27,14 @@ export function createWindowsEncoder({signal,executable=process.env.WOLFGUARD_AG
   if(signal?.aborted)close();
   return {
     processId:child.pid,
-    encode(pixels,width,height){
+    encode(pixels,width,height,level='balanced'){
       signal?.throwIfAborted();
       if(failure||closed)return Promise.reject(failure||new Error('Session terminée.'));
       if(pending)return Promise.reject(new Error('Une image est déjà en cours de préparation.'));
       if(!Number.isInteger(width)||!Number.isInteger(height)||width<1||height<1||width>8192||height>8192||width*height>32000000||pixels.length!==width*height*4)return Promise.reject(new Error('Dimensions du bureau invalides.'));
       return new Promise((resolve,reject)=>{
         const timer=setTimeout(()=>{fail(new Error('Le composant d’image Windows ne répond pas.'));close();},5000);
-        pending={resolve,reject,timer};const header=Buffer.alloc(8);header.writeInt32LE(width,0);header.writeInt32LE(height,4);
+        pending={resolve,reject,timer};const header=Buffer.alloc(12);header.writeInt32LE(width,0);header.writeInt32LE(height,4);header.writeInt32LE(({fast:0,sharp:2})[level]??1,8);
         child.stdin.write(header);child.stdin.write(pixels);
       });
     },

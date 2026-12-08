@@ -6,7 +6,7 @@ const workspaceJournal=(()=>{
   const LABELS={
     'login':'Connexion','login-failed':'Code ou OTP incorrect','logout':'Déconnexion',
     'ip-blocked':'Adresse IP bloquée','ip-unblocked':'Adresse IP débloquée',
-    'session-revoked':'Session déconnectée','share-created':'Lien de partage créé','share-opened':'Lien de partage ouvert','website':'Site web','access-refused':'Accès refusé','emergency-stop':'Arrêt d’urgence','recovery-key':'Clé BitLocker affichée','error':'Erreur du serveur'
+    'session-revoked':'Session déconnectée','share-created':'Lien de partage créé','share-opened':'Lien de partage ouvert','website':'Site web','access-refused':'Accès refusé','remote-session':'Prise en main','emergency-stop':'Arrêt d’urgence','recovery-key':'Clé BitLocker affichée','error':'Erreur du serveur'
   };
   const LEVELS={info:'Information',warning:'Avertissement',error:'Erreur'};
   let generation=0,controller=null,mountedRoot=null;
@@ -16,6 +16,8 @@ const workspaceJournal=(()=>{
     if(d.user)parts.push(d.user);
     if(d.poste)parts.push('poste '+d.poste);
     if(d.by)parts.push('par '+d.by);
+    if(d.mode)parts.push(({desktop:'bureau',terminal:'terminal',files:'fichiers'})[d.mode]||d.mode);
+    if(Number.isSafeInteger(d.minutes))parts.push('durée '+(d.minutes<1?'moins d’une minute':d.minutes+' min'));
     if(d.ip)parts.push('IP '+d.ip);
     if(Number.isSafeInteger(d.hours))parts.push('valable '+d.hours+' h');
     if(Number.isSafeInteger(d.failures))parts.push(d.failures+' échec'+(d.failures>1?'s':'')+' de suite');
