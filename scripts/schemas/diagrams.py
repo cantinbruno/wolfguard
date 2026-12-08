@@ -90,7 +90,7 @@ def architecture():
     journey(1920, 'Se connecter', 'blue', ['Lien privé', 'Code à 8 chiffres', 'Authenticator', 'Session de 4 h', 'Espace déchiffré'])
     journey(1998, 'Ajouter un poste', 'green', ['Installer l’agent', 'Associer le poste', 'Protection automatique', 'Rapports', 'Alertes et actions'])
     journey(2076, 'Publier', 'violet', ['Modifier le code', 'Construire et tester', 'git push', 'Site et agents en ligne', 'Postes mis à jour'])
-    c.label(60, 2190, 'Sauvegarde : la base est copiée, chiffrée, sur le PC chaque dimanche ; restauration testée chaque mois. Aucun secret dans le dépôt public.', 21, MUTED)
+    c.label(60, 2190, 'Sauvegarde : la base est copiée, chiffrée, sur le PC chaque dimanche ; restauration testée chaque mois ; copie de secours par mot de passe sur clé USB. Aucun secret dans le dépôt public.', 21, MUTED)
     return c
 
 

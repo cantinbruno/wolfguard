@@ -1,66 +1,160 @@
 'use strict';
 
-// Dropshipping tracker: one line per product, the real profit after every cost, and a stop rule.
-// shortcut: data stays in this browser (localStorage), not synced; move it to the account database if it must follow the owner across devices.
+// Dropshipping tracker: one line per product, its sales day by day, the real profit after every cost, and a stop rule.
+// Stored in the workspace (encrypted, synced), so it follows the owner across devices.
 window.ecommerceWorkspace = (() => {
-  const KEY = 'wg-ecommerce-v1', LOSS_LIMIT = 50, REFUND_STOP = 0.1, FEE_RATE = 0.03, FEE_FIXED = 0.3;
+  const SETTING = 'ecommerce', OLD_KEY = 'wg-ecommerce-v1', REFUND_STOP = 0.1;
+  // cotis: social contributions on turnover excluding VAT (micro-entreprise, sale of goods); vat: 0 = VAT exemption.
+  const DEFAULTS = {rate: 3, fixed: 0.3, cotis: 12.3, vat: 0, margin: 25, lossLimit: 50};
   const euro = value => value.toLocaleString('fr-FR', {style: 'currency', currency: 'EUR'});
-  const num = value => { const n = Number(String(value).replace(',', '.')); return Number.isFinite(n) && n >= 0 ? n : 0; };
-  let products = [];
-  const load = () => { try { const list = JSON.parse(localStorage.getItem(KEY)); return Array.isArray(list) ? list.filter(p => p && typeof p.id === 'string') : []; } catch { return []; } };
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(products)); } catch { appNotify?.('Enregistrement impossible : le stockage du navigateur est plein ou refusé.', {kind: 'error'}); } };
+  const num = value => { const n = Number(String(value).replace(',', '.').trim()); return Number.isFinite(n) && n >= 0 ? n : 0; };
+  const today = () => new Date().toISOString().slice(0, 10);
+  let state = {products: [], fees: {...DEFAULTS}}, sort = 'profit';
 
-  // Pure. A refunded order still costs the supplier price and the payment fee.
-  function compute(p) {
-    const fee = p.price * FEE_RATE + FEE_FIXED, unit = p.price - p.cost - fee, kept = Math.max(0, p.orders - p.refunds);
-    const profit = kept * unit - p.refunds * (p.cost + fee) - p.ads, rate = p.orders ? p.refunds / p.orders : 0;
+  // A product keeps per-day lines {date: [orders, refunds, ads]}; totals are their sum.
+  const totals = p => Object.values(p.days || {}).reduce((t, [o, r, a]) => ({orders: t.orders + o, refunds: t.refunds + r, ads: t.ads + a}), {orders: 0, refunds: 0, ads: 0});
+  const clean = p => p && typeof p.id === 'string' && typeof p.name === 'string';
+  const fromOld = p => ({id: p.id, name: p.name, cost: num(p.cost), price: num(p.price), days: p.orders || p.refunds || p.ads ? {[today()]: [p.orders | 0, p.refunds | 0, num(p.ads)]} : {}});
+
+  async function load() {
+    const saved = await setting(SETTING, null);
+    if (saved && Array.isArray(saved.products)) return {products: saved.products.filter(clean), fees: {...DEFAULTS, ...saved.fees}};
+    // First open after the move: take over what was kept in this browser only.
+    let old = [];
+    try { old = JSON.parse(localStorage.getItem(OLD_KEY)) || []; } catch {}
+    const next = {products: Array.isArray(old) ? old.filter(clean).map(fromOld) : [], fees: {...DEFAULTS}};
+    if (next.products.length) { await setSetting(SETTING, next); try { localStorage.removeItem(OLD_KEY); } catch {} }
+    return next;
+  }
+  const save = async () => { try { await setSetting(SETTING, state); } catch { appNotify?.('Enregistrement impossible. Réessaie dans un instant.', {kind: 'error'}); } };
+
+  // Pure. A refunded order still costs the supplier price and the payment fee, and brings no turnover.
+  function compute(p, fees = DEFAULTS) {
+    const {orders, refunds, ads} = p.days ? totals(p) : p;
+    const net = p.price / (1 + fees.vat / 100), fee = p.price * fees.rate / 100 + fees.fixed, charges = net * fees.cotis / 100;
+    const unit = net - p.cost - fee - charges, kept = Math.max(0, orders - refunds);
+    const profit = kept * unit - refunds * (p.cost + fee) - ads, rate = orders ? refunds / orders : 0;
+    const adsPerSale = kept ? ads / kept : 0, share = 1 - fees.rate / 100 - (fees.cotis / 100 + fees.margin / 100) / (1 + fees.vat / 100);
+    const suggested = share > 0 ? (p.cost + fees.fixed + adsPerSale) / share : null;
+    const breakEven = unit > 0 ? Math.ceil(ads / unit) : null;
     let verdict;
     if (unit <= 0) verdict = ['bad', 'Prix trop bas : tu perds de l’argent à chaque vente'];
-    else if (p.orders >= 5 && rate > REFUND_STOP) verdict = ['bad', 'Arrêter : plus de 1 vente sur 10 remboursée'];
-    else if (!p.orders) verdict = ['info', p.ads > 0 ? 'Pas encore de vente' : 'À tester'];
+    else if (orders >= 5 && rate > REFUND_STOP) verdict = ['bad', 'Arrêter : plus de 1 vente sur 10 remboursée'];
+    else if (!orders) verdict = ['info', ads > 0 ? 'Pas encore de vente' : 'À tester'];
     else verdict = profit > 0 ? ['good', 'Continuer'] : ['warn', 'Pas encore rentable'];
-    return {fee, unit, profit, rate, verdict};
+    return {orders, refunds, ads, fee, charges, unit, profit, rate, suggested, breakEven, verdict};
   }
 
-  function render() {
-    products = load();
-    const rows = products.map(p => ({p, c: compute(p)})), total = rows.reduce((sum, row) => sum + row.c.profit, 0);
-    const orders = products.reduce((sum, p) => sum + p.orders, 0), refunds = products.reduce((sum, p) => sum + p.refunds, 0), ads = products.reduce((sum, p) => sum + p.ads, 0);
+  // Cumulative profit of all products, day by day (pure).
+  function daily(products, fees = DEFAULTS) {
+    const dates = [...new Set(products.flatMap(p => Object.keys(p.days || {})))].sort();
+    let running = 0;
+    return dates.map(date => {
+      running += products.reduce((sum, p) => { const d = p.days?.[date]; return d ? sum + compute({...p, days: {[date]: d}}, fees).profit : sum; }, 0);
+      return [date, running];
+    });
+  }
+
+  function curve(points) {
+    if (points.length < 2) return '<p>La courbe apparaît après deux jours de saisie.</p>';
+    const values = points.map(p => p[1]), min = Math.min(0, ...values), max = Math.max(0, ...values), span = max - min || 1;
+    const x = i => 10 + i * 580 / (points.length - 1), y = v => 110 - (v - min) * 100 / span;
+    const line = points.map((p, i) => x(i).toFixed(1) + ',' + y(p[1]).toFixed(1)).join(' '), last = points.at(-1);
+    return '<svg class="ecom-curve" viewBox="0 0 600 120" role="img" aria-label="Bénéfice cumulé : ' + esc(euro(last[1])) + ' au ' + esc(last[0]) + '">'
+      + '<line x1="10" x2="590" y1="' + y(0).toFixed(1) + '" y2="' + y(0).toFixed(1) + '" class="ecom-zero"/><polyline points="' + line + '" data-tone="' + (last[1] >= 0 ? 'good' : 'bad') + '"/>'
+      + '<circle cx="' + x(points.length - 1).toFixed(1) + '" cy="' + y(last[1]).toFixed(1) + '" r="4"/></svg>'
+      + '<p>Du ' + esc(points[0][0]) + ' au ' + esc(last[0]) + ' : ' + esc(euro(last[1])) + '.</p>';
+  }
+
+  const CSV_HEAD = ['produit', 'achat', 'vente', 'jour', 'commandes', 'remboursements', 'pub'];
+  function toCsv(products) {
+    const cell = v => '"' + String(v).replaceAll('"', '""') + '"', lines = [CSV_HEAD];
+    for (const p of products) {
+      const days = Object.entries(p.days || {});
+      if (!days.length) lines.push([p.name, p.cost, p.price, '', 0, 0, 0]);
+      for (const [date, [o, r, a]] of days) lines.push([p.name, p.cost, p.price, date, o, r, a]);
+    }
+    return '﻿' + lines.map(line => line.map(cell).join(';')).join('\r\n');
+  }
+  function fromCsv(text) {
+    const rows = text.replace(/^﻿/, '').split(/\r?\n/).filter(Boolean).map(line => (line.match(/("([^"]|"")*"|[^;]*)(;|$)/g) || []).map(c => c.replace(/;$/, '').replace(/^"|"$/g, '').replaceAll('""', '"')));
+    if (rows[0]?.[0] !== CSV_HEAD[0]) throw new Error('Ce fichier ne vient pas de l’export E-commerce.');
+    const byName = new Map();
+    for (const [name, cost, price, date, o, r, a] of rows.slice(1)) {
+      if (!name) continue;
+      const p = byName.get(name) || {id: crypto.randomUUID(), name: name.slice(0, 80), cost: num(cost), price: num(price), days: {}};
+      if (/^\d{4}-\d{2}-\d{2}$/.test(date)) p.days[date] = [Math.floor(num(o)), Math.floor(num(r)), num(a)];
+      byName.set(name, p);
+    }
+    return [...byName.values()];
+  }
+
+  async function render() {
+    state = await load();
+    const fees = state.fees, rows = state.products.map(p => ({p, c: compute(p, fees)}));
+    const by = {profit: (a, b) => b.c.profit - a.c.profit, refunds: (a, b) => a.c.rate - b.c.rate, name: (a, b) => a.p.name.localeCompare(b.p.name, 'fr')};
+    rows.sort(by[sort]);
+    const sum = key => rows.reduce((s, row) => s + row.c[key], 0), total = sum('profit'), orders = sum('orders'), refunds = sum('refunds');
     const tile = (value, label, tone = '') => '<div class="ecom-card" data-tone="' + tone + '"><strong>' + esc(value) + '</strong><span>' + esc(label) + '</span></div>';
-    const line = ({p, c}) => '<tr data-id="' + esc(p.id) + '"><th scope="row">' + esc(p.name) + '</th><td>' + euro(p.cost) + '</td><td>' + euro(p.price) + '</td><td>' + euro(c.unit) + '</td>'
-      + '<td><button type="button" data-act="orders-" aria-label="Retirer une commande">−</button> ' + p.orders + ' <button type="button" data-act="orders+" aria-label="Ajouter une commande">+</button></td>'
-      + '<td><button type="button" data-act="refunds-" aria-label="Retirer un remboursement">−</button> ' + p.refunds + ' <button type="button" data-act="refunds+" aria-label="Ajouter un remboursement">+</button> <small>' + Math.round(c.rate * 100) + ' %</small></td>'
-      + '<td><input type="text" inputmode="decimal" data-ads value="' + p.ads.toString().replace('.', ',') + '" aria-label="Publicité dépensée en euros" size="5"></td>'
+    const step = (act, label, value) => '<button type="button" data-act="' + act + '-" aria-label="Retirer ' + label + ' aujourd’hui">−</button> ' + value + ' <button type="button" data-act="' + act + '+" aria-label="Ajouter ' + label + ' aujourd’hui">+</button>';
+    const line = ({p, c}) => '<tr data-id="' + esc(p.id) + '"><th scope="row">' + esc(p.name) + '</th><td>' + euro(p.cost) + '</td><td>' + euro(p.price)
+      + (c.suggested && c.suggested > p.price ? ' <small title="Prix pour garder ' + fees.margin + ' % de marge">conseillé ' + euro(c.suggested) + '</small>' : '') + '</td><td>' + euro(c.unit) + '</td>'
+      + '<td>' + step('orders', 'une commande', c.orders) + '</td>'
+      + '<td>' + step('refunds', 'un remboursement', c.refunds) + ' <small>' + Math.round(c.rate * 100) + ' %</small></td>'
+      + '<td>' + euro(c.ads) + ' <button type="button" data-act="ads" aria-label="Ajouter de la pub dépensée aujourd’hui">+ €</button></td>'
+      + '<td>' + (c.breakEven === null ? '—' : c.breakEven + ' vente' + (c.breakEven > 1 ? 's' : '')) + '</td>'
       + '<td data-tone="' + (c.profit >= 0 ? 'good' : 'bad') + '"><strong>' + euro(c.profit) + '</strong></td><td><span class="ecom-verdict" data-tone="' + c.verdict[0] + '">' + esc(c.verdict[1]) + '</span></td>'
       + '<td><button type="button" data-act="delete" aria-label="Supprimer ' + esc(p.name) + '">Supprimer</button></td></tr>';
-    $('#content').innerHTML = '<div class="ecommerce-workspace"><header class="ecom-head"><h1>E-commerce</h1></header>'
-      + '<section class="ecom-cards">' + tile(euro(total), 'Bénéfice réel', total >= 0 ? 'good' : 'bad') + tile(euro(ads), 'Publicité dépensée') + tile(String(orders), 'Commandes') + tile(orders ? Math.round(refunds / orders * 100) + ' %' : '—', 'Remboursées', orders >= 5 && refunds / orders > REFUND_STOP ? 'bad' : '') + '</section>'
-      + (total <= -LOSS_LIMIT ? '<p class="ecom-alert" role="alert">Tu as atteint ta limite de perte (' + euro(LOSS_LIMIT) + '). Arrête de dépenser tant que tu n’as pas compris pourquoi ça ne vend pas.</p>' : '')
-      + '<section class="ecom-panel"><h2>Ajouter un produit</h2><form class="ecom-form" data-ecom-form><label>Nom<input name="name" required maxlength="80"></label><label>Prix d’achat + livraison fournisseur (€)<input name="cost" inputmode="decimal" required></label><label>Prix de vente (€)<input name="price" inputmode="decimal" required></label><button type="submit">Ajouter</button></form>'
-      + '<p>Frais de paiement comptés : ' + FEE_RATE * 100 + ' % + ' + euro(FEE_FIXED) + ' par commande. Un remboursement te coûte le prix d’achat et ces frais.</p></section>'
-      + '<section class="ecom-panel">' + (rows.length ? '<div class="ecom-scroll"><table class="ecom-table"><thead><tr><th scope="col">Produit</th><th scope="col">Achat</th><th scope="col">Vente</th><th scope="col">Marge / vente</th><th scope="col">Commandes</th><th scope="col">Remboursées</th><th scope="col">Pub (€)</th><th scope="col">Bénéfice</th><th scope="col">Décision</th><th scope="col"></th></tr></thead><tbody>' + rows.map(line).join('') + '</tbody></table></div>' : '<h2>Aucun produit</h2><p>Ajoute tes 3 produits candidats ci-dessus. Règle : arrête un produit si plus de 1 commande sur 10 est remboursée, et ne dépasse pas ' + euro(LOSS_LIMIT) + ' de perte.</p>') + '</section></div>';
-    const host = $('.ecommerce-workspace');
-    host.querySelector('[data-ecom-form]').onsubmit = event => {
+    const field = (key, label) => '<label>' + label + '<input name="' + key + '" inputmode="decimal" value="' + String(fees[key]).replace('.', ',') + '" size="5"></label>';
+    $('#content').innerHTML = '<div class="ecommerce-workspace"><header class="ecom-head"><h1>E-commerce</h1><div class="ecom-actions"><button type="button" data-ecom-export>Exporter (CSV)</button><button type="button" data-ecom-import>Importer</button><input type="file" accept=".csv,text/csv" data-ecom-file hidden></div></header>'
+      + '<section class="ecom-cards">' + tile(euro(total), 'Bénéfice réel, après frais et cotisations', total >= 0 ? 'good' : 'bad') + tile(euro(sum('ads')), 'Publicité dépensée') + tile(String(orders), 'Commandes') + tile(orders ? Math.round(refunds / orders * 100) + ' %' : '—', 'Remboursées', orders >= 5 && refunds / orders > REFUND_STOP ? 'bad' : '') + '</section>'
+      + (total <= -fees.lossLimit ? '<p class="ecom-alert" role="alert">Tu as atteint ta limite de perte (' + euro(fees.lossLimit) + '). Arrête de dépenser tant que tu n’as pas compris pourquoi ça ne vend pas.</p>' : '')
+      + '<section class="ecom-panel"><h2>Bénéfice cumulé</h2>' + curve(daily(state.products, fees)) + '</section>'
+      + '<section class="ecom-panel"><h2>Ajouter un produit</h2><form class="ecom-form" data-ecom-form><label>Nom<input name="name" required maxlength="80"></label><label>Prix d’achat + livraison fournisseur (€)<input name="cost" inputmode="decimal" required></label><label>Prix de vente TTC (€)<input name="price" inputmode="decimal" required></label><button type="submit">Ajouter</button></form></section>'
+      + '<section class="ecom-panel">' + (rows.length ? '<div class="ecom-sort"><label>Trier par <select data-ecom-sort><option value="profit">Bénéfice</option><option value="refunds">Taux de remboursement</option><option value="name">Nom</option></select></label><small>Les + et − comptent pour aujourd’hui.</small></div><div class="ecom-scroll"><table class="ecom-table"><thead><tr><th scope="col">Produit</th><th scope="col">Achat</th><th scope="col">Vente</th><th scope="col">Marge / vente</th><th scope="col">Commandes</th><th scope="col">Remboursées</th><th scope="col">Pub</th><th scope="col">Rentable après</th><th scope="col">Bénéfice</th><th scope="col">Décision</th><th scope="col"></th></tr></thead><tbody>' + rows.map(line).join('') + '</tbody></table></div>' : '<h2>Aucun produit</h2><p>Ajoute tes 3 produits candidats ci-dessus. Règle : arrête un produit si plus de 1 commande sur 10 est remboursée, et ne dépasse pas ' + euro(fees.lossLimit) + ' de perte.</p>') + '</section>'
+      + '<section class="ecom-panel"><h2>Frais et règles</h2><form class="ecom-form" data-ecom-fees>' + field('rate', 'Frais de paiement (%)') + field('fixed', 'Frais fixes par commande (€)') + field('cotis', 'Cotisations sur le chiffre d’affaires (%)') + field('vat', 'TVA incluse dans le prix (%)') + field('margin', 'Marge voulue (%)') + field('lossLimit', 'Limite de perte (€)') + '</form>'
+      + '<p>Micro-entreprise de vente de marchandises : cotisations 12,3 % du chiffre d’affaires, TVA 0 % en franchise. Un remboursement te coûte le prix d’achat et les frais de paiement.</p></section></div>';
+    const host = $('.ecommerce-workspace'), sortSelect = host.querySelector('[data-ecom-sort]');
+    if (sortSelect) { sortSelect.value = sort; sortSelect.onchange = () => { sort = sortSelect.value; render(); }; }
+    host.querySelector('[data-ecom-form]').onsubmit = async event => {
       event.preventDefault();
       const form = new FormData(event.currentTarget), name = String(form.get('name')).trim().slice(0, 80);
       if (!name) return;
-      products.push({id: crypto.randomUUID(), name, cost: num(form.get('cost')), price: num(form.get('price')), orders: 0, refunds: 0, ads: 0});
-      save(); render();
+      state.products.push({id: crypto.randomUUID(), name, cost: num(form.get('cost')), price: num(form.get('price')), days: {}});
+      await save(); render();
     };
-    host.onclick = event => {
-      const button = event.target.closest('[data-act]'), row = button?.closest('tr[data-id]'), p = products.find(item => item.id === row?.dataset.id);
-      if (!p) return;
-      const act = button.dataset.act;
-      if (act === 'delete') { if (!confirm('Supprimer « ' + p.name + ' » et son historique ?')) return; products = products.filter(item => item !== p); }
-      else if (act.startsWith('orders')) p.orders = Math.max(p.refunds, p.orders + (act.endsWith('+') ? 1 : -1));
-      else p.refunds = Math.min(p.orders, Math.max(0, p.refunds + (act.endsWith('+') ? 1 : -1)));
-      save(); render();
+    host.querySelector('[data-ecom-fees]').onchange = async event => {
+      const input = event.target.closest('input[name]');
+      if (!input) return;
+      state.fees[input.name] = num(input.value);
+      await save(); render();
     };
-    host.onchange = event => {
-      const input = event.target.closest('[data-ads]'), p = products.find(item => item.id === input?.closest('tr[data-id]')?.dataset.id);
+    host.querySelector('[data-ecom-export]').onclick = () => {
+      const url = URL.createObjectURL(new Blob([toCsv(state.products)], {type: 'text/csv;charset=utf-8'})), link = document.createElement('a');
+      link.href = url; link.download = 'WolfGuard-ecommerce-' + today() + '.csv'; link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    };
+    const file = host.querySelector('[data-ecom-file]');
+    host.querySelector('[data-ecom-import]').onclick = () => file.click();
+    file.onchange = async () => {
+      try {
+        const imported = fromCsv(await file.files[0].text());
+        if (!(await appConfirm('Remplacer les ' + state.products.length + ' produits actuels par les ' + imported.length + ' du fichier ?'))) return;
+        state.products = imported; await save(); render();
+      } catch (error) { appNotify(error.message || 'Fichier illisible.', {kind: 'error'}); }
+    };
+    host.onclick = async event => {
+      const button = event.target.closest('[data-act]'), p = state.products.find(item => item.id === button?.closest('tr[data-id]')?.dataset.id);
       if (!p) return;
-      p.ads = num(input.value); save(); render();
+      const act = button.dataset.act, day = (p.days[today()] ||= [0, 0, 0]), c = compute(p, state.fees);
+      if (act === 'delete') { if (!(await appConfirm('Supprimer « ' + p.name + ' » et tout son historique ?'))) return; state.products = state.products.filter(item => item !== p); }
+      else if (act === 'ads') { const spent = num(await appPrompt('Pub dépensée aujourd’hui pour « ' + p.name + ' » (€)', '')); if (!spent) return; day[2] += spent; }
+      else if (act.startsWith('orders')) { if (act.endsWith('+')) day[0]++; else if (day[0] > 0 && c.orders > c.refunds) day[0]--; else return; }
+      else if (act.endsWith('+')) { if (c.refunds >= c.orders) return; day[1]++; }
+      else if (day[1] > 0) day[1]--; else return;
+      if (!day[0] && !day[1] && !day[2]) delete p.days[today()];
+      await save(); render();
     };
   }
-  return {render, compute};
+  return {render, compute, daily, toCsv, fromCsv, DEFAULTS};
 })();
