@@ -8099,13 +8099,18 @@ body::after {
 .dns-setup-panel h3,.dns-form-panel h3,.dns-records-panel h3{margin:0;font-size:1rem}.dns-setup-panel ol{margin:10px 0 0;padding-left:20px;display:grid;gap:8px}
 .network-tool-heading .toolbox-page-symbol svg{width:26px;height:26px;color:var(--workspace-domain,#7cc4ff)}
 .dns-zone-picker{display:inline-flex;gap:8px;align-items:center;margin-top:18px}
-.dns-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:18px}
-.dns-summary-card{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:16px 18px 16px 22px;border-radius:14px;border:1px solid var(--line,#334155);background:color-mix(in srgb,currentColor 4%,transparent);overflow:hidden}
-.dns-summary-card::before{content:"";position:absolute;inset:0 auto 0 0;width:4px;background:var(--line,#334155)}
-.dns-summary-card.is-ok::before{background:var(--ui-success,#16a34a)}.dns-summary-card.is-warn::before{background:var(--ui-warning,#d97706)}
-.dns-summary-card span{font-size:.8rem;text-transform:uppercase;letter-spacing:.04em;opacity:.7}.dns-summary-card strong{font-size:1.45rem}
-.dns-summary-card em{font-style:normal;font-size:.85rem;opacity:.85}.dns-summary-card.is-warn em{color:var(--ui-warning,#d97706);opacity:1}
-.dns-summary-card .settings-btn{margin-top:4px}
+.dns-status{display:flex;flex-wrap:wrap;gap:10px 28px;list-style:none;margin:18px 0 0;padding:12px 0;border-block:1px solid var(--line,#334155);font-size:.9rem}
+.dns-status-item{display:flex;align-items:center;gap:6px}.dns-status-item::before{content:"";width:8px;height:8px;border-radius:50%;background:#64748b}
+.dns-status-item.is-ok::before{background:var(--ui-success,#16a34a)}.dns-status-item.is-warn::before{background:var(--ui-warning,#d97706)}
+.dns-status-item span{opacity:.7}.dns-link-btn{min-height:28px;padding:0 6px;border:0;background:none;color:var(--workspace-domain,#7cc4ff);font:inherit;font-size:.85rem;cursor:pointer;text-decoration:underline}
+.dns-layout{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:16px;align-items:start}
+.dns-side{display:grid;gap:14px;margin-top:18px}
+.dns-side-panel{padding:16px;border-radius:14px;border:1px solid var(--line,#334155);background:color-mix(in srgb,currentColor 4%,transparent)}.dns-side-panel h3{margin:0 0 8px;font-size:1rem}
+.dns-side-list{list-style:none;margin:0;padding:0;display:grid;gap:8px}.dns-side-row{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:.85rem}
+.dns-side-row span{display:flex;flex-direction:column;min-width:0;overflow-wrap:anywhere}.dns-side-row strong{font-weight:500}.dns-side-row small{opacity:.65}
+.dns-redirect-form{display:grid;gap:8px;margin-top:12px}.dns-redirect-form label{display:flex;flex-direction:column;gap:4px;font-size:.85rem;margin:0}.dns-redirect-form input{min-height:40px;min-width:0}
+.dns-at{display:flex;align-items:center;gap:6px}.dns-at input{flex:1}.dns-at em{font-style:normal;opacity:.7}
+.dns-file-actions{display:flex;flex-wrap:wrap;gap:8px}
 .dns-form-panel header,.dns-records-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.dns-form-panel header h3{flex:1}
 .dns-form-fields{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin-top:12px}.dns-form-fields label{display:flex;flex-direction:column;gap:4px;font-size:.85rem;margin:0}
 .dns-form-fields input,.dns-form-fields select{min-height:42px}.dns-target-field{flex:1 1 320px}.dns-ttl-field{width:110px}
@@ -8115,20 +8120,21 @@ body::after {
 .dns-filter-item{min-height:36px;padding:0 12px;border-radius:999px;border:1px solid var(--line,#334155);background:none;color:inherit;font:inherit;font-size:.85rem;cursor:pointer}
 .dns-filter-item span{opacity:.6;margin-left:4px}.dns-filter-item.is-active{background:color-mix(in srgb,var(--workspace-domain,#7cc4ff) 18%,transparent);border-color:var(--workspace-domain,#7cc4ff)}
 .dns-records{list-style:none;margin:0;padding:0;display:grid}
-.dns-record-row{display:grid;grid-template-columns:72px minmax(150px,1fr) 160px minmax(0,2.2fr) 56px 150px;gap:14px;align-items:center;padding:10px 8px;border-top:1px solid color-mix(in srgb,currentColor 8%,transparent)}
+.dns-record-row{display:grid;grid-template-columns:72px minmax(110px,1fr) minmax(0,2fr) 48px 124px;gap:14px;align-items:center;padding:10px 8px;border-top:1px solid color-mix(in srgb,currentColor 8%,transparent)}
 .dns-record-row:first-child{border-top:0}.dns-record-row:hover{background:color-mix(in srgb,currentColor 4%,transparent)}
 .dns-type-pill{justify-self:start;padding:3px 10px;border-radius:999px;font-size:.75rem;font-weight:700;letter-spacing:.03em;background:color-mix(in srgb,var(--tone,#94a3b8) 18%,transparent);color:var(--tone,#94a3b8)}
 .dns-record-row[data-type=A],.dns-record-row[data-type=AAAA]{--tone:#7cc4ff}.dns-record-row[data-type=CNAME]{--tone:#b79cff}.dns-record-row[data-type=TXT]{--tone:#6fd3c2}
 .dns-record-row[data-type=MX]{--tone:#f0ab6a}.dns-record-row[data-type=NS]{--tone:#94a3b8}.dns-record-row[data-type=CAA]{--tone:#f3dc78}
 .dns-host{display:flex;flex-direction:column;min-width:0}.dns-host strong{font-weight:600}.dns-host small{opacity:.6;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.dns-purpose{font-size:.85rem;opacity:.8}.dns-target{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.85rem}
+.dns-value{display:flex;flex-direction:column;min-width:0}.dns-purpose{font-size:.85rem;opacity:.8}.dns-target{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:.85rem}
 .dns-ttl{font-size:.8rem;opacity:.6}.dns-actions{display:flex;gap:4px;justify-content:flex-end;align-items:center}
 .dns-icon-btn{display:grid;place-items:center;width:36px;height:36px;border-radius:8px;border:1px solid transparent;background:none;color:inherit;opacity:.75;cursor:pointer}
 .dns-icon-btn svg{width:17px;height:17px}.dns-icon-btn:hover,.dns-icon-btn:focus-visible{opacity:1;border-color:var(--line,#334155);background:color-mix(in srgb,currentColor 6%,transparent)}
 .dns-icon-btn.is-danger:hover,.dns-icon-btn.is-danger:focus-visible{color:var(--ui-danger,#dc2626);border-color:currentColor}
 .dns-locked{font-size:.75rem;opacity:.6;padding:0 6px;min-width:36px;text-align:center}
 .dns-empty-row{padding:16px 8px;opacity:.7}
-@media (max-width:900px){.dns-summary{grid-template-columns:1fr}.dns-record-row{grid-template-columns:64px 1fr auto}.dns-purpose,.dns-ttl{display:none}.dns-target{grid-column:1/-1}}
+@media (max-width:1200px){.dns-layout{grid-template-columns:1fr}}
+@media (max-width:900px){.dns-record-row{grid-template-columns:64px 1fr auto}.dns-ttl{display:none}.dns-value{grid-column:1/-1;order:1}}
 
 /* css/section-catalogs.css */
 .content.explorer-content {

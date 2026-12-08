@@ -1,5 +1,5 @@
 // Outils > Gérer mon domaine: the owner's DNS zone at OVH through its free API. The three keys are Worker
-// secrets created by the owner (eu.api.ovh.com/createToken), limited to /domain; only administrators reach this.
+// secrets created by the owner (eu.api.ovh.com/createToken), limited to /domain and /email/domain; only administrators reach this.
 import { logEvent } from './journal.mjs';
 
 const API = 'https://eu.api.ovh.com/1.0';
@@ -70,6 +70,45 @@ async function zoneView(env, zone, fetcher) {
   };
 }
 
+const MAILBOX = /^[a-z0-9](?:[a-z0-9._+-]{0,62}[a-z0-9_+-])?$/i;
+const EMAIL = /^[^\s@]{1,64}@(?:[a-z0-9-]{1,63}\.)+[a-z]{2,63}$/i;
+const RESOLVERS = { Cloudflare: 'https://cloudflare-dns.com/dns-query', Google: 'https://dns.google/resolve' };
+const DNS_CODES = { A: 1, CNAME: 5, MX: 15, TXT: 16, AAAA: 28 };
+
+// What the side column shows. Read apart from the zone: both together would pass the 50 requests a Worker allows.
+async function extrasView(env, zone, fetcher) {
+  const get = path => ovhRequest(env, 'GET', path, undefined, fetcher);
+  const mail = async () => {
+    const base = '/email/domain/' + zone + '/redirection', ids = (await get(base)) || [];
+    const rows = await Promise.all(ids.slice(0, 30).map(id => get(base + '/' + encodeURIComponent(id))));
+    return { redirections: rows.map(row => ({ id: String(row.id), from: row.from, to: row.to })) };
+  };
+  const [history, domain, redirections] = await Promise.all([
+    get('/domain/zone/' + zone + '/history').catch(() => null),
+    get('/domain/' + zone).catch(() => null),
+    // 403: a key made before the e-mail rights; 404: no e-mail offer on this domain.
+    mail().catch(error => ({ error: error.ovh === 403 ? 'rights' : error.ovh === 404 ? 'none' : error.message }))
+  ]);
+  return { history: history && [...history].sort((a, b) => Date.parse(b) - Date.parse(a)).slice(0, 5), lock: domain?.transferLockStatus || null, mail: redirections };
+}
+
+// What public resolvers answer for the names the page asks about (the page compares with the zone).
+async function propagationView(zone, query, fetcher) {
+  const wanted = String(query || '').split(',').slice(0, 12).map(item => item.split(':'))
+    .filter(([type, sub = '']) => DNS_CODES[type] && sub.length <= 200 && SUB.test(sub));
+  return Promise.all(wanted.map(async ([type, sub = '']) => {
+    const name = sub ? sub + '.' + zone : zone;
+    const answers = await Promise.all(Object.entries(RESOLVERS).map(async ([resolver, url]) => {
+      try {
+        const response = await fetcher(url + '?type=' + type + '&name=' + encodeURIComponent(name), { headers: { accept: 'application/dns-json' }, signal: AbortSignal.timeout(8000) });
+        const data = await response.json();
+        return [resolver, (data.Answer || []).filter(row => row.type === DNS_CODES[type]).map(row => String(row.data))];
+      } catch { return [resolver, null]; }
+    }));
+    return { type, subDomain: sub, answers: Object.fromEntries(answers) };
+  }));
+}
+
 export async function handleDomainZoneAPI(request, env, now, session, { fail, json, body }, fetcher = fetch) {
   if (!ovhConfigured(env)) return json({ configured: false });
   const path = new URL(request.url).pathname,
@@ -82,6 +121,12 @@ export async function handleDomainZoneAPI(request, env, now, session, { fail, js
   if (path === '/api/domain/zone' && request.method === 'GET') {
     if (!zones.length) return json({ configured: true, zones: [] });
     return json({ configured: true, zones, ...(await zoneView(env, pick(new URL(request.url).searchParams.get('zone')), fetcher)) });
+  }
+  if (request.method === 'GET') {
+    const params = new URL(request.url).searchParams, zone = pick(params.get('zone'));
+    if (path === '/api/domain/extras') return json(await extrasView(env, zone, fetcher));
+    if (path === '/api/domain/export') return json({ zoneFile: String(await ovhRequest(env, 'GET', '/domain/zone/' + zone + '/export', undefined, fetcher)) });
+    if (path === '/api/domain/propagation') return json({ results: await propagationView(zone, params.get('q'), fetcher) });
   }
   if (request.method !== 'POST') fail(405, 'Méthode non autorisée.');
   const data = await body(),
@@ -109,9 +154,33 @@ export async function handleDomainZoneAPI(request, env, now, session, { fail, js
       if (data.on) await change('POST', '/dnssec');
       else await change('DELETE', '/dnssec');
       details = { action: data.on ? 'DNSSEC activé' : 'DNSSEC désactivé' };
+    } else if (path === '/api/domain/restore') {
+      const history = (await change('GET', '/history')) || [];
+      if (!history.includes(data.date)) fail(400, 'Version de zone invalide.');
+      await change('POST', '/history/' + encodeURIComponent(data.date) + '/restore');
+      details = { action: 'restauration', version: data.date };
+    } else if (path === '/api/domain/import') {
+      const zoneFile = String(data.zoneFile || '');
+      // A file without name servers would take the whole domain offline.
+      if (zoneFile.length > 60000 || !/\sNS\s/i.test(zoneFile)) fail(400, 'Fichier de zone invalide.');
+      await change('POST', '/import', { zoneFile });
+      details = { action: 'import de zone' };
+    } else if (path === '/api/domain/lock') {
+      await ovhRequest(env, 'PUT', '/domain/' + zone, { transferLockStatus: data.on ? 'locked' : 'unlocked' }, fetcher);
+      details = { action: data.on ? 'verrou de transfert activé' : 'verrou de transfert retiré' };
+    } else if (path === '/api/domain/redirect/create') {
+      const from = String(data.from || '').trim().toLowerCase(), to = String(data.to || '').trim();
+      if (!MAILBOX.test(from) || !EMAIL.test(to)) fail(400, 'Adresse invalide.');
+      await ovhRequest(env, 'POST', '/email/domain/' + zone + '/redirection', { from: from + '@' + zone, to, localCopy: false }, fetcher);
+      details = { action: 'redirection e-mail ajoutée', from: from + '@' + zone };
+    } else if (path === '/api/domain/redirect/delete') {
+      const id = String(data.id || '');
+      if (!/^\d{1,24}$/.test(id)) fail(400, 'Redirection invalide.');
+      await ovhRequest(env, 'DELETE', '/email/domain/' + zone + '/redirection/' + id, undefined, fetcher);
+      details = { action: 'redirection e-mail supprimée' };
     } else fail(404, 'Route inconnue.');
-    // OVH applies a zone change only after a refresh.
-    if (path !== '/api/domain/dnssec') await change('POST', '/refresh');
+    // OVH applies a record change only after a refresh.
+    if (path.startsWith('/api/domain/record/')) await change('POST', '/refresh');
   } catch (error) {
     if (error.ovh) fail(error.ovh === 403 ? 403 : 502, error.message);
     if (/invalide|non pris en charge/.test(error.message)) fail(400, error.message);

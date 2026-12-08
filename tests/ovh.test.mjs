@@ -36,3 +36,25 @@ test('the zone is listed, a record added is applied with a refresh, and a zone t
   await assert.rejects(()=>handleDomainZoneAPI(new Request('https://t/api/domain/record/create',{method:'POST'}),env,0,{user:{}},{fail,json,body:async()=>({zone:'autre.fr',fieldType:'TXT',target:'x'})},fetcher),/pas accessible/);
   assert.deepEqual(await handleDomainZoneAPI(new Request('https://t/api/domain/zone'),{},0,{},{fail,json},fetcher),{configured:false});
 });
+
+test('side column routes: rights missing is said, restore only takes a listed version, import and redirections are checked',async()=>{
+  const calls=[];
+  const fetcher=async(url,options={})=>{
+    if(!url.startsWith('https://eu.api.ovh.com'))return Response.json({Answer:[{type:1,data:'192.0.2.1'}]});
+    const path=url.replace('https://eu.api.ovh.com/1.0','');calls.push(options.method+' '+path);
+    if(path.startsWith('/email/'))return new Response('{"message":"not granted"}',{status:403});
+    return Response.json({'/domain/zone':['exemple.fr'],'/domain/zone/exemple.fr/history':['2026-12-01T10:00:00+01:00','2026-12-09T08:00:00+01:00'],'/domain/exemple.fr':{transferLockStatus:'unavailable'}}[path]??null);};
+  const envWithDb={...env,DB:{prepare:()=>({bind:()=>({first:async()=>null,run:async()=>{}}),first:async()=>({seq:0})})}};
+  const call=(path,body)=>handleDomainZoneAPI(new Request('https://t/api/domain/'+path,body?{method:'POST'}:{}),envWithDb,0,{user:{}},{fail,json,body:async()=>body},fetcher);
+  const extras=await call('extras?zone=exemple.fr');
+  assert.deepEqual(extras,{history:['2026-12-09T08:00:00+01:00','2026-12-01T10:00:00+01:00'],lock:'unavailable',mail:{error:'rights'}});
+  const prop=await call('propagation?zone=exemple.fr&q=A%3A,SOA%3Ax,A%3Aa%2Fb');
+  assert.deepEqual(prop.results,[{type:'A',subDomain:'',answers:{Cloudflare:['192.0.2.1'],Google:['192.0.2.1']}}]);
+  calls.length=0;
+  await call('restore',{zone:'exemple.fr',date:'2026-12-01T10:00:00+01:00'});
+  assert.equal(calls.at(-1),'POST /domain/zone/exemple.fr/history/2026-12-01T10%3A00%3A00%2B01%3A00/restore');
+  await assert.rejects(()=>call('restore',{zone:'exemple.fr',date:'../x'}),/invalide/);
+  await assert.rejects(()=>call('import',{zone:'exemple.fr',zoneFile:'rien'}),/invalide/);
+  await assert.rejects(()=>call('redirect/create',{zone:'exemple.fr',from:'a@b',to:'x@y.fr'}),/invalide/);
+  await assert.rejects(()=>call('redirect/delete',{zone:'exemple.fr',id:'../1'}),/invalide/);
+});

@@ -1118,10 +1118,10 @@ export async function handleAPI(request, env, clock = Date.now) {
             details: { by: session.user?.username, message: text('message', 300), where: text('where', 200), page: text('page', 60) }
           });
           response = json({ ok: true });
-        } else if (path === '/api/domain/zone' || path === '/api/domain/dnssec' || path.startsWith('/api/domain/record/')) {
+        } else if (path.startsWith('/api/domain/')) {
           if (!administrator(session.user, now)) fail(403, 'La gestion du domaine est réservée aux administrateurs.');
           try {
-            response = await handleDomainZoneAPI(request, env, now, session, { fail, json, body: () => smallJSON(request, 4096) });
+            response = await handleDomainZoneAPI(request, env, now, session, { fail, json, body: () => smallJSON(request, path === '/api/domain/import' ? 65536 : 4096) });
           } catch (error) {
             if (error.ovh) fail(error.ovh === 403 ? 403 : 502, error.message);
             throw error;
