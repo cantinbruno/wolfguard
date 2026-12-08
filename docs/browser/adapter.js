@@ -191,6 +191,8 @@ const webWorkspace = (() => {
   }
   async function refreshShared({manual=false}={}){
     if(!cloud?.enabled||!session)return false;
+    // Waiting offline changes go first: sending them also merges what others saved meanwhile.
+    if(session.offlineBase){if(navigator.onLine!==false&&!busy&&!locking&&!rotating)commit(()=>true).catch(()=>{});return false;}
     if(sharedRefreshing)return sharedRefreshing;
     if(!canRefreshShared()){if(manual)saveStatus('Brouillon ou formulaire ouvert · Actualisation après sa fermeture');return false;}
     const current=session,generation=epoch,since=current.cloudVersion;
@@ -274,12 +276,16 @@ const webWorkspace = (() => {
     const work = queue.then(async () => {
       if (session !== current || generation !== epoch) throw new Error('Espace verrouillé.');
       assertFreshSession();
-      const base=structuredClone(current.payload);
-      if(editBase){const index=base.items.findIndex(row=>row.id===editBase.id);if(index<0)base.items.push(structuredClone(editBase));else base.items[index]=structuredClone(editBase);}
-      let payload = structuredClone(base);
+      // Offline changes wait in current.payload; offlineBase is the last copy the server confirmed, so merges and
+      // partial uploads are computed against what the server really holds.
+      const offline=current.offlineBase;
+      const base=structuredClone(offline||current.payload);
+      if(editBase&&!offline){const index=base.items.findIndex(row=>row.id===editBase.id);if(index<0)base.items.push(structuredClone(editBase));else base.items[index]=structuredClone(editBase);}
+      let payload = structuredClone(offline?current.payload:base);
+      const before = structuredClone(payload);
       const result = change(payload);
       validate(payload);
-      window.WolfGuardAccess?.assertChanges(base,payload);
+      window.WolfGuardAccess?.assertChanges(before,payload);
       for(const version of Array.isArray(backupOrganization)?backupOrganization:backupOrganization?[backupOrganization]:[])await storage.preserveOrganization(current.envelope,version);
       let encrypted;
       if(cloud.enabled){
@@ -288,7 +294,7 @@ const webWorkspace = (() => {
           for(let attempt=0;attempt<3;attempt++){
             // The server atomically checks this snapshot's version. Reload and
             // merge only after a conflict, avoiding a full download per save.
-            let latest=current,expectedVersion=current.cloudVersion;
+            let latest=offline?{...current,payload:base}:current,expectedVersion=current.cloudVersion;
             if(attempt>0){
               const remote=await cloud.load();expectedVersion=cloud.currentVersion();
               latest=await cryptography.openWithKey(remote,current.key,current.salt);validate(latest.payload);
@@ -312,12 +318,19 @@ const webWorkspace = (() => {
           }
         }catch(error){
           const recovery=await cryptography.seal(wanted,current.key,current.salt,current.envelope.revision+1);
-          await storage.preserve(recovery,true);if(error.code==='CLOUD_ACCESS'||error.code==='INVALID_ACCESS_CODE')queueMicrotask(()=>lock());throw error;
+          await storage.preserve(recovery,true);
+          // No network: keep the change in this session and send it when the connection returns.
+          if(error.code==='CLOUD_OFFLINE'&&session===current&&generation===epoch){
+            current.offlineBase=base;current.payload=wanted;
+            resetSessionSettings(wanted.settings);window.workspaceSearch?.invalidate();saveStatus('Hors connexion · Envoi au retour du réseau');
+            return result;
+          }
+          if(error.code==='CLOUD_ACCESS'||error.code==='INVALID_ACCESS_CODE')queueMicrotask(()=>lock());throw error;
         }
         if(session!==current || generation!==epoch)throw new Error('Espace verrouillé. La copie distante est enregistrée.');
       }else encrypted=await cryptography.seal(payload,current.key,current.salt,current.envelope.revision+1);
       await cacheSnapshot(encrypted,current.envelope.revision);
-      current.payload = payload; current.envelope = encrypted; envelope = encrypted;
+      current.payload = payload; current.envelope = encrypted; envelope = encrypted; delete current.offlineBase;
       if(cloud.enabled)current.cloudVersion=cloud.currentVersion();
       if (session === current) { resetSessionSettings(payload.settings); window.workspaceSearch?.invalidate(); saveStatus(savedMessage()); updateReloadTicket(); }
       return result;
@@ -899,6 +912,9 @@ const webWorkspace = (() => {
     try{localStorage.removeItem('wolfguard-username-v1');}catch{}
     $('#webUsername').oninput=()=>{enteredCode='';creationCode='';renderKeypad();};
     window.addEventListener('focus',()=>refreshShared());
+    window.addEventListener('online',()=>refreshShared());
+    // Closing the tab would drop changes still waiting for the network (a recovery copy stays on this device).
+    window.addEventListener('beforeunload',event=>{if(session?.offlineBase)event.preventDefault();});
     window.addEventListener('wolfguard-access-revoked',event=>{if(session&&!locking){const message=String(event.detail||'Session déconnectée.');lock().then(()=>{$('#lockError').textContent=message;});}});
     tabSession = tabSessions.createTabSession(storage);
     window.addEventListener('hashchange',()=>{if(cloud.enabled && cloud.canActivate() && !session && !busy && !locking && !booting)showGate();});
