@@ -1,7 +1,7 @@
 """Build the public agent from an explicit source allowlist, without credentials."""
 from pathlib import Path
 from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
-import hashlib,io,json,os,struct,subprocess,sys
+import hashlib,io,json,os,posixpath,re,struct,subprocess,sys
 
 ROOT=Path(__file__).resolve().parents[1]
 FILES={
@@ -48,6 +48,13 @@ FILES['server/lib/wolfguard/endpoint-spec.mjs']='server/lib/wolfguard/endpoint-s
 POSIX_FILES['server/lib/wolfguard/endpoint-spec.mjs']='server/lib/wolfguard/endpoint-spec.mjs'
 
 def source_archive(files=FILES):
+    # A module imported but left out of the package stops the agent at startup, with no way to update itself:
+    # the build refuses it (this happened once with decoys.mjs).
+    for target,source in files.items():
+        if not target.endswith('.mjs'):continue
+        for imported in re.findall(r'''(?:from\s*|import\s*\()\s*['"](\.[^'"]+\.mjs)['"]''',(ROOT/source).read_text(encoding='utf-8-sig')):
+            resolved=posixpath.normpath(posixpath.join(posixpath.dirname(target),imported))
+            if resolved not in files:raise ValueError('Module agent absent du paquet : '+resolved+' (importé par '+target+')')
     buffer=io.BytesIO()
     with ZipFile(buffer,'w',compression=ZIP_DEFLATED,compresslevel=9) as archive:
         for target,source in sorted(files.items()):
