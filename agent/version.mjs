@@ -1,2 +1,2 @@
 // Generated from the packaged agent sources.
-export const AGENT_VERSION='4428c2fe06ab80f855156d16677e202488868ee3391f0f3aa7b58854d6f081d0';
+export const AGENT_VERSION='3fd6158b460975121b11d95fd5f19b40e00314d90f4ab134f65a97874cf7e427';

@@ -1,4 +1,4 @@
-param([ValidateSet('collect','software','recovery','clean','fix','enable-protection','harden','quick-scan','webfilter','dns')][string]$Operation='collect',[ValidateSet('','smb1','rdp','guest','autologon','asr-audit','asr-block','asr-off','firewall-off','firewall-on','bitlocker')][string]$Fix='',[switch]$Deep,[switch]$NoAsr,[switch]$NoFirewall)
+param([ValidateSet('collect','software','recovery','clean','fix','tool','enable-protection','harden','quick-scan','webfilter','dns')][string]$Operation='collect',[ValidateSet('','smb1','rdp','guest','autologon','asr-audit','asr-block','asr-off','firewall-off','firewall-on','bitlocker')][string]$Fix='',[ValidateSet('','services','processes','events','updates','admins','svc-start','svc-stop','svc-restart','proc-kill','winget-upgrade','winget-install','winget-uninstall','windows-update')][string]$Tool='',[ValidatePattern('^[A-Za-z0-9_.+-]{0,100}$')][string]$Arg='',[switch]$Deep,[switch]$NoAsr,[switch]$NoFirewall)
 $ErrorActionPreference='Stop'
 $ProgressPreference='SilentlyContinue'
 [Console]::OutputEncoding=New-Object Text.UTF8Encoding($false)
@@ -106,6 +106,93 @@ if($Operation -eq 'harden'){
     Add-Step 'Contrôle de compte (UAC)' {$key='HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System';if((Get-ItemProperty -Path $key).EnableLUA -ne 1){Set-ItemProperty -Path $key -Name EnableLUA -Value 1;'activé (redémarrage requis)'}else{'déjà actif'}}
     @{ok=$true;steps=@($steps)}|ConvertTo-Json -Depth 4 -Compress
   }catch{@{ok=$false;code=if($_.Exception.Message -eq 'ADMIN_REQUIRED'){'ADMIN_REQUIRED'}else{'ACTION_FAILED'};message=if($_.Exception.Message -eq 'ADMIN_REQUIRED'){'La protection complète nécessite les privilèges administrateur du service WolfGuard.'}else{'Windows n''a pas confirmé la configuration.'}}|ConvertTo-Json -Compress}
+  exit
+}
+function Get-Short([string]$Text,[int]$Max){$Text=($Text -replace '\s+',' ').Trim();if($Text.Length -gt $Max){$Text.Substring(0,$Max)}else{$Text}}
+function Find-Winget{
+  $command=Get-Command winget.exe -ErrorAction SilentlyContinue;if($command){return $command.Source}
+  # The SYSTEM account has no winget on its PATH: take the newest App Installer folder.
+  $found=@(Get-ChildItem "$env:ProgramFiles\WindowsApps\Microsoft.DesktopAppInstaller_*_x64__8wekyb3d8bbwe\winget.exe" -ErrorAction SilentlyContinue|Sort-Object {[version]($_.Directory.Name -split '_')[1]})
+  if($found.Count){return $found[-1].FullName};return $null
+}
+# winget prints a text table only: columns are cut at the positions of the header words, above the line of dashes.
+function Read-WingetTable($Lines){
+  $Lines=@($Lines|ForEach-Object{([string]$_ -split "`r")[-1]})
+  $rule=-1;for($i=0;$i -lt $Lines.Count;$i++){if($Lines[$i] -match '^-{10,}\s*$'){$rule=$i;break}}
+  if($rule -lt 1 -or $rule -ge $Lines.Count-1){return @()}
+  $starts=@([regex]::Matches($Lines[$rule-1],'(?<=^|\s)\S')|ForEach-Object{$_.Index})
+  if($starts.Count -lt 4){return @()}
+  $rows=@()
+  foreach($line in $Lines[($rule+1)..($Lines.Count-1)]){
+    if($line.Length -le $starts[3]){continue}
+    $cells=for($n=0;$n -lt 4;$n++){$to=if($n+1 -lt $starts.Count){[math]::Min($starts[$n+1],$line.Length)}else{$line.Length};$line.Substring($starts[$n],[math]::Max(0,$to-$starts[$n])).Trim()}
+    if($cells[1] -notmatch '^[A-Za-z0-9][A-Za-z0-9_.+-]{0,99}$' -or -not $cells[3]){continue}
+    $rows+=@{name=$cells[0];id=$cells[1];version=$cells[2];available=$cells[3]}
+  }
+  return $rows
+}
+if($Operation -eq 'tool'){
+  # Maintenance tools: one fixed branch per name. The argument matched a strict pattern on the server, in the agent
+  # and in ValidatePattern above, and is always passed as one argument, never through a command line string.
+  try{
+    if(-not $admin){throw 'ADMIN_REQUIRED'}
+    $rows=@();$code='DONE';$detail=''
+    switch($Tool){
+      'services'{$rows=@(Get-CimInstance Win32_Service|Sort-Object DisplayName|ForEach-Object{@{name=[string]$_.Name;label=[string]$_.DisplayName;state=[string]$_.State;start=[string]$_.StartMode}})}
+      'processes'{$rows=@(Get-Process|Sort-Object WorkingSet64 -Descending|Select-Object -First 300|ForEach-Object{@{pid=[int]$_.Id;name=[string]$_.ProcessName;memory=[long]$_.WorkingSet64;cpu=[math]::Round([double]$_.CPU,1);path=[string]$_.Path}})}
+      'events'{$rows=@(Get-WinEvent -FilterHashtable @{LogName=$Arg;Level=1,2,3;StartTime=(Get-Date).AddDays(-3)} -MaxEvents 200 -ErrorAction SilentlyContinue|ForEach-Object{@{at=$_.TimeCreated.ToString('o');level=[int]$_.Level;source=[string]$_.ProviderName;id=[int]$_.Id;message=(Get-Short ([string]$_.Message) 280)}})}
+      'admins'{
+        try{$rows=@(Get-LocalGroupMember -SID 'S-1-5-32-544'|ForEach-Object{@{name=[string]$_.Name;kind=[string]$_.ObjectClass;source=[string]$_.PrincipalSource}})}
+        catch{
+          # Get-LocalGroupMember fails when the group holds a deleted domain account: read it through ADSI instead.
+          $group=(New-Object Security.Principal.SecurityIdentifier 'S-1-5-32-544').Translate([Security.Principal.NTAccount]).Value.Split('\')[-1]
+          $rows=@(([ADSI]"WinNT://./$group,group").Invoke('Members')|ForEach-Object{$path=[string]$_.GetType().InvokeMember('ADsPath','GetProperty',$null,$_,$null);@{name=($path -replace '^WinNT://','' -replace '/','\');kind=[string]$_.GetType().InvokeMember('Class','GetProperty',$null,$_,$null);source=''}})
+        }
+      }
+      'updates'{
+        $found=(New-Object -ComObject Microsoft.Update.Session).CreateUpdateSearcher().Search("IsInstalled=0 and IsHidden=0 and Type='Software'").Updates
+        $rows=@($found|ForEach-Object{@{source='windows';name=[string]$_.Title;id='';version='';available='';size=[long]$_.MaxDownloadSize}})
+        $winget=Find-Winget
+        # Windows PowerShell turns a native program's error output into a stopping error under 'Stop'.
+        $ErrorActionPreference='Continue'
+        if($winget){$rows+=@(Read-WingetTable (& $winget upgrade --include-unknown --accept-source-agreements --disable-interactivity 2>$null)|ForEach-Object{$_.source='winget';$_})}else{$detail='NO_WINGET'}
+      }
+      {$_ -in 'svc-start','svc-stop','svc-restart'}{
+        $service=Get-Service -Name $Arg
+        switch($Tool){'svc-start'{Start-Service -InputObject $service}'svc-stop'{Stop-Service -InputObject $service -Force}'svc-restart'{Restart-Service -InputObject $service -Force}}
+        $detail=[string](Get-Service -Name $Arg).Status
+      }
+      'proc-kill'{
+        $process=Get-Process -Id ([int]$Arg)
+        $parent=(Get-CimInstance Win32_Process -Filter "ProcessId=$PID").ParentProcessId
+        # Ending one of these stops Windows or the agent itself.
+        if($process.Id -le 4 -or $process.Id -eq $parent -or $process.ProcessName -in 'csrss','wininit','smss','lsass','services','winlogon','Registry','Memory Compression'){throw 'PROTECTED_PROCESS'}
+        Stop-Process -InputObject $process -Force;$detail=[string]$process.ProcessName
+      }
+      {$_ -like 'winget-*'}{
+        $winget=Find-Winget;if(-not $winget){throw 'NO_WINGET'}
+        $verb=$Tool.Substring(7);$ErrorActionPreference='Continue'
+        $extra=if($verb -eq 'uninstall'){@()}else{@('--accept-package-agreements')}
+        $output=@(& $winget $verb --id $Arg --exact --silent --accept-source-agreements --disable-interactivity @extra 2>&1)
+        $detail=Get-Short ((@($output|ForEach-Object{([string]$_ -split "`r")[-1]}|Where-Object{$_ -match '\w'})|Select-Object -Last 2) -join ' ') 280
+        if($LASTEXITCODE -ne 0){$code='FAILED'}
+      }
+      'windows-update'{
+        $session=New-Object -ComObject Microsoft.Update.Session
+        $list=New-Object -ComObject Microsoft.Update.UpdateColl
+        foreach($update in $session.CreateUpdateSearcher().Search("IsInstalled=0 and IsHidden=0 and Type='Software'").Updates){if(-not $update.InstallationBehavior.CanRequestUserInput){if(-not $update.EulaAccepted){$update.AcceptEula()};[void]$list.Add($update)}}
+        if($list.Count){
+          $download=$session.CreateUpdateDownloader();$download.Updates=$list;[void]$download.Download()
+          $installer=$session.CreateUpdateInstaller();$installer.Updates=$list;$result=$installer.Install()
+          for($i=0;$i -lt $list.Count;$i++){$rows+=@{name=[string]$list.Item($i).Title;result=[int]$result.GetUpdateResult($i).ResultCode}}
+          # The poste is never restarted from here: the user keeps their open work.
+          if($result.RebootRequired){$detail='REBOOT'}
+          if($result.ResultCode -ne 2){$code='PARTIAL'}
+        }else{$code='NOTHING'}
+      }
+    }
+    @{ok=($code -ne 'FAILED');code=$code;detail=$detail;rows=$rows}|ConvertTo-Json -Depth 4 -Compress
+  }catch{@{ok=$false;code='FAILED';detail=(Get-Short ([string]$_.Exception.Message) 280);rows=@()}|ConvertTo-Json -Compress}
   exit
 }
 if($Operation -eq 'software'){
@@ -245,10 +332,16 @@ if($Deep){
     $slots=[int](Get-CimInstance Win32_PhysicalMemoryArray -ErrorAction Stop|Measure-Object -Property MemoryDevices -Sum).Sum
     $enclosure=Get-CimInstance Win32_SystemEnclosure -ErrorAction Stop|Select-Object -First 1
     $kind=if($enclosure.ChassisTypes|Where-Object{$_ -in 8,9,10,11,12,14,18,21,31,32}){'Portable'}elseif($enclosure.ChassisTypes|Where-Object{$_ -in 3,4,5,6,7,15,16,24,35}){'Poste fixe'}else{''}
-    $disks=@(Get-PhysicalDisk -ErrorAction SilentlyContinue|Select-Object -First 8|ForEach-Object{@{name=[string]$_.FriendlyName;kind=[string]$_.MediaType;size=[long]$_.Size;health=[string]$_.HealthStatus}})
+    $disks=@(Get-PhysicalDisk -ErrorAction SilentlyContinue|Select-Object -First 8|ForEach-Object{@{name=[string]$_.FriendlyName;kind=[string]$_.MediaType;size=[long]$_.Size;health=[string]$_.HealthStatus}+$(
+      # SMART counters: percentage of the rated endurance used, and temperature. Not every disk or driver reports them.
+      $counter=Get-StorageReliabilityCounter -PhysicalDisk $_ -ErrorAction SilentlyContinue
+      @{wear=if($counter -and $null -ne $counter.Wear){[int]$counter.Wear}else{-1};temperature=if($counter -and $counter.Temperature){[int]$counter.Temperature}else{-1}}
+    )})
     $battery=Get-CimInstance Win32_Battery -ErrorAction SilentlyContinue|Select-Object -First 1
+    # Wear: capacity when fully charged today against the capacity it was designed for.
+    $batteryHealth=-1;try{$design=[long](Get-CimInstance -Namespace rootwmi -ClassName BatteryStaticData -ErrorAction Stop|Select-Object -First 1).DesignedCapacity;$full=[long](Get-CimInstance -Namespace rootwmi -ClassName BatteryFullChargedCapacity -ErrorAction Stop|Select-Object -First 1).FullChargedCapacity;if($design -gt 0 -and $full -gt 0){$batteryHealth=[int][math]::Min(100,[math]::Round($full*100/$design))}}catch{}
     $os2=Get-CimInstance Win32_OperatingSystem -ErrorAction Stop
-    $report.inventoryExtra=@{gpus=$gpus;biosVersion=[string]$bios.SMBIOSBIOSVersion;biosDate=if($bios.ReleaseDate){$bios.ReleaseDate.ToString('yyyy-MM-dd')}else{''};serialNumber=[string]$bios.SerialNumber;boardModel=([string]$board.Manufacturer+' '+[string]$board.Product).Trim();chassis=$kind;firmware=if($env:firmware_type){[string]$env:firmware_type}else{''};memoryModules=$modules;memorySlots=$slots;physicalDisks=$disks;battery=if($battery){@{percent=[int]$battery.EstimatedChargeRemaining;status=switch([int]$battery.BatteryStatus){1{'Sur batterie'}2{'Sur secteur'}3{'Chargée'}4{'Faible'}5{'Critique'}6{'En charge'}default{'Inconnu'}}}}else{$null};installDate=if($os2.InstallDate){$os2.InstallDate.ToString('yyyy-MM-dd')}else{''};timeZone=[string](Get-TimeZone).Id}
+    $report.inventoryExtra=@{gpus=$gpus;biosVersion=[string]$bios.SMBIOSBIOSVersion;biosDate=if($bios.ReleaseDate){$bios.ReleaseDate.ToString('yyyy-MM-dd')}else{''};serialNumber=[string]$bios.SerialNumber;boardModel=([string]$board.Manufacturer+' '+[string]$board.Product).Trim();chassis=$kind;firmware=if($env:firmware_type){[string]$env:firmware_type}else{''};memoryModules=$modules;memorySlots=$slots;physicalDisks=$disks;battery=if($battery){@{health=$batteryHealth;percent=[int]$battery.EstimatedChargeRemaining;status=switch([int]$battery.BatteryStatus){1{'Sur batterie'}2{'Sur secteur'}3{'Chargée'}4{'Faible'}5{'Critique'}6{'En charge'}default{'Inconnu'}}}}else{$null};installDate=if($os2.InstallDate){$os2.InstallDate.ToString('yyyy-MM-dd')}else{''};timeZone=[string](Get-TimeZone).Id}
   }catch{}
 }
 $report.posture=$posture
@@ -261,6 +354,9 @@ function Test-Reputable([string]$Path){
 # command line or user document content is uploaded with these observations.
 try{
   $processes=@(Get-CimInstance Win32_Process);$report.systemMonitor.processes=$processes.Count
+  try{$report.systemMonitor.cpuLoad=[int](@(Get-CimInstance Win32_Processor -Property LoadPercentage|Measure-Object LoadPercentage -Average).Average);$memoryState=Get-CimInstance Win32_OperatingSystem -Property TotalVisibleMemorySize,FreePhysicalMemory;$report.systemMonitor.memoryUsed=[int][math]::Round(100-$memoryState.FreePhysicalMemory*100/$memoryState.TotalVisibleMemorySize)}catch{}
+  # Most PCs expose no thermal zone through ACPI: the value then stays unknown.
+  try{$zone=@(Get-CimInstance -Namespace rootwmi -ClassName MSAcpi_ThermalZoneTemperature -ErrorAction Stop|Where-Object{$_.CurrentTemperature -gt 2732}|Sort-Object CurrentTemperature -Descending)[0];if($zone){$report.systemMonitor.temperature=[int][math]::Round($zone.CurrentTemperature/10-273.15)}}catch{}
   $byId=@{};foreach($process in $processes){$byId[[int]$process.ProcessId]=$process}
   foreach($process in $processes){
     $parent=$byId[[int]$process.ParentProcessId]
@@ -290,11 +386,11 @@ foreach($log in @(@{Name='System';Ids=@(7045,7040,104)},@{Name='Security';Ids=@(
     $report.systemMonitor.eventLogs+= $log.Name
     foreach($row in $rows){
       if($row.Id -eq 4625){$failures+=$row;continue}
-      $title=switch($row.Id){7045{'Nouveau service système installé'}7040{'Mode de démarrage du service modifié'}104{'Journal système effacé'}1102{'Journal de sécurité effacé'}4720{'Compte utilisateur créé'}4732{'Membre ajouté à un groupe local'}4625{'Échec de connexion au système'}default{'Événement système'}}
+      $title=switch($row.Id){7045{'Nouveau service système installé'}7040{'Mode de démarrage du service modifié'}104{'Journal système effacé'}1102{'Journal de sécurité effacé'}4720{'Compte utilisateur créé'}4732{if([string]$row.Properties[4].Value -eq 'S-1-5-32-544'){'Nouvel administrateur local'}else{'Membre ajouté à un groupe local'}}4625{'Échec de connexion au système'}default{'Événement système'}}
       # 7040 (start type changed) is routine (updates, installers): not a security event.
       if($row.Id -eq 7040){continue}
       $important=$row.Id -in @(104,1102,4625,7045,4720,4732)
-      $report.events+=@{id='wolfguard-log:'+$log.Name+':'+$row.RecordId+':'+$row.TimeCreated.ToUniversalTime().ToString('o');occurredAt=$row.TimeCreated.ToUniversalTime().ToString('o');provider='WolfGuard · journal '+$log.Name;title=$title;resource='';detail=([string]$row.Message).Substring(0,[Math]::Min(1600,([string]$row.Message).Length));status=if($important){'alert'}else{'info'};severity=if($important){'medium'}else{'info'}}
+      $report.events+=@{id='wolfguard-log:'+$log.Name+':'+$row.RecordId+':'+$row.TimeCreated.ToUniversalTime().ToString('o');occurredAt=$row.TimeCreated.ToUniversalTime().ToString('o');provider='WolfGuard · journal '+$log.Name;title=$title;resource='';detail=([string]$row.Message).Substring(0,[Math]::Min(1600,([string]$row.Message).Length));status=if($important){'alert'}else{'info'};severity=if($title -eq 'Nouvel administrateur local'){'high'}elseif($important){'medium'}else{'info'}}
     }
   }catch{$report.systemMonitor.limitations+='Journal '+$log.Name+' inaccessible avec les droits du compte de service.'}
 }

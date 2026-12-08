@@ -1,4 +1,4 @@
-import {readFile,lstat,writeFile,mkdir} from 'node:fs/promises';
+import {readFile,lstat,writeFile,mkdir,statfs} from 'node:fs/promises';
 import path from 'node:path';
 import {applyWebFilter,webFilterDigest} from './webfilter.mjs';
 import {DnsFilterController} from './dns-system.mjs';
@@ -7,7 +7,7 @@ import {fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
 import {setTimeout as delay} from 'node:timers/promises';
 import {fixedProcess} from './network.mjs';
-import {endpointPolicy,endpointSnapshot,softwareInventory,DEFAULT_ENDPOINT_POLICY,ENDPOINT_COMMANDS,ENDPOINT_FIXES} from '../server/lib/wolfguard/endpoint-spec.mjs';
+import {endpointPolicy,endpointSnapshot,softwareInventory,DEFAULT_ENDPOINT_POLICY,ENDPOINT_COMMANDS,ENDPOINT_FIXES,endpointTool} from '../server/lib/wolfguard/endpoint-spec.mjs';
 import {antivirusCommand} from '../server/lib/wolfguard/antivirus-spec.mjs';
 import {collectPosixInventory} from './inventory-posix.mjs';
 import {getAntivirusManager} from './antivirus.mjs';
@@ -67,12 +67,44 @@ export async function collectEndpoint({platform=process.platform,run=fixedProces
   let fallbackUser='';try{fallbackUser=(process.env.USERDOMAIN?process.env.USERDOMAIN+'\\':'')+userInfo().username;}catch{}
   return endpointSnapshot({...value,inventory:{hostname:hostname(),agentUser:fallbackUser,...value.inventory},warnings,...(own?{wolfguardAntivirus:own}:{}),collectedAt:Date.now(),platform,activeThreats:own?own.quarantine.filter(row=>row.status==='detected').length:value.activeThreats,events:[...events,...(manager.events?.values()||[])].slice(-100)});
 }
+// Maintenance tools of the poste record. The diagnosis is read here; the rest runs one fixed branch of endpoint.ps1.
+async function diagnose({platform,run,signal,antivirus}){
+  const rows=[],add=(check,ok,detail)=>rows.push({check,ok,detail});
+  add('Agent',true,'Version '+AGENT_VERSION.slice(0,8)+' · démarré il y a '+Math.round(process.uptime()/3600)+' h');
+  const memory=Math.round(process.memoryUsage().rss/1048576);add('Mémoire de l’agent',memory<400,memory+' Mo');
+  try{const disk=await statfs(path.parse(homedir()).root),free=disk.bavail*disk.bsize/1073741824;add('Disque système',free>=5,free.toFixed(1).replace('.',',')+' Go libres');}catch{add('Disque système',false,'espace libre non lu');}
+  if(platform==='win32')try{add('PowerShell',true,(await run('powershell.exe',['-NoLogo','-NoProfile','-NonInteractive','-Command','$PSVersionTable.PSVersion.ToString()'],{signal,timeout:20000,maxBytes:200})).trim());}catch{add('PowerShell',false,'ne répond pas : les relevés Windows échouent');}
+  try{const manager=antivirus||getAntivirusManager();await manager.load?.();const state=manager.state||{};add('WolfGuard Antivirus',!!state.installed&&manager.enabled!==false,!state.installed?'moteur non installé':manager.enabled===false?'surveillance en pause':'actif');}catch{add('WolfGuard Antivirus',false,'état non lu');}
+  const bad=rows.filter(row=>!row.ok).length;
+  return {ok:true,code:'DONE',message:bad?bad+' point(s) à regarder.':'Aucun problème trouvé.',rows};
+}
+const TOOL_DONE={'tool-services':'Services lus.','tool-processes':'Processus lus.','tool-events':'Journal Windows lu.','tool-updates':'Mises à jour recherchées.','tool-admins':'Administrateurs lus.','svc-start':'Service démarré.','svc-stop':'Service arrêté.','svc-restart':'Service redémarré.','proc-kill':'Processus arrêté.','winget-upgrade':'Logiciel mis à jour.','winget-install':'Logiciel installé.','winget-uninstall':'Logiciel désinstallé.','windows-update':'Mises à jour Windows installées.'};
+const TOOL_FAILED={ADMIN_REQUIRED:'Droits administrateur requis : relance l’agent en administrateur.',PROTECTED_PROCESS:'Ce processus fait tourner Windows ou l’agent : il n’est pas arrêté.',NO_WINGET:'winget (App Installer) est absent de ce poste.'};
+export function toolMessage(name,out){
+  const detail=String(out?.detail||'');
+  if(!out?.ok)return TOOL_FAILED[detail]||'Échec'+(detail?' : '+detail:'.');
+  if(name==='windows-update')return out.code==='NOTHING'?'Windows est déjà à jour.':(out.code==='PARTIAL'?'Une partie des mises à jour a échoué.':TOOL_DONE[name])+(detail==='REBOOT'?' Redémarrage nécessaire : le poste n’est pas redémarré automatiquement.':'');
+  if(name==='tool-updates'&&detail==='NO_WINGET')return 'Mises à jour Windows recherchées. winget est absent de ce poste.';
+  return TOOL_DONE[name]+(detail&&name.startsWith('winget-')?' '+detail:'');
+}
+async function runTool(tool,{platform,run,signal,antivirus}){
+  if(tool.name==='tool-diagnose')return diagnose({platform,run,signal,antivirus});
+  if(platform!=='win32')return {ok:false,code:'UNSUPPORTED',message:'La maintenance à distance est disponible sur Windows uniquement.'};
+  // Under the 20 minutes an action stays assigned to the poste (WAKE_MS on the server).
+  const timeout=tool.name==='windows-update'?1080000:tool.name.startsWith('winget-')?600000:tool.name==='tool-updates'?300000:60000;
+  let out;
+  try{out=JSON.parse((await run('powershell.exe',['-NoLogo','-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',fileURLToPath(new URL('./endpoint.ps1',import.meta.url)),'-Operation','tool','-Tool',tool.name.replace(/^tool-/,''),...(tool.arg?['-Arg',tool.arg]:[])],{signal,timeout,maxBytes:600000})).replace(/^﻿/,''));}
+  catch{return {ok:false,code:'ACTION_FAILED',message:'Windows n’a pas répondu à temps.'};}
+  return {ok:out?.ok===true,code:String(out?.code||'').slice(0,40),message:toolMessage(tool.name,out),rows:Array.isArray(out?.rows)?out.rows:[]};
+}
 export async function executeEndpointAction(action,policy=DEFAULT_ENDPOINT_POLICY,{platform=process.platform,run=fixedProcess,signal,antivirus}={}){
   if(antivirusCommand(action)){
     const manager=antivirus||getAntivirusManager();
     if(platform!=='win32'&&!await manager.engine.paths().catch(()=>null))return {ok:false,code:'ENGINE_REQUIRED',message:'Installe ClamAV sur ce poste (bouton « Configurer la protection complète ») pour activer WolfGuard Antivirus.'};
     return manager.execute(action,{signal});
   }
+  const tool=endpointTool(action);
+  if(tool)return runTool(tool,{platform,run,signal,antivirus});
   if(!ENDPOINT_COMMANDS.includes(action))throw new Error('Action de protection inconnue.');
   if(action==='harden'){
     if(platform!=='win32')return executePosixEndpoint(action,policy,{platform,run,signal});

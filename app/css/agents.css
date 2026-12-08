@@ -546,3 +546,19 @@ html:has(.agents-tool-panel[open]) {overflow: hidden}
 .fleet-trend{margin:0 0 18px}.fleet-trend svg{width:100%;height:auto;max-height:150px;display:block}
 .fleet-trend polyline{fill:none;stroke:#69c9a1;stroke-width:2.5;stroke-linejoin:round}.fleet-trend circle{fill:#69c9a1}
 .fleet-trend-grid{stroke:var(--ui-border);stroke-dasharray:4 4}.fleet-trend figcaption{font-size:.8rem;color:var(--ui-muted)}
+
+/* Poste record → Outils → Maintenance à distance */
+.agent-maint-buttons {display:flex;flex-wrap:wrap;gap:8px;padding:12px 14px 0}
+.agent-maint-status {margin:12px 14px 0;padding:9px 12px;border-radius:8px;background:var(--ui-raised)}
+.agent-maint-status[data-state="failed"],.agent-maint-status[data-state="expired"] {color:#f0857a}
+.agent-maint-list {margin:12px 14px 14px}
+.agent-maint-head {display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px}
+.agent-maint-head input {max-width:260px;width:100%;padding:6px 10px;border:1px solid var(--agents-line);border-radius:6px;background:var(--ui-page);color:var(--ui-text)}
+.agent-maint-scroll {max-height:460px;overflow:auto;border:1px solid var(--agents-line);border-radius:8px}
+.agent-maint-table {width:100%;border-collapse:collapse;font-size:13px}
+.agent-maint-table th {position:sticky;top:0;background:var(--ui-surface);text-align:left;font-weight:600;padding:8px 10px;border-bottom:1px solid var(--agents-line);z-index:1}
+.agent-maint-table td {padding:7px 10px;border-bottom:1px solid var(--agents-line);vertical-align:top;overflow-wrap:anywhere}
+.agent-maint-table tr[data-state="warning"] td:nth-child(2) {color:#f0b44c;font-weight:600}
+.agent-maint-actions {white-space:nowrap;text-align:right}
+.agent-maint-actions .settings-btn {min-height:0;padding:3px 9px;font-size:12px;margin-left:4px}
+.agent-maint-table td.agent-maint-actions {padding:4px 10px;vertical-align:middle}

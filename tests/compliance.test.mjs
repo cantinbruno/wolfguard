@@ -76,6 +76,15 @@ test('contact, anti-ransomware rules and vulnerabilities are scored from their o
   assert.equal(by(evaluate({...healthy, platform: 'linux'}, now), 'asr'), undefined, 'Windows-only rule');
 });
 
+test('the profile follows the machine: a laptop weighs encryption more, a server allows RDP', () => {
+  const run = inventory => evaluate({...healthy, inventory: {...healthy.inventory, ...inventory}}, now);
+  const laptop = run({chassis: 'Portable'}), server = run({os: 'Microsoft Windows Server 2022'}), desktop = run({chassis: 'Poste fixe'});
+  assert.equal(laptop.profile, 'laptop');assert.equal(server.profileLabel, 'Serveur');assert.equal(desktop.profile, 'desktop');
+  const weight = (result, id) => result.checks.find(check => check.id === id)?.weight;
+  assert.ok(weight(laptop, 'diskEncryption') > weight(desktop, 'diskEncryption'));
+  assert.equal(weight(server, 'rdp'), undefined);
+});
+
 test('Windows end of support and failing disks are scored from the inventory', () => {
   const at = (os, osVersion, disks) => evaluate({...healthy, inventory: {...healthy.inventory, os, osVersion, physicalDisks: disks}}, now).checks;
   const find = (checks, id) => checks.find(check => check.id === id);
@@ -88,4 +97,7 @@ test('Windows end of support and failing disks are scored from the inventory', (
   assert.equal(find(at('Microsoft Windows 11 Pro Insider', '10.0.27000'), 'osSupport'), undefined);
   assert.equal(find(at('', '', [{name: 'SSD', health: 'Warning'}]), 'diskHealth').status, 'fail');
   assert.equal(find(at('', '', [{name: 'SSD', health: 'Healthy'}]), 'diskHealth').status, 'pass');
+  assert.equal(find(at('', '', [{name: 'SSD', health: 'Healthy', wear: 93}]), 'diskHealth').status, 'fail', 'SMART wear past 90 %');
+  const battery = health => evaluate({...healthy, inventory: {...healthy.inventory, battery: {percent: 80, status: '', health}}}, now).checks.find(check => check.id === 'battery');
+  assert.equal(battery(45).status, 'warn');assert.equal(battery(88).status, 'pass');assert.equal(battery(-1), undefined);
 });

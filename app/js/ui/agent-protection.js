@@ -6,8 +6,10 @@ const AGENT_REACHABLE_MS=16*60*1000,AGENT_REPORT_FRESH_MS=17*60*1000;
 
 window.WolfGuardAgentProtection=(()=>{
   const names={'collect-logs':'Journal de l’agent','av-install':'Installation du moteur','av-scan':'Analyse des disques','av-update':'Actualisation des signatures','av-pause':'Suspension de la surveillance','av-resume':'Activation de la surveillance',refresh:'Collecte de l’état'};
+  const MAINTENANCE={'tool-diagnose':'Diagnostic de l’agent','tool-services':'Liste des services','tool-processes':'Liste des processus','tool-events':'Lecture du journal Windows','tool-updates':'Recherche de mises à jour','tool-admins':'Liste des administrateurs','svc-start':'Démarrage du service','svc-stop':'Arrêt du service','svc-restart':'Redémarrage du service','proc-kill':'Arrêt du processus','winget-upgrade':'Mise à jour du logiciel','winget-install':'Installation du logiciel','winget-uninstall':'Désinstallation du logiciel','windows-update':'Mises à jour Windows'};
   const states={queued:'En attente du poste',running:'En cours',completed:'Confirmée par le poste',failed:'Échec signalé par le poste',expired:'Expirée',cancelled:'Annulée'};
   const time=value=>value?new Date(value).toLocaleString('fr-FR'):'Non renseigné';
+  const actionName=action=>names[action]||(action.startsWith('av-restore:')?'Restauration du fichier':action.startsWith('av-delete:')?'Suppression de la copie':MAINTENANCE[action.split(':')[0]]?MAINTENANCE[action.split(':')[0]]+(action.includes(':')?' · '+action.slice(action.indexOf(':')+1):''):action);
   function create({signal,can,onRefresh}){
     let host=null,mode='protection',model=null,id=null,controller=null,revision=0,busy=false,confirming=false,draft=null,draftRevision=0,commands=[],last=0,loading=false,historyWork=null,historyStale=true,message='',error='',query='',submittedId=null;
     const active=()=>!signal.aborted&&id&&can('edr.read',model?.agent);
@@ -16,7 +18,6 @@ window.WolfGuardAgentProtection=(()=>{
     const fresh=()=>active()&&!model.stale&&model.agent?.online&&model.endpoint?.online&&Date.now()-model.endpoint.receivedAt<AGENT_REPORT_FRESH_MS&&Date.now()-model.endpoint.collectedAt<AGENT_REPORT_FRESH_MS;
     const manage=()=>active()&&can('edr.manage',model.agent);
     const request=(path,value)=>WolfGuardCloud.agentRequest('edr'+path,value,{signal:AbortSignal.any([signal,controller.signal])});
-    const actionName=action=>names[action]||(action.startsWith('av-restore:')?'Restauration du fichier':action.startsWith('av-delete:')?'Suppression de la copie':action);
     function close(){revision++;controller?.abort();controller=null;host=null;model=null;id=null;busy=false;confirming=false;draft=null;commands=[];blocked=[];last=0;loading=false;historyWork=null;historyStale=true;message='';error='';query='';submittedId=null;}
     function hide(){host=null;}
     async function beforeLeave(){
@@ -196,5 +197,5 @@ window.WolfGuardAgentProtection=(()=>{
     signal.addEventListener('abort',close,{once:true});
     return {show,hide,close,beforeLeave,refresh:()=>live()?history(true):Promise.resolve()};
   }
-  return {create};
+  return {create,actionName};
 })();

@@ -43,7 +43,7 @@ def architecture():
     node(c, 1050, 720, 500, 420, 'server', 'Worker wolfguard-api', ['routes /api/*'], 'amber', ['Connexion', 'Comptes', 'Groupes de droit', 'Sessions', 'Coffre et partages', 'Postes', 'Prise en main', 'Scans · CERT-FR', 'Journal', 'Site web', 'Marché', 'État du service'], 2)
     node(c, 1050, 1230, 500, 290, 'base', 'Base D1 (wolfguard-db)', ['500 Mo gratuits'], 'amber', ['users · sessions', 'vault · objects', 'endpoint_*', 'scan_* · remote_*', 'app_logs · site_*', 'marche_summary'], 2)
     node(c, 740, 1300, 240, 170, 'server', 'Worker marché', ['1 relevé / minute', 'aucun ordre'], 'amber')
-    node(c, 2130, 720, 390, 520, 'screen', 'Postes (agent)', ['Windows · Linux · macOS'], 'green', ['Pare-feu et Defender', 'Règles anti-ransomware', 'Antivirus ClamAV', 'Filtre DNS : port 53', 'Quarantaine', 'Inventaire · clés BitLocker', 'Écran · terminal · fichiers', 'Mise à jour automatique'])
+    node(c, 2130, 720, 390, 565, 'screen', 'Postes (agent)', ['Windows · Linux · macOS'], 'green', ['Pare-feu et Defender', 'Règles anti-ransomware', 'Antivirus ClamAV', 'Filtre DNS : port 53', 'Quarantaine', 'Inventaire · clés BitLocker', 'Écran · terminal · fichiers', 'Maintenance : services, winget, MAJ', 'Mise à jour automatique'])
     node(c, 725, 1725, 270, 120, 'globe', 'Plateformes crypto', ['prix publics'], 'gray')
     node(c, 1565, 1725, 270, 120, 'globe', 'CERT-FR · Spamhaus', ['alertes, listes'], 'gray')
     node(c, 2190, 1725, 270, 120, 'globe', 'URLhaus', ['sites dangereux'], 'gray')
