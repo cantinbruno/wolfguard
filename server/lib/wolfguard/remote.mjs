@@ -1,21 +1,36 @@
 import { logEvent } from './journal.mjs';
 import { accessibleAgent } from './agent-access.mjs';
-import { REMOTE_LIVE, desktopInput, desktopFrame } from './remote-spec.mjs';
+import { REMOTE_LIVE, desktopInput, desktopFrame, remoteClipboard } from './remote-spec.mjs';
 import { terminalView, handleTerminalAPI } from './terminal.mjs';
 import { handleFileAPI, clearFileCommands } from './files.mjs';
 import { userPolicy } from './permission-store.mjs';
 import { REACHABLE_MS, WAKE_MS } from './presence.mjs';
 const liveSQL = "('requested','preparing','active')";
 const validId = value => typeof value === 'string' && /^[a-f0-9]{32}$/.test(value);
-const key = id => 'remote/' + id + '/frame';
+const key = id => 'remote/' + id + '/frame',
+  clipboardKey = id => 'remote/' + id + '/clipboard';
 export async function closeRemote(env, id, status, now, message, h) {
-  await env.DB.prepare('UPDATE remote_sessions SET status=?,message_cipher=? WHERE id=? AND status IN ' + liveSQL)
+  const before = await env.DB.prepare('SELECT status,mode,expires_at,who_cipher FROM remote_sessions WHERE id=?').bind(id).first();
+  const closed = await env.DB.prepare('UPDATE remote_sessions SET status=?,message_cipher=? WHERE id=? AND status IN ' + liveSQL)
     .bind(status, await h.seal(String(message || '').slice(0, 500), id + ':remote-message'), id)
     .run();
   await clearFileCommands(env, id);
   await env.DB.prepare('DELETE FROM remote_inputs WHERE session_id=?').bind(id).run();
   await env.DB.prepare('DELETE FROM terminal_commands WHERE session_id=?').bind(id).run();
   await env.BUCKET.delete(key(id));
+  await env.BUCKET.delete(clipboardKey(id));
+  // Who used which poste and for how long: one journal line per session the poste accepted. Its 20 minutes started
+  // when the agent took it (expires_at was set then).
+  if (closed.meta.changes && before?.status === 'active') {
+    let who = {};
+    try {
+      who = (before.who_cipher && (await h.open(before.who_cipher, id + ':remote-who'))) || {};
+    } catch {}
+    await logEvent(env, now, {
+      kind: 'remote-session',
+      details: { by: who.by, poste: who.poste, mode: before.mode, minutes: Math.max(0, Math.round((now - (before.expires_at - 20 * 60000)) / 60000)) }
+    });
+  }
 }
 export async function expireRemote(env, now, h) {
   const scoped = await env.DB.prepare(
@@ -108,9 +123,9 @@ export async function handleRemoteAPI(request, env, now, h) {
       fail(409, 'Mets à jour l’agent pour demander l’accord obligatoire sur le poste distant.');
     const id = h.random(16);
     const inserted = await env.DB.prepare(
-      "INSERT INTO remote_sessions(id,agent_id,generation,owner_hash,status,created_at,expires_at,viewer_until,agent_until,mode,transfer_seq) SELECT ?,?,?,?,'requested',?,?,?,0,?,0 WHERE NOT EXISTS(SELECT 1 FROM scan_jobs WHERE agent_id=? AND status IN ('queued','running')) ON CONFLICT DO NOTHING RETURNING id"
+      "INSERT INTO remote_sessions(id,agent_id,generation,owner_hash,status,created_at,expires_at,viewer_until,agent_until,mode,transfer_seq,who_cipher) SELECT ?,?,?,?,'requested',?,?,?,0,?,0,? WHERE NOT EXISTS(SELECT 1 FROM scan_jobs WHERE agent_id=? AND status IN ('queued','running')) ON CONFLICT DO NOTHING RETURNING id"
     )
-      .bind(id, agent.id, auth.generation, auth.hash, now, now + WAKE_MS, now + 120000, mode, agent.id)
+      .bind(id, agent.id, auth.generation, auth.hash, now, now + WAKE_MS, now + 120000, mode, await h.seal({ by: auth.user?.username || '', poste: metadata.name || '' }, id + ':remote-who'), agent.id)
       .first();
     if (!inserted)
       fail(409, 'Le poste exécute déjà un scan ou une prise en main. Termine cette opération avant de te connecter.');
@@ -152,9 +167,14 @@ export async function handleRemoteAPI(request, env, now, h) {
     // The viewer says which image it already has: the image is read and sent only when a newer one exists.
     const have = Number(data.have),
       object = row.status === 'active' && !(Number.isSafeInteger(have) && have === row.frame_revision) ? await env.BUCKET.get(key(row.id)) : null;
+    // The poste's clipboard, asked for from the toolbar, is handed over once.
+    const stored = row.status === 'active' ? await env.BUCKET.get(clipboardKey(row.id)) : null,
+      copied = stored ? await stored.text() : null;
+    if (copied) await env.BUCKET.delete(clipboardKey(row.id));
     return json({
       ...(await describe(row)),
-      frame: object ? await open(await object.text(), row.id + ':remote-frame') : null
+      frame: object ? await open(await object.text(), row.id + ':remote-frame') : null,
+      ...(copied ? { clipboard: await open(copied, row.id + ':remote-clipboard') } : {})
     });
   }
   if (path === '/api/remote/stop' && request.method === 'POST') {
@@ -256,6 +276,8 @@ export async function handleRemoteAPI(request, env, now, h) {
       }
       await env.BUCKET.put(key(row.id), await seal(frame, row.id + ':remote-frame'));
     }
+    const clipboard = data.status === 'active' ? remoteClipboard(data.clipboard) : null;
+    if (clipboard !== null) await env.BUCKET.put(clipboardKey(row.id), await seal({ text: clipboard, at: now }, row.id + ':remote-clipboard'));
     const updated = await env.DB.prepare(
       'UPDATE remote_sessions SET status=?,agent_until=?,input_ack=?,frame_revision=frame_revision+? WHERE id=? AND status IN ' +
         liveSQL +

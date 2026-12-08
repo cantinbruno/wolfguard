@@ -2,7 +2,7 @@ import {createHash} from 'node:crypto';
 import {setTimeout as delay} from 'node:timers/promises';
 import {desktopInput,desktopFrame} from '../server/lib/wolfguard/remote-spec.mjs';
 import {prepareDesktopRuntime} from './remote-runtime.mjs';
-import {openNativeDesktop,requestRemoteConsent} from './remote-native.mjs';
+import {openNativeDesktop,requestRemoteConsent,readClipboard} from './remote-native.mjs';
 import {executeFileSession} from './files.mjs';
 import {executeTerminalSession} from './terminal.mjs';
 
@@ -25,24 +25,31 @@ export async function approveRemoteSession(client,session,{signal,onStatus=()=>{
 }
 
 export async function executeRemoteSession(client,session,options={}){
-  const {signal,onStatus=()=>{},directory,openDesktop=openNativeDesktop,prepare=prepareDesktopRuntime,intervalMs=250,idleIntervalMs=1000,captureIntervalMs=250,terminalRunner=executeTerminalSession,fileRunner=executeFileSession}=options;
+  const {signal,onStatus=()=>{},directory,openDesktop=openNativeDesktop,prepare=prepareDesktopRuntime,intervalMs=250,idleIntervalMs=1000,captureIntervalMs=250,terminalRunner=executeTerminalSession,fileRunner=executeFileSession,readClip=readClipboard}=options;
   if(!await approveRemoteSession(client,session,options))return;
   if(session.mode==='files')return fileRunner(client,session,{signal,onStatus});
   if(session.mode==='terminal')return terminalRunner(client,session,{signal,onStatus});
   const cancel=new AbortController(),external=()=>cancel.abort();signal?.addEventListener('abort',external,{once:true});if(signal?.aborted)cancel.abort();
   const deadline=setTimeout(()=>cancel.abort(),Math.max(0,Math.min(20*60000,session.expiresAt-Date.now())));
-  let adapter=null,status='active',message='',frame=null,ack=0,lastFingerprint='',changedAt=Date.now(),inputAt=Date.now();
+  let adapter=null,status='active',message='',frame=null,ack=0,lastFingerprint='',changedAt=Date.now(),inputAt=Date.now(),level='balanced',wantClipboard=false,clipboard=null;
   const exchange=async value=>client.post('remote/exchange',{id:session.id,lease:session.lease,ack,status,...value},{signal:cancel.signal});
   const monitor=(async()=>{
     while(!cancel.signal.aborted){
       const started=Date.now();
       try{
-        const latest=frame;frame=null;const response=await exchange(latest?{frame:latest}:{});
+        const latest=frame,copied=clipboard;frame=null;clipboard=null;const response=await exchange({...(latest?{frame:latest}:{}),...(copied!==null?{clipboard:copied}:{})});
         if(!['preparing','active'].includes(response.status)){cancel.abort();break;}
         if(status==='active'&&adapter)for(const batch of response.inputs||[]){
           if(batch.seq<=ack)continue;
           if(batch.seq!==ack+1)throw new Error('Ordre des actions interrompu.');
-          for(const event of batch.events){cancel.signal.throwIfAborted();await adapter.input(desktopInput(event));}inputAt=Date.now();
+          for(const event of batch.events){
+            cancel.signal.throwIfAborted();const value=desktopInput(event);
+            // Session settings stay in the agent: they never reach the keyboard or the mouse.
+            if(value.type==='quality'){level=value.level;lastFingerprint='';continue;}
+            if(value.type==='clipboard'){wantClipboard=true;continue;}
+            await adapter.input(value);
+          }
+          inputAt=Date.now();
           ack=batch.seq;
         }
       }catch(error){if(!cancel.signal.aborted){status='error';message='Connexion de prise en main interrompue.';}cancel.abort();break;}
@@ -61,7 +68,8 @@ export async function executeRemoteSession(client,session,options={}){
       const started=Date.now();
       // Keep a single latest frame while the relay is busy; never queue old images. An image identical to the last one
       // sent is not sent again: every image goes through the server's database and its free daily quota.
-      const next=desktopFrame(await adapter.capture()),fingerprint=createHash('sha256').update(next.width+'x'+next.height+':'+JSON.stringify(next.screens||[])+':'+String(next.jpeg)).digest('hex');
+      if(wantClipboard){wantClipboard=false;try{clipboard=await readClip({signal:cancel.signal});}catch{clipboard='';}}
+      const next=desktopFrame(await adapter.capture({level})),fingerprint=createHash('sha256').update(next.width+'x'+next.height+':'+JSON.stringify(next.screens||[])+':'+String(next.jpeg)).digest('hex');
       if(fingerprint!==lastFingerprint){lastFingerprint=fingerprint;frame=next;changedAt=Date.now();}
       await delay(Math.max(0,captureIntervalMs-(Date.now()-started)),undefined,{signal:cancel.signal}).catch(()=>{});
     }

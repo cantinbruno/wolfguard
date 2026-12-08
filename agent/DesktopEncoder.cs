@@ -23,12 +23,15 @@ namespace WolfGuard {
           ImageCodecInfo jpeg = null;
           foreach (ImageCodecInfo codec in ImageCodecInfo.GetImageEncoders()) if (codec.MimeType == "image/jpeg") jpeg = codec;
           if (jpeg == null) return 1;
-          byte[] header = new byte[8];
+          byte[] header = new byte[12];
           while (ReadFrame(input, header, true)) {
-            int width = BitConverter.ToInt32(header, 0), height = BitConverter.ToInt32(header, 4);
-            if (width < 1 || height < 1 || width > 8192 || height > 8192 || (long)width * height > 32000000) return 1;
+            int width = BitConverter.ToInt32(header, 0), height = BitConverter.ToInt32(header, 4), level = BitConverter.ToInt32(header, 8);
+            if (level < 0 || level > 2 || width < 1 || height < 1 || width > 8192 || height > 8192 || (long)width * height > 32000000) return 1;
             byte[] pixels = new byte[checked(width * height * 4)]; ReadFrame(input, pixels, false);
-            double scale = Math.Min(1, Math.Min(1600.0 / width, 1000.0 / height));
+            // Level chosen in the viewer: 0 fast (small, light), 1 balanced, 2 sharp. Same table as DESKTOP_LEVELS in remote-native.mjs.
+            double boxWidth = level == 0 ? 1024.0 : level == 2 ? 1920.0 : 1600.0, boxHeight = level == 0 ? 640.0 : level == 2 ? 1200.0 : 1000.0;
+            long quality = level == 0 ? 35L : level == 2 ? 70L : 50L;
+            double scale = Math.Min(1, Math.Min(boxWidth / width, boxHeight / height));
             int targetWidth = Math.Max(1, (int)(width * scale)), targetHeight = Math.Max(1, (int)(height * scale));
             using (Bitmap source = new Bitmap(width, height, PixelFormat.Format32bppRgb)) {
               BitmapData data = source.LockBits(new Rectangle(0, 0, width, height), ImageLockMode.WriteOnly, PixelFormat.Format32bppRgb);
@@ -39,7 +42,7 @@ namespace WolfGuard {
                   graphics.DrawImage(source, new Rectangle(0, 0, targetWidth, targetHeight));
                 }
                 using (EncoderParameters parameters = new EncoderParameters(1)) using (MemoryStream encoded = new MemoryStream()) {
-                  parameters.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, 50L);
+                  parameters.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, quality);
                   target.Save(encoded, jpeg, parameters);
                   if (encoded.Length > 470000) {
                     parameters.Param[0].Dispose(); parameters.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, 30L);

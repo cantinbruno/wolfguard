@@ -27,6 +27,12 @@ const named = new Set([
 export function desktopInput(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('Action de contrôle invalide.');
   if (raw.type === 'release') return { type: 'release' };
+  // Session settings handled by the agent itself: image quality, and one copy of the poste's clipboard sent back.
+  if (raw.type === 'quality') {
+    if (!['fast', 'balanced', 'sharp'].includes(raw.level)) throw new Error('Qualité invalide.');
+    return { type: 'quality', level: raw.level };
+  }
+  if (raw.type === 'clipboard') return { type: 'clipboard' };
   if (raw.type === 'text') {
     if (
       typeof raw.text !== 'string' ||
@@ -67,6 +73,10 @@ export function desktopInput(raw) {
     return event;
   }
   throw new Error('Action de contrôle inconnue.');
+}
+// Text of the poste's clipboard, sent once on request: bounded, no NUL.
+export function remoteClipboard(value) {
+  return typeof value === 'string' ? value.replace(/\u0000/g, '').slice(0, 20000) : null;
 }
 export function desktopFrame(raw) {
   if (

@@ -16,6 +16,7 @@ const KINDS = new Set([
   'access-refused',
   'recovery-key',
   'emergency-stop',
+  'remote-session',
   'error'
 ]);
 const hex = bytes => [...bytes].map(n => n.toString(16).padStart(2, '0')).join('');

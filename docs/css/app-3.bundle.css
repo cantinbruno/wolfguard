@@ -14160,6 +14160,7 @@ body::after {
 .xp-menulist span{display:grid;gap:1px}.xp-menulist strong{font-size:.875rem;font-weight:600}.xp-menulist small{color:#8da3bc;font-size:.75rem}
 .xp-actions .xp-text svg{width:16px;height:16px}.xp-hint{margin-left:auto;color:#6f86a1;font-size:.75rem}
 @media(max-width:700px){.xp-hint{display:none}}
+.remote-toolbar .remote-select{min-height:38px;font-size:.75rem;padding:7px 9px;border:1px solid #30475e;border-radius:8px;background:#0f1b2a;color:#dce9f7;max-width:240px}
 
 /* css/agents.css */
 /* Persistent endpoint inventory with tools displayed above it. */
