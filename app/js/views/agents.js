@@ -32,6 +32,8 @@ const agentsWorkspace = (() => {
     let detailAgentId = null, detailHTML = '', detailTab = 'overview';
     let revoking = false, revokeError = null;
     const groups=WolfGuardFleetGroups.create();let groupsReady=false,groupsBusy=false,menuPage='main';
+    // Protection actions sent to every selected poste; each applies it at its next contact.
+    const BULK_FIXES={'enable-protection':'Appliquer la politique de protection','fix-firewall-on':'Activer le pare-feu','fix-smb1':'Désactiver SMBv1','fix-rdp':'Désactiver le RDP','fix-guest':'Désactiver le compte invité','fix-autologon':'Désactiver l’ouverture automatique','quick-scan':'Analyse antivirus rapide','refresh':'Demander un relevé'};
     const checked = new Set();
     let selectionAnchor = '', bulkBusy = false, bulkCancel = false, bulkResults = [], bulkMessage = '';
     const timestamp = value => value ? new Date(value).toLocaleString('fr-FR') : 'Aucun contact';
@@ -47,7 +49,7 @@ const agentsWorkspace = (() => {
         <div id="agentsActiveFilters" class="agents-active-filters" aria-label="Filtres appliqués" hidden></div>
         <div class="agents-group-toolbar"><div class="agents-quick"><div class="agents-search-filter"><label for="agentsSearch">Rechercher</label><div class="agents-search">${settingsIcon('search')}<input id="agentsSearch" type="search" placeholder="Rechercher un poste…"></div></div><details class="agents-filters-menu" id="agentsFiltersMenu"><summary>Filtres</summary><div><div><label for="agentsFilter">Connexion</label><select id="agentsFilter"><option value="all">Toutes les connexions</option><option value="online">Connectés</option><option value="offline">Hors ligne</option></select></div><div><label for="agentsPlatform">Système</label><select id="agentsPlatform"><option value="all">Tous les systèmes</option><option value="win32">Windows</option><option value="linux">Linux</option><option value="darwin">macOS</option></select></div><div><label for="agentsProtection">Protection</label><select id="agentsProtection"><option value="all">Tous les états</option><option value="protected">Protégés</option><option value="attention">À protéger</option><option value="unknown">À confirmer</option><option value="unsupported">Non intégrée</option><option value="alerts">Avec alertes</option></select></div></div></details><div class="agents-filter-actions"><button type="button" id="agentsRefresh" aria-label="Actualiser les agents" title="Actualiser les agents">${settingsIcon('refresh-cw')}</button><button type="button" id="agentsClearFilters" title="Effacer les filtres" aria-label="Effacer les filtres">${settingsIcon('x')}</button></div></div><span class="agents-bar-sep" aria-hidden="true"></span><span id="agentsGroupCount"></span><span class="agents-bar-sep" aria-hidden="true"></span><button type="button" id="agentsGroupCreate">${settingsIcon('folder-plus')}Nouvelle section</button><button type="button" id="agentsGroupsExpand" class="agents-bar-icon" aria-label="Tout déplier" title="Tout déplier"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 6 5 5 5-5"/><path d="m7 13 5 5 5-5"/></svg></button><button type="button" id="agentsGroupsCollapse" class="agents-bar-icon" aria-label="Tout replier" title="Tout replier"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m17 11-5-5-5 5"/><path d="m17 18-5-5-5 5"/></svg></button><div class="agents-heading-actions agents-table-actions"><button type="button" id="agentsOverview">${settingsIcon('layout-dashboard')}État du parc</button><button type="button" id="agentsPendingBtn" aria-expanded="false" aria-controls="agentsPending">${settingsIcon('clock')}Postes en attente<span class="agents-pending-count" id="agentsPendingCount" hidden>0</span></button><button type="button" id="agentsManage" class="agents-primary">${settingsIcon('plus')}Ajouter un poste</button></div></div>
         <div class="agents-mobile-sort"><label for="agentsMobileSort">Trier par</label><select id="agentsMobileSort">${columns.map(([field,label])=>'<option value="'+field+'">'+label+'</option>').join('')}</select><button type="button" id="agentsMobileDirection" aria-label="Inverser le sens du tri">↑</button></div>
-        <div class="agents-selection-bar"><label class="agents-select-all"><input type="checkbox" id="agentsSelectAll"><span id="agentsSelectionCount" role="status" aria-live="polite">Sélectionner les postes affichés</span></label><div class="agents-selection-actions" id="agentsSelectionActions" hidden><select id="agentsBulkCommand" aria-label="Commande pour les postes sélectionnés"><option value="">Action groupée…</option><option value="update">Mettre à jour les agents</option><option value="uninstall">Désinstaller les agents</option><option value="export">Exporter la sélection en CSV</option></select><button type="button" id="agentsBulkRun" disabled>Appliquer</button><button type="button" id="agentsClearSelection">Effacer</button></div></div>
+        <div class="agents-selection-bar"><label class="agents-select-all"><input type="checkbox" id="agentsSelectAll"><span id="agentsSelectionCount" role="status" aria-live="polite">Sélectionner les postes affichés</span></label><div class="agents-selection-actions" id="agentsSelectionActions" hidden><select id="agentsBulkCommand" aria-label="Commande pour les postes sélectionnés"><option value="">Action groupée…</option><option value="update">Mettre à jour les agents</option><option value="uninstall">Désinstaller les agents</option><optgroup label="Corriger">${Object.entries(BULK_FIXES).map(([value,label])=>'<option value="'+value+'">'+label+'</option>').join('')}</optgroup><option value="export">Exporter la sélection en CSV</option></select><button type="button" id="agentsBulkRun" disabled>Appliquer</button><button type="button" id="agentsClearSelection">Effacer</button></div></div>
         <div class="agents-bulk-feedback" id="agentsBulkFeedback" hidden><div><p id="agentsBulkStatus" role="status" aria-live="polite"></p><button type="button" id="agentsBulkCancel" hidden>Arrêter la file</button></div><details id="agentsBulkResults" hidden><summary>Résultats par poste</summary><ul></ul></details></div>
         <div class="agents-table-scroll" tabindex="0" role="region" aria-label="Liste des postes, défilement vertical et horizontal">
           <table class="agents-table"><caption class="agents-visually-hidden">Agents associés et derniers états de protection. Sélectionne un poste pour utiliser ses outils.</caption><thead><tr>${columns.map(([field,label])=>'<th scope="col" data-agent-column="'+field+'" aria-sort="'+(field==='name'?'ascending':'none')+'"><button type="button" data-agent-sort="'+field+'">'+label+'<span class="agents-sort-indicator" aria-hidden="true">'+(field==='name'?'↑':'↕')+'</span></button></th>').join('')}</tr></thead><tbody id="agentsList"></tbody></table>
@@ -231,6 +233,11 @@ const agentsWorkspace = (() => {
         return info.current?'Agent déjà à jour':info.reason||(!info.canUpdate?'Une mise à jour est déjà en cours':'');
       }
       if(command==='uninstall')return WolfGuardAgentRemoval.reason(agent);
+      if(BULK_FIXES[command]){
+        if(!can('edr.manage',agent))return 'Droits insuffisants sur ce poste';
+        if(command.startsWith('fix-')&&agent.platform!=='win32')return 'Correction réservée à Windows';
+        return '';
+      }
       return 'Choisis une commande';
     }
     function syncSelection() {
@@ -278,10 +285,10 @@ const agentsWorkspace = (() => {
     }
     async function runBulk(commandOverride=null,targetsOverride=null) {
       const command=commandOverride||find('#agentsBulkCommand').value, targets=targetsOverride||checkedAgents();
-      if(!live()||bulkBusy||groupsBusy||busy||!targets.length||!['update','uninstall','export'].includes(command)||!targets.some(agent=>!bulkReason(command,agent)))return;
+      if(!live()||bulkBusy||groupsBusy||busy||!targets.length||!['update','uninstall','export',...Object.keys(BULK_FIXES)].includes(command)||!targets.some(agent=>!bulkReason(command,agent)))return;
       if(command==='export'){exportSelection(targets);bulkMessage=targets.length+' poste(s) exporté(s).';bulkResults=[];syncSelection();return;}
       bulkBusy=true;bulkCancel=false;syncSelection();
-      const titles={update:'Mettre à jour les agents',uninstall:'Désinstaller les agents'};
+      const titles={update:'Mettre à jour les agents',uninstall:'Désinstaller les agents',...BULK_FIXES};
       const available=targets.filter(agent=>!bulkReason(command,agent)).length;
       const names=targets.slice(0,8).map(agent=>'• '+agent.name).join('\n')+(targets.length>8?'\n… et '+(targets.length-8)+' autre(s) poste(s).':'');
       const warning=command==='uninstall'?' Les scans, la protection assurée par ces agents et la prise en main s’arrêteront.':'';
@@ -302,6 +309,9 @@ const agentsWorkspace = (() => {
               const result=WolfGuardAgentUpdates.state(agent.id);
               if(result?.status!=='completed')throw new Error(result?.message||'Mise à jour non confirmée');
               bulkResults.push({name:agent.name,status:'success',message:'Agent mis à jour'});
+            }else if(BULK_FIXES[command]){
+              await WolfGuardCloud.agentRequest('edr/command',{agentId:agent.id,action:command},{signal});
+              bulkResults.push({name:agent.name,status:'success',message:'Demandé : appliqué au prochain contact du poste'});
             }else if(command==='uninstall'){
               const result=await WolfGuardAgentRemoval.start(agent,{onChange:value=>{if(live()){bulkMessage=agent.name+' · '+value.message;syncSelection();}}});
               if(result?.status!=='launched')throw new Error(result?.message||'Lancement non confirmé');
