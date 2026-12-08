@@ -28,6 +28,13 @@ const TOOLBOX_TOOLS = [{
   description: 'Certificat, SPF, DKIM, DMARC, expiration',
   category: 'Réseau',
   icon: 'membership'
+}, {
+  id: 'dns',
+  section: 'tools',
+  title: 'Gérer mon domaine',
+  description: 'Zone DNS, DNSSEC et échéance chez OVH',
+  category: 'Réseau',
+  icon: 'protocol'
 }];
 
 function toolboxIcon(tool) {
@@ -36,6 +43,7 @@ function toolboxIcon(tool) {
   if (tool.id === 'active') return networkToolIcon('radar');
   if (tool.id === 'text') return networkToolIcon('code');
   if (tool.id === 'domain') return networkToolIcon('membership');
+  if (tool.id === 'dns') return networkToolIcon('protocol');
   return tool.icon === 'hash' ? networkToolIcon('hash') : workspaceSectionIcon(tool.icon)
 }
 

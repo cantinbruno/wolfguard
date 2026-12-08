@@ -8092,6 +8092,18 @@ body::after {
 .domain-check-row.is-fail .domain-check-status{color:var(--ui-danger,#dc2626)}.domain-check-row.is-warn .domain-check-status{color:var(--ui-warning,#d97706)}
 .domain-fix{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0 0}.domain-fix code{white-space:pre-wrap;word-break:break-all}
 .domain-hosts{columns:2 260px;margin:6px 0 0;padding-left:18px}
+.dns-setup-panel,.dns-form-panel,.dns-records-panel{margin-top:18px;padding:18px 20px;border-radius:12px;border:1px solid var(--line,#334155);background:color-mix(in srgb,currentColor 4%,transparent)}
+.dns-setup-panel h3,.dns-form-panel h3,.dns-records-panel h3{margin:0 0 10px;font-size:1rem}.dns-setup-panel ol{margin:0;padding-left:20px;display:grid;gap:8px}
+.dns-zone-picker{display:inline-flex;gap:8px;align-items:center;margin-top:18px}
+.dns-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:18px}
+.dns-summary-card{display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:14px 16px;border-radius:12px;border:1px solid var(--line,#334155);background:color-mix(in srgb,currentColor 4%,transparent)}
+.dns-summary-card span{font-size:.85rem;opacity:.75}.dns-summary-card strong{font-size:1.3rem}.dns-summary-card em{font-style:normal;font-size:.85rem}.dns-summary-card em.is-warn{color:var(--ui-warning,#d97706)}
+.dns-form-fields{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}.dns-form-fields label{display:flex;flex-direction:column;gap:4px;font-size:.85rem}
+.dns-form-fields input,.dns-form-fields select{min-height:40px}.dns-target-field{flex:1 1 280px}.dns-target-field input{width:100%}
+.dns-records{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.dns-record-row{display:grid;grid-template-columns:70px minmax(140px,1.1fr) minmax(0,2fr) 70px auto;gap:12px;align-items:center;padding:8px 10px;border-radius:8px;background:color-mix(in srgb,currentColor 3%,transparent)}
+.dns-type{font-weight:700}.dns-target{overflow-wrap:anywhere}.dns-ttl{font-size:.85rem;opacity:.75}.dns-actions{display:flex;gap:6px}
+@media (max-width:760px){.dns-summary{grid-template-columns:1fr}.dns-record-row{grid-template-columns:60px 1fr;}.dns-target,.dns-ttl,.dns-actions{grid-column:1/-1}}
 
 /* css/section-catalogs.css */
 .content.explorer-content {

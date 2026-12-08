@@ -45,7 +45,7 @@ def architecture():
     node(c, 740, 1300, 240, 170, 'server', 'Worker marché', ['1 relevé / minute', 'aucun ordre'], 'amber')
     node(c, 2130, 720, 390, 610, 'screen', 'Postes (agent)', ['Windows · Linux · macOS'], 'green', ['Pare-feu et Defender', 'Anti-ransomware : règles, leurres, dossiers', 'Antivirus ClamAV', 'Filtre DNS et catégories', 'Clés USB bloquables', 'Quarantaine', 'Inventaire · clés BitLocker', 'Écran · terminal · fichiers', 'Maintenance : services, MAJ (tous OS)', 'Mise à jour automatique'])
     node(c, 725, 1725, 270, 120, 'globe', 'Plateformes crypto', ['prix publics'], 'gray')
-    node(c, 1565, 1725, 270, 120, 'globe', 'CERT-FR · Spamhaus', ['alertes, listes'], 'gray')
+    node(c, 1515, 1725, 370, 120, 'globe', 'CERT-FR · Spamhaus · OVH', ['alertes, listes, zone DNS'], 'gray')
     node(c, 2190, 1725, 270, 120, 'globe', 'URLhaus', ['sites dangereux'], 'gray')
 
     c.arrow([(470, 340), (790, 340)], '', 'violet', dashed=True)

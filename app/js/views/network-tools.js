@@ -128,9 +128,10 @@ function networkToolNavigationButton(tool, icon, label) {
   return '<button type="button" data-network-tool="' + tool + '" ' + (networkToolsView.tool === tool ? 'aria-current="page"' : '') + '>' + networkToolIcon(icon) + '<span>' + label + '</span></button>';
 }
 async function renderNetworkTools() {
-  if (!['ip', 'hash', 'text', 'domain'].includes(networkToolsView.tool)) networkToolsView.tool = 'ip';
+  if (!['ip', 'hash', 'text', 'domain', 'dns'].includes(networkToolsView.tool)) networkToolsView.tool = 'ip';
   if (networkToolsView.tool === 'text') return renderTextTools();
   if (networkToolsView.tool === 'domain') return renderDomainTool();
+  if (networkToolsView.tool === 'dns') return renderDnsTool();
   $('#content').innerHTML = '<div class="toolbox-network-workspace"><div id="detailHost">' + (networkToolsView.tool === 'hash' ? renderHashVerifierHTML() : renderNetworkAnalysisHTML()) + '</div></div>';
   if (networkToolsView.tool === 'hash') initHashVerifierTool();
   else initNetworkAnalysisTool();

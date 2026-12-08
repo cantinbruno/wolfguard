@@ -7058,8 +7058,8 @@ async function openSection(section, itemId = null, options = {}) {
     closeContextMenu();
     hideSearch();
     rememberPrimaryWorkspace(section);
-    if (options.tool && ['ip', 'hash', 'text', 'domain'].includes(options.tool)) networkToolsView.tool = options.tool;
-    if (options.resume?.section === 'tools') networkToolsView.tool = ['ip', 'hash', 'text', 'domain'].includes(options.resume.tool) ? options.resume.tool : 'ip';
+    if (options.tool && ['ip', 'hash', 'text', 'domain', 'dns'].includes(options.tool)) networkToolsView.tool = options.tool;
+    if (options.resume?.section === 'tools') networkToolsView.tool = ['ip', 'hash', 'text', 'domain', 'dns'].includes(options.resume.tool) ? options.resume.tool : 'ip';
     if(isScanSection(state.section)&&state.section!==section)webScanHistory.unmount();
     if (isSecurityWorkspace(state.section) && !isSecurityWorkspace(section)) agentsWorkspace.reset();
     if (state.section === 'website' && section !== 'website') websiteWorkspace.reset();
@@ -11318,9 +11318,10 @@ function networkToolNavigationButton(tool, icon, label) {
   return '<button type="button" data-network-tool="' + tool + '" ' + (networkToolsView.tool === tool ? 'aria-current="page"' : '') + '>' + networkToolIcon(icon) + '<span>' + label + '</span></button>';
 }
 async function renderNetworkTools() {
-  if (!['ip', 'hash', 'text', 'domain'].includes(networkToolsView.tool)) networkToolsView.tool = 'ip';
+  if (!['ip', 'hash', 'text', 'domain', 'dns'].includes(networkToolsView.tool)) networkToolsView.tool = 'ip';
   if (networkToolsView.tool === 'text') return renderTextTools();
   if (networkToolsView.tool === 'domain') return renderDomainTool();
+  if (networkToolsView.tool === 'dns') return renderDnsTool();
   $('#content').innerHTML = '<div class="toolbox-network-workspace"><div id="detailHost">' + (networkToolsView.tool === 'hash' ? renderHashVerifierHTML() : renderNetworkAnalysisHTML()) + '</div></div>';
   if (networkToolsView.tool === 'hash') initHashVerifierTool();
   else initNetworkAnalysisTool();
@@ -12324,7 +12325,9 @@ function domainCheckRow(check) {
 function domainFixHTML(fix) {
   const parts = /^((?:TXT sur|En-tête|Enregistrement CAA sur)[^:]*?) : (.+)$/.exec(fix);
   if (!parts) return '<p class="domain-fix">' + esc(fix) + '</p>';
-  return '<p class="domain-fix">' + esc(parts[1]) + ' : <code>' + esc(parts[2]) + '</code><button type="button" class="settings-btn domain-copy" data-copy="' + esc(parts[2]) + '">Copier</button></p>';
+  const apply = typeof dnsApplicableFix === 'function' && dnsApplicableFix(fix);
+  return '<p class="domain-fix">' + esc(parts[1]) + ' : <code>' + esc(parts[2]) + '</code><button type="button" class="settings-btn domain-copy" data-copy="' + esc(parts[2]) + '">Copier</button>' +
+    (apply ? '<button type="button" class="settings-btn domain-apply" data-apply="' + esc(fix) + '">Appliquer chez OVH</button>' : '') + '</p>';
 }
 
 function domainDetails(result) {
@@ -12375,11 +12378,21 @@ function renderDomainTool() {
     '<p id="domainError" class="network-error" role="alert"' + (cloud ? ' hidden' : '') + '>' + (cloud ? '' : 'Cet outil demande l’espace en ligne.') + '</p></form>' +
     '<section class="network-tool-results" aria-label="Résultats"><div id="domainResult" aria-live="polite">' + (domainTool.result ? domainResultHTML(domainTool.result) : '') + '</div></section></div></div></div>';
   const form = $('#domainForm');
-  $('#domainResult').onclick = event => {
+  $('#domainResult').onclick = async event => {
     const tile = event.target.closest('[data-area]');
     if (tile) {
       $('#domainAll').open = true;
       [...document.querySelectorAll('[data-area-panel]')].find(panel => panel.dataset.areaPanel === tile.dataset.area)?.scrollIntoView({behavior: 'smooth', block: 'start'});
+      return;
+    }
+    const apply = event.target.closest('[data-apply]');
+    if (apply) {
+      const record = dnsApplicableFix(apply.dataset.apply);
+      if (record && await appConfirm('Ajouter dans la zone ' + record.zone + ' : ' + record.fieldType + ' ' + (record.subDomain || '@') + ' → ' + record.target + ' ?', {title: 'Appliquer la correction', confirmLabel: 'Appliquer'})) {
+        apply.disabled = true;
+        try { await WolfGuardCloud.agentRequest('domain/record/create', record); apply.textContent = 'Appliqué'; appNotify('Correction ajoutée chez OVH. Relance la vérification dans quelques minutes.'); }
+        catch (error) { apply.disabled = false; appNotify(error.message, {kind: 'error'}); }
+      }
       return;
     }
     const button = event.target.closest('[data-copy]');
@@ -12395,12 +12408,136 @@ function renderDomainTool() {
     try {
       domainTool.result = await WolfGuardCloud.agentRequest('domain-check?name=' + encodeURIComponent(domainTool.name));
       domainTool.checkedAt = Date.now();
+      // An administrator with OVH linked gets one-click fixes: the zone list is read once.
+      if (!dnsTool.data && WolfGuardCloud.isAdmin?.()) await loadDnsZone().catch(() => {});
       if (host.isConnected) host.innerHTML = domainResultHTML(domainTool.result);
     } catch (failure) {
       if (!host.isConnected) return;
       host.innerHTML = ''; error.textContent = failure.message || 'Vérification impossible.'; error.hidden = false;
     } finally { domainTool.busy = false; }
   };
+}
+
+;
+/* js/views/dns-tools.js */
+'use strict';
+
+// Outils > Gérer mon domaine: the DNS zone at OVH, its DNSSEC and renewal, edited through the API (administrators).
+const dnsTool = {data: null, zone: '', editing: null, busy: false, error: ''};
+const DNS_TYPES = ['A', 'AAAA', 'CNAME', 'MX', 'TXT', 'CAA', 'SRV', 'NS'];
+const OVH_TOKEN_URL = 'https://eu.api.ovh.com/createToken/?GET=/domain/*&POST=/domain/*&PUT=/domain/*&DELETE=/domain/*';
+
+async function loadDnsZone(zone = dnsTool.zone) {
+  dnsTool.data = await WolfGuardCloud.agentRequest('domain/zone' + (zone ? '?zone=' + encodeURIComponent(zone) : ''));
+  dnsTool.zone = dnsTool.data.zone || '';
+  return dnsTool.data;
+}
+
+function dnsSetupHTML() {
+  return '<section class="dns-setup-panel"><h3>Relier WolfGuard à OVH</h3><ol>' +
+    '<li>Ouvre <a href="' + OVH_TOKEN_URL + '" target="_blank" rel="noopener noreferrer">la page de création de clé OVH</a> (les droits limités au domaine sont déjà remplis), connecte-toi, choisis « Unlimited » comme durée et valide.</li>' +
+    '<li>OVH affiche trois valeurs : Application Key, Application Secret et Consumer Key.</li>' +
+    '<li>Sur ton PC, lance <code>powershell -ExecutionPolicy Bypass -File C:\\Users\\Cantin\\Desktop\\WolfGuard-ovh.ps1</code> et colle-les.</li>' +
+    '<li>Reviens ici : ta zone s’affiche.</li></ol></section>';
+}
+
+function dnsRecordRow(record) {
+  return '<li class="dns-record-row"><span class="dns-type">' + esc(record.fieldType) + '</span><span class="dns-host">' + esc(record.subDomain ? record.subDomain + '.' + dnsTool.zone : dnsTool.zone) + '</span>' +
+    '<code class="dns-target">' + esc(record.target) + '</code><span class="dns-ttl">' + (record.ttl ? record.ttl + ' s' : 'Défaut') + '</span>' +
+    '<span class="dns-actions"><button type="button" class="settings-btn" data-dns-edit="' + record.id + '">Modifier</button><button type="button" class="settings-btn access-danger" data-dns-delete="' + record.id + '">Supprimer</button></span></li>';
+}
+
+function dnsZoneHTML(data) {
+  const editing = data.records.find(record => record.id === dnsTool.editing);
+  const days = data.expires ? Math.floor((Date.parse(data.expires) - Date.now()) / 86400000) : null;
+  const dnssecOn = data.dnssec === 'enabled';
+  return (data.zones.length > 1 ? '<label class="dns-zone-picker">Domaine <select id="dnsZone">' + data.zones.map(zone => '<option' + (zone === data.zone ? ' selected' : '') + '>' + esc(zone) + '</option>').join('') + '</select></label>' : '') +
+    '<div class="dns-summary">' +
+      '<section class="dns-summary-card"><span>Échéance</span><strong>' + (data.expires ? new Date(data.expires).toLocaleDateString('fr-FR') : 'Inconnue') + '</strong><em class="' + (days != null && days < 60 ? 'is-warn' : '') + '">' +
+        (data.autoRenew === true ? 'Renouvellement automatique' : data.autoRenew === false ? 'Renouvellement manuel : à activer chez OVH' : '') + (days != null ? ' · ' + days + ' j' : '') + '</em></section>' +
+      '<section class="dns-summary-card"><span>DNSSEC</span><strong>' + (dnssecOn ? 'Activé' : data.dnssec === 'disabled' ? 'Désactivé' : esc(data.dnssec || 'Inconnu')) + '</strong><button type="button" class="settings-btn" id="dnsDnssec" data-on="' + (dnssecOn ? '0' : '1') + '">' + (dnssecOn ? 'Désactiver' : 'Activer') + '</button></section>' +
+      '<section class="dns-summary-card"><span>Enregistrements</span><strong>' + data.total + '</strong><em>' + (data.total > data.records.length ? 'Les ' + data.records.length + ' premiers sont affichés' : 'Toute la zone') + '</em></section>' +
+    '</div>' +
+    '<form id="dnsForm" class="dns-form-panel" novalidate><h3>' + (editing ? 'Modifier l’enregistrement' : 'Ajouter un enregistrement') + '</h3><div class="dns-form-fields">' +
+      '<label class="field">Type<select name="fieldType"' + (editing ? ' disabled' : '') + '>' + DNS_TYPES.map(type => '<option' + (type === (editing?.fieldType || 'TXT') ? ' selected' : '') + '>' + type + '</option>').join('') + '</select></label>' +
+      '<label class="field">Sous-domaine<input name="subDomain" maxlength="200" placeholder="vide = ' + esc(data.zone) + '" value="' + esc(editing?.subDomain || '') + '" autocomplete="off" spellcheck="false"></label>' +
+      '<label class="field dns-target-field">Valeur<input name="target" maxlength="1024" required value="' + esc(editing?.target || '') + '" autocomplete="off" spellcheck="false"></label>' +
+      '<label class="field">TTL (s)<input name="ttl" inputmode="numeric" maxlength="5" placeholder="Défaut" value="' + esc(editing?.ttl || '') + '"></label>' +
+      '<button type="submit" class="primary">' + (editing ? 'Enregistrer' : 'Ajouter') + '</button>' + (editing ? '<button type="button" class="settings-btn" id="dnsCancel">Annuler</button>' : '') +
+    '</div></form>' +
+    '<section class="dns-records-panel"><h3>Zone DNS de ' + esc(data.zone) + '</h3><ul class="dns-records">' + data.records.map(dnsRecordRow).join('') + '</ul></section>';
+}
+
+function dnsBodyHTML() {
+  if (dnsTool.error) return '<p class="network-error" role="alert">' + esc(dnsTool.error) + '</p>';
+  if (!dnsTool.data) return skeletonHTML('Lecture de la zone…', 6);
+  if (!dnsTool.data.configured) return dnsSetupHTML();
+  if (!dnsTool.data.zones.length) return '<p>La clé OVH ne donne accès à aucune zone DNS.</p>';
+  return dnsZoneHTML(dnsTool.data);
+}
+
+async function dnsChange(path, value, done) {
+  if (dnsTool.busy) return;
+  dnsTool.busy = true;
+  try {
+    await WolfGuardCloud.agentRequest(path, {zone: dnsTool.zone, ...value});
+    dnsTool.editing = null;
+    await loadDnsZone();
+    appNotify(done + ' La modification se propage en quelques minutes.');
+  } catch (error) { appNotify(error.message, {kind: 'error'}); }
+  finally { dnsTool.busy = false; paintDnsTool(); }
+}
+
+function paintDnsTool() {
+  const host = $('#dnsBody');
+  if (!host) return;
+  host.innerHTML = dnsBodyHTML();
+  const form = $('#dnsForm');
+  if (form) form.onsubmit = event => {
+    event.preventDefault();
+    const value = Object.fromEntries(new FormData(form));
+    if (dnsTool.editing) dnsChange('domain/record/update', {id: dnsTool.editing, ...value}, 'Enregistrement modifié.');
+    else dnsChange('domain/record/create', value, 'Enregistrement ajouté.');
+  };
+}
+
+function renderDnsTool() {
+  const allowed = typeof WolfGuardCloud !== 'undefined' && WolfGuardCloud.hasSession?.() && WolfGuardCloud.isAdmin?.();
+  $('#content').innerHTML = '<div class="toolbox-network-workspace"><div id="detailHost"><div class="network-tools-page">' +
+    '<header class="network-tool-heading">' + workspaceNavigationButton() + '<span class="toolbox-page-symbol" aria-hidden="true">' + networkToolIcon('protocol') + '</span><div><h2>Gérer mon domaine</h2><p>Zone DNS, DNSSEC et échéance du domaine chez OVH. Chaque modification est notée dans le journal.</p></div></header>' +
+    '<div id="dnsBody">' + (allowed ? '' : '<p class="network-error">Réservé aux administrateurs, avec l’espace en ligne.</p>') + '</div></div></div></div>';
+  if (!allowed) return;
+  const host = $('#dnsBody');
+  host.onclick = async event => {
+    const edit = event.target.closest('[data-dns-edit]'), remove = event.target.closest('[data-dns-delete]');
+    if (edit) { dnsTool.editing = Number(edit.dataset.dnsEdit); paintDnsTool(); $('#dnsForm')?.scrollIntoView({behavior: 'smooth', block: 'center'}); return; }
+    if (event.target.id === 'dnsCancel') { dnsTool.editing = null; paintDnsTool(); return; }
+    if (remove) {
+      const record = dnsTool.data.records.find(row => row.id === Number(remove.dataset.dnsDelete));
+      if (record && await appConfirm('Supprimer ' + record.fieldType + ' ' + (record.subDomain || '@') + ' → ' + record.target + ' ? Un mauvais choix peut couper le site ou les mails.', {title: 'Supprimer l’enregistrement', confirmLabel: 'Supprimer', danger: true}))
+        dnsChange('domain/record/delete', {id: record.id}, 'Enregistrement supprimé.');
+      return;
+    }
+    if (event.target.id === 'dnsDnssec') {
+      const on = event.target.dataset.on === '1';
+      if (on || await appConfirm('Désactiver DNSSEC ? Les réponses DNS ne seront plus signées.', {title: 'DNSSEC', confirmLabel: 'Désactiver', danger: true}))
+        dnsChange('domain/dnssec', {on}, on ? 'DNSSEC activé.' : 'DNSSEC désactivé.');
+    }
+  };
+  host.onchange = event => { if (event.target.id === 'dnsZone') { dnsTool.data = null; dnsTool.editing = null; paintDnsTool(); loadDnsZone(event.target.value).catch(error => { dnsTool.error = error.message; }).finally(paintDnsTool); } };
+  dnsTool.error = '';
+  if (dnsTool.data) paintDnsTool();
+  else { paintDnsTool(); loadDnsZone().catch(error => { dnsTool.error = error.message; }).finally(paintDnsTool); }
+}
+
+// Used by "Vérifier un domaine": a TXT or CAA fix for a zone managed here is applied in one click.
+function dnsApplicableFix(fix) {
+  const parts = /^(TXT|Enregistrement CAA) sur (\S+) : (.+)$/.exec(fix), zones = dnsTool.data?.zones || [];
+  // A value still holding an explanation ("(ajouter include: …)") needs a human: no one-click apply.
+  if (!parts || parts[3].includes('(')) return null;
+  const host = parts[2].toLowerCase(), zone = zones.find(name => host === name || host.endsWith('.' + name));
+  if (!zone) return null;
+  return {zone, fieldType: parts[1] === 'TXT' ? 'TXT' : 'CAA', subDomain: host === zone ? '' : host.slice(0, -zone.length - 1), target: parts[3]};
 }
 
 ;
@@ -17275,6 +17412,13 @@ const TOOLBOX_TOOLS = [{
   description: 'Certificat, SPF, DKIM, DMARC, expiration',
   category: 'Réseau',
   icon: 'membership'
+}, {
+  id: 'dns',
+  section: 'tools',
+  title: 'Gérer mon domaine',
+  description: 'Zone DNS, DNSSEC et échéance chez OVH',
+  category: 'Réseau',
+  icon: 'protocol'
 }];
 
 function toolboxIcon(tool) {
@@ -17283,6 +17427,7 @@ function toolboxIcon(tool) {
   if (tool.id === 'active') return networkToolIcon('radar');
   if (tool.id === 'text') return networkToolIcon('code');
   if (tool.id === 'domain') return networkToolIcon('membership');
+  if (tool.id === 'dns') return networkToolIcon('protocol');
   return tool.icon === 'hash' ? networkToolIcon('hash') : workspaceSectionIcon(tool.icon)
 }
 
@@ -18242,7 +18387,7 @@ const workspaceJournal=(()=>{
   const LABELS={
     'login':'Connexion','login-failed':'Code ou OTP incorrect','logout':'Déconnexion',
     'ip-blocked':'Adresse IP bloquée','ip-unblocked':'Adresse IP débloquée',
-    'session-revoked':'Session déconnectée','share-created':'Lien de partage créé','share-opened':'Lien de partage ouvert','website':'Site web','access-refused':'Accès refusé','remote-session':'Prise en main','emergency-stop':'Arrêt d’urgence','key-rotated':'Clé de l’espace changée','recovery-key':'Clé BitLocker affichée','error':'Erreur du serveur','client-error':'Erreur dans un navigateur'
+    'session-revoked':'Session déconnectée','share-created':'Lien de partage créé','share-opened':'Lien de partage ouvert','website':'Site web','access-refused':'Accès refusé','remote-session':'Prise en main','emergency-stop':'Arrêt d’urgence','key-rotated':'Clé de l’espace changée','dns-change':'Zone DNS modifiée','recovery-key':'Clé BitLocker affichée','error':'Erreur du serveur','client-error':'Erreur dans un navigateur'
   };
   const LEVELS={info:'Information',warning:'Avertissement',error:'Erreur'};
   let generation=0,controller=null,mountedRoot=null;

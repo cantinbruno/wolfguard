@@ -16,7 +16,9 @@ function domainCheckRow(check) {
 function domainFixHTML(fix) {
   const parts = /^((?:TXT sur|En-tête|Enregistrement CAA sur)[^:]*?) : (.+)$/.exec(fix);
   if (!parts) return '<p class="domain-fix">' + esc(fix) + '</p>';
-  return '<p class="domain-fix">' + esc(parts[1]) + ' : <code>' + esc(parts[2]) + '</code><button type="button" class="settings-btn domain-copy" data-copy="' + esc(parts[2]) + '">Copier</button></p>';
+  const apply = typeof dnsApplicableFix === 'function' && dnsApplicableFix(fix);
+  return '<p class="domain-fix">' + esc(parts[1]) + ' : <code>' + esc(parts[2]) + '</code><button type="button" class="settings-btn domain-copy" data-copy="' + esc(parts[2]) + '">Copier</button>' +
+    (apply ? '<button type="button" class="settings-btn domain-apply" data-apply="' + esc(fix) + '">Appliquer chez OVH</button>' : '') + '</p>';
 }
 
 function domainDetails(result) {
@@ -67,11 +69,21 @@ function renderDomainTool() {
     '<p id="domainError" class="network-error" role="alert"' + (cloud ? ' hidden' : '') + '>' + (cloud ? '' : 'Cet outil demande l’espace en ligne.') + '</p></form>' +
     '<section class="network-tool-results" aria-label="Résultats"><div id="domainResult" aria-live="polite">' + (domainTool.result ? domainResultHTML(domainTool.result) : '') + '</div></section></div></div></div>';
   const form = $('#domainForm');
-  $('#domainResult').onclick = event => {
+  $('#domainResult').onclick = async event => {
     const tile = event.target.closest('[data-area]');
     if (tile) {
       $('#domainAll').open = true;
       [...document.querySelectorAll('[data-area-panel]')].find(panel => panel.dataset.areaPanel === tile.dataset.area)?.scrollIntoView({behavior: 'smooth', block: 'start'});
+      return;
+    }
+    const apply = event.target.closest('[data-apply]');
+    if (apply) {
+      const record = dnsApplicableFix(apply.dataset.apply);
+      if (record && await appConfirm('Ajouter dans la zone ' + record.zone + ' : ' + record.fieldType + ' ' + (record.subDomain || '@') + ' → ' + record.target + ' ?', {title: 'Appliquer la correction', confirmLabel: 'Appliquer'})) {
+        apply.disabled = true;
+        try { await WolfGuardCloud.agentRequest('domain/record/create', record); apply.textContent = 'Appliqué'; appNotify('Correction ajoutée chez OVH. Relance la vérification dans quelques minutes.'); }
+        catch (error) { apply.disabled = false; appNotify(error.message, {kind: 'error'}); }
+      }
       return;
     }
     const button = event.target.closest('[data-copy]');
@@ -87,6 +99,8 @@ function renderDomainTool() {
     try {
       domainTool.result = await WolfGuardCloud.agentRequest('domain-check?name=' + encodeURIComponent(domainTool.name));
       domainTool.checkedAt = Date.now();
+      // An administrator with OVH linked gets one-click fixes: the zone list is read once.
+      if (!dnsTool.data && WolfGuardCloud.isAdmin?.()) await loadDnsZone().catch(() => {});
       if (host.isConnected) host.innerHTML = domainResultHTML(domainTool.result);
     } catch (failure) {
       if (!host.isConnected) return;

@@ -17,6 +17,7 @@ const KINDS = new Set([
   'recovery-key',
   'emergency-stop',
   'key-rotated',
+  'dns-change',
   'remote-session',
   'client-error',
   'error'
