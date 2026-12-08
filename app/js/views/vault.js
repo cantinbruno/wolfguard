@@ -1,7 +1,32 @@
 'use strict';
 
 /* V3.3.4 - Restored helpers */
-const emptyVaultData = () => ({username: '', password: '', url: '', host: '', notes: '', totp: '', custom: []});
+const emptyVaultData = () => ({kind: 'login', username: '', password: '', url: '', host: '', notes: '', totp: '', custom: []});
+// Entry types only rename and hide fields: every type keeps the same encrypted record.
+const VAULT_KINDS = {
+  login: {label: 'Accès'},
+  wifi: {label: 'Wi-Fi', names: {username: 'Nom du réseau (SSID)', password: 'Clé Wi-Fi'}, hide: ['url', 'host', 'totp']},
+  licence: {label: 'Licence logicielle', names: {username: 'Titulaire ou compte', password: 'Clé de licence', url: 'Site de l’éditeur'}, hide: ['host', 'totp']},
+  server: {label: 'Serveur', names: {username: 'Utilisateur', host: 'Adresse du serveur', url: 'Console d’administration'}},
+  note: {label: 'Note sécurisée', hide: ['username', 'password', 'url', 'host', 'totp']}
+};
+const VAULT_FIELD_NAMES = {username: 'Identifiant', password: 'Mot de passe', url: 'URL', host: 'IP / Hostname', totp: 'Code à usage unique (TOTP)'};
+const vaultKind = kind => VAULT_KINDS[kind] ? kind : 'login';
+const vaultFieldName = (kind, field) => VAULT_KINDS[vaultKind(kind)].names?.[field] || VAULT_FIELD_NAMES[field];
+const vaultFieldHidden = (kind, field) => !!VAULT_KINDS[vaultKind(kind)].hide?.includes(field);
+// Standard Wi-Fi QR payload read by phone cameras: special characters are escaped with a backslash.
+const wifiQRText = (ssid, key) => { const q = value => String(value).replace(/([\\;,:"])/g, '\\$1'); return 'WIFI:T:' + (key ? 'WPA' : 'nopass') + ';S:' + q(ssid) + ';' + (key ? 'P:' + q(key) + ';' : '') + ';'; };
+function openWifiQR(ssid, key) {
+  const qr = qrcodegen.QrCode.encodeText(wifiQRText(ssid, key), qrcodegen.QrCode.Ecc.MEDIUM), border = 4, size = qr.size + border * 2;
+  let path = '';
+  for (let y = 0; y < qr.size; y++) for (let x = 0; x < qr.size; x++) if (qr.getModule(x, y)) path += 'M' + (x + border) + ' ' + (y + border) + 'h1v1h-1z';
+  modal('QR code Wi-Fi', '<div class="wifi-qr-card"><svg viewBox="0 0 ' + size + ' ' + size + '" role="img" aria-label="QR code du réseau ' + esc(ssid) + '"><rect width="100%" height="100%" fill="#fff"/><path d="' + path + '" fill="#000"/></svg><strong>' + esc(ssid) + '</strong><span>Scanner avec l’appareil photo du téléphone pour se connecter.</span></div><div class="actions"><button class="primary" id="wifiQRPrint">Imprimer</button><button class="secondary" data-wg-click="closeModal()">Fermer</button></div>');
+  $('#wifiQRPrint').onclick = () => {
+    document.documentElement.classList.add('wg-print-modal');
+    addEventListener('afterprint', () => document.documentElement.classList.remove('wg-print-modal'), {once: true});
+    print();
+  };
+}
 async function vaultData(item, autoMigrate = true) {
   if (item?.secretsRestricted || !item) return emptyVaultData();
   if (item.vaultBlobEnc) {
@@ -10,6 +35,7 @@ async function vaultData(item, autoMigrate = true) {
       // Secrets sealed end to end stay empty until the owner types the vault phrase.
       const secret = parsed.e2e ? await vaultE2EOpen(parsed.e2e) : parsed;
       return {
+        kind: vaultKind(parsed.kind),
         username: parsed.username || '',
         password: secret?.password || '',
         url: parsed.url || '',
@@ -30,6 +56,7 @@ async function vaultData(item, autoMigrate = true) {
     password = await decSecret(item.passwordEnc)
   } catch {}
   const data = {
+    kind: 'login',
     username: item.username || '',
     password,
     url: item.url || '',
@@ -128,21 +155,23 @@ async function renderVaultDetail(item, isCurrent=()=>true) {
     return;
   }
   const password = String(d.password || '');
+  // A hidden field still shows when an older entry already filled it.
+  const shown = field => !vaultFieldHidden(d.kind, field) || !!d[field];
   const crumb = await breadcrumbHTML(item);
   if (!isCurrent() || !itemActionSessionValid(key)) return;
   $('#detailHost').innerHTML = `
     <div class="vault-view">
       <div class="detail-head">
-        <div class="detail-title">${crumb}<h2>${esc(item.title||'Sans titre')}</h2><div class="muted">${esc(d.username||'Aucun identifiant')}</div></div>
+        <div class="detail-title">${crumb}<h2>${esc(item.title||'Sans titre')}</h2><div class="muted">${esc(VAULT_KINDS[d.kind].label+(d.username?' · '+d.username:''))}</div></div>
         <div class="detail-actions">${itemActionsHTML(item)}</div>
       </div>
       <div class="vault-view-body"><div class="info-box"><div class="label">Nom</div><div class="value secret-line"><span>${esc(item.title||'Sans titre')}</span><button type="button" id="copyVaultTitle" class="ghost" aria-label="Copier le nom">Copier</button></div></div>
-        <div class="info-box"><div class="label">Identifiant</div><div class="value secret-line"><span>${esc(d.username||'—')}</span>${d.username?'<button type="button" id="copyUsername" class="ghost" aria-label="Copier l’identifiant">Copier</button>':''}</div></div>
-        <div class="info-box"><div class="label">Mot de passe</div><div class="value secret-line"><span id="passMask" class="secret-mask">${password?'••••••••••••':'Aucun mot de passe'}</span><button type="button" id="showPassword" class="ghost" aria-label="Afficher le mot de passe" aria-controls="passMask" aria-pressed="false" ${password?'':'disabled'}>Afficher</button><button type="button" id="copyPassword" class="ghost" aria-label="Copier le mot de passe" ${password?'':'disabled'}>Copier</button></div></div>
-        ${password?'<div class="info-box password-health"><div class="label">Robustesse</div><div class="value"><div class="strength-meter" id="strengthMeter" data-score="0"><span></span></div><div class="health-line"><span id="strengthText"></span><button type="button" id="checkPwned" class="ghost" title="Seuls 5 caractères d’une empreinte du mot de passe sont envoyés à haveibeenpwned.com, jamais le mot de passe.">Vérifier les fuites</button></div><div class="health-line" id="pwnedText" role="status" aria-live="polite"></div></div></div>':''}
+        ${shown('username')?`<div class="info-box"><div class="label">${vaultFieldName(d.kind,'username')}</div><div class="value secret-line"><span>${esc(d.username||'—')}</span>${d.username?'<button type="button" id="copyUsername" class="ghost" aria-label="Copier l’identifiant">Copier</button>':''}</div></div>`:''}
+        <div class="info-box"${shown('password')?'':' hidden'}><div class="label">${vaultFieldName(d.kind,'password')}</div><div class="value secret-line"><span id="passMask" class="secret-mask">${password?'••••••••••••':'Aucun mot de passe'}</span><button type="button" id="showPassword" class="ghost" aria-label="Afficher le mot de passe" aria-controls="passMask" aria-pressed="false" ${password?'':'disabled'}>Afficher</button><button type="button" id="copyPassword" class="ghost" aria-label="Copier le mot de passe" ${password?'':'disabled'}>Copier</button>${d.kind==='wifi'&&d.username?'<button type="button" id="wifiQR" class="ghost">QR code</button>':''}</div></div>
+        ${password&&d.kind!=='licence'?'<div class="info-box password-health"><div class="label">Robustesse</div><div class="value"><div class="strength-meter" id="strengthMeter" data-score="0"><span></span></div><div class="health-line"><span id="strengthText"></span><button type="button" id="checkPwned" class="ghost" title="Seuls 5 caractères d’une empreinte du mot de passe sont envoyés à haveibeenpwned.com, jamais le mot de passe.">Vérifier les fuites</button></div><div class="health-line" id="pwnedText" role="status" aria-live="polite"></div></div></div>':''}
         ${d.totp?'<div class="info-box"><div class="label">Code à usage unique (TOTP)</div><div class="value secret-line"><span id="totpCode" class="totp-code" aria-label="Code TOTP actuel">••• •••</span><span id="totpTimer" class="muted"></span><button type="button" id="copyTotp" class="ghost" aria-label="Copier le code TOTP">Copier</button></div></div>':''}
-        <div class="info-box"><div class="label">URL</div><div class="value secret-line"><span>${esc(d.url||'—')}</span>${d.url?'<button type="button" id="copyUrl" class="ghost" aria-label="Copier l’URL">Copier</button>':''}</div></div>
-        <div class="info-box"><div class="label">IP / Hostname</div><div class="value secret-line"><span>${esc(d.host||'—')}</span>${d.host?'<button type="button" id="copyHost" class="ghost" aria-label="Copier l’hôte">Copier</button>':''}</div></div>
+        ${shown('url')?`<div class="info-box"><div class="label">${vaultFieldName(d.kind,'url')}</div><div class="value secret-line"><span>${esc(d.url||'—')}</span>${d.url?'<button type="button" id="copyUrl" class="ghost" aria-label="Copier l’URL">Copier</button>':''}</div></div>`:''}
+        ${shown('host')?`<div class="info-box"><div class="label">${vaultFieldName(d.kind,'host')}</div><div class="value secret-line"><span>${esc(d.host||'—')}</span>${d.host?'<button type="button" id="copyHost" class="ghost" aria-label="Copier l’hôte">Copier</button>':''}</div></div>`:''}
         ${(d.custom||[]).length?`<div class="custom-grid">${d.custom.map(c=>`<div class="info-box"><div class="label">${esc(c.k||'Champ')}</div><div class="value">${esc(c.v||'—')}</div></div>`).join('')}</div>`:''}
         ${typeof WolfGuardCloud!=='undefined'&&WolfGuardCloud.enabled&&WolfGuardCloud.hasSession()?'<div class="info-box"><div class="label">Partage</div><div class="value secret-line"><span>Lien chiffré à usage unique, sans compte pour le destinataire.</span><button type="button" id="shareVault" class="ghost">Créer un lien…</button></div></div>':''}
         <div class="info-box vault-notes"><div class="label">Notes</div><div class="value">${esc(d.notes||'Aucune note.')}</div></div>
@@ -194,6 +223,7 @@ async function renderVaultDetail(item, isCurrent=()=>true) {
   bindCopy($('#copyPassword'), password);
   bindCopy($('#copyUrl'), d.url);
   wireVaultHealth(item, password, d.totp, key);
+  $('#wifiQR')?.addEventListener('click', () => { if (itemActionSessionValid(key)) openWifiQR(d.username, password); });
   $('#shareVault')?.addEventListener('click', () => { if (itemActionSessionValid(key)) openVaultShare(item.id); });
 }
 
@@ -217,12 +247,13 @@ async function renderVaultEdit(item, isCurrent=()=>true) {
       <div class="vault-edit-body">
         <div class="field"><label>Nom</label><input id="fTitle" value="${esc(item.title)}"></div>
         <div class="field"><label>Dossier</label><select id="fFolder"><option value="">Racine</option>${folderSelectOptions(folders,item.folderId)}</select></div>
-        <div class="field"><label>Identifiant</label><input id="fUser" value="${esc(d.username||'')}"></div>
+        <div class="field"><label for="fKind">Type</label><select id="fKind">${Object.entries(VAULT_KINDS).map(([id,kind])=>'<option value="'+id+'"'+(id===d.kind?' selected':'')+'>'+kind.label+'</option>').join('')}</select></div>
+        <div class="field" data-vf="username"><label>Identifiant</label><input id="fUser" value="${esc(d.username||'')}"></div>
         <div class="field wide"><label class="vault-e2e-option"><input id="fE2E" type="checkbox" ${d.e2e?'checked':''}> Protéger de bout en bout avec la phrase du coffre</label><div class="field-hint">Mot de passe, TOTP, notes et champs personnalisés chiffrés avec une phrase que seul toi connais : le serveur ne peut jamais les lire. Phrase oubliée = secrets perdus.</div></div>
-        <div class="field"><label>Mot de passe</label><input id="fPass" type="password" autocomplete="new-password" spellcheck="false" value="${esc(d.password||'')}"><div class="password-tools"><button class="secondary" data-wg-click="openPasswordGenerator()">⚙ Générer</button><button class="secondary" data-wg-click="copySecret($('#fPass').value)">Copier</button></div><div class="strength-meter" id="editStrength" data-score="0"><span></span></div><div class="field-hint" id="editStrengthText" aria-live="polite"></div></div>
-        <div class="field"><label for="fTotp">Secret TOTP (clé ou lien otpauth://)</label><input id="fTotp" type="password" autocomplete="off" spellcheck="false" value="${esc(d.totp||'')}" placeholder="Facultatif : code à usage unique de ce compte"></div>
-        <div class="field third"><label>URL</label><input id="fUrl" value="${esc(d.url||'')}"></div>
-        <div class="field third"><label>IP / Hostname</label><input id="fHost" value="${esc(d.host||'')}"></div>
+        <div class="field" data-vf="password"><label>Mot de passe</label><input id="fPass" type="password" autocomplete="new-password" spellcheck="false" value="${esc(d.password||'')}"><div class="password-tools"><button class="secondary" data-wg-click="openPasswordGenerator()">⚙ Générer</button><button class="secondary" data-wg-click="copySecret($('#fPass').value)">Copier</button></div><div class="strength-meter" id="editStrength" data-score="0"><span></span></div><div class="field-hint" id="editStrengthText" aria-live="polite"></div></div>
+        <div class="field" data-vf="totp"><label for="fTotp">Secret TOTP (clé ou lien otpauth://)</label><input id="fTotp" type="password" autocomplete="off" spellcheck="false" value="${esc(d.totp||'')}" placeholder="Facultatif : code à usage unique de ce compte"></div>
+        <div class="field third" data-vf="url"><label>URL</label><input id="fUrl" value="${esc(d.url||'')}"></div>
+        <div class="field third" data-vf="host"><label>IP / Hostname</label><input id="fHost" value="${esc(d.host||'')}"></div>
         <div class="custom-editor"><div class="field wide"><label>Champs personnalisés</label><div id="customFields">${(d.custom||[]).map(customRow).join('')}</div><button class="secondary" style="margin-top:8px" data-wg-click="addCustom()">＋ Ajouter un champ</button></div></div>
         <div class="field notes-field"><label>Notes</label><textarea id="fNotes">${esc(d.notes||'')}</textarea></div>
       </div>
@@ -236,6 +267,16 @@ async function renderVaultEdit(item, isCurrent=()=>true) {
   };
   $('#fPass').addEventListener('input', refreshStrength);
   refreshStrength();
+  const applyKind = () => {
+    const kind = $('#fKind').value;
+    for (const box of document.querySelectorAll('.vault-edit [data-vf]')) {
+      const field = box.dataset.vf;
+      box.hidden = vaultFieldHidden(kind, field) && !box.querySelector('input').value;
+      if (field !== 'totp') box.querySelector('label').textContent = vaultFieldName(kind, field);
+    }
+  };
+  $('#fKind').addEventListener('change', applyKind);
+  applyKind();
 }
 
 function customRow(x = {
@@ -256,6 +297,7 @@ async function persistVault(id) {
   let x = structuredClone(base);
   await baseForm(x);
   let d = {
+    kind: vaultKind($('#fKind').value),
     username: $('#fUser').value,
     password: $('#fPass').value,
     url: $('#fUrl').value,
@@ -271,7 +313,7 @@ async function persistVault(id) {
   if ($('#fE2E')?.checked) {
     if (!await vaultE2EUnlock()) return;
     const {password, notes, totp, custom} = d;
-    d = {username: d.username, url: d.url, host: d.host, e2e: await vaultE2ESeal({password, notes, totp, custom})};
+    d = {kind: d.kind, username: d.username, url: d.url, host: d.host, e2e: await vaultE2ESeal({password, notes, totp, custom})};
   }
   x.vaultBlobEnc = await encSecret(JSON.stringify(d));
   x.encryptionVersion = 2;

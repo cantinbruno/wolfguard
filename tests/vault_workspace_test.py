@@ -55,6 +55,12 @@ def run():
             page.locator('#unlockE2E').click();page.locator('.app-dialog-input').fill('mauvaise-phrase-du-coffre');page.locator('.app-dialog-submit').click();expect(page.locator('.app-notice').last).to_contain_text('incorrecte');expect(page.locator('#unlockE2E')).to_be_visible()
             page.locator('#unlockE2E').click();page.locator('.app-dialog-input').fill(phrase);page.locator('.app-dialog-submit').click()
             page.locator('#showPassword').click();expect(page.locator('#passMask')).to_have_text(password)
+            # A Wi-Fi entry renames its fields, hides the empty ones it does not use and gives a QR code to print.
+            page.evaluate("setMode('edit')");page.locator('#fKind').select_option('wifi');expect(page.locator('[data-vf=password] label')).to_have_text('Clé Wi-Fi');expect(page.locator('[data-vf=totp]')).to_be_hidden()
+            page.locator('.vault-edit-footer .primary').click();expect(page.locator('#wifiQR')).to_be_visible();expect(page.locator('.vault-view-body')).to_contain_text('Nom du réseau (SSID)')
+            page.locator('#wifiQR').click();expect(page.locator('.wifi-qr-card svg path')).to_have_count(1);page.locator('.modal .secondary').click()
+            assert page.evaluate("wifiQRText('Bureau;5G','a\\\\b:c')")=='WIFI:T:WPA;S:Bureau\\;5G;P:a\\\\b\\:c;;'
+            assert '"kind":"wifi"' in page.evaluate("async()=>decSecret((await all('items')).find(item=>item.title==='Portail interne').vaultBlobEnc)")
             page.evaluate('lockApplication()');expect(page.locator('#lock')).to_be_visible();assert password not in page.locator('body').inner_text();assert not page.evaluate('state.vaultKey')
             assert not errors,errors
             browser.close()

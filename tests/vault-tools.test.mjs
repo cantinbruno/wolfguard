@@ -99,3 +99,17 @@ test('credentials from Bitwarden, KeePass, browser and 1Password exports are map
   assert.equal(tools.mapCredentialRows([]).entries.length, 0);
   assert.equal(tools.entryKey({title: ' Mail ', username: 'ALICE', url: ''}), tools.entryKey({title: 'mail', username: 'alice', url: ''}));
 });
+
+test('Bitwarden JSON and KeePass XML exports are read like a CSV', () => {
+  const bitwarden = JSON.stringify({encrypted: false, folders: [{id: 'f', name: 'Pro'}], items: [
+    {type: 1, name: 'Mail', folderId: 'f', notes: 'n', login: {username: 'a@b.fr', password: 'p1', totp: 'JBSWY3DPEHPK3PXP', uris: [{uri: 'https://mail.example'}]}},
+    {type: 2, name: 'Note seule', notes: 'x'}]});
+  const fromBitwarden = plain(tools.mapCredentialRows(tools.exportTable(bitwarden)));
+  assert.deepEqual(fromBitwarden.entries, [{username: 'a@b.fr', password: 'p1', url: 'https://mail.example', notes: 'n', totp: 'JBSWY3DPEHPK3PXP', folder: 'Pro', title: 'Mail'}]);
+  assert.throws(() => tools.exportTable('{"encrypted":true}'), /chiffré/);
+  const keepass = `<?xml version="1.0"?><KeePassFile><Root><Group><Entry><String><Key>Title</Key><Value>Box &amp; co</Value></String><String><Key>UserName</Key><Value>admin</Value></String><String><Key>Password</Key><Value ProtectInMemory="True">p&lt;2</Value></String><String><Key>URL</Key><Value/></String><History><Entry><String><Key>Password</Key><Value>ancien</Value></String></Entry></History></Entry></Group></Root></KeePassFile>`;
+  const fromKeePass = plain(tools.mapCredentialRows(tools.exportTable(keepass)));
+  assert.equal(fromKeePass.entries.length, 1);
+  assert.equal(fromKeePass.entries[0].title, 'Box & co');assert.equal(fromKeePass.entries[0].password, 'p<2');assert.equal(fromKeePass.entries[0].url, '');
+  assert.throws(() => tools.exportTable('<html></html>'), /KeePass/);
+});

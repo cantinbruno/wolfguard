@@ -169,7 +169,29 @@ const WolfGuardVaultTools = (() => {
     return {entries, skipped, columns: Object.keys(columns).filter(key => columns[key] >= 0)};
   }
 
+  // Bitwarden JSON and KeePass 2 XML exports become the same table as a CSV, so mapCredentialRows reads all of them.
+  const HEAD = ['name', 'username', 'password', 'url', 'notes', 'totp', 'folder'];
+  function exportTable(text) {
+    const trimmed = String(text).replace(/^﻿/, '').trimStart();
+    if (trimmed.startsWith('{')) {
+      const data = JSON.parse(trimmed);
+      if (data.encrypted) throw new Error('Export Bitwarden chiffré : exporte en « .json » sans chiffrement, ou en CSV.');
+      const folders = new Map((data.folders || []).map(folder => [folder.id, folder.name]));
+      return [HEAD, ...(data.items || []).filter(item => item.type === 1 && item.login).map(item => [item.name, item.login.username, item.login.password, item.login.uris?.[0]?.uri, item.notes, item.login.totp, folders.get(item.folderId)].map(value => value ?? ''))];
+    }
+    if (trimmed.startsWith('<')) {
+      if (!/<KeePassFile[\s>]/.test(trimmed)) throw new Error('Fichier XML non reconnu : choisis un export KeePass 2 (XML).');
+      const decode = value => value.replace(/&(?:#(\d+)|#x([\da-f]+)|(amp|lt|gt|quot|apos));/gi, (_, dec, hex, name) => dec ? String.fromCodePoint(+dec) : hex ? String.fromCodePoint(parseInt(hex, 16)) : {amp: '&', lt: '<', gt: '>', quot: '"', apos: "'"}[name.toLowerCase()]);
+      // shortcut: KeePass groups are not kept as folders, the entries land in the open folder.
+      return [HEAD, ...[...trimmed.replace(/<History>[\s\S]*?<\/History>/g, '').matchAll(/<Entry>([\s\S]*?)<\/Entry>/g)].map(([, entry]) => {
+        const field = key => decode(new RegExp('<Key>' + key + '</Key>\\s*<Value[^>]*?(?:/>|>([\\s\\S]*?)</Value>)').exec(entry)?.[1] || '');
+        return [field('Title'), field('UserName'), field('Password'), field('URL'), field('Notes'), field('otp') || field('TimeOtp-Secret-Base32'), ''];
+      })];
+    }
+    return parseCSV(text);
+  }
+
   const entryKey = entry => [entry.title, entry.username, entry.url].map(value => String(value || '').trim().toLowerCase()).join('\u0001');
 
-  return Object.freeze({base32Decode, parseTotp, totpCode, passwordStrength, sha1Hex, pwnedCount, parseCSV, mapCredentialRows, entryKey});
+  return Object.freeze({base32Decode, parseTotp, totpCode, passwordStrength, sha1Hex, pwnedCount, parseCSV, mapCredentialRows, exportTable, entryKey});
 })();
