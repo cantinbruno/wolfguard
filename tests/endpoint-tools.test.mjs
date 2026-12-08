@@ -22,7 +22,7 @@ test('the agent runs a fixed script branch with the argument as one value, and d
   const done=await executeEndpointAction('svc-stop:Spooler',undefined,{platform:'win32',run});
   assert.equal(done.ok,true);assert.equal(done.message,'Service arrêté.');assert.equal(done.rows.length,1);
   assert.deepEqual(calls[0].slice(-6),['-Operation','tool','-Tool','svc-stop','-Arg','Spooler']);
-  assert.equal((await executeEndpointAction('tool-services',undefined,{platform:'linux',run})).ok,false,'Windows only');
+  assert.equal((await executeEndpointAction('winget-upgrade:Mozilla.Firefox',undefined,{platform:'linux',run})).code,'UNSUPPORTED','Windows only');
   const diagnosis=await executeEndpointAction('tool-diagnose',undefined,{platform:'linux',run,antivirus:{state:{installed:true},enabled:true}});
   assert.equal(diagnosis.ok,true);assert.ok(diagnosis.rows.some(row=>row.check==='Disque système'));
 });

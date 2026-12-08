@@ -32,7 +32,7 @@ for name in ['topology.mjs','version.mjs','auto-update.mjs','update-command.mjs'
     FILES['agent/'+name]='agent/'+name
     POSIX_FILES['agent/'+name]='agent/'+name
 FILES['agent/topology.ps1']='agent/topology.ps1'
-for name in ['antivirus.mjs','antivirus-engine.mjs','antivirus-store.mjs','decoys.mjs','antivirus-dependencies.json']:
+for name in ['antivirus.mjs','antivirus-engine.mjs','antivirus-store.mjs','decoys.mjs','maintenance-posix.mjs','antivirus-dependencies.json']:
     FILES['agent/'+name]='agent/'+name
     POSIX_FILES['agent/'+name]='agent/'+name
 FILES['agent/antivirus-windows.ps1']='agent/antivirus-windows.ps1'

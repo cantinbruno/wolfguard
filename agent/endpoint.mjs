@@ -7,6 +7,7 @@ import {fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
 import {setTimeout as delay} from 'node:timers/promises';
 import {fixedProcess} from './network.mjs';
+import {runPosixTool} from './maintenance-posix.mjs';
 import {endpointPolicy,endpointSnapshot,softwareInventory,DEFAULT_ENDPOINT_POLICY,ENDPOINT_COMMANDS,ENDPOINT_FIXES,endpointTool} from '../server/lib/wolfguard/endpoint-spec.mjs';
 import {antivirusCommand} from '../server/lib/wolfguard/antivirus-spec.mjs';
 import {collectPosixInventory} from './inventory-posix.mjs';
@@ -89,7 +90,7 @@ export function toolMessage(name,out){
 }
 async function runTool(tool,{platform,run,signal,antivirus}){
   if(tool.name==='tool-diagnose')return diagnose({platform,run,signal,antivirus});
-  if(platform!=='win32')return {ok:false,code:'UNSUPPORTED',message:'La maintenance à distance est disponible sur Windows uniquement.'};
+  if(platform!=='win32')return runPosixTool(tool,{platform,run,signal});
   // Under the 20 minutes an action stays assigned to the poste (WAKE_MS on the server).
   const timeout=tool.name==='windows-update'?1080000:tool.name.startsWith('winget-')?600000:tool.name==='tool-updates'?300000:60000;
   let out;

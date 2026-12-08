@@ -93,8 +93,8 @@ window.WolfGuardAgentMaintenance=(()=>{
       if(!host?.isConnected||!agent)return;
       if(!can('edr.manage',agent)){host.innerHTML='<p class="muted">Réservé aux comptes qui gèrent la protection de ce poste.</p>';return;}
       if(!agent.capabilities?.includes('endpoint-tools-v1')){host.innerHTML='<p class="muted">Mets à jour l’agent de ce poste pour utiliser la maintenance à distance.</p>';return;}
-      const windows=agent.platform==='win32';
-      let html='<div class="agent-maint-buttons">'+READ.filter(([action])=>windows||action==='tool-diagnose').map(([action,label])=>button(action,label)).join('')+'</div>';
+      const windows=agent.platform==='win32',posix=!windows&&agent.capabilities?.includes('endpoint-tools-posix-v1');
+      let html='<div class="agent-maint-buttons">'+READ.filter(([action])=>windows||action==='tool-diagnose'||posix&&action!=='tool-events:Application').map(([action,label])=>button(action,label)).join('')+'</div>';
       if(windows)html+='<div class="agent-maint-buttons">'+button('windows-update','Installer les mises à jour Windows')+button('winget-install:?','Installer un logiciel…')+button('winget-uninstall:?','Désinstaller un logiciel…')+'</div>';
       if(job)html+='<p class="agent-maint-status" role="status" data-state="'+esc(job.status)+'">'+esc(job.message)+'</p>';
       if(list){
