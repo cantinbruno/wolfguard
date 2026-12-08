@@ -44,7 +44,6 @@ async function renderLibraryWorkspace({preserveExplorer=false,isCurrent=()=>true
   const breadcrumb = await breadcrumbHTML(item);
   if (!isCurrent()) return false;
   await renderDocumentReader(libraryDocument(item), breadcrumb, {
-    relations: false,
     outline: false
   });
   if (!isCurrent()) return false;

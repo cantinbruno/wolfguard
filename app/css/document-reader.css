@@ -696,25 +696,6 @@
   font-size: .75rem
 }
 
-.reader-extras .item-relations {
-  border-color: var(--reader-border)
-}
-
-.reader-extras .item-relations h3 {
-  font-size: .875rem;
-  color: #2a405f
-}
-
-.reader-extras .item-relations-head [data-manage-relations] {
-  background: #e6edf6;
-  border-color: var(--ui-muted);
-  color: #476894
-}
-
-.reader-extras .item-related-link {
-  background: transparent
-}
-
 .reader-empty {
   padding: 20px 0 30px;
   color: var(--reader-muted)

@@ -81,11 +81,6 @@
 .catalog-vault .workspace-catalog-empty strong { font-size: 1.0625rem; }
 .catalog-vault .workspace-catalog-empty span { color: #9fb0c9; max-width: 46ch; font-size: .875rem; }
 
-.vault-usage summary { cursor: pointer; font-weight: 650; }
-.vault-usage summary small { color: #9fb0c9; font-weight: 500; }
-.vault-usage ul { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: .8125rem; }
-.vault-usage li { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; border-bottom: 1px solid rgba(127, 127, 127, .2); }
-.vault-usage time { color: #9fb0c9; font-variant-numeric: tabular-nums; }
 
 /* Liste du coffre : valeurs en gris discret, bouton de copie en icône qui apparaît au survol. */
 .vault-catalog-values { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; }
