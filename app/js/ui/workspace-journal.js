@@ -47,7 +47,7 @@ const workspaceJournal=(()=>{
     const find=selector=>root.querySelector(selector);
     function render(){
       const list=find('#wgJournalList');list.replaceChildren();
-      if(!events.length){const empty=document.createElement('p');empty.className='access-empty';empty.textContent=busy?'Chargement…':'Aucun événement sur cette période.';list.append(empty);}
+      if(!events.length){if(busy)list.innerHTML=skeletonHTML('Chargement du journal…',6);else{const empty=document.createElement('p');empty.className='access-empty';empty.textContent='Aucun événement sur cette période.';list.append(empty);}}
       // One line per event, grouped by day; only warnings and errors are coloured.
       let day='',rows=null;
       for(const event of events){

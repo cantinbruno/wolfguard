@@ -21,6 +21,11 @@ function workspaceDisplayFolders(folders, section = state.section) {
   return scoped.filter(folder => folder.id !== root && visible.has(folder.id));
 }
 
+// Grey placeholder lines while a list loads, read by screen readers as the given label.
+function skeletonHTML(label = 'Chargement…', rows = 4) {
+  return '<div class="wg-skeleton" role="status" aria-label="' + esc(label) + '">' + Array.from({length: rows}, (_, i) => '<span style="width:' + [92, 74, 84, 60][i % 4] + '%"></span>').join('') + '</div>';
+}
+
 function documentHTML(html) {
   return DOMPurify.sanitize(String(html || ''), {
     USE_PROFILES: {

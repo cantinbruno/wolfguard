@@ -90,6 +90,7 @@ async function itemContextMenu(e, id) {
       await setMode('edit')
     }
   }];
+  if (item.type !== 'vault') actions.push({id: 'peek-item', label: 'Afficher à côté', run: () => openSidePeek(id)});
   const copy = async value => {
     if (!await copyText(value)) appNotify('Impossible de copier dans le presse-papiers.', {kind: 'error'})
   };
@@ -148,6 +149,26 @@ async function itemContextMenu(e, id) {
     run: () => deleteItem(id)
   });
   showContextMenu(e, actions, 'Actions pour ' + (item.title || 'Sans titre'));
+}
+
+document.addEventListener('keydown', event => { if (event.key === 'Escape' && !$('#modalRoot')?.childElementCount) $('#sidePeek')?.remove(); });
+// A second record shown read-only beside the open one, to compare or follow two procedures at once.
+async function openSidePeek(id) {
+  const item = await get('items', id);
+  if (!item || item.type === 'vault') return;
+  let pane = $('#sidePeek');
+  if (!pane) {
+    pane = document.createElement('aside');
+    pane.id = 'sidePeek';
+    pane.className = 'side-peek-panel';
+    document.body.append(pane);
+  }
+  const body = item.content ? documentHTML(item.content) : '<pre>' + esc(sectionForItem(item) === 'library' ? libraryText(item) : String(item.content || item.description || '')) + '</pre>';
+  pane.setAttribute('aria-label', 'À côté : ' + (item.title || 'Sans titre'));
+  pane.innerHTML = '<header><h2>' + esc(item.title || 'Sans titre') + '</h2><button type="button" class="secondary" data-peek-open>Ouvrir</button><button type="button" class="secondary workspace-icon" data-peek-close aria-label="Fermer le panneau">' + PROTOCOL_ICONS.clear + '</button></header><div class="side-peek-body rich-content">' + body + '</div>';
+  pane.querySelector('[data-peek-close]').onclick = () => pane.remove();
+  pane.querySelector('[data-peek-open]').onclick = () => { pane.remove(); openItem(id); };
+  pane.querySelector('[data-peek-close]').focus();
 }
 
 async function deleteFolderDirect(id) {

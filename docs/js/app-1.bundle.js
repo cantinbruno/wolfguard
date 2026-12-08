@@ -4788,6 +4788,11 @@ function workspaceDisplayFolders(folders, section = state.section) {
   return scoped.filter(folder => folder.id !== root && visible.has(folder.id));
 }
 
+// Grey placeholder lines while a list loads, read by screen readers as the given label.
+function skeletonHTML(label = 'Chargement…', rows = 4) {
+  return '<div class="wg-skeleton" role="status" aria-label="' + esc(label) + '">' + Array.from({length: rows}, (_, i) => '<span style="width:' + [92, 74, 84, 60][i % 4] + '%"></span>').join('') + '</div>';
+}
+
 function documentHTML(html) {
   return DOMPurify.sanitize(String(html || ''), {
     USE_PROFILES: {
@@ -6232,7 +6237,13 @@ function appPrompt(message, value = '', options = {}) {
   return appMessages.request('prompt', message, String(value), options);
 }
 
-function appNotify(message, {kind = 'info'} = {}) {
+// An error says what to do next: with no action given, network and session errors get the usual one.
+function noticeAction(message) {
+  if (/réseau|connexion|hors ligne|hors connexion|injoignable|délai/i.test(message) && typeof renderWorkspace === 'function') return {label: 'Réessayer', run: () => renderWorkspace()};
+  if (/session (a )?expir|reconnecte/i.test(message) && typeof lockApplication === 'function') return {label: 'Se reconnecter', run: () => lockApplication()};
+  return null;
+}
+function appNotify(message, {kind = 'info', action = kind === 'error' ? noticeAction(String(message)) : null} = {}) {
   let region = document.querySelector('.app-notices');
   if (!region) {
     region = document.createElement('div');
@@ -6246,11 +6257,19 @@ function appNotify(message, {kind = 'info'} = {}) {
   notice.classList.toggle('is-error', kind === 'error');
   notice.innerHTML = '<svg class="app-notice-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v6m0 3h.01"/></svg><p></p><button type="button" aria-label="Fermer le message"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 6 12 12M6 18 18 6"/></svg></button>';
   notice.querySelector('p').textContent = String(message);
+  if (action) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'app-notice-action';
+    button.textContent = action.label;
+    button.onclick = () => { dismiss(); action.run(); };
+    notice.querySelector('p').after(button);
+  }
   let timer;
   const pause = () => clearTimeout(timer);
   const dismiss = () => { pause(); notice.remove(); };
   const resume = () => { pause(); timer = setTimeout(dismiss, kind === 'error' ? 10000 : 6000); };
-  notice.querySelector('button').onclick = dismiss;
+  notice.querySelector('button[aria-label]').onclick = dismiss;
   notice.onmouseenter = notice.onfocusin = pause;
   notice.onmouseleave = notice.onfocusout = resume;
   region.appendChild(notice);
@@ -7669,6 +7688,7 @@ async function itemContextMenu(e, id) {
       await setMode('edit')
     }
   }];
+  if (item.type !== 'vault') actions.push({id: 'peek-item', label: 'Afficher à côté', run: () => openSidePeek(id)});
   const copy = async value => {
     if (!await copyText(value)) appNotify('Impossible de copier dans le presse-papiers.', {kind: 'error'})
   };
@@ -7727,6 +7747,26 @@ async function itemContextMenu(e, id) {
     run: () => deleteItem(id)
   });
   showContextMenu(e, actions, 'Actions pour ' + (item.title || 'Sans titre'));
+}
+
+document.addEventListener('keydown', event => { if (event.key === 'Escape' && !$('#modalRoot')?.childElementCount) $('#sidePeek')?.remove(); });
+// A second record shown read-only beside the open one, to compare or follow two procedures at once.
+async function openSidePeek(id) {
+  const item = await get('items', id);
+  if (!item || item.type === 'vault') return;
+  let pane = $('#sidePeek');
+  if (!pane) {
+    pane = document.createElement('aside');
+    pane.id = 'sidePeek';
+    pane.className = 'side-peek-panel';
+    document.body.append(pane);
+  }
+  const body = item.content ? documentHTML(item.content) : '<pre>' + esc(sectionForItem(item) === 'library' ? libraryText(item) : String(item.content || item.description || '')) + '</pre>';
+  pane.setAttribute('aria-label', 'À côté : ' + (item.title || 'Sans titre'));
+  pane.innerHTML = '<header><h2>' + esc(item.title || 'Sans titre') + '</h2><button type="button" class="secondary" data-peek-open>Ouvrir</button><button type="button" class="secondary workspace-icon" data-peek-close aria-label="Fermer le panneau">' + PROTOCOL_ICONS.clear + '</button></header><div class="side-peek-body rich-content">' + body + '</div>';
+  pane.querySelector('[data-peek-close]').onclick = () => pane.remove();
+  pane.querySelector('[data-peek-open]').onclick = () => { pane.remove(); openItem(id); };
+  pane.querySelector('[data-peek-close]').focus();
 }
 
 async function deleteFolderDirect(id) {
@@ -14390,7 +14430,7 @@ const agentsWorkspace = (() => {
         <div class="agents-selection-bar"><label class="agents-select-all"><input type="checkbox" id="agentsSelectAll"><span id="agentsSelectionCount" role="status" aria-live="polite">Sélectionner les postes affichés</span></label><div class="agents-selection-actions" id="agentsSelectionActions" hidden><select id="agentsBulkCommand" aria-label="Commande pour les postes sélectionnés"><option value="">Action groupée…</option><option value="update">Mettre à jour les agents</option><option value="uninstall">Désinstaller les agents</option><optgroup label="Corriger">${Object.entries(BULK_FIXES).map(([value,label])=>'<option value="'+value+'">'+label+'</option>').join('')}</optgroup><option value="export">Exporter la sélection en CSV</option></select><button type="button" id="agentsBulkRun" disabled>Appliquer</button><button type="button" id="agentsClearSelection">Effacer</button></div></div>
         <div class="agents-bulk-feedback" id="agentsBulkFeedback" hidden><div><p id="agentsBulkStatus" role="status" aria-live="polite"></p><button type="button" id="agentsBulkCancel" hidden>Arrêter la file</button></div><details id="agentsBulkResults" hidden><summary>Résultats par poste</summary><ul></ul></details></div>
         <div class="agents-table-scroll" tabindex="0" role="region" aria-label="Liste des postes, défilement vertical et horizontal">
-          <table class="agents-table"><caption class="agents-visually-hidden">Agents associés et derniers états de protection. Sélectionne un poste pour utiliser ses outils.</caption><thead><tr>${columns.map(([field,label])=>'<th scope="col" data-agent-column="'+field+'" aria-sort="'+(field==='name'?'ascending':'none')+'"><button type="button" data-agent-sort="'+field+'">'+label+'<span class="agents-sort-indicator" aria-hidden="true">'+(field==='name'?'↑':'↕')+'</span></button></th>').join('')}</tr></thead><tbody id="agentsList"></tbody></table>
+          <table class="agents-table"><caption class="agents-visually-hidden">Agents associés et derniers états de protection. Sélectionne un poste pour utiliser ses outils.</caption><thead><tr>${columns.map(([field,label])=>'<th scope="col" data-agent-column="'+field+'" aria-sort="'+(field==='name'?'ascending':'none')+'"><button type="button" data-agent-sort="'+field+'">'+label+'<span class="agents-sort-indicator" aria-hidden="true">'+(field==='name'?'↑':'↕')+'</span></button></th>').join('')}</tr></thead><tbody id="agentsList"><tr><td colspan="${columns.length}">${skeletonHTML('Chargement des agents…',5)}</td></tr></tbody></table>
         </div>
         <footer class="agents-table-footer"><span id="agentsCount">0 poste</span><span class="agents-visually-hidden" id="agentsFleetSummary"></span><span id="agentsStatus" role="status" aria-live="polite">Chargement des agents…</span><span class="agents-check-legend" aria-label="Légende des protections"><span data-check="enabled">✓ Activé</span><span data-check="disabled">! À traiter</span><span data-check="unknown">? À confirmer</span></span><span>Clic : fiche · Clic droit : options · Ctrl/⌘ + clic : sélectionner · Maj : plage.</span></footer>
       </section>
@@ -18008,7 +18048,7 @@ const workspaceAccess=(()=>{
     const request=(path,value)=>cloud().agentRequest('access'+path,value,{signal});
     const find=selector=>root.querySelector(selector);
     let query='',presence='all',data=null,busy=false,refreshing=null,stale=true,reputationQuery='',reputationPage=0;
-    root.innerHTML='<header class="settings-panel-head"><div class="settings-heading">'+settingsIcon('key-round')+'<h3>Accès</h3></div><button type="button" class="settings-btn settings-btn-icon" id="wgAccessRefresh" aria-label="Actualiser les connexions" title="Actualiser les connexions">'+settingsIcon('refresh-cw')+'</button></header><p class="access-intro">Chaque connexion est rattachée à un utilisateur, son navigateur et son adresse IP.</p><p class="access-permissions">Cette gestion est réservée aux administrateurs.</p><p id="wgAccessError" class="access-error" role="alert"></p><p id="wgAccessStatus" class="access-feedback" role="status" aria-live="polite"></p><section class="access-section" aria-labelledby="wgAccessConnectionsTitle"><div class="access-section-heading"><h4 id="wgAccessConnectionsTitle">Connexions</h4><span id="wgAccessCount"></span></div><p id="wgAccessIP" class="access-help"></p><div class="access-session-filters"><label>Rechercher<input type="search" id="wgAccessSearch" placeholder="Compte, navigateur, adresse IP?"></label><label>État<select id="wgAccessPresence"><option value="all">Toutes les sessions</option><option value="online">En ligne</option><option value="inactive">Inactives</option><option value="current">Cet onglet</option></select></label></div><div id="wgAccessConnections" class="access-list"><p>Chargement des connexions…</p></div></section><section class="access-section" aria-labelledby="wgAccessBlocksTitle"><div class="access-section-heading"><h4 id="wgAccessBlocksTitle">Adresses IP bloquées</h4><span id="wgAccessBlockCount"></span></div><form id="wgAccessBlockForm" class="access-block-form"><label for="wgAccessBlockIP">Bloquer une adresse IP</label><div><input id="wgAccessBlockIP" type="text" maxlength="64" placeholder="IPv4 ou IPv6" autocomplete="off" spellcheck="false" required><button type="submit" class="settings-btn" id="wgAccessBlockSubmit">Bloquer l’IP</button></div></form><p class="access-help">Bloquer une IP coupe ses connexions et empêche une nouvelle connexion. Une IP peut être commune à plusieurs personnes. Ta propre IP reste protégée contre le blocage.</p><div id="wgAccessBlocks" class="access-list"><p>Chargement des blocages…</p></div></section>';
+    root.innerHTML='<header class="settings-panel-head"><div class="settings-heading">'+settingsIcon('key-round')+'<h3>Accès</h3></div><button type="button" class="settings-btn settings-btn-icon" id="wgAccessRefresh" aria-label="Actualiser les connexions" title="Actualiser les connexions">'+settingsIcon('refresh-cw')+'</button></header><p class="access-intro">Chaque connexion est rattachée à un utilisateur, son navigateur et son adresse IP.</p><p class="access-permissions">Cette gestion est réservée aux administrateurs.</p><p id="wgAccessError" class="access-error" role="alert"></p><p id="wgAccessStatus" class="access-feedback" role="status" aria-live="polite"></p><section class="access-section" aria-labelledby="wgAccessConnectionsTitle"><div class="access-section-heading"><h4 id="wgAccessConnectionsTitle">Connexions</h4><span id="wgAccessCount"></span></div><p id="wgAccessIP" class="access-help"></p><div class="access-session-filters"><label>Rechercher<input type="search" id="wgAccessSearch" placeholder="Compte, navigateur, adresse IP?"></label><label>État<select id="wgAccessPresence"><option value="all">Toutes les sessions</option><option value="online">En ligne</option><option value="inactive">Inactives</option><option value="current">Cet onglet</option></select></label></div><div id="wgAccessConnections" class="access-list">'+skeletonHTML('Chargement des connexions…',3)+'</div></section><section class="access-section" aria-labelledby="wgAccessBlocksTitle"><div class="access-section-heading"><h4 id="wgAccessBlocksTitle">Adresses IP bloquées</h4><span id="wgAccessBlockCount"></span></div><form id="wgAccessBlockForm" class="access-block-form"><label for="wgAccessBlockIP">Bloquer une adresse IP</label><div><input id="wgAccessBlockIP" type="text" maxlength="64" placeholder="IPv4 ou IPv6" autocomplete="off" spellcheck="false" required><button type="submit" class="settings-btn" id="wgAccessBlockSubmit">Bloquer l’IP</button></div></form><p class="access-help">Bloquer une IP coupe ses connexions et empêche une nouvelle connexion. Une IP peut être commune à plusieurs personnes. Ta propre IP reste protégée contre le blocage.</p><div id="wgAccessBlocks" class="access-list">'+skeletonHTML('Chargement des blocages…',2)+'</div></section>';
     const blocking=mode==='blocking';
     find('.settings-heading h3').textContent=blocking?'Blocage des adresses IP':'Connexions';
     find('.access-intro').textContent=blocking?'Les adresses bloquées reçoivent la même réponse qu’une adresse de site inconnue.':'Consultez les sessions par compte, navigateur et adresse IP.';
@@ -18165,7 +18205,7 @@ const workspaceJournal=(()=>{
     const find=selector=>root.querySelector(selector);
     function render(){
       const list=find('#wgJournalList');list.replaceChildren();
-      if(!events.length){const empty=document.createElement('p');empty.className='access-empty';empty.textContent=busy?'Chargement…':'Aucun événement sur cette période.';list.append(empty);}
+      if(!events.length){if(busy)list.innerHTML=skeletonHTML('Chargement du journal…',6);else{const empty=document.createElement('p');empty.className='access-empty';empty.textContent='Aucun événement sur cette période.';list.append(empty);}}
       // One line per event, grouped by day; only warnings and errors are coloured.
       let day='',rows=null;
       for(const event of events){
@@ -18316,7 +18356,7 @@ const fleetOverview = (() => {
   }
 
   async function open() {
-    modal('État du parc', '<div class="fleet-overview" id="fleetOverview" aria-busy="true"><p class="muted" role="status">Chargement de l’état du parc…</p></div><div class="actions"><button class="secondary" id="fleetOverviewPdf" disabled>Exporter en PDF</button><button class="secondary" id="fleetOverviewCsv" disabled>Exporter en CSV</button><button class="secondary" id="fleetOverviewRefresh">Actualiser</button><button class="secondary" data-wg-click="closeModal()">Fermer</button></div>');
+    modal('État du parc', '<div class="fleet-overview" id="fleetOverview" aria-busy="true">'+skeletonHTML('Chargement de l’état du parc…',4)+'</div><div class="actions"><button class="secondary" id="fleetOverviewPdf" disabled>Exporter en PDF</button><button class="secondary" id="fleetOverviewCsv" disabled>Exporter en CSV</button><button class="secondary" id="fleetOverviewRefresh">Actualiser</button><button class="secondary" data-wg-click="closeModal()">Fermer</button></div>');
     let last = null;
     $('#fleetOverviewPdf').onclick = async () => {
       const button = $('#fleetOverviewPdf');

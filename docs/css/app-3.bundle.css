@@ -878,6 +878,12 @@ button {
 
 .wg-away :is(.secret-mask,.totp-code,.agent-recovery-panel code,.web-otp-recovery textarea,#webOTPSecret){filter:blur(6px)}
 
+/* Loading placeholders (skeletonHTML) */
+.wg-skeleton{display:grid;gap:12px;padding:14px 4px}
+.wg-skeleton span{display:block;height:14px;border-radius:7px;background:linear-gradient(90deg,color-mix(in srgb,var(--ui-border,#d4d4d8) 70%,transparent) 0 40%,color-mix(in srgb,var(--ui-border,#d4d4d8) 35%,transparent) 50%,color-mix(in srgb,var(--ui-border,#d4d4d8) 70%,transparent) 60% 100%);background-size:250% 100%}
+@media (prefers-reduced-motion:no-preference){.wg-skeleton span{animation:wg-shimmer 1.3s linear infinite}}
+@keyframes wg-shimmer{from{background-position:100% 0}to{background-position:-150% 0}}
+
 /* css/workspaces.css */
 /* V2.4 - UNIFIED EXPLORER */
 .content.explorer-content {
@@ -2331,6 +2337,14 @@ button {
 
 /* Records picked with Ctrl+click to move together */
 #unifiedTree .tree-row.multi-selected{outline:2px solid var(--accent,#2563eb);outline-offset:-2px;background:color-mix(in srgb,var(--accent,#2563eb) 12%,transparent)}
+
+/* Record shown beside the open one (Afficher à côté) */
+.side-peek-panel{position:fixed;top:0;right:0;bottom:0;z-index:40;width:min(46vw,640px);display:flex;flex-direction:column;background:var(--ui-surface,#fff);border-left:1px solid var(--ui-border,#d4d4d8);box-shadow:-12px 0 32px rgba(0,0,0,.12)}
+.side-peek-panel header{display:flex;align-items:center;gap:8px;padding:12px 16px;border-bottom:1px solid var(--ui-border,#d4d4d8)}
+.side-peek-panel h2{flex:1;margin:0;font-size:1rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.side-peek-body{flex:1;overflow:auto;padding:16px 20px}
+.side-peek-body img{max-width:100%;height:auto}
+@media (max-width:760px){.side-peek-panel{width:100vw}}
 
 /* css/layout.css */
 /* V3.8 - Header pro + navigation racine simplifiée */
@@ -19515,6 +19529,8 @@ html:has(.agents-tool-panel[open]) {overflow: hidden}
 .wifi-qr-card svg{width:min(260px,70vw);height:auto;shape-rendering:crispEdges}
 .wifi-qr-card strong{font-size:1.2rem}
 @media print{.wg-print-modal body>:not(#modalRoot){display:none!important}.wg-print-modal .modal-wrap{position:static;background:none;backdrop-filter:none}.wg-print-modal .modal{box-shadow:none;border:0}.wg-print-modal .modal h2,.wg-print-modal .modal .actions{display:none}}
+
+.app-notice button.app-notice-action{flex:none;padding:4px 10px;border:1px solid currentColor;border-radius:6px;font-size:.8125rem;font-weight:600;color:#fff}
 
 /* css/agent-protection.css */
 .agent-protection-panel{display:flex;flex-direction:column;gap:18px;min-width:0;font-size:.875rem}

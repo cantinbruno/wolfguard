@@ -97,7 +97,7 @@ const fleetOverview = (() => {
   }
 
   async function open() {
-    modal('État du parc', '<div class="fleet-overview" id="fleetOverview" aria-busy="true"><p class="muted" role="status">Chargement de l’état du parc…</p></div><div class="actions"><button class="secondary" id="fleetOverviewPdf" disabled>Exporter en PDF</button><button class="secondary" id="fleetOverviewCsv" disabled>Exporter en CSV</button><button class="secondary" id="fleetOverviewRefresh">Actualiser</button><button class="secondary" data-wg-click="closeModal()">Fermer</button></div>');
+    modal('État du parc', '<div class="fleet-overview" id="fleetOverview" aria-busy="true">'+skeletonHTML('Chargement de l’état du parc…',4)+'</div><div class="actions"><button class="secondary" id="fleetOverviewPdf" disabled>Exporter en PDF</button><button class="secondary" id="fleetOverviewCsv" disabled>Exporter en CSV</button><button class="secondary" id="fleetOverviewRefresh">Actualiser</button><button class="secondary" data-wg-click="closeModal()">Fermer</button></div>');
     let last = null;
     $('#fleetOverviewPdf').onclick = async () => {
       const button = $('#fleetOverviewPdf');

@@ -35,6 +35,13 @@ def run():
             send(vpn,'contextmenu','false');page.get_by_role('menuitem',name='Déplacer la sélection (2)…').click()
             page.locator('#moveTarget').select_option(notes['id']);page.locator('#moveRun').click()
             page.wait_for_function(f"async()=>(await get('items','{vpn}')).folderId==='{notes['id']}'&&(await get('items','{dns}')).folderId==='{notes['id']}'")
+            # A record shown beside the open one, read-only and closed with Escape.
+            send(dns,'contextmenu','false');page.get_by_role('menuitem',name='Afficher à côté').click()
+            expect(page.locator('#sidePeek h2')).to_have_text('DNS');expect(page.locator('#sidePeek .side-peek-body')).to_contain_text('Regles')
+            page.keyboard.press('Escape');expect(page.locator('#sidePeek')).to_have_count(0)
+            # An error about the network offers to try again.
+            page.evaluate("appNotify('Erreur réseau : serveur injoignable.',{kind:'error'})");expect(page.locator('.app-notice-action').last).to_have_text('Réessayer')
+            page.evaluate("document.querySelector('#agentsList')||document.body.insertAdjacentHTML('beforeend',skeletonHTML('Test',2))");expect(page.locator('.wg-skeleton span').first).to_be_attached()
             assert not errors,errors
             browser.close()
     finally:server.shutdown();server.server_close()

@@ -876,3 +876,9 @@ button {
 }
 
 .wg-away :is(.secret-mask,.totp-code,.agent-recovery-panel code,.web-otp-recovery textarea,#webOTPSecret){filter:blur(6px)}
+
+/* Loading placeholders (skeletonHTML) */
+.wg-skeleton{display:grid;gap:12px;padding:14px 4px}
+.wg-skeleton span{display:block;height:14px;border-radius:7px;background:linear-gradient(90deg,color-mix(in srgb,var(--ui-border,#d4d4d8) 70%,transparent) 0 40%,color-mix(in srgb,var(--ui-border,#d4d4d8) 35%,transparent) 50%,color-mix(in srgb,var(--ui-border,#d4d4d8) 70%,transparent) 60% 100%);background-size:250% 100%}
+@media (prefers-reduced-motion:no-preference){.wg-skeleton span{animation:wg-shimmer 1.3s linear infinite}}
+@keyframes wg-shimmer{from{background-position:100% 0}to{background-position:-150% 0}}

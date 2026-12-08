@@ -183,3 +183,5 @@
 .wifi-qr-card svg{width:min(260px,70vw);height:auto;shape-rendering:crispEdges}
 .wifi-qr-card strong{font-size:1.2rem}
 @media print{.wg-print-modal body>:not(#modalRoot){display:none!important}.wg-print-modal .modal-wrap{position:static;background:none;backdrop-filter:none}.wg-print-modal .modal{box-shadow:none;border:0}.wg-print-modal .modal h2,.wg-print-modal .modal .actions{display:none}}
+
+.app-notice button.app-notice-action{flex:none;padding:4px 10px;border:1px solid currentColor;border-radius:6px;font-size:.8125rem;font-weight:600;color:#fff}
