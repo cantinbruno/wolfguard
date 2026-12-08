@@ -17765,7 +17765,12 @@ async function loadSettingsHealth(dialog){
       }
     }
   }catch{}
-  if(host.isConnected)host.innerHTML=rows.join('');
+  if(!host.isConnected)return;
+  host.innerHTML=rows.join('');
+  if(cloud?.enabled&&cloud.isAdmin?.()&&typeof restoreRecordFromHistory==='function'){
+    const button=document.createElement('button');button.type='button';button.className='settings-btn';button.textContent='Restaurer une fiche depuis une copie quotidienne…';
+    button.onclick=()=>restoreRecordFromHistory();host.append(button);
+  }
 }
 
 // What weighs the workspace down: computed here, in the browser, from the decrypted data. Each enregistrement
@@ -17942,7 +17947,7 @@ const workspaceJournal=(()=>{
   const LABELS={
     'login':'Connexion','login-failed':'Code ou OTP incorrect','logout':'Déconnexion',
     'ip-blocked':'Adresse IP bloquée','ip-unblocked':'Adresse IP débloquée',
-    'session-revoked':'Session déconnectée','share-created':'Lien de partage créé','share-opened':'Lien de partage ouvert','website':'Site web','access-refused':'Accès refusé','remote-session':'Prise en main','emergency-stop':'Arrêt d’urgence','recovery-key':'Clé BitLocker affichée','error':'Erreur du serveur'
+    'session-revoked':'Session déconnectée','share-created':'Lien de partage créé','share-opened':'Lien de partage ouvert','website':'Site web','access-refused':'Accès refusé','remote-session':'Prise en main','emergency-stop':'Arrêt d’urgence','recovery-key':'Clé BitLocker affichée','error':'Erreur du serveur','client-error':'Erreur dans un navigateur'
   };
   const LEVELS={info:'Information',warning:'Avertissement',error:'Erreur'};
   let generation=0,controller=null,mountedRoot=null;
@@ -17954,6 +17959,7 @@ const workspaceJournal=(()=>{
     if(d.by)parts.push('par '+d.by);
     if(d.mode)parts.push(({desktop:'bureau',terminal:'terminal',files:'fichiers'})[d.mode]||d.mode);
     if(Number.isSafeInteger(d.minutes))parts.push('durée '+(d.minutes<1?'moins d’une minute':d.minutes+' min'));
+    if(d.where)parts.push(d.where);if(d.page)parts.push('écran '+d.page);
     if(d.ip)parts.push('IP '+d.ip);
     if(Number.isSafeInteger(d.hours))parts.push('valable '+d.hours+' h');
     if(Number.isSafeInteger(d.failures))parts.push(d.failures+' échec'+(d.failures>1?'s':'')+' de suite');

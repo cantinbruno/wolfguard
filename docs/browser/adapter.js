@@ -756,6 +756,36 @@ const webWorkspace = (() => {
   exportDB=importDB=async () => { throw new Error('Les sauvegardes sont désactivées.'); };
   writePortableFile=async () => { await queue; return !!session; };
   reloadWorkspaceFromSettings=async () => { if (await appConfirm('Verrouiller et recharger cet espace ?')) await lock(); };
+  // Brings back one record from the daily copies the server keeps 7 days; every other record stays as it is.
+  window.restoreRecordFromHistory=async()=>{
+    const current=session;if(!current||!cloud?.enabled)return;
+    try{
+      const {days}=await cloud.agentRequest('restore');
+      if(!days?.length){appNotify('Aucune copie quotidienne pour le moment : la première est faite au prochain chargement de l’espace.');return;}
+      modal('Restaurer une fiche','<p class="muted">Une copie de tout l’espace est gardée chaque jour pendant 7 jours. Choisis le jour puis la fiche à remettre en place : les autres fiches ne changent pas.</p><div class="field"><label for="restoreDay">Jour</label><select id="restoreDay">'+days.map(day=>'<option value="'+esc(day)+'">'+esc(new Date(day+'T12:00:00').toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long'}))+'</option>').join('')+'</select></div><div class="field"><label for="restoreSearch">Fiche</label><input id="restoreSearch" type="search" placeholder="Filtrer par nom" autocomplete="off"></div><div id="restoreList" class="restore-list" role="list"></div><div class="actions"><button class="secondary" data-wg-click="closeModal()">Fermer</button></div>');
+      let items=[];
+      const draw=()=>{
+        const query=$('#restoreSearch').value.trim().toLowerCase(),live=new Map(current.payload.items.map(item=>[item.id,item]));
+        $('#restoreList').innerHTML=items.filter(item=>!query||String(item.title||'').toLowerCase().includes(query)).slice(0,200).map(item=>{
+          const now=live.get(item.id),label=!now?'Supprimée depuis':shared.sameValue(now,item)?'Identique à aujourd’hui':'Modifiée depuis';
+          return '<div class="restore-row" role="listitem"><span><b>'+esc(item.title||'Sans titre')+'</b><small>'+label+'</small></span><button type="button" class="secondary" data-restore="'+esc(item.id)+'"'+(now&&shared.sameValue(now,item)?' disabled':'')+'>Restaurer</button></div>';
+        }).join('')||'<p class="muted">Aucune fiche.</p>';
+      };
+      const load=async()=>{
+        $('#restoreList').innerHTML='<p class="muted">Lecture de la copie…</p>';
+        const opened=await cryptography.openWithKey(await cloud.agentRequest('restore?day='+$('#restoreDay').value),current.key,current.salt);
+        if(session!==current)return;items=opened.payload.items.filter(item=>!item.deletedAt);draw();
+      };
+      $('#restoreDay').onchange=()=>load().catch(error=>appNotify(error.message,{kind:'error'}));
+      $('#restoreSearch').oninput=draw;
+      $('#restoreList').onclick=async event=>{
+        const item=items.find(row=>row.id===event.target.closest('[data-restore]')?.dataset.restore);
+        if(!item||!await appConfirm('Remettre « '+(item.title||'Sans titre')+' » dans l’état de cette copie ?',{title:'Restaurer la fiche',confirmLabel:'Restaurer'}))return;
+        await put('items',structuredClone(item));appNotify('Fiche restaurée.');draw();
+      };
+      await load();
+    }catch(error){appNotify(error.message||'Restauration impossible.',{kind:'error'});}
+  };
   saveWorkspaceFromSettings=async () => { await queue; appNotify(cloud.enabled?'Les modifications sont enregistrées dans ton espace partagé chiffré.':'Les modifications sont enregistrées et chiffrées dans ce navigateur.'); };
   changeWorkspaceFromSettings=() => {};
   changeAccessCode=rotatePassword;
@@ -913,6 +943,14 @@ const webWorkspace = (() => {
     $('#webUsername').oninput=()=>{enteredCode='';creationCode='';renderKeypad();};
     window.addEventListener('focus',()=>refreshShared());
     window.addEventListener('online',()=>refreshShared());
+    // Script errors seen here go to the journal: 5 at most per opening, each message once, never network hiccups.
+    const reported=new Set(),report=(message,where)=>{
+      const text=String(message||'').slice(0,300);
+      if(!text||!session||!cloud?.enabled||!cloud.hasSession()||reported.size>=5||reported.has(text))return;
+      reported.add(text);cloud.agentRequest('client-error',{message:text,where:String(where||'').slice(0,200),page:String(state.section||'')}).catch(()=>{});
+    };
+    window.addEventListener('error',event=>report(event.message,event.filename?event.filename.split('/').pop().split('?')[0]+':'+event.lineno:''));
+    window.addEventListener('unhandledrejection',event=>{const reason=event.reason;if(reason?.name==='AbortError'||/^CLOUD_|^SHARED_/.test(reason?.code||''))return;report(reason?.message||reason,'promesse non traitée');});
     // Closing the tab would drop changes still waiting for the network (a recovery copy stays on this device).
     window.addEventListener('beforeunload',event=>{if(session?.offlineBase)event.preventDefault();});
     window.addEventListener('wolfguard-access-revoked',event=>{if(session&&!locking){const message=String(event.detail||'Session déconnectée.');lock().then(()=>{$('#lockError').textContent=message;});}});

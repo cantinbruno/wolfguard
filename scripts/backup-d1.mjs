@@ -2,6 +2,7 @@
 //
 //   node scripts/backup-d1.mjs            export, encrypt, keep the 4 latest copies, test a restore once a month
 //   node scripts/backup-d1.mjs verify     decrypt the latest copy and restore it in memory
+//   node scripts/backup-d1.mjs migrate server/drizzle/00NN_x.sql   back up first, then apply that migration to production
 //   node scripts/backup-d1.mjs install    create the weekly task "WolfGuard - Sauvegarde" (Sunday 03:00, run late if missed)
 //
 // The export uses the Cloudflare login of this Windows account (wrangler). Each copy is encrypted with AES-256-GCM;
@@ -77,17 +78,13 @@ function record(ok, bytes, verified, message) {
   }
 }
 
-const command = process.argv[2] || 'backup';
-if (command === 'install') {
+function installTask() {
   const node = process.execPath, script = fileURLToPath(import.meta.url);
   const ps = `$ErrorActionPreference='Stop';$a=New-ScheduledTaskAction -Execute '${node.replaceAll("'", "''")}' -Argument '"${script.replaceAll("'", "''")}"' -WorkingDirectory '${root.replaceAll("'", "''")}';$t=New-ScheduledTaskTrigger -Weekly -DaysOfWeek Sunday -At 3am;$s=New-ScheduledTaskSettingsSet -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Hours 1) -DontStopIfGoingOnBatteries -AllowStartIfOnBatteries;Register-ScheduledTask -TaskName 'WolfGuard - Sauvegarde' -Description 'Sauvegarde chiffrée hebdomadaire de la base WolfGuard (D1).' -Action $a -Trigger $t -Settings $s -Force | Out-Null;'ok'`;
   execFileSync('powershell.exe', ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', ps], {stdio: 'inherit', windowsHide: true});
   console.log('Tâche « WolfGuard - Sauvegarde » enregistrée : chaque dimanche à 3 h, ou au prochain démarrage si le PC était éteint.');
-} else if (command === 'verify') {
-  const latest = copies().at(-1);
-  if (!latest) throw new Error('Aucune sauvegarde trouvée dans ' + backups);
-  console.log(JSON.stringify({file: latest, ...verify(path.join(backups, latest))}));
-} else {
+}
+function runBackup() {
   mkdirSync(backups, {recursive: true});
   const stamp = new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15),
     temporary = path.join(backups, 'export-' + stamp + '.sql'),
@@ -127,3 +124,18 @@ if (command === 'install') {
   record(true, bytes, verified, message);
   console.log(message);
 }
+
+const command = process.argv[2] || 'backup';
+if (command === 'install') installTask();
+else if (command === 'verify') {
+  const latest = copies().at(-1);
+  if (!latest) throw new Error('Aucune sauvegarde trouvée dans ' + backups);
+  console.log(JSON.stringify({file: latest, ...verify(path.join(backups, latest))}));
+} else if (command === 'migrate') {
+  // A production migration never runs without a fresh encrypted copy taken just before it.
+  const file = path.resolve(process.argv[3] || '');
+  if (!/^\d{4}_[\w-]+\.sql$/.test(path.basename(file)) || path.basename(file).startsWith('0000_') || !existsSync(file)) throw new Error('Donne une migration server/drizzle/00NN_*.sql (jamais la 0000).');
+  runBackup();
+  wrangler(['d1', 'execute', 'wolfguard-db', '--remote', '--file', file], {stdio: 'inherit'});
+  console.log('Migration appliquée après sauvegarde : ' + path.basename(file));
+} else runBackup();

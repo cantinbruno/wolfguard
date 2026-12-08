@@ -19495,6 +19495,13 @@ html:has(.agents-tool-panel[open]) {overflow: hidden}
   .settings-modal{box-sizing:border-box;width:100vw;height:100dvh;max-height:100dvh;border:0;border-radius:0}
 }
 
+/* Restore one record from a daily copy */
+.restore-list{display:grid;gap:6px;max-height:50vh;overflow:auto;margin:8px 0}
+.restore-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px 10px;border:1px solid var(--ui-border);border-radius:8px;background:var(--ui-surface)}
+.restore-row span{display:grid;min-width:0}
+.restore-row b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.restore-row small{color:var(--ui-muted)}
+
 /* css/agent-protection.css */
 .agent-protection-panel{display:flex;flex-direction:column;gap:18px;min-width:0;font-size:.875rem}
 .agent-protection-feedback:has(p:empty):not(:has(p:not(:empty))){display:none}

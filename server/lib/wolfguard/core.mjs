@@ -543,6 +543,35 @@ async function canonicalSnapshot(row, env) {
     entry
   };
 }
+// One sealed copy of the whole workspace per day, 7 days kept: an administrator can bring back a single record from it.
+const historyContext = day => 'WolfGuard history v1:' + day;
+const historyDay = (now, back) => new Date(now - back * 86400000).toISOString().slice(0, 10);
+const historyKept = new WeakMap();
+async function keepDailyCopy(env, source, now) {
+  const day = historyDay(now, 0);
+  // Checked once per day and per Worker instance: an ordinary load reads nothing more.
+  if (historyKept.get(env.DB) === day) return;
+  if (!(await env.BUCKET.get('history/' + day))) {
+    await env.BUCKET.put('history/' + day, await sealRecord(source, historyContext(day), env));
+    for (let back = 7; back < 14; back++) await env.BUCKET.delete('history/' + historyDay(now, back));
+  }
+  historyKept.set(env.DB, day);
+}
+async function restoreView(row, env, user, now, day) {
+  if (!day) {
+    const days = [];
+    for (let back = 0; back < 7; back++) if (await env.BUCKET.get('history/' + historyDay(now, back))) days.push(historyDay(now, back));
+    return { days };
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) fail(400, 'Jour invalide.');
+  const object = await env.BUCKET.get('history/' + day);
+  if (!object) fail(404, 'Aucune copie pour ce jour.');
+  const { master } = await canonicalSnapshot(row, env),
+    delivery = await deliveryMaterial(row, user, env),
+    source = withVaultHomes(await openRecord(await new Response(object.body).text(), historyContext(day), env), await allVaultHomes(env));
+  // The records are re-encrypted for this administrator exactly as a normal load would deliver them.
+  return sealEnvelope(await projectWorkspace(source, user, master, delivery, now), delivery, 1);
+}
 async function scopedSnapshot(row, env, user, now) {
   const { source, master, revision, entry } = await canonicalSnapshot(row, env),
     delivery = await deliveryMaterial(row, user, env);
@@ -1040,6 +1069,16 @@ export async function handleAPI(request, env, clock = Date.now) {
             }),
             integrity: params.has('before') ? undefined : await verifyJournal(env)
           });
+        } else if (path === '/api/client-error' && request.method === 'POST') {
+          // A script error seen in someone's browser, so it shows in the journal instead of going unnoticed.
+          const value = await smallJSON(request, 4096),
+            text = (field, size) => String(value?.[field] || '').replace(/[\u0000-\u001f]/g, ' ').slice(0, size);
+          await logEvent(env, now, {
+            level: 'error',
+            kind: 'client-error',
+            details: { by: session.user?.username, message: text('message', 300), where: text('where', 200), page: text('page', 60) }
+          });
+          response = json({ ok: true });
         } else if (path === '/api/touch' && request.method === 'POST')
           response = json({ ok: true, user: session.user });
         else if (path === '/api/storage/usage' && request.method === 'GET') {
@@ -1068,6 +1107,7 @@ export async function handleAPI(request, env, clock = Date.now) {
             response = new Response(null, { status: 204, headers: { 'X-WG-Version': String(row.version) } });
           else if (row.users_enabled) {
             const scoped = await scopedSnapshot(row, env, session.user, now);
+            await settle(() => keepDailyCopy(env, scoped.source, now));
             response = json(await sealEnvelope(scoped.visible, scoped.delivery, scoped.revision));
             response.headers.set('X-WG-Version', String(row.version));
           } else {
@@ -1082,6 +1122,11 @@ export async function handleAPI(request, env, clock = Date.now) {
               }
             });
           }
+        } else if (path === '/api/restore' && request.method === 'GET') {
+          if (!administrator(session.user, now)) fail(403, 'La restauration est réservée aux administrateurs.');
+          const row = await state(env);
+          if (!row.users_enabled || !row.object_key) fail(409, 'Restauration disponible avec les comptes activés.');
+          response = json(await restoreView(row, env, session.user, now, new URL(request.url).searchParams.get('day')));
         } else if (path === '/api/vault' && request.method === 'PUT')
           response = await putSnapshot(request, env, session, now);
         else if (path === '/api/rotation' && request.method === 'POST') {

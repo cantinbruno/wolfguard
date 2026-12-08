@@ -1,0 +1,56 @@
+# Weekly encrypted copy of the D1 database made by GitHub, so a backup exists even when the PC stays off.
+# Needs four repository secrets set by the owner (Settings > Secrets and variables > Actions):
+#   CLOUDFLARE_API_TOKEN   token limited to "D1 : Edit" on this account
+#   CLOUDFLARE_ACCOUNT_ID  the Cloudflare account id
+#   D1_DATABASE_ID         id of wolfguard-db
+#   BACKUP_PASSPHRASE      at least 20 characters, kept outside GitHub
+# Without them the job only prints a notice. The copy is an artifact kept 35 days, encrypted with the passphrase
+# (openssl AES-256, PBKDF2 600 000 rounds). To open it:
+#   openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -in wolfguard-db.sql.enc -out wolfguard-db.sql
+name: Sauvegarde hebdomadaire
+
+on:
+  schedule:
+    - cron: '0 4 * * 3'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    name: Copie chiffrée de la base
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      D1_DATABASE_ID: ${{ secrets.D1_DATABASE_ID }}
+      BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+    steps:
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+
+      - name: Export et chiffrement
+        id: export
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$D1_DATABASE_ID" ] || [ ${#BACKUP_PASSPHRASE} -lt 20 ]; then
+            echo "::notice::Secrets de sauvegarde absents : rien n'est fait."; exit 0
+          fi
+          mkdir -p "$RUNNER_TEMP/d1" && cd "$RUNNER_TEMP/d1"
+          printf 'name = "wolfguard-backup"\n[[d1_databases]]\nbinding = "DB"\ndatabase_name = "wolfguard-db"\ndatabase_id = "%s"\n' "$D1_DATABASE_ID" > wrangler.toml
+          npx --yes wrangler@latest d1 export wolfguard-db --remote --output db.sql
+          size=$(stat -c%s db.sql); [ "$size" -gt 1000 ] || { echo "::error::Export vide."; exit 1; }
+          openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -salt -in db.sql -out "$RUNNER_TEMP/wolfguard-db.sql.enc" -pass env:BACKUP_PASSPHRASE
+          shred -u db.sql
+          sql="INSERT INTO backup_runs(id,at,ok,bytes,verified,message) VALUES('$(openssl rand -hex 16)',$(date +%s%3N),1,$size,0,'Sauvegarde GitHub chiffree de $((size / 1024)) Ko (artefact 35 jours).')"
+          npx --yes wrangler@latest d1 execute wolfguard-db --remote --command "$sql" || true
+          echo "done=1" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@v4
+        if: steps.export.outputs.done == '1'
+        with:
+          name: wolfguard-db-${{ github.run_id }}
+          path: ${{ runner.temp }}/wolfguard-db.sql.enc
+          retention-days: 35
