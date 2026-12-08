@@ -27,6 +27,7 @@ export function updateCommand(platform,version,baseURL=UPDATE_ORIGIN){
   if(Test-Path -LiteralPath $root){if((Get-Item -LiteralPath $root -Force).Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'Lien temporaire interdit'};Remove-Item -LiteralPath $root -Recurse -Force}
 }`;
       return String.raw`$ErrorActionPreference='Stop'
+$ProgressPreference='SilentlyContinue'
 ${cleanup}
 $stage=Join-Path ([IO.Path]::GetTempPath()) ('WolfGuard-update-'+[guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $stage|Out-Null
