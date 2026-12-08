@@ -1,6 +1,4 @@
 import {readFile,stat,readdir} from 'node:fs/promises';
-import {homedir} from 'node:os';
-import {join} from 'node:path';
 import {createHash} from 'node:crypto';
 import {collectPosixInventory} from './inventory-posix.mjs';
 const signalState=value=>value===true?'enabled':value===false?'disabled':'unknown';

@@ -1,4 +1,4 @@
-import {readFile,writeFile,rename,lstat,readdir,opendir,mkdir,unlink,stat} from 'node:fs/promises';
+import {readFile,writeFile,rename,lstat,opendir,mkdir,unlink,stat} from 'node:fs/promises';
 import {watch,existsSync} from 'node:fs';
 import {homedir,tmpdir} from 'node:os';
 import path from 'node:path';

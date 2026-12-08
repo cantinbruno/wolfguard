@@ -28,7 +28,7 @@
 .rights-detail-head .access-help{margin:0}
 .rights-legend{display:flex;flex-wrap:wrap;gap:8px 16px;margin:14px 0 8px;font-size:.75rem;color:var(--ui-muted,#8793a8)}
 .rights-legend span::before{content:'';display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;background:#6b7a90}
-.rights-legend [data-level=read]::before{background:#5f87b3}.rights-legend [data-level=write]::before{background:#3ecf8e}
+.rights-legend [data-level=read]::before{background:#5f87b3}.rights-legend [data-level=write]::before{background:var(--ui-success)}
 .rights-rows{display:grid}
 .rights-band{margin:18px 0 4px;padding:8px 0 0;font-size:.75rem;text-transform:uppercase;letter-spacing:.05em;color:var(--ui-muted,#8793a8);border-top:3px solid var(--workspace-library,#9edcff)}
 .rights-band[data-kind="Sécurité"],.rights-band[data-kind="Postes"]{border-top-color:var(--workspace-edr,#f3dc78);color:var(--workspace-edr,#f3dc78)}
@@ -42,8 +42,8 @@
 .rights-levels button:focus-visible{outline:2px solid var(--users-accent,#adc8e8);outline-offset:-2px}
 .rights-levels button[aria-pressed=true][data-level=deny]{background:#2a3547;color:#dbe4f0}
 .rights-levels button[aria-pressed=true][data-level=read]{background:color-mix(in srgb,#5f87b3 35%,var(--ui-page,#0b1420));color:#d6e8fa}
-.rights-levels button[aria-pressed=true][data-level=write]{background:color-mix(in srgb,#3ecf8e 32%,var(--ui-page,#0b1420));color:#c6f7e0}
-.rights-save-bar{position:sticky;bottom:0;z-index:6;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:12px 16px;margin-top:16px;background:var(--ui-surface,#162538);border:1px solid #f2c14e;border-radius:12px;box-shadow:0 -8px 24px rgba(0,0,0,.35)}
+.rights-levels button[aria-pressed=true][data-level=write]{background:color-mix(in srgb,var(--ui-success) 32%,var(--ui-page,#0b1420));color:#c6f7e0}
+.rights-save-bar{position:sticky;bottom:0;z-index:6;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:12px 16px;margin-top:16px;background:var(--ui-surface,#162538);border:1px solid var(--ui-warning);border-radius:12px;box-shadow:0 -8px 24px rgba(0,0,0,.35)}
 .rights-save-bar[hidden]{display:none}
 .rights-save-bar p{margin:2px 0 0;font-size:.75rem;color:var(--ui-muted,#8793a8)}
 .user-single-group .user-access-group-list label{cursor:pointer}

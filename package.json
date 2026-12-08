@@ -10,6 +10,7 @@
     "test:ci": "node scripts/run-tests.mjs ci",
     "test:security": "node scripts/run-tests.mjs security",
     "test:report": "node scripts/run-tests.mjs report",
-    "verify": "node scripts/verify.mjs"
+    "verify": "node scripts/verify.mjs",
+    "check:types": "node scripts/check-types.mjs"
   }
 }

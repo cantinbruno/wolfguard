@@ -17,7 +17,8 @@ const allNode=()=>readdirSync(tests).filter(name=>name.endsWith('.test.mjs')&&na
 const suites={
   'all': [
     ['publication'],
-    ['node',['migration.test.mjs', 'cloud.test.mjs', 'access.test.mjs', 'users.test.mjs', 'endpoint-software.test.mjs', 'compliance.test.mjs', 'permissions.test.mjs', 'shared-workspace.test.mjs', 'security.test.mjs', 'hardening.test.mjs', 'publication.test.mjs', 'server.test.mjs', 'organization.test.mjs', 'mail_cleanup.test.mjs', 'form_cleanup.test.mjs', 'memo-references.test.mjs', 'agent.test.mjs', 'topology.test.mjs', 'agent-update.test.mjs', 'scan-report.test.mjs', 'certfr.test.mjs', 'agent-posix.test.mjs', 'endpoint.test.mjs', 'remote.test.mjs', 'files.test.mjs', 'terminal.test.mjs', 'private-entry.test.mjs', 'report-integration.test.mjs', 'fleet-groups.test.mjs', 'antivirus.test.mjs', 'antivirus-api.test.mjs', 'antivirus-auto.test.mjs']],
+    ['node', allNode],
+    ['node', ['agent-signing.test.mjs']],
     ['python','private_entry_test.py'],
     ['python','session_resume_test.py'],
     ['python','agent_window_test.py'],
@@ -50,6 +51,10 @@ const suites={
     ['python','report_workspace_test.py'],
     ['python','lazy_views_test.py'],
     ['python','website_views_test.py'],
+    ['python','settings_audit_test.py'],
+    ['python','backup_protection_test.py'],
+    ['python','rapport_improvements_test.py'],
+    ['python','agent_powershell_package_test.py'],
     ['python','motion_test.py']
   ],
   'security': [

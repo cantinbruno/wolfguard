@@ -11,14 +11,13 @@ window.WolfGuardAgentProtection=(()=>{
   const time=value=>value?new Date(value).toLocaleString('fr-FR'):'Non renseigné';
   const actionName=action=>names[action]||(action.startsWith('av-restore:')?'Restauration du fichier':action.startsWith('av-delete:')?'Suppression de la copie':MAINTENANCE[action.split(':')[0]]?MAINTENANCE[action.split(':')[0]]+(action.includes(':')?' · '+action.slice(action.indexOf(':')+1):''):action);
   function create({signal,can,onRefresh}){
-    let host=null,mode='protection',model=null,id=null,controller=null,revision=0,busy=false,confirming=false,draft=null,draftRevision=0,commands=[],last=0,loading=false,historyWork=null,historyStale=true,message='',error='',query='',submittedId=null;
+    let host=null,mode='protection',model=null,id=null,controller=null,revision=0,busy=false,confirming=false,draft=null,draftRevision=0,commands=[],last=0,historyWork=null,historyStale=true,message='',error='',query='',submittedId=null;
     const active=()=>!signal.aborted&&id&&can('edr.read',model?.agent);
     const live=()=>active()&&host?.isConnected;
-    const find=selector=>host?.querySelector(selector);
     const fresh=()=>active()&&!model.stale&&model.agent?.online&&model.endpoint?.online&&Date.now()-model.endpoint.receivedAt<AGENT_REPORT_FRESH_MS&&Date.now()-model.endpoint.collectedAt<AGENT_REPORT_FRESH_MS;
     const manage=()=>active()&&can('edr.manage',model.agent);
     const request=(path,value)=>WolfGuardCloud.agentRequest('edr'+path,value,{signal:AbortSignal.any([signal,controller.signal])});
-    function close(){revision++;controller?.abort();controller=null;host=null;model=null;id=null;busy=false;confirming=false;draft=null;commands=[];blocked=[];last=0;loading=false;historyWork=null;historyStale=true;message='';error='';query='';submittedId=null;}
+    function close(){revision++;controller?.abort();controller=null;host=null;model=null;id=null;busy=false;confirming=false;draft=null;commands=[];blocked=[];last=0;historyWork=null;historyStale=true;message='';error='';query='';submittedId=null;}
     function hide(){host=null;}
     async function beforeLeave(){
       if(busy||confirming){if(live()){error='Une action est en cours. Patientez un instant.';draw();}return false;}
@@ -104,7 +103,6 @@ window.WolfGuardAgentProtection=(()=>{
       if(!live())return;
       const oldFocus=host.contains(document.activeElement)?document.activeElement:null;
       const focusKey=oldFocus?.dataset.protectionAction||oldFocus?.dataset.protectionField,selection=typeof oldFocus?.selectionStart==='number'?[oldFocus.selectionStart,oldFocus.selectionEnd]:null;
-      const opened=new Set([...host.querySelectorAll('details[open]')].map(node=>node.dataset.protectionDisclosure));
       const row=model.endpoint,av=row?.snapshot?.wolfguardAntivirus,known=fresh(),working=av&&['installing','updating','scanning'].includes(av.state);
       const queued=commands.some(command=>command.action.startsWith('av-')&&['queued','running'].includes(command.status));
       const pauseQueued=commands.some(command=>command.action==='av-pause'&&['queued','running'].includes(command.status));
@@ -139,11 +137,11 @@ window.WolfGuardAgentProtection=(()=>{
       if(!active())return Promise.resolve();
       if(historyWork)return force?historyWork.then(()=>history(true)):historyWork;
       if(!force&&Date.now()-last<8000)return Promise.resolve();
-      const current=revision,target=id;loading=true;
+      const current=revision,target=id;
       historyWork=(async()=>{
         try{const result=await request('/events?agentId='+encodeURIComponent(target));if(!active()||current!==revision||target!==id)return;commands=result.commands||[];blocked=(result.events||[]).filter(event=>event.provider==='WolfGuard · filtrage web');last=Date.now();historyStale=false;if(error.startsWith('Suivi des actions'))error='';const sent=commands.find(command=>command.id===submittedId);if(sent&&['completed','failed','expired','cancelled'].includes(sent.status)){message=actionName(sent.action)+' : '+states[sent.status]+'.';if(sent.status==='failed')error=sent.result?.message||'Le poste n’a pas confirmé cette action.';submittedId=null;}}
         catch(problem){if(active()&&current===revision&&problem.name!=='AbortError'){historyStale=true;error='Suivi des actions indisponible : '+problem.message;}}
-        finally{if(current===revision){loading=false;draw();}}
+        finally{if(current===revision){draw();}}
       })().finally(()=>{if(current===revision)historyWork=null;});
       return historyWork;
     }

@@ -37,7 +37,6 @@ window.websiteWorkspace = (() => {
   const ext = name => (name.includes('.') ? name.split('.').pop() : '').toLowerCase();
   const baseName = path => path.split('/').pop();
   const dirName = path => path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '';
-  const enc = path => path.split('/').filter(Boolean).map(encodeURIComponent).join('/');
   const kb = bytes => bytes >= 1048576 ? (bytes / 1048576).toFixed(1) + ' Mo' : Math.max(1, Math.round(bytes / 1024)) + ' Ko';
   const bytesToBase64 = bytes => {
     let binary = '';
@@ -1466,7 +1465,6 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
     if (!st.config || st.setup) return setupHTML();
     const status = st.pages?.status, tone = status === 'built' ? 'good' : status === 'errored' ? 'bad' : 'warn';
     const body = st.view === 'studio' ? studioHTML() : st.view === 'code' ? codeHTML() : st.view === 'menu' ? menuHTML() : st.view === 'images' ? imagesHTML() : st.view === 'publish' ? publishHTML() : st.view === 'versions' ? versionsHTML() : st.view === 'home' ? homeHTML() : pagesHTML();
-    const inTools = st.view !== 'studio';
     const banner = readOnlyEditing() ? `<p class="wb-banner">${ic('plug')}Lecture seule : ton compte peut consulter le site mais pas le modifier.</p>` : !allowed('website.publish') ? `<p class="wb-banner">${ic('plug')}Tu peux préparer des modifications, mais ton compte n’a pas le droit de publier.</p>` : readOnly() ? `<p class="wb-banner">${ic('plug')}Il manque le jeton GitHub pour publier : tu peux déjà tout modifier et voir le résultat. <a href="${esc(tokenLink())}" target="_blank" rel="noopener noreferrer">Créer un jeton</a></p>` : '';
     const state = status ? ({built: 'En ligne', building: 'Mise en ligne…', errored: 'Erreur'})[status] || '—' : 'État inconnu';
     const name = esc(st.pages?.cname || st.config.repo);

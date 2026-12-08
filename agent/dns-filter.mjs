@@ -144,7 +144,6 @@ function forwardTcp(message, server, timeout, signal, port = 53) {
   return new Promise(resolve => {
     const socket = net.connect({ host: server, port });
     const chunks = [];
-    let size = 0;
     const finish = value => {
       clearTimeout(timer);
       socket.destroy();
@@ -159,7 +158,6 @@ function forwardTcp(message, server, timeout, signal, port = 53) {
     });
     socket.on('data', data => {
       chunks.push(data);
-      size += data.length;
       const all = Buffer.concat(chunks);
       if (all.length >= 2 && all.length >= 2 + all.readUInt16BE(0)) finish(all.subarray(2, 2 + all.readUInt16BE(0)));
     });

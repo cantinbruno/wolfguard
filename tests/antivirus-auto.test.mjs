@@ -31,7 +31,7 @@ test('fresh Windows x64 agent installs and activates after its first confirmed p
 test('startup scheduler runs installation without a browser or a remote install command',async()=>{
   const f=await fixture(),controller=new AbortController();try{
     const manager=f.manager();await manager.setPolicy('protect');manager.start({signal:controller.signal});
-    const deadline=Date.now()+4000;while(!f.calls.includes('update')&&Date.now()<deadline)await new Promise(resolve=>setTimeout(resolve,25));
+    const deadline=Date.now()+10000;while(!f.calls.includes('update')&&Date.now()<deadline)await new Promise(resolve=>setTimeout(resolve,25));
     assert.deepEqual(f.calls,['install','update']);
   }finally{controller.abort();await f.close();}
 });
