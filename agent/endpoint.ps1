@@ -252,6 +252,11 @@ if($Deep){
   }catch{}
 }
 $report.posture=$posture
+# Reputation: a valid signature with an extended validation certificate (a vetted company). A file name alone proves
+# nothing; Windows and Office tools carry no such certificate, so what they start is still reported.
+function Test-Reputable([string]$Path){
+  try{$signature=Get-AuthenticodeSignature -LiteralPath $Path -ErrorAction Stop;[string]$signature.Status -eq 'Valid' -and [string]$signature.SignerCertificate.Subject -match 'OID\.2\.5\.4\.15='}catch{$false}
+}
 # System observations are independent of the antivirus file traversal. No
 # command line or user document content is uploaded with these observations.
 try{
@@ -265,7 +270,7 @@ try{
     # Shells started by WolfGuard itself (terminal, updates, web filter) are not suspicious: their parent runs from a
     # WolfGuardAgent folder, the user's or the machine's. Any other parent is still reported.
     $ours=$parent -and ([string]$parent.ExecutablePath) -match '\\WolfGuardAgent\\'
-    if($shell -and ($office -or $encoded) -and -not $ours -and $process.ParentProcessId -ne $byId[$PID].ParentProcessId){
+    if($shell -and ($office -or $encoded) -and -not $ours -and $process.ParentProcessId -ne $byId[$PID].ParentProcessId -and -not (Test-Reputable ([string]$parent.ExecutablePath))){
       # Exclude our own fixed inventory shell; its command uses -File, never -EncodedCommand.
       $when=if($process.CreationDate){$process.CreationDate.ToUniversalTime().ToString('o')}else{(Get-Date).ToUniversalTime().ToString('o')}
       $report.events+=@{id='wolfguard-process:'+([string]$process.ProcessId)+':'+$when;occurredAt=$when;provider='WolfGuard · surveillance système';title=if($office){'Interpréteur lancé par une application Office'}else{'Commande PowerShell encodée à vérifier'};resource=[string]$process.ExecutablePath;detail='Observation comportementale à examiner, sans verdict de malveillance. Processus : '+$process.Name+' ; parent : '+$parent.Name;status='alert';severity=if($office){'medium'}else{'low'}}
