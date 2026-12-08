@@ -416,6 +416,8 @@ window.websiteWorkspace = (() => {
     if (readOnly() || !draftCount()) return;
     const warnings = draftWarnings();
     if (warnings.length && !await appConfirm('Avant de publier, ' + warnings.length + ' point' + (warnings.length > 1 ? 's' : '') + ' à vérifier :\n\n• ' + warnings.slice(0, 8).join('\n• ') + (warnings.length > 8 ? '\n• … et ' + (warnings.length - 8) + ' autre(s)' : '') + '\n\nPublier quand même ?', {title: 'Vérification avant publication', confirmLabel: 'Publier quand même'})) return;
+    // The plan du site (and robots.txt) follow every publication that touches a page.
+    if ([...st.drafts.keys()].some(path => /\.html$/.test(path))) await regenerateSitemap({quiet: true});
     const count = draftCount();
     st.busy = 'Publication en cours…'; st.failure = ''; st.status = ''; paintPanelOnly(); updateBar();
     try {
@@ -484,22 +486,39 @@ window.websiteWorkspace = (() => {
     } catch (error) { st.busy = ''; if (error.name !== 'AbortError') st.failure = error.message; paint(); }
   }
 
-  async function regenerateSitemap() {
-    const origin = ((await readText('CNAME')).trim() ? 'https://www.' + (await readText('CNAME')).trim().replace(/^www\./, '') : 'https://' + st.config.repo.split('/')[0] + '.github.io');
+  const sitemapOrigin = async () => ((await readText('CNAME')).trim() ? 'https://www.' + (await readText('CNAME')).trim().replace(/^www\./, '') : 'https://' + st.config.repo.split('/')[0] + '.github.io');
+  async function regenerateSitemap({quiet = false} = {}) {
+    const origin = await sitemapOrigin();
     const today = new Date().toISOString().slice(0, 10);
     const old = await readText('sitemap.xml');
     const existing = new Map([...old.matchAll(/<url>\s*<loc>([^<]+)<\/loc>[\s\S]*?<\/url>/g)].map(match => [match[1], match[0]]));
     const rows = [];
     for (const path of pagePaths()) {
       const doc = await pageDoc(path);
-      if (/noindex/i.test(meta(doc, 'meta[name=robots]'))) continue;
+      if (path === '404.html' || /noindex/i.test(meta(doc, 'meta[name=robots]'))) continue;
       const url = path === 'index.html' ? origin + '/' : origin + '/' + path.replace(/index\.html$/, '');
       const previous = existing.get(url) || existing.get(url.replace(/\/$/, ''));
       rows.push(previous ? previous.replace(/<lastmod>[^<]*<\/lastmod>/, st.drafts.has(path) ? '<lastmod>' + today + '</lastmod>' : '$&') : '<url>\n<loc>' + url + '</loc>\n<lastmod>' + today + '</lastmod>\n<changefreq>monthly</changefreq>\n<priority>0.7</priority>\n</url>');
     }
     const text = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + rows.join('\n') + '\n</urlset>\n';
     setDraft('sitemap.xml', {kind: 'text', text}, '');
-    st.status = 'Plan du site préparé : ' + rows.length + ' pages. Pense à publier.'; paint();
+    // A robots.txt pointing to the plan is added once if the site has none.
+    if (!exists('robots.txt')) setDraft('robots.txt', {kind: 'text', text: 'User-agent: *\nAllow: /\n\nSitemap: ' + origin + '/sitemap.xml\n'}, '');
+    if (!quiet) { st.status = 'Plan du site préparé : ' + rows.length + ' pages. Pense à publier.'; paint(); }
+  }
+  // GitHub Pages shows 404.html for any unknown address: built from the home page, with its look, and editable like any page.
+  async function create404() {
+    if (exists('404.html') || !exists('index.html')) return;
+    const doc = new DOMParser().parseFromString(serialize(await pageDoc('index.html')), 'text/html');
+    if (!doc.querySelector('base')) { const base = doc.createElement('base'); base.setAttribute('href', '/'); doc.head.prepend(base); }
+    doc.querySelector('link[rel=canonical]')?.remove();
+    setFacts(doc, {title: 'Page introuvable', description: '', robots: 'noindex, nofollow'});
+    const main = doc.querySelector('main') || doc.querySelector('#content, .content, article') || doc.body;
+    main.innerHTML = '<section style="padding:80px 20px;text-align:center"><h1>Page introuvable</h1><p>Cette adresse n’existe pas ou a changé.</p><p><a href="/">Retour à l’accueil</a></p></section>';
+    st.docs.set('404.html', doc); pushHistory('404.html', serialize(doc));
+    setDraft('404.html', {kind: 'text', text: serialize(doc)}, '');
+    st.page = '404.html'; st.view = 'studio'; st.panel = 'settings'; st.sel = -1;
+    st.status = 'Page 404 créée à partir de l’accueil : modifie son texte puis publie.'; paint();
   }
 
   function refreshHistoryButtons() {
@@ -521,7 +540,7 @@ window.websiteWorkspace = (() => {
     st.docs.set(target, doc);
     pushHistory(target, serialize(doc));
     setDraft(target, {kind: 'text', text: serialize(doc)}, '');
-    st.page = target; st.view = 'studio'; st.panel = 'settings'; st.sel = -1; st.status = opts.blank ? 'Page créée. Clique sur un texte pour l’écrire, puis publie. Pense à « Mettre à jour le plan du site » pour Google.' : 'Page créée à partir de « ' + baseName(path) + ' ». Modifie-la puis publie.';
+    st.page = target; st.view = 'studio'; st.panel = 'settings'; st.sel = -1; st.status = opts.blank ? 'Page créée. Clique sur un texte pour l’écrire, puis publie. Le plan du site suit à la publication.' : 'Page créée à partir de « ' + baseName(path) + ' ». Modifie-la puis publie.';
     paint();
   }
 
@@ -1359,7 +1378,7 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
     };
     const sections = shown.length ? `<div class="wb-tree">${branchHTML('')}</div>` : '';
     return `<div class="wb-toolbar"><div class="wb-search">${ic('seo')}<input id="websiteFilter" type="search" placeholder="Chercher une page…" value="${esc(st.filter)}" aria-label="Chercher une page"></div>
-      <span class="wb-muted">${pagePaths().length} pages</span><button type="button" class="wb-btn wb-small" data-act="open-find">${ic('refresh')}Rechercher et remplacer</button>${readOnly() ? '' : `<button type="button" class="wb-btn wb-small" data-act="sitemap">${ic('refresh')}Mettre à jour le plan du site</button>`}${readOnlyEditing() ? '' : `<button type="button" class="wb-btn wb-primary wb-small" data-act="new-page">${ic('plus')}Nouvelle page</button>`}</div>${st.newPage ? newPageHTML() : ''}${sections || '<p class="wb-muted wb-pad">Aucune page ne correspond.</p>'}`;
+      <span class="wb-muted">${pagePaths().length} pages</span><button type="button" class="wb-btn wb-small" data-act="open-find">${ic('refresh')}Rechercher et remplacer</button>${readOnly() ? '' : `<button type="button" class="wb-btn wb-small" data-act="sitemap">${ic('refresh')}Mettre à jour le plan du site</button>${exists('404.html') ? '' : `<button type="button" class="wb-btn wb-small" data-act="page-404">${ic('plus')}Créer la page 404</button>`}`}${readOnlyEditing() ? '' : `<button type="button" class="wb-btn wb-primary wb-small" data-act="new-page">${ic('plus')}Nouvelle page</button>`}</div>${st.newPage ? newPageHTML() : ''}${sections || '<p class="wb-muted wb-pad">Aucune page ne correspond.</p>'}`;
   }
 
   function panelHTML(doc) {
@@ -1574,6 +1593,7 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
       else if (act === 'publish') { if (draftCount() && !st.busy) await publish(); }
       else if (act === 'discard-all') { if (await appConfirm('Annuler toutes les modifications en attente ? Le site publié ne change pas.', {title: 'Tout annuler', confirmLabel: 'Tout annuler', danger: true})) { st.drafts.clear(); st.docs.clear(); history.clear(); st.sel = -1; st.scrollY = 0; st.status = 'Modifications annulées : le site est revenu comme en ligne.'; paint(); } }
       else if (act === 'sitemap') regenerateSitemap();
+      else if (act === 'page-404') await create404();
       else if (act === 'new-page') { st.view = 'pages'; st.newPage = true; paint(); $('#websiteNewTitle')?.focus(); }
       else if (act === 'cancel-new') { st.newPage = false; paint(); }
       else if (act === 'toggle-full') { const split = $('.wb-split'); if (split) split.dataset.full = String(split.dataset.full !== 'true'); }

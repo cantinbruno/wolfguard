@@ -70,6 +70,11 @@ def run():
             expect(page.locator('.wb-kpi')).to_have_count(4,timeout=15000);expect(page.locator('.wb-curve')).to_be_visible();expect(page.locator('.wb-donut')).to_be_visible();shot('dashboard')
             page.locator('.wb-menu [data-view=images]').click();expect(page.locator('[data-identity=logo]')).to_have_count(1);page.locator('.wb-menu [data-view=home]').click()
             page.locator('[data-period="7"]').click();expect(page.locator('.wb-kpi small').first).to_have_text('Visites · 7 j')
+            # A 404 page is created from the home page, in its look, and stays out of the plan du site.
+            page.evaluate("async()=>{await put('settings',{key:'website.config',value:{repo:'cantinbruno/wavetools',tokenEnc:await encSecret('jeton-de-test')}});await websiteWorkspace.render()}")
+            expect(page.locator('.wb-menu [data-view=pages]')).to_be_visible(timeout=15000)
+            page.locator('.wb-menu [data-view=pages]').click();page.locator('[data-act=page-404]').click();expect(page.locator('#websiteTitle')).to_have_value('Page introuvable',timeout=15000)
+            page.locator('.wb-menu [data-view=pages]').click();expect(page.locator('[data-act=page-404]')).to_have_count(0)
             assert not errors,errors
             browser.close()
     finally:
