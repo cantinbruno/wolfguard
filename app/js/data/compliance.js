@@ -11,6 +11,26 @@ const COMPLIANCE_GROUPS = [
 // Systems where the agent can read each setting; elsewhere the check does not apply and is not shown.
 const POSTURE_PLATFORMS = {secureBoot: ['win32', 'linux'], tpm: ['win32', 'linux'], pendingReboot: ['win32', 'linux'], autoLogon: ['win32', 'darwin'], guestEnabled: ['win32', 'darwin'], uacEnabled: ['win32'], rdpEnabled: ['win32'], smb1Enabled: ['win32'], sshRootLogin: ['linux']};
 
+// End of security updates by Windows build, for Home/Pro and for Enterprise/Education (Microsoft lifecycle pages,
+// read in December 2026). shortcut: fixed table, add each new release when Microsoft publishes its date.
+const WINDOWS_RELEASES = [
+  [26200, 'Windows 11 25H2', '2027-10-12', '2028-10-10'],
+  [26100, 'Windows 11 24H2', '2026-10-13', '2027-10-12'],
+  [22631, 'Windows 11 23H2', '2025-11-11', '2026-11-10'],
+  [22621, 'Windows 11 22H2', '2024-10-08', '2025-10-14'],
+  [22000, 'Windows 11 21H2', '2023-10-10', '2024-10-08'],
+  [19045, 'Windows 10 22H2', '2025-10-14', '2025-10-14'],
+  [0, 'Windows 10 (ancienne version)', '2023-06-13', '2024-06-11']
+];
+function windowsSupport(caption, version) {
+  const build = Number(String(version || '').split('.')[2]);
+  if (!/windows/i.test(caption || '') || /server|ltsc|ltsb/i.test(caption) || !Number.isFinite(build)) return null;
+  const release = WINDOWS_RELEASES.find(row => build >= row[0]);
+  // A build newer than the table is a recent release or a preview: nothing to report.
+  if (build > WINDOWS_RELEASES[0][0] + 99) return null;
+  return {name: release[1], endsAt: Date.parse(/enterprise|entreprise|education|éducation/i.test(caption) ? release[3] : release[2])};
+}
+
 // context: {lastSeen} (ms) for the agent contact check, {vulnerabilities} (CERT-FR analysis of the installed software).
 function evaluateCompliance(snapshot, now = Date.now(), context = {}) {
   const known = !!snapshot;
@@ -80,6 +100,13 @@ function evaluateCompliance(snapshot, now = Date.now(), context = {}) {
     const matching = vulnerabilities.findings.filter(item => item.applicability === 'version-in-range').length;
     add('vulns', 'system', 'Logiciels vulnérables (CERT-FR)', 3, matching === 0 ? 'pass' : matching <= 2 ? 'warn' : 'fail', matching === 0 ? 'Aucun avis ne correspond aux versions installées.' : matching + ' avis correspondent aux versions installées.', matching === 0 ? '' : 'Mets à jour les logiciels concernés.');
   } else add('vulns', 'system', 'Logiciels vulnérables (CERT-FR)', 3, 'unknown', 'Analyse non disponible : inventaire absent ou pas encore consulté.', 'L’analyse démarre dès que l’inventaire est reçu.');
+  const support = windowsSupport(inventory?.os, inventory?.osVersion);
+  if (support) {
+    const days = Math.floor((support.endsAt - now) / 86400000), end = new Date(support.endsAt).toLocaleDateString('fr-FR');
+    add('osSupport', 'system', 'Support de Windows', 3, days < 0 ? 'fail' : days < 90 ? 'warn' : 'pass', support.name + (days < 0 ? ' : plus de correctifs de sécurité depuis le ' + end + '.' : ' : correctifs jusqu’au ' + end + '.'), days < 90 ? 'Installe la version suivante de Windows (Paramètres > Windows Update).' : '');
+  }
+  const failing = (inventory?.physicalDisks || []).filter(disk => disk.health && !/^(healthy|ok)$/i.test(disk.health));
+  if ((inventory?.physicalDisks || []).some(disk => disk.health)) add('diskHealth', 'system', 'Santé des disques', 3, failing.length ? 'fail' : 'pass', failing.length ? failing.map(disk => disk.name + ' : ' + disk.health).join(', ') : 'Windows ne signale aucun disque défaillant.', failing.length ? 'Sauvegarde ce poste puis remplace le disque.' : '');
   const drives = (inventory?.drives || []).filter(row => row.size > 0);
   if (drives.length) {
     const worst = drives.reduce((a, b) => (b.free / b.size < a.free / a.size ? b : a));

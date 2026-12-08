@@ -75,3 +75,17 @@ test('contact, anti-ransomware rules and vulnerabilities are scored from their o
   assert.equal(by(evaluate(healthy, now), 'vulns').status, 'unknown', 'without analysis the check is left out of the score');
   assert.equal(by(evaluate({...healthy, platform: 'linux'}, now), 'asr'), undefined, 'Windows-only rule');
 });
+
+test('Windows end of support and failing disks are scored from the inventory', () => {
+  const at = (os, osVersion, disks) => evaluate({...healthy, inventory: {...healthy.inventory, os, osVersion, physicalDisks: disks}}, now).checks;
+  const find = (checks, id) => checks.find(check => check.id === id);
+  assert.equal(find(at('Microsoft Windows 10 Professionnel', '10.0.19045'), 'osSupport').status, 'fail');
+  assert.equal(find(at('Microsoft Windows 11 Professionnel', '10.0.26100'), 'osSupport').status, 'fail', '24H2 Home/Pro ended on 13 Oct 2026');
+  assert.equal(find(at('Microsoft Windows 11 Entreprise', '10.0.26100'), 'osSupport').status, 'pass');
+  assert.equal(find(at('Microsoft Windows 11 Professionnel', '10.0.26200'), 'osSupport').status, 'pass');
+  assert.equal(evaluate({...healthy, inventory: {...healthy.inventory, os: 'Microsoft Windows 11 Entreprise', osVersion: '10.0.22631'}}, Date.UTC(2026, 9, 1)).checks.find(check => check.id === 'osSupport').status, 'warn', 'ends 10 Nov 2026, within 90 days');
+  assert.equal(find(at('Microsoft Windows Server 2022', '10.0.20348'), 'osSupport'), undefined);
+  assert.equal(find(at('Microsoft Windows 11 Pro Insider', '10.0.27000'), 'osSupport'), undefined);
+  assert.equal(find(at('', '', [{name: 'SSD', health: 'Warning'}]), 'diskHealth').status, 'fail');
+  assert.equal(find(at('', '', [{name: 'SSD', health: 'Healthy'}]), 'diskHealth').status, 'pass');
+});

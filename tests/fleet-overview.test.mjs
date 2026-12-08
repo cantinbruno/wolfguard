@@ -5,7 +5,7 @@ import vm from 'node:vm';
 
 const context = vm.createContext({esc: value => String(value), Date, Number, Math});
 vm.runInContext(readFileSync(new URL('../app/js/data/compliance.js', import.meta.url), 'utf8'), context);
-vm.runInContext(readFileSync(new URL('../app/js/ui/fleet-overview.js', import.meta.url), 'utf8') + '\nthis.summarize=fleetOverview.summarize;this.pdf=fleetOverview.pdfDefinition;', context);
+vm.runInContext(readFileSync(new URL('../app/js/ui/fleet-overview.js', import.meta.url), 'utf8') + '\nthis.summarize=fleetOverview.summarize;this.pdf=fleetOverview.pdfDefinition;this.addScores=fleetOverview.addScores;', context);
 const summarize = (...args) => JSON.parse(JSON.stringify(context.summarize(...args)));
 
 test('the fleet summary counts connection, protection, alerts, blocks and outdated agents', () => {
@@ -45,4 +45,15 @@ test('the fleet PDF lists each workstation with its compliance score and what to
   const output = JSON.stringify(context.pdf(summary, true, '', '1 janvier'));
   for (const text of ['SOMMAIRE', 'Conformité par poste', 'Chiffrement du disque', 'Glossaire']) assert.ok(output.includes(text), text);
   assert.ok(!JSON.stringify(context.pdf(summary, false, '', '1 janvier')).includes('Conformité par poste'), 'no protection rights, no compliance section');
+});
+
+test('daily scores keep one entry per day, the fleet average, and 180 days at most', () => {
+  const summary = {rows: [{id: 'a', score: 80}, {id: 'b', score: 61}, {id: 'c', score: null}]};
+  let history = context.addScores(null, summary, '2026-12-01');
+  assert.deepEqual(JSON.parse(JSON.stringify(history)), {days: {'2026-12-01': {avg: 71, agents: {a: 80, b: 61}}}});
+  history = context.addScores(history, {rows: [{id: 'a', score: 90}]}, '2026-12-01');
+  assert.equal(history.days['2026-12-01'].avg, 90);
+  for (let i = 0; i < 200; i++) history = context.addScores(history, summary, '2027-' + String(i).padStart(3, '0'));
+  assert.equal(Object.keys(history.days).length, 180);
+  assert.equal(context.addScores(history, {rows: []}, '2028-01-01').days['2028-01-01'], undefined);
 });

@@ -4112,6 +4112,26 @@ const COMPLIANCE_GROUPS = [
 // Systems where the agent can read each setting; elsewhere the check does not apply and is not shown.
 const POSTURE_PLATFORMS = {secureBoot: ['win32', 'linux'], tpm: ['win32', 'linux'], pendingReboot: ['win32', 'linux'], autoLogon: ['win32', 'darwin'], guestEnabled: ['win32', 'darwin'], uacEnabled: ['win32'], rdpEnabled: ['win32'], smb1Enabled: ['win32'], sshRootLogin: ['linux']};
 
+// End of security updates by Windows build, for Home/Pro and for Enterprise/Education (Microsoft lifecycle pages,
+// read in December 2026). shortcut: fixed table, add each new release when Microsoft publishes its date.
+const WINDOWS_RELEASES = [
+  [26200, 'Windows 11 25H2', '2027-10-12', '2028-10-10'],
+  [26100, 'Windows 11 24H2', '2026-10-13', '2027-10-12'],
+  [22631, 'Windows 11 23H2', '2025-11-11', '2026-11-10'],
+  [22621, 'Windows 11 22H2', '2024-10-08', '2025-10-14'],
+  [22000, 'Windows 11 21H2', '2023-10-10', '2024-10-08'],
+  [19045, 'Windows 10 22H2', '2025-10-14', '2025-10-14'],
+  [0, 'Windows 10 (ancienne version)', '2023-06-13', '2024-06-11']
+];
+function windowsSupport(caption, version) {
+  const build = Number(String(version || '').split('.')[2]);
+  if (!/windows/i.test(caption || '') || /server|ltsc|ltsb/i.test(caption) || !Number.isFinite(build)) return null;
+  const release = WINDOWS_RELEASES.find(row => build >= row[0]);
+  // A build newer than the table is a recent release or a preview: nothing to report.
+  if (build > WINDOWS_RELEASES[0][0] + 99) return null;
+  return {name: release[1], endsAt: Date.parse(/enterprise|entreprise|education|éducation/i.test(caption) ? release[3] : release[2])};
+}
+
 // context: {lastSeen} (ms) for the agent contact check, {vulnerabilities} (CERT-FR analysis of the installed software).
 function evaluateCompliance(snapshot, now = Date.now(), context = {}) {
   const known = !!snapshot;
@@ -4181,6 +4201,13 @@ function evaluateCompliance(snapshot, now = Date.now(), context = {}) {
     const matching = vulnerabilities.findings.filter(item => item.applicability === 'version-in-range').length;
     add('vulns', 'system', 'Logiciels vulnérables (CERT-FR)', 3, matching === 0 ? 'pass' : matching <= 2 ? 'warn' : 'fail', matching === 0 ? 'Aucun avis ne correspond aux versions installées.' : matching + ' avis correspondent aux versions installées.', matching === 0 ? '' : 'Mets à jour les logiciels concernés.');
   } else add('vulns', 'system', 'Logiciels vulnérables (CERT-FR)', 3, 'unknown', 'Analyse non disponible : inventaire absent ou pas encore consulté.', 'L’analyse démarre dès que l’inventaire est reçu.');
+  const support = windowsSupport(inventory?.os, inventory?.osVersion);
+  if (support) {
+    const days = Math.floor((support.endsAt - now) / 86400000), end = new Date(support.endsAt).toLocaleDateString('fr-FR');
+    add('osSupport', 'system', 'Support de Windows', 3, days < 0 ? 'fail' : days < 90 ? 'warn' : 'pass', support.name + (days < 0 ? ' : plus de correctifs de sécurité depuis le ' + end + '.' : ' : correctifs jusqu’au ' + end + '.'), days < 90 ? 'Installe la version suivante de Windows (Paramètres > Windows Update).' : '');
+  }
+  const failing = (inventory?.physicalDisks || []).filter(disk => disk.health && !/^(healthy|ok)$/i.test(disk.health));
+  if ((inventory?.physicalDisks || []).some(disk => disk.health)) add('diskHealth', 'system', 'Santé des disques', 3, failing.length ? 'fail' : 'pass', failing.length ? failing.map(disk => disk.name + ' : ' + disk.health).join(', ') : 'Windows ne signale aucun disque défaillant.', failing.length ? 'Sauvegarde ce poste puis remplace le disque.' : '');
   const drives = (inventory?.drives || []).filter(row => row.size > 0);
   if (drives.length) {
     const worst = drives.reduce((a, b) => (b.free / b.size < a.free / a.size ? b : a));
@@ -13903,6 +13930,8 @@ const agentsWorkspace = (() => {
     let detailAgentId = null, detailHTML = '', detailTab = 'overview';
     let revoking = false, revokeError = null;
     const groups=WolfGuardFleetGroups.create();let groupsReady=false,groupsBusy=false,menuPage='main';
+    // Protection actions sent to every selected poste; each applies it at its next contact.
+    const BULK_FIXES={'enable-protection':'Appliquer la politique de protection','fix-firewall-on':'Activer le pare-feu','fix-smb1':'Désactiver SMBv1','fix-rdp':'Désactiver le RDP','fix-guest':'Désactiver le compte invité','fix-autologon':'Désactiver l’ouverture automatique','quick-scan':'Analyse antivirus rapide','refresh':'Demander un relevé'};
     const checked = new Set();
     let selectionAnchor = '', bulkBusy = false, bulkCancel = false, bulkResults = [], bulkMessage = '';
     const timestamp = value => value ? new Date(value).toLocaleString('fr-FR') : 'Aucun contact';
@@ -13918,7 +13947,7 @@ const agentsWorkspace = (() => {
         <div id="agentsActiveFilters" class="agents-active-filters" aria-label="Filtres appliqués" hidden></div>
         <div class="agents-group-toolbar"><div class="agents-quick"><div class="agents-search-filter"><label for="agentsSearch">Rechercher</label><div class="agents-search">${settingsIcon('search')}<input id="agentsSearch" type="search" placeholder="Rechercher un poste…"></div></div><details class="agents-filters-menu" id="agentsFiltersMenu"><summary>Filtres</summary><div><div><label for="agentsFilter">Connexion</label><select id="agentsFilter"><option value="all">Toutes les connexions</option><option value="online">Connectés</option><option value="offline">Hors ligne</option></select></div><div><label for="agentsPlatform">Système</label><select id="agentsPlatform"><option value="all">Tous les systèmes</option><option value="win32">Windows</option><option value="linux">Linux</option><option value="darwin">macOS</option></select></div><div><label for="agentsProtection">Protection</label><select id="agentsProtection"><option value="all">Tous les états</option><option value="protected">Protégés</option><option value="attention">À protéger</option><option value="unknown">À confirmer</option><option value="unsupported">Non intégrée</option><option value="alerts">Avec alertes</option></select></div></div></details><div class="agents-filter-actions"><button type="button" id="agentsRefresh" aria-label="Actualiser les agents" title="Actualiser les agents">${settingsIcon('refresh-cw')}</button><button type="button" id="agentsClearFilters" title="Effacer les filtres" aria-label="Effacer les filtres">${settingsIcon('x')}</button></div></div><span class="agents-bar-sep" aria-hidden="true"></span><span id="agentsGroupCount"></span><span class="agents-bar-sep" aria-hidden="true"></span><button type="button" id="agentsGroupCreate">${settingsIcon('folder-plus')}Nouvelle section</button><button type="button" id="agentsGroupsExpand" class="agents-bar-icon" aria-label="Tout déplier" title="Tout déplier"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 6 5 5 5-5"/><path d="m7 13 5 5 5-5"/></svg></button><button type="button" id="agentsGroupsCollapse" class="agents-bar-icon" aria-label="Tout replier" title="Tout replier"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m17 11-5-5-5 5"/><path d="m17 18-5-5-5 5"/></svg></button><div class="agents-heading-actions agents-table-actions"><button type="button" id="agentsOverview">${settingsIcon('layout-dashboard')}État du parc</button><button type="button" id="agentsPendingBtn" aria-expanded="false" aria-controls="agentsPending">${settingsIcon('clock')}Postes en attente<span class="agents-pending-count" id="agentsPendingCount" hidden>0</span></button><button type="button" id="agentsManage" class="agents-primary">${settingsIcon('plus')}Ajouter un poste</button></div></div>
         <div class="agents-mobile-sort"><label for="agentsMobileSort">Trier par</label><select id="agentsMobileSort">${columns.map(([field,label])=>'<option value="'+field+'">'+label+'</option>').join('')}</select><button type="button" id="agentsMobileDirection" aria-label="Inverser le sens du tri">↑</button></div>
-        <div class="agents-selection-bar"><label class="agents-select-all"><input type="checkbox" id="agentsSelectAll"><span id="agentsSelectionCount" role="status" aria-live="polite">Sélectionner les postes affichés</span></label><div class="agents-selection-actions" id="agentsSelectionActions" hidden><select id="agentsBulkCommand" aria-label="Commande pour les postes sélectionnés"><option value="">Action groupée…</option><option value="update">Mettre à jour les agents</option><option value="uninstall">Désinstaller les agents</option><option value="export">Exporter la sélection en CSV</option></select><button type="button" id="agentsBulkRun" disabled>Appliquer</button><button type="button" id="agentsClearSelection">Effacer</button></div></div>
+        <div class="agents-selection-bar"><label class="agents-select-all"><input type="checkbox" id="agentsSelectAll"><span id="agentsSelectionCount" role="status" aria-live="polite">Sélectionner les postes affichés</span></label><div class="agents-selection-actions" id="agentsSelectionActions" hidden><select id="agentsBulkCommand" aria-label="Commande pour les postes sélectionnés"><option value="">Action groupée…</option><option value="update">Mettre à jour les agents</option><option value="uninstall">Désinstaller les agents</option><optgroup label="Corriger">${Object.entries(BULK_FIXES).map(([value,label])=>'<option value="'+value+'">'+label+'</option>').join('')}</optgroup><option value="export">Exporter la sélection en CSV</option></select><button type="button" id="agentsBulkRun" disabled>Appliquer</button><button type="button" id="agentsClearSelection">Effacer</button></div></div>
         <div class="agents-bulk-feedback" id="agentsBulkFeedback" hidden><div><p id="agentsBulkStatus" role="status" aria-live="polite"></p><button type="button" id="agentsBulkCancel" hidden>Arrêter la file</button></div><details id="agentsBulkResults" hidden><summary>Résultats par poste</summary><ul></ul></details></div>
         <div class="agents-table-scroll" tabindex="0" role="region" aria-label="Liste des postes, défilement vertical et horizontal">
           <table class="agents-table"><caption class="agents-visually-hidden">Agents associés et derniers états de protection. Sélectionne un poste pour utiliser ses outils.</caption><thead><tr>${columns.map(([field,label])=>'<th scope="col" data-agent-column="'+field+'" aria-sort="'+(field==='name'?'ascending':'none')+'"><button type="button" data-agent-sort="'+field+'">'+label+'<span class="agents-sort-indicator" aria-hidden="true">'+(field==='name'?'↑':'↕')+'</span></button></th>').join('')}</tr></thead><tbody id="agentsList"></tbody></table>
@@ -14102,6 +14131,11 @@ const agentsWorkspace = (() => {
         return info.current?'Agent déjà à jour':info.reason||(!info.canUpdate?'Une mise à jour est déjà en cours':'');
       }
       if(command==='uninstall')return WolfGuardAgentRemoval.reason(agent);
+      if(BULK_FIXES[command]){
+        if(!can('edr.manage',agent))return 'Droits insuffisants sur ce poste';
+        if(command.startsWith('fix-')&&agent.platform!=='win32')return 'Correction réservée à Windows';
+        return '';
+      }
       return 'Choisis une commande';
     }
     function syncSelection() {
@@ -14149,10 +14183,10 @@ const agentsWorkspace = (() => {
     }
     async function runBulk(commandOverride=null,targetsOverride=null) {
       const command=commandOverride||find('#agentsBulkCommand').value, targets=targetsOverride||checkedAgents();
-      if(!live()||bulkBusy||groupsBusy||busy||!targets.length||!['update','uninstall','export'].includes(command)||!targets.some(agent=>!bulkReason(command,agent)))return;
+      if(!live()||bulkBusy||groupsBusy||busy||!targets.length||!['update','uninstall','export',...Object.keys(BULK_FIXES)].includes(command)||!targets.some(agent=>!bulkReason(command,agent)))return;
       if(command==='export'){exportSelection(targets);bulkMessage=targets.length+' poste(s) exporté(s).';bulkResults=[];syncSelection();return;}
       bulkBusy=true;bulkCancel=false;syncSelection();
-      const titles={update:'Mettre à jour les agents',uninstall:'Désinstaller les agents'};
+      const titles={update:'Mettre à jour les agents',uninstall:'Désinstaller les agents',...BULK_FIXES};
       const available=targets.filter(agent=>!bulkReason(command,agent)).length;
       const names=targets.slice(0,8).map(agent=>'• '+agent.name).join('\n')+(targets.length>8?'\n… et '+(targets.length-8)+' autre(s) poste(s).':'');
       const warning=command==='uninstall'?' Les scans, la protection assurée par ces agents et la prise en main s’arrêteront.':'';
@@ -14173,6 +14207,9 @@ const agentsWorkspace = (() => {
               const result=WolfGuardAgentUpdates.state(agent.id);
               if(result?.status!=='completed')throw new Error(result?.message||'Mise à jour non confirmée');
               bulkResults.push({name:agent.name,status:'success',message:'Agent mis à jour'});
+            }else if(BULK_FIXES[command]){
+              await WolfGuardCloud.agentRequest('edr/command',{agentId:agent.id,action:command},{signal});
+              bulkResults.push({name:agent.name,status:'success',message:'Demandé : appliqué au prochain contact du poste'});
             }else if(command==='uninstall'){
               const result=await WolfGuardAgentRemoval.start(agent,{onChange:value=>{if(live()){bulkMessage=agent.name+' · '+value.message;syncSelection();}}});
               if(result?.status!=='launched')throw new Error(result?.message||'Lancement non confirmé');
@@ -17768,6 +17805,24 @@ const fleetOverview = (() => {
     };
   }
 
+  // Pure: keeps one score per poste and per day (180 days), plus the fleet average, for the trend curve.
+  function addScores(history, summary, day) {
+    const scored = summary.rows.filter(row => row.score !== null);
+    const days = {...(history?.days || {})};
+    if (scored.length) days[day] = {avg: Math.round(scored.reduce((sum, row) => sum + row.score, 0) / scored.length), agents: Object.fromEntries(scored.map(row => [row.id, row.score]))};
+    return {days: Object.fromEntries(Object.entries(days).sort().slice(-180))};
+  }
+  function trend(history) {
+    const points = Object.entries(history.days).map(([day, entry]) => [day, entry.avg]);
+    if (points.length < 2) return '<p class="muted">La courbe du score moyen apparaît dès le deuxième jour de relevés.</p>';
+    const x = i => 10 + i * 580 / (points.length - 1), y = value => 110 - value;
+    const last = points.at(-1), first = points[0];
+    return '<figure class="fleet-trend"><svg viewBox="0 0 600 120" role="img" aria-label="Score moyen de conformité : ' + last[1] + ' % le ' + esc(last[0]) + ', ' + first[1] + ' % le ' + esc(first[0]) + '">'
+      + [85, 60].map(value => '<line x1="10" x2="590" y1="' + y(value) + '" y2="' + y(value) + '" class="fleet-trend-grid"/>').join('')
+      + '<polyline points="' + points.map((p, i) => x(i).toFixed(1) + ',' + y(p[1])).join(' ') + '"/><circle cx="' + x(points.length - 1).toFixed(1) + '" cy="' + y(last[1]) + '" r="4"/></svg>'
+      + '<figcaption>Score moyen : ' + last[1] + ' % aujourd’hui, ' + first[1] + ' % le ' + esc(new Date(first[0]).toLocaleDateString('fr-FR')) + '. Lignes : 85 % (bon) et 60 % (moyen).</figcaption></figure>';
+  }
+
   function tile(value, label, tone = '') {
     return '<div class="fleet-tile" data-tone="' + tone + '"><strong>' + Number(value).toLocaleString('fr-FR') + '</strong><span>' + esc(label) + '</span></div>';
   }
@@ -17853,6 +17908,12 @@ const fleetOverview = (() => {
         if (!host.isConnected || state.vaultKey !== key) return;
         const summary = summarize(snapshot.agents, edr?.endpoints || [], release);
         last = {summary, withProtection: !!edr};
+        let history = await setting('compliance-history', null);
+        if (edr) {
+          const next = addScores(history, summary, new Date().toISOString().slice(0, 10));
+          if (JSON.stringify(next) !== JSON.stringify(history)) { history = next; await setSetting('compliance-history', next); }
+        }
+        if (!host.isConnected || state.vaultKey !== key) return;
         const pdfButton = $('#fleetOverviewPdf');
         if (pdfButton) pdfButton.disabled = false;
         const csvButton = $('#fleetOverviewCsv');
@@ -17864,6 +17925,7 @@ const fleetOverview = (() => {
           + (edr ? tile(summary.protected, 'Protégés', 'good') + tile(summary.attention, 'À surveiller', summary.attention ? 'bad' : '') + tile(summary.alerts, 'Alertes non acquittées', summary.alerts ? 'bad' : '') + tile(summary.blocks, 'Menaces bloquées (24 h)') : '')
           + (release ? tile(summary.outdated, 'Agents à mettre à jour', summary.outdated ? 'warn' : '') : '') + '</div>'
           + (edr ? '' : '<p class="muted">L’état de protection n’est pas affiché : ton compte n’a pas le droit de consulter la protection des postes.</p>')
+          + (edr && history ? '<h3 class="fleet-subtitle">Évolution de la conformité</h3>' + trend(history) : '')
           + '<h3 class="fleet-subtitle">Postes à surveiller</h3>'
           + (attention ? '<div class="fleet-table-scroll"><table class="fleet-table"><thead><tr><th scope="col">Poste</th><th scope="col">Connexion</th><th scope="col">Protection</th><th scope="col">Raisons</th><th scope="col">Dernier contact</th></tr></thead><tbody>' + attention + '</tbody></table></div>' : '<p class="fleet-ok">Aucun poste ne demande d’attention.</p>')
           + '<p class="muted fleet-updated">Mis à jour à ' + esc(updated) + '.</p>';
@@ -17877,7 +17939,7 @@ const fleetOverview = (() => {
     await render();
   }
 
-  return {open, summarize, pdfDefinition};
+  return {open, summarize, pdfDefinition, addScores};
 })();
 
 ;

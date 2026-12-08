@@ -40,6 +40,24 @@ const fleetOverview = (() => {
     };
   }
 
+  // Pure: keeps one score per poste and per day (180 days), plus the fleet average, for the trend curve.
+  function addScores(history, summary, day) {
+    const scored = summary.rows.filter(row => row.score !== null);
+    const days = {...(history?.days || {})};
+    if (scored.length) days[day] = {avg: Math.round(scored.reduce((sum, row) => sum + row.score, 0) / scored.length), agents: Object.fromEntries(scored.map(row => [row.id, row.score]))};
+    return {days: Object.fromEntries(Object.entries(days).sort().slice(-180))};
+  }
+  function trend(history) {
+    const points = Object.entries(history.days).map(([day, entry]) => [day, entry.avg]);
+    if (points.length < 2) return '<p class="muted">La courbe du score moyen apparaît dès le deuxième jour de relevés.</p>';
+    const x = i => 10 + i * 580 / (points.length - 1), y = value => 110 - value;
+    const last = points.at(-1), first = points[0];
+    return '<figure class="fleet-trend"><svg viewBox="0 0 600 120" role="img" aria-label="Score moyen de conformité : ' + last[1] + ' % le ' + esc(last[0]) + ', ' + first[1] + ' % le ' + esc(first[0]) + '">'
+      + [85, 60].map(value => '<line x1="10" x2="590" y1="' + y(value) + '" y2="' + y(value) + '" class="fleet-trend-grid"/>').join('')
+      + '<polyline points="' + points.map((p, i) => x(i).toFixed(1) + ',' + y(p[1])).join(' ') + '"/><circle cx="' + x(points.length - 1).toFixed(1) + '" cy="' + y(last[1]) + '" r="4"/></svg>'
+      + '<figcaption>Score moyen : ' + last[1] + ' % aujourd’hui, ' + first[1] + ' % le ' + esc(new Date(first[0]).toLocaleDateString('fr-FR')) + '. Lignes : 85 % (bon) et 60 % (moyen).</figcaption></figure>';
+  }
+
   function tile(value, label, tone = '') {
     return '<div class="fleet-tile" data-tone="' + tone + '"><strong>' + Number(value).toLocaleString('fr-FR') + '</strong><span>' + esc(label) + '</span></div>';
   }
@@ -125,6 +143,12 @@ const fleetOverview = (() => {
         if (!host.isConnected || state.vaultKey !== key) return;
         const summary = summarize(snapshot.agents, edr?.endpoints || [], release);
         last = {summary, withProtection: !!edr};
+        let history = await setting('compliance-history', null);
+        if (edr) {
+          const next = addScores(history, summary, new Date().toISOString().slice(0, 10));
+          if (JSON.stringify(next) !== JSON.stringify(history)) { history = next; await setSetting('compliance-history', next); }
+        }
+        if (!host.isConnected || state.vaultKey !== key) return;
         const pdfButton = $('#fleetOverviewPdf');
         if (pdfButton) pdfButton.disabled = false;
         const csvButton = $('#fleetOverviewCsv');
@@ -136,6 +160,7 @@ const fleetOverview = (() => {
           + (edr ? tile(summary.protected, 'Protégés', 'good') + tile(summary.attention, 'À surveiller', summary.attention ? 'bad' : '') + tile(summary.alerts, 'Alertes non acquittées', summary.alerts ? 'bad' : '') + tile(summary.blocks, 'Menaces bloquées (24 h)') : '')
           + (release ? tile(summary.outdated, 'Agents à mettre à jour', summary.outdated ? 'warn' : '') : '') + '</div>'
           + (edr ? '' : '<p class="muted">L’état de protection n’est pas affiché : ton compte n’a pas le droit de consulter la protection des postes.</p>')
+          + (edr && history ? '<h3 class="fleet-subtitle">Évolution de la conformité</h3>' + trend(history) : '')
           + '<h3 class="fleet-subtitle">Postes à surveiller</h3>'
           + (attention ? '<div class="fleet-table-scroll"><table class="fleet-table"><thead><tr><th scope="col">Poste</th><th scope="col">Connexion</th><th scope="col">Protection</th><th scope="col">Raisons</th><th scope="col">Dernier contact</th></tr></thead><tbody>' + attention + '</tbody></table></div>' : '<p class="fleet-ok">Aucun poste ne demande d’attention.</p>')
           + '<p class="muted fleet-updated">Mis à jour à ' + esc(updated) + '.</p>';
@@ -149,5 +174,5 @@ const fleetOverview = (() => {
     await render();
   }
 
-  return {open, summarize, pdfDefinition};
+  return {open, summarize, pdfDefinition, addScores};
 })();

@@ -14707,6 +14707,10 @@ html:has(.agents-tool-panel[open]) {overflow: hidden}
 .agents-group-toolbar #agentsManage.agents-primary:hover:not(:disabled){background:#8cc4f6;border-color:#8cc4f6}
 @media(max-width:700px){.agents-bar-sep{display:none}.agents-group-toolbar .agents-quick{flex-basis:100%;max-width:none}}
 
+.fleet-trend{margin:0 0 18px}.fleet-trend svg{width:100%;height:auto;max-height:150px;display:block}
+.fleet-trend polyline{fill:none;stroke:#69c9a1;stroke-width:2.5;stroke-linejoin:round}.fleet-trend circle{fill:#69c9a1}
+.fleet-trend-grid{stroke:var(--ui-border);stroke-dasharray:4 4}.fleet-trend figcaption{font-size:.8rem;color:var(--ui-muted)}
+
 /* css/website.css */
 /* Site web: a console for the website hosted in a GitHub repository. */
 .section-accent-website{--accent:var(--workspace-website);--section-accent:var(--workspace-website)}
