@@ -48,7 +48,7 @@ jobs:
           npx --yes wrangler@latest d1 execute wolfguard-db --remote --command "$sql" || true
           echo "done=1" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: steps.export.outputs.done == '1'
         with:
           name: wolfguard-db-${{ github.run_id }}
