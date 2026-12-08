@@ -98,6 +98,10 @@ export async function executeEndpointAction(action,policy=DEFAULT_ENDPOINT_POLIC
     // The name comes from a fixed list: it selects a branch of the script, it is never interpolated.
     return JSON.parse(await run('powershell.exe',['-NoLogo','-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',fileURLToPath(new URL('./endpoint.ps1',import.meta.url)),'-Operation','fix','-Fix',action.slice(4)],{signal,timeout:60000,maxBytes:16000}));
   }
+  if(action==='clean'){
+    if(platform!=='win32')return {ok:false,code:'UNSUPPORTED',message:'Le nettoyage est disponible sur Windows uniquement.'};
+    return JSON.parse((await run('powershell.exe',['-NoLogo','-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',fileURLToPath(new URL('./endpoint.ps1',import.meta.url)),'-Operation','clean'],{signal,timeout:600000,maxBytes:16000})).replace(/^\uFEFF/,''));
+  }
   if(action==='collect-logs')return {ok:true,message:'Journal de l’agent envoyé.',logs:await collectAgentLogs({platform,version:AGENT_VERSION})};
   if(action==='quick-scan'&&platform==='win32')return (antivirus||getAntivirusManager()).execute('av-quick',{signal});
   if(action==='refresh')return {ok:true,message:'Actualisation de la protection demandée.'};

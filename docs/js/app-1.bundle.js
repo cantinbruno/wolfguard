@@ -14413,7 +14413,7 @@ const agentsWorkspace = (() => {
       if(detailTab==='journal'&&journalPane==='journal'&&agent&&!agent.local&&can('edr.read',agent)&&workspaceModules.allows('edr'))journal.show(find('[data-agent-journal]'),agent);else journal.hide();
     }
     // Remediation and activity: the poste record does not only show problems, it lets an administrator fix them.
-    const ACTION_NAMES={'av-quick':'Analyse rapide des zones à risque','av-test':'Test de détection (EICAR)','harden':'Protection complète','fix-smb1':'Désactivation de SMBv1','fix-bitlocker':'Activation de BitLocker','fix-rdp':'Désactivation du bureau à distance','fix-guest':'Désactivation du compte invité','fix-autologon':'Fin de l’ouverture automatique de session','fix-asr-audit':'Règles anti-ransomware en audit','fix-asr-block':'Règles anti-ransomware en blocage','enable-protection':'Activation du pare-feu','av-update':'Actualisation des signatures','av-install':'Installation du moteur','av-resume':'Reprise de la surveillance','av-pause':'Suspension de la surveillance','av-scan':'Analyse des disques','quick-scan':'Analyse rapide','refresh':'Collecte de l’état','collect-logs':'Journal de l’agent'};
+    const ACTION_NAMES={'av-quick':'Analyse rapide des zones à risque','av-test':'Test de détection (EICAR)','harden':'Protection complète','fix-smb1':'Désactivation de SMBv1','fix-bitlocker':'Activation de BitLocker','fix-rdp':'Désactivation du bureau à distance','fix-guest':'Désactivation du compte invité','fix-autologon':'Fin de l’ouverture automatique de session','fix-asr-audit':'Règles anti-ransomware en audit','fix-asr-block':'Règles anti-ransomware en blocage','enable-protection':'Activation du pare-feu','av-update':'Actualisation des signatures','av-install':'Installation du moteur','av-resume':'Reprise de la surveillance','av-pause':'Suspension de la surveillance','av-scan':'Analyse des disques','quick-scan':'Analyse rapide','refresh':'Collecte de l’état','collect-logs':'Journal de l’agent','clean':'Nettoyage du poste'};
     const COMMAND_STATE={queued:'En attente du poste',running:'En cours',completed:'Confirmée',failed:'Échec',expired:'Expirée',cancelled:'Annulée'};
     let activityView={id:null,loading:false,data:null,at:0,error:''};
     const pendingCommand=action=>!!activityView.data?.commands?.some(command=>command.action===action&&['queued','running'].includes(command.status));
@@ -14431,6 +14431,13 @@ const agentsWorkspace = (() => {
     function fixButtonHTML(check,agent,snapshot){
       const availability=fixAvailability(check,agent,snapshot);if(!availability)return '';
       return '<button type="button" class="agent-fix" data-agent-fix="'+esc(check.fix.action)+'" data-fix-label="'+esc(check.label)+'" data-fix-warning="'+esc(check.fix.warning||'')+'" '+(availability.disabled?'disabled':'')+' title="'+esc(availability.why||'Appliquer cette correction sur le poste')+'">'+(availability.pending?'Demandée…':esc(check.fix.label))+'</button>';
+    }
+    // Maintenance in the tools tab: same confirmation, queue and journal as a compliance fix.
+    function cleanHTML(agent,snapshot){
+      if(agent.local||agent.platform!=='win32'||!can('edr.manage',agent))return '';
+      const state=!agent.capabilities?.includes('endpoint-clean-v1')?{disabled:true,why:'Mets à jour l’agent pour nettoyer ce poste.'}:fixAvailability({fix:{action:'clean',needs:'enforce'}},agent,snapshot);
+      const last=activityView.id===agent.id?activityView.data?.commands?.find(command=>command.action==='clean'&&command.result?.message):null;
+      return '<section class="agent-record-card"><header><h3><span aria-hidden="true">'+settingsIcon('wrench')+'</span>Entretien</h3></header><div class="agent-details-actions"><button type="button" data-agent-fix="clean" data-fix-label="Nettoyage du poste" data-fix-warning="Les fichiers temporaires de plus d’un jour, le cache des mises à jour et les rapports d’erreurs de plus de sept jours seront supprimés. Documents et corbeille ne sont pas touchés." '+(state.disabled?'disabled':'')+'><i aria-hidden="true">'+settingsIcon('wrench')+'</i><span><strong>Nettoyer le poste</strong><small>'+esc(state.why||last?.result.message||'Fichiers temporaires, cache des mises à jour, rapports d’erreurs.')+'</small></span><span class="agent-record-tool-state">'+(state.pending?'Demandé…':state.disabled?'Indisponible':'Lancer')+'</span></button></div></section>';
     }
     // Anti-ransomware rules: on by default, switched off or on again for one poste from its record.
     const asrWanted=agent=>protections.get(agent.id)?.policy?.asr!==false;
@@ -14852,6 +14859,7 @@ const agentsWorkspace = (() => {
             <div class="agent-record-page-heading"><h3>Outils et diagnostics</h3></div>
             <section class="agent-record-card">${sectionHeading('monitor','Accès à distance')}<div class="agent-details-actions">${actions.filter(a=>a.mode).map(tool).join('')}</div></section>
             <section class="agent-record-card">${sectionHeading('scan','Analyse et protection')}<div class="agent-details-actions">${actions.filter(a=>!a.mode&&a.id!=='edr').map(tool).join('')}</div></section>
+            ${cleanHTML(agent,snapshot)}
             ${mergedProtection?'':removal}
           </section>
         </div>
