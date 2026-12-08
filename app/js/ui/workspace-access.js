@@ -26,6 +26,7 @@ const workspaceAccess=(()=>{
     if(!blocking){
       find('#wgAccessConnectionsTitle').closest('section').insertAdjacentHTML('beforebegin','<section class="access-section emergency-panel"><header class="access-section-heading"><h4>En cas d’incident</h4></header>'
         +'<div class="emergency-row"><div><strong>Arrêt d’urgence</strong><p id="wgEmergencyState" class="access-help">Lecture…</p></div><button type="button" class="settings-btn access-danger" id="wgEmergencyToggle" disabled>Tout arrêter</button></div>'
+        +'<div class="emergency-row"><div><strong>Changer la clé de l’espace</strong><p class="access-help">Rechiffre toutes les données et les copies des 7 derniers jours avec une clé neuve, puis déconnecte tout le monde. Les sauvegardes faites avant restent lisibles avec leur propre clé.</p></div><button type="button" class="settings-btn access-danger" id="wgRotateKey">Changer la clé</button></div>'
         +'<details class="emergency-steps"><summary>Procédure « j’ai été piraté »</summary><ol>'
         +'<li><strong>Tout arrêter</strong> avec le bouton ci-dessus : prise en main, terminal et fichiers sont coupés sur tous les postes.</li>'
         +'<li>Dans la liste ci-dessous, <strong>déconnecter</strong> chaque session que tu ne reconnais pas et <strong>bloquer son IP</strong>.</li>'
@@ -33,6 +34,7 @@ const workspaceAccess=(()=>{
         +'<li><button type="button" class="settings-btn" data-open-settings="journal">Journal</button> Repérer depuis quand : connexions, accès refusés, clés BitLocker affichées, liens de partage créés.</li>'
         +'<li><button type="button" class="settings-btn" data-open-settings="users">Utilisateurs</button> Désactiver tout compte suspect ou inconnu.</li>'
         +'<li>Dans Sécurité, retirer tout poste que tu ne reconnais pas (fiche du poste, onglet Agent).</li>'
+        +'<li><strong>Changer la clé de l’espace</strong> avec le bouton ci-dessus si les données ont pu être lues.</li>'
         +'<li>Sur ton PC : <code>node scripts/create-private-link.mjs --rotate</code>, puis publier. L’ancien lien privé cesse de marcher.</li>'
         +'<li>Changer en priorité, dans les vrais services, les mots de passe du coffre : messagerie, comptes administrateur, banque.</li>'
         +'<li>Si des fiches ont été modifiées : leur historique, ou en dernier recours la sauvegarde (README : « Si le PC principal est perdu »).</li>'
@@ -41,6 +43,13 @@ const workspaceAccess=(()=>{
       const toggle=find('#wgEmergencyToggle');let pausedAt=null;
       const show=()=>{if(!live())return;find('#wgEmergencyState').textContent=pausedAt?'Actif depuis le '+new Date(pausedAt).toLocaleString('fr-FR')+' : aucune prise en main possible.':'Inactif. Coupe d’un coup toute prise en main, tout terminal et tout transfert de fichiers.';toggle.textContent=pausedAt?'Lever l’arrêt':'Tout arrêter';toggle.disabled=!cloud()?.isAdmin?.();toggle.title=toggle.disabled?'Réservé aux administrateurs':'';};
       cloud()?.agentRequest('remote/emergency',undefined,{signal}).then(result=>{pausedAt=result.pausedAt;show();},()=>{if(live())find('#wgEmergencyState').textContent='État non disponible.';});
+      const rotate=find('#wgRotateKey');rotate.disabled=!cloud()?.isAdmin?.();rotate.title=rotate.disabled?'Réservé aux administrateurs':'';
+      rotate.onclick=async()=>{
+        const code=await appPrompt('Ton code personnel de 8 chiffres. Toutes les données seront rechiffrées avec une clé neuve et chaque session, la tienne comprise, sera fermée.','',{title:'Changer la clé de l’espace',inputType:'password',confirmLabel:'Changer la clé'});
+        if(code===null)return;
+        rotate.disabled=true;
+        try{await cloud().agentRequest('workspace/rotate-key',{code},{signal});location.reload();}catch(error){feedback(error.message,true);rotate.disabled=false;}
+      };
       toggle.onclick=async()=>{
         const on=!pausedAt;
         if(on&&!await appConfirm('Couper tout de suite toutes les prises en main, terminaux et transferts de fichiers, et refuser les nouveaux jusqu’à ce que tu lèves l’arrêt ?',{title:'Arrêt d’urgence',confirmLabel:'Tout arrêter',danger:true}))return;

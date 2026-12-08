@@ -16,6 +16,7 @@ const KINDS = new Set([
   'access-refused',
   'recovery-key',
   'emergency-stop',
+  'key-rotated',
   'remote-session',
   'client-error',
   'error'

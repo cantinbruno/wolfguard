@@ -128,6 +128,15 @@ async function rewrap(blob, from, to, stable = false) {
     plain.fill(0);
   }
 }
+// Key rotation: the only fields sealed with the workspace key inside the payload are the vault blobs.
+export async function rekeyWorkspace(source, from, to) {
+  const items = [];
+  for (const row of source.items) {
+    if (row.type !== 'vault' || !(row.vaultBlobEnc || row.passwordEnc)) items.push(row);
+    else items.push({ ...row, vaultBlobEnc: await rewrap(row.vaultBlobEnc, from, to), passwordEnc: await rewrap(row.passwordEnc, from, to) });
+  }
+  return { ...source, items };
+}
 const secretFields = ['vaultBlobEnc', 'passwordEnc', 'username', 'password', 'url', 'host', 'notes', 'custom'];
 // Unchanged records of a partial save are the very same objects: no need to serialise them to compare.
 export const same = (a, b) => a === b || JSON.stringify(stable(a)) === JSON.stringify(stable(b));

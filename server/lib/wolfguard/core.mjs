@@ -34,9 +34,11 @@ import {
   projectWorkspace,
   mergeScopedWorkspace,
   applyWorkspacePatch,
+  rekeyWorkspace,
   diffWorkspace
 } from './workspace-access.mjs';
 import { workspaceUsage } from './storage-usage.mjs';
+import { sealWorkspaceKey } from './workspace-key.mjs';
 import { addVaultIdentity, allVaultHomes, withVaultHomes } from './personal-vault.mjs';
 import { SESSION_MS, SESSION_MAX_MS } from './session-policy.mjs';
 import { retainRecentLogs } from './retention.mjs';
@@ -739,6 +741,58 @@ async function putSnapshot(request, env, session, now) {
     throw error;
   }
 }
+// Writes a whole sealed workspace as a new immutable object and returns its key.
+async function uploadSnapshot(text, env) {
+  const length = encoder.encode(text).length,
+    nonce = random(8),
+    key = 'snapshots/' + random(32);
+  let cipher = await encryptedStream(new Response(text).body, length, nonce, env),
+    pump;
+  if (typeof FixedLengthStream === 'function') {
+    const fixed = new FixedLengthStream(length + Math.ceil(length / BLOCK) * 16);
+    pump = cipher.pipeTo(fixed.writable);
+    cipher = fixed.readable;
+  }
+  await Promise.all([
+    env.BUCKET.put(key, cipher, {
+      customMetadata: { format: '1', nonce, size: String(length) },
+      httpMetadata: { contentType: 'application/octet-stream' }
+    }),
+    pump
+  ]);
+  return key;
+}
+// After an incident: a fresh workspace key, the workspace and its daily copies re-encrypted with it, everyone signed out.
+// Sessions are deleted rather than the generation bumped: access and fleet groups are tied to the generation.
+async function rotateWorkspaceKey(env, now) {
+  const row = await state(env);
+  if (!row.users_enabled || !row.object_key) fail(409, 'Disponible une fois les comptes activés.');
+  const { entry, master } = await canonicalSnapshot(row, env),
+    fresh = { key: toBase64(crypto.getRandomValues(new Uint8Array(32))), salt: toBase64(crypto.getRandomValues(new Uint8Array(16))) };
+  const key = await uploadSnapshot(JSON.stringify(await sealEnvelope(await rekeyWorkspace(entry.source, master, fresh), fresh, entry.revision + 1)), env);
+  const updated = await env.DB.prepare(
+    'UPDATE vault SET object_key=?,version=version+1,workspace_key_cipher=? WHERE id=1 AND version=? AND generation=? AND workspace_key_cipher=? RETURNING id'
+  )
+    .bind(key, await sealWorkspaceKey(fresh, env), row.version, row.generation, row.workspace_key_cipher)
+    .first();
+  if (!updated) {
+    await env.BUCKET.delete(key);
+    fail(409, 'Une modification est arrivée pendant le changement de clé. Réessaie.');
+  }
+  snapshotCache = null;
+  await settle(() => dropStaleJournal(env));
+  for (let back = 0; back < 7; back++)
+    await settle(async () => {
+      const day = historyDay(now, back),
+        object = await env.BUCKET.get('history/' + day);
+      if (!object) return;
+      const copy = await openRecord(await new Response(object.body).text(), historyContext(day), env);
+      await env.BUCKET.put('history/' + day, await sealRecord(await rekeyWorkspace(copy, master, fresh), historyContext(day), env));
+    });
+  const sessions = await env.DB.prepare('DELETE FROM sessions RETURNING token_hash').all();
+  await stopRemoteOwners(env, sessions.results, now);
+  await env.DB.prepare('DELETE FROM access_connections').run();
+}
 async function purgePersonalVault(id, env) {
   for (let attempt = 0; attempt < 5; attempt++) {
     const row = await state(env);
@@ -769,24 +823,7 @@ async function purgePersonalVault(id, env) {
       activity: source.activity.filter(event => !itemIds.has(event.itemId))
     };
     if (payload.items.length === source.items.length && payload.folders.length === source.folders.length) return;
-    const text = JSON.stringify(await sealEnvelope(payload, master, entry.revision + 1)),
-      length = encoder.encode(text).length,
-      nonce = random(8),
-      key = 'snapshots/' + random(32);
-    let cipher = await encryptedStream(new Response(text).body, length, nonce, env),
-      pump;
-    if (typeof FixedLengthStream === 'function') {
-      const fixed = new FixedLengthStream(length + Math.ceil(length / BLOCK) * 16);
-      pump = cipher.pipeTo(fixed.writable);
-      cipher = fixed.readable;
-    }
-    await Promise.all([
-      env.BUCKET.put(key, cipher, {
-        customMetadata: { format: '1', nonce, size: String(length) },
-        httpMetadata: { contentType: 'application/octet-stream' }
-      }),
-      pump
-    ]);
+    const key = await uploadSnapshot(JSON.stringify(await sealEnvelope(payload, master, entry.revision + 1)), env);
     const updated = await env.DB.prepare(
       'UPDATE vault SET object_key=?,version=version+1 WHERE id=1 AND version=? AND generation=? RETURNING id'
     )
@@ -1132,6 +1169,14 @@ export async function handleAPI(request, env, clock = Date.now) {
           const row = await state(env);
           if (!row.users_enabled || !row.object_key) fail(409, 'Restauration disponible avec les comptes activés.');
           response = json(await restoreView(row, env, session.user, now, new URL(request.url).searchParams.get('day')));
+        } else if (path === '/api/workspace/rotate-key' && request.method === 'POST') {
+          if (!administrator(session.user, now)) fail(403, 'Réservé aux administrateurs.');
+          const { code } = await smallJSON(request),
+            user = await env.DB.prepare('SELECT * FROM users WHERE id=?').bind(session.user.id).first();
+          await verify(code, env, now, user);
+          await rotateWorkspaceKey(env, now);
+          await logEvent(env, now, { level: 'warning', kind: 'key-rotated', details: { by: session.user.username } });
+          response = json({ ok: true });
         } else if (path === '/api/vault' && request.method === 'PUT')
           response = await putSnapshot(request, env, session, now);
         else if (path === '/api/rotation' && request.method === 'POST') {

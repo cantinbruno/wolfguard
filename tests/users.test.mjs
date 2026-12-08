@@ -556,3 +556,30 @@ test('resetting a member password retains OTP; only the owner can explicitly res
 });
 
 const b64=value=>Buffer.from(value).toString('base64url');
+test('rotating the workspace key re-encrypts the copy and its vault secrets, needs the admin code and signs everyone out',async()=>{
+  const s=await setup();try{
+    await s.initialize();const login=await s.login('OWNER@EXAMPLE.TEST','09876543');const imported=await importWorkspaceMaterial(login.workspace);
+    const fetchVault=async(token,material)=>{const r=await s.api('vault',undefined,token);assert.equal(r.status,200);return{version:Number(r.headers.get('X-WG-Version')),opened:await openWithKey(await r.json(),material.key,material.salt)};};
+    const lock=async(key,text)=>{const iv=crypto.getRandomValues(new Uint8Array(12));return{iv:[...iv],data:[...new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},key,new TextEncoder().encode(text)))]};};
+    const unlock=async(key,blob)=>new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:new Uint8Array(blob.iv)},key,new Uint8Array(blob.data)));
+    const first=await fetchVault(login.token,imported),payload=structuredClone(first.opened.payload);
+    payload.items.push({id:'secret-entry',type:'vault',title:'Messagerie',passwordEnc:await lock(imported.key,'mot-de-passe'),folderId:'vault-user-'+login.user.id});
+    const body=JSON.stringify(await sealWorkspace(payload,imported.key,imported.salt,first.opened.envelope.revision+1));
+    const saved=await handleAPI(new Request('https://test.invalid/api/vault',{method:'PUT',headers:{Authorization:'Bearer '+login.token,'X-WG-Version':String(first.version),'X-WG-Size':String(Buffer.byteLength(body))},body}),s.env,()=>s.clock());
+    assert.equal(saved.status,200,await saved.clone().text());
+    const cipherBefore=s.env.DB.db.prepare('SELECT workspace_key_cipher FROM vault').get().workspace_key_cipher;
+    assert.equal((await s.api('workspace/rotate-key',{code:'00000000'},login.token)).status>=400,true,'a wrong code is refused');
+    assert.equal(s.env.DB.db.prepare('SELECT workspace_key_cipher FROM vault').get().workspace_key_cipher,cipherBefore);
+    s.advance(60000);const rotated=await s.api('workspace/rotate-key',{code:'09876543'},login.token);assert.equal(rotated.status,200,await rotated.clone().text());
+    assert.equal((await s.api('vault',undefined,login.token)).status,401,'the session that rotated is signed out too');
+    const again=await s.login('OWNER@EXAMPLE.TEST','09876543'),fresh=await importWorkspaceMaterial(again.workspace);
+    assert.notEqual(again.workspace.salt,login.workspace.salt);
+    const after=await fetchVault(again.token,fresh);
+    assert.equal(after.opened.payload.items.find(row=>row.id==='private-note').content,'<p>Preserved</p>');
+    assert.equal(await unlock(fresh.key,after.opened.payload.items.find(row=>row.id==='secret-entry').passwordEnc),'mot-de-passe');
+    await assert.rejects(()=>openWithKey(after.opened.envelope,imported.key,imported.salt),'the old key no longer opens the copy');
+    const day=new Date(s.clock()).toISOString().slice(0,10),restore=await s.api('restore?day='+day,undefined,again.token);assert.equal(restore.status,200,await restore.clone().text());
+    const copy=await openWithKey(await restore.json(),fresh.key,fresh.salt);
+    assert.equal(copy.payload.items.find(row=>row.id==='private-note').content,'<p>Preserved</p>','the daily copy still opens after the rotation');
+  }finally{s.env.DB.db.close();}
+});
