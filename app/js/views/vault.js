@@ -7,14 +7,18 @@ async function vaultData(item, autoMigrate = true) {
   if (item.vaultBlobEnc) {
     try {
       const parsed = JSON.parse(await decSecret(item.vaultBlobEnc));
+      // Secrets sealed end to end stay empty until the owner types the vault phrase.
+      const secret = parsed.e2e ? await vaultE2EOpen(parsed.e2e) : parsed;
       return {
         username: parsed.username || '',
-        password: parsed.password || '',
+        password: secret?.password || '',
         url: parsed.url || '',
         host: parsed.host || '',
-        notes: parsed.notes || '',
-        totp: parsed.totp || '',
-        custom: Array.isArray(parsed.custom) ? parsed.custom : []
+        notes: secret?.notes || '',
+        totp: secret?.totp || '',
+        custom: Array.isArray(secret?.custom) ? secret.custom : [],
+        e2e: parsed.e2e || null,
+        locked: !!parsed.e2e && !secret
       };
     } catch (e) {
       console.warn('Lecture coffre chiffré impossible', e);
@@ -118,6 +122,11 @@ async function renderVaultDetail(item, isCurrent=()=>true) {
   const key = state.vaultKey;
   const d = await vaultData(item, true);
   if (!isCurrent()) return false;
+  if (d.locked) {
+    $('#detailHost').innerHTML = '<div class="vault-view"><div class="detail-head"><div class="detail-title"><h2>' + esc(item.title || 'Sans titre') + '</h2><div class="muted">' + esc(d.username || 'Aucun identifiant') + '</div></div><div class="detail-actions">' + itemActionsHTML(item) + '</div></div><div class="vault-view-body"><div class="info-box vault-e2e-panel"><div class="label">Protégé de bout en bout</div><div class="value secret-line"><span>Le mot de passe, le code TOTP, les notes et les champs personnalisés ne s’ouvrent qu’avec la phrase du coffre.</span><button type="button" id="unlockE2E" class="primary">Déverrouiller</button></div></div></div></div>';
+    $('#unlockE2E').onclick = async () => { if (itemActionSessionValid(key) && await vaultE2EUnlock(d.e2e) && isCurrent()) await renderWorkspace(); };
+    return;
+  }
   const password = String(d.password || '');
   const crumb = await breadcrumbHTML(item);
   if (!isCurrent() || !itemActionSessionValid(key)) return;
@@ -192,8 +201,14 @@ async function renderVaultEdit(item, isCurrent=()=>true) {
   const key = state.vaultKey;
   const folders = await foldersForSection('vault');
   if (!isCurrent()) return false;
-  const d = await vaultData(item, true);
+  let d = await vaultData(item, true);
   if (!isCurrent()) return false;
+  // Editing locked secrets would save them empty: open them first.
+  if (d.locked) {
+    if (!await vaultE2EUnlock(d.e2e) || !isCurrent()) { state.mode = 'view'; return renderWorkspace(); }
+    d = await vaultData(item, true);
+    if (!isCurrent() || d.locked) return false;
+  }
   const crumb = await breadcrumbHTML(item);
   if (!isCurrent() || !itemActionSessionValid(key)) return;
   $('#detailHost').innerHTML = `
@@ -203,6 +218,7 @@ async function renderVaultEdit(item, isCurrent=()=>true) {
         <div class="field"><label>Nom</label><input id="fTitle" value="${esc(item.title)}"></div>
         <div class="field"><label>Dossier</label><select id="fFolder"><option value="">Racine</option>${folderSelectOptions(folders,item.folderId)}</select></div>
         <div class="field"><label>Identifiant</label><input id="fUser" value="${esc(d.username||'')}"></div>
+        <div class="field wide"><label class="vault-e2e-option"><input id="fE2E" type="checkbox" ${d.e2e?'checked':''}> Protéger de bout en bout avec la phrase du coffre</label><div class="field-hint">Mot de passe, TOTP, notes et champs personnalisés chiffrés avec une phrase que seul toi connais : le serveur ne peut jamais les lire. Phrase oubliée = secrets perdus.</div></div>
         <div class="field"><label>Mot de passe</label><input id="fPass" type="password" autocomplete="new-password" spellcheck="false" value="${esc(d.password||'')}"><div class="password-tools"><button class="secondary" data-wg-click="openPasswordGenerator()">⚙ Générer</button><button class="secondary" data-wg-click="copySecret($('#fPass').value)">Copier</button></div><div class="strength-meter" id="editStrength" data-score="0"><span></span></div><div class="field-hint" id="editStrengthText" aria-live="polite"></div></div>
         <div class="field"><label for="fTotp">Secret TOTP (clé ou lien otpauth://)</label><input id="fTotp" type="password" autocomplete="off" spellcheck="false" value="${esc(d.totp||'')}" placeholder="Facultatif : code à usage unique de ce compte"></div>
         <div class="field third"><label>URL</label><input id="fUrl" value="${esc(d.url||'')}"></div>
@@ -239,7 +255,7 @@ async function persistVault(id) {
   const base=structuredClone($('#detailHost')?.workspaceEditBase)||await get('items', id);
   let x = structuredClone(base);
   await baseForm(x);
-  const d = {
+  let d = {
     username: $('#fUser').value,
     password: $('#fPass').value,
     url: $('#fUrl').value,
@@ -252,6 +268,11 @@ async function persistVault(id) {
     })).filter(a => a.k || a.v)
   };
   if (d.totp && !WolfGuardVaultTools.parseTotp(d.totp)) throw new Error('Le secret TOTP est invalide : colle la clé Base32 (au moins 16 caractères) ou le lien otpauth://.');
+  if ($('#fE2E')?.checked) {
+    if (!await vaultE2EUnlock()) return;
+    const {password, notes, totp, custom} = d;
+    d = {username: d.username, url: d.url, host: d.host, e2e: await vaultE2ESeal({password, notes, totp, custom})};
+  }
   x.vaultBlobEnc = await encSecret(JSON.stringify(d));
   x.encryptionVersion = 2;
   delete x.username;

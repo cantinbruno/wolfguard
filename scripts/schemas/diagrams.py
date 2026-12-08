@@ -36,7 +36,7 @@ def architecture():
     c.zone(300, 1650, 2260, 220, 'Services publics sur Internet', 'gray', dashed=True)
 
     node(c, 90, 220, 380, 280, 'code', 'PC de développement', ['construit et publie'], 'slate', ['build-web · tests', 'wrangler deploy', 'clé de signature agents'])
-    node(c, 90, 720, 380, 460, 'screen', 'Navigateur', ['chiffre sur l’appareil'], 'blue', ['Mémo', 'Coffre-fort', 'Outils', 'Sécurité', 'Site web', 'Marché', 'E-commerce', 'Paramètres'])
+    node(c, 90, 720, 380, 460, 'screen', 'Navigateur', ['chiffre sur l’appareil'], 'blue', ['Mémo', 'Coffre-fort (bout en bout)', 'Outils', 'Sécurité', 'Site web', 'Marché', 'E-commerce', 'Paramètres'])
     node(c, 90, 1280, 380, 160, 'screen', 'Téléphone', ['Authenticator'], 'blue')
     node(c, 790, 220, 420, 280, 'code', 'Dépôt public', ['branche main'], 'violet', ['app · browser · server', 'agent · marche', 'tests et analyse sécurité'])
     node(c, 1400, 220, 420, 280, 'globe', 'GitHub Pages', ['wolfguard.wavetools.fr'], 'violet', ['site (docs/)', 'agents Windows · Linux · Mac', 'empreintes et signatures'])

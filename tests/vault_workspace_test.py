@@ -44,6 +44,17 @@ def run():
                 page.screenshot(path=str(ROOT/f'.cache/vault-detail-{width}.png'),animations='disabled')
                 assert page.evaluate('document.documentElement.scrollWidth<=innerWidth'),page.evaluate('({viewport:innerWidth,width:document.documentElement.scrollWidth,overflow:[...document.querySelectorAll("body *")].filter(el=>el.getBoundingClientRect().right>innerWidth+1).slice(0,10).map(el=>({tag:el.tagName,id:el.id,class:el.className,width:el.getBoundingClientRect().width}))})')
             page.reload();expect(page.locator('#app')).to_be_visible(timeout=20000);expect(page.locator('#passMask')).to_be_visible();expect(page.locator('#passMask')).not_to_contain_text(password)
+            # End to end: the vault phrase seals the secrets inside the record, the workspace key alone no longer opens them.
+            phrase='phrase-synthetique-du-coffre'
+            page.evaluate("setMode('edit')");page.locator('#fE2E').check();page.locator('.vault-edit-footer .primary').click()
+            for message in ['Choisis la phrase','Retape la phrase']:expect(page.locator('#appDialogMessage')).to_contain_text(message);page.locator('.app-dialog-input').fill(phrase);page.locator('.app-dialog-submit').click()
+            expect(page.locator('#passMask')).to_be_visible()
+            inner=page.evaluate("async()=>decSecret((await all('items')).find(item=>item.title==='Portail interne').vaultBlobEnc)")
+            assert '"e2e"' in inner and username in inner and password not in inner and notes not in inner,inner
+            page.reload();expect(page.locator('#unlockE2E')).to_be_visible(timeout=20000);assert password not in page.locator('body').inner_text()
+            page.locator('#unlockE2E').click();page.locator('.app-dialog-input').fill('mauvaise-phrase-du-coffre');page.locator('.app-dialog-submit').click();expect(page.locator('.app-notice').last).to_contain_text('incorrecte');expect(page.locator('#unlockE2E')).to_be_visible()
+            page.locator('#unlockE2E').click();page.locator('.app-dialog-input').fill(phrase);page.locator('.app-dialog-submit').click()
+            page.locator('#showPassword').click();expect(page.locator('#passMask')).to_have_text(password)
             page.evaluate('lockApplication()');expect(page.locator('#lock')).to_be_visible();assert password not in page.locator('body').inner_text();assert not page.evaluate('state.vaultKey')
             assert not errors,errors
             browser.close()

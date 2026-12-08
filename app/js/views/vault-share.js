@@ -50,7 +50,8 @@ function openVaultShare(itemId) {
   (async () => {
     const item = await get('items', itemId);
     if (!item || item.secretsRestricted || !itemActionSessionValid(key)) return;
-    const data = await vaultData(item, false);
+    let data = await vaultData(item, false);
+    if (data.locked && (!await vaultE2EUnlock(data.e2e) || (data = await vaultData(item, false)).locked)) return;
     const fields = [['username', 'Identifiant', data.username], ['password', 'Mot de passe', data.password], ['url', 'URL', data.url], ['notes', 'Notes', data.notes]].filter(field => field[2]);
     if (!fields.length) { appNotify('Cet accès ne contient aucun champ à partager.', {kind: 'error'}); return; }
     modal('Partager avec un lien à usage unique', `

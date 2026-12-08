@@ -412,3 +412,47 @@ async function encSecret(text) {
 async function decSecret(blob) {
   return decryptBlobWithKey(blob,state.vaultKey);
 }
+// End-to-end layer of the vault: a passphrase only its owner knows seals the secrets inside the record. The server,
+// which can open the workspace key, only ever sees this inner ciphertext. Forgetting the phrase loses those secrets.
+const vaultE2E={keys:new Map(),phrase:null,session:null};
+const e2eBase64=bytes=>btoa(String.fromCharCode(...bytes)),e2eBytes=text=>Uint8Array.from(atob(text),c=>c.charCodeAt(0));
+function vaultE2EState(){
+  if(vaultE2E.session!==state.vaultKey){vaultE2E.keys.clear();vaultE2E.phrase=null;vaultE2E.session=state.vaultKey;}
+  return vaultE2E;
+}
+async function vaultE2EKey(salt){
+  const store=vaultE2EState();
+  if(!store.keys.has(salt)){
+    if(!store.phrase)return null;
+    const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(store.phrase),'PBKDF2',false,['deriveKey']);
+    store.keys.set(salt,await crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt:e2eBytes(salt),iterations:600000},base,{name:'AES-GCM',length:256},false,['encrypt','decrypt']));
+  }
+  return store.keys.get(salt);
+}
+async function vaultE2ESeal(secrets){
+  const store=vaultE2EState(),salt=store.keys.keys().next().value||e2eBase64(crypto.getRandomValues(new Uint8Array(16)));
+  const key=await vaultE2EKey(salt);if(!key)throw new Error('Phrase du coffre requise.');
+  const iv=crypto.getRandomValues(new Uint8Array(12));
+  return {v:1,salt,iv:e2eBase64(iv),data:e2eBase64(new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv,tagLength:128},key,new TextEncoder().encode(JSON.stringify(secrets)))))};
+}
+async function vaultE2EOpen(box){
+  if(box?.v!==1||typeof box.salt!=='string'||typeof box.iv!=='string'||typeof box.data!=='string')return null;
+  const key=await vaultE2EKey(box.salt);if(!key)return null;
+  try{return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:e2eBytes(box.iv),tagLength:128},key,e2eBytes(box.data))));}
+  catch{vaultE2E.keys.delete(box.salt);return null;}
+}
+// Asks the phrase that opens this box, or (without a box) the phrase that will seal a first record, typed twice.
+async function vaultE2EUnlock(box=null){
+  const store=vaultE2EState();
+  if(!box&&store.phrase)return true;
+  const phrase=await appPrompt(box?'Tape la phrase du coffre pour ouvrir les secrets protégés de bout en bout.':'Choisis la phrase du coffre (12 caractères minimum). Elle n’est jamais envoyée : si tu l’oublies, les secrets protégés sont perdus.','',{title:'Phrase du coffre',inputType:'password',confirmLabel:box?'Ouvrir':'Continuer'});
+  if(phrase===null)return false;
+  if(!box){
+    if(phrase.length<12){appNotify('La phrase du coffre doit contenir au moins 12 caractères.',{kind:'error'});return false;}
+    if(await appPrompt('Retape la phrase du coffre.','',{title:'Phrase du coffre',inputType:'password',confirmLabel:'Valider'})!==phrase){appNotify('Les deux phrases ne correspondent pas.',{kind:'error'});return false;}
+    vaultE2EState().phrase=phrase;return true;
+  }
+  const previous=store.phrase;store.phrase=phrase;
+  if(await vaultE2EOpen(box))return true;
+  store.phrase=previous;appNotify('Phrase du coffre incorrecte.',{kind:'error'});return false;
+}

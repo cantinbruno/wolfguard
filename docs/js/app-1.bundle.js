@@ -1001,6 +1001,50 @@ async function encSecret(text) {
 async function decSecret(blob) {
   return decryptBlobWithKey(blob,state.vaultKey);
 }
+// End-to-end layer of the vault: a passphrase only its owner knows seals the secrets inside the record. The server,
+// which can open the workspace key, only ever sees this inner ciphertext. Forgetting the phrase loses those secrets.
+const vaultE2E={keys:new Map(),phrase:null,session:null};
+const e2eBase64=bytes=>btoa(String.fromCharCode(...bytes)),e2eBytes=text=>Uint8Array.from(atob(text),c=>c.charCodeAt(0));
+function vaultE2EState(){
+  if(vaultE2E.session!==state.vaultKey){vaultE2E.keys.clear();vaultE2E.phrase=null;vaultE2E.session=state.vaultKey;}
+  return vaultE2E;
+}
+async function vaultE2EKey(salt){
+  const store=vaultE2EState();
+  if(!store.keys.has(salt)){
+    if(!store.phrase)return null;
+    const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(store.phrase),'PBKDF2',false,['deriveKey']);
+    store.keys.set(salt,await crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt:e2eBytes(salt),iterations:600000},base,{name:'AES-GCM',length:256},false,['encrypt','decrypt']));
+  }
+  return store.keys.get(salt);
+}
+async function vaultE2ESeal(secrets){
+  const store=vaultE2EState(),salt=store.keys.keys().next().value||e2eBase64(crypto.getRandomValues(new Uint8Array(16)));
+  const key=await vaultE2EKey(salt);if(!key)throw new Error('Phrase du coffre requise.');
+  const iv=crypto.getRandomValues(new Uint8Array(12));
+  return {v:1,salt,iv:e2eBase64(iv),data:e2eBase64(new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv,tagLength:128},key,new TextEncoder().encode(JSON.stringify(secrets)))))};
+}
+async function vaultE2EOpen(box){
+  if(box?.v!==1||typeof box.salt!=='string'||typeof box.iv!=='string'||typeof box.data!=='string')return null;
+  const key=await vaultE2EKey(box.salt);if(!key)return null;
+  try{return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:e2eBytes(box.iv),tagLength:128},key,e2eBytes(box.data))));}
+  catch{vaultE2E.keys.delete(box.salt);return null;}
+}
+// Asks the phrase that opens this box, or (without a box) the phrase that will seal a first record, typed twice.
+async function vaultE2EUnlock(box=null){
+  const store=vaultE2EState();
+  if(!box&&store.phrase)return true;
+  const phrase=await appPrompt(box?'Tape la phrase du coffre pour ouvrir les secrets protégés de bout en bout.':'Choisis la phrase du coffre (12 caractères minimum). Elle n’est jamais envoyée : si tu l’oublies, les secrets protégés sont perdus.','',{title:'Phrase du coffre',inputType:'password',confirmLabel:box?'Ouvrir':'Continuer'});
+  if(phrase===null)return false;
+  if(!box){
+    if(phrase.length<12){appNotify('La phrase du coffre doit contenir au moins 12 caractères.',{kind:'error'});return false;}
+    if(await appPrompt('Retape la phrase du coffre.','',{title:'Phrase du coffre',inputType:'password',confirmLabel:'Valider'})!==phrase){appNotify('Les deux phrases ne correspondent pas.',{kind:'error'});return false;}
+    vaultE2EState().phrase=phrase;return true;
+  }
+  const previous=store.phrase;store.phrase=phrase;
+  if(await vaultE2EOpen(box))return true;
+  store.phrase=previous;appNotify('Phrase du coffre incorrecte.',{kind:'error'});return false;
+}
 
 ;
 /* js/network/ip-tools.js */
@@ -5292,7 +5336,8 @@ async function copyItemById(id) {
   let text;
   if (item.type === 'vault') {
     if (!key) return false;
-    const data = await vaultData(item, false);
+    let data = await vaultData(item, false);
+    if (data.locked && await vaultE2EUnlock(data.e2e)) data = await vaultData(item, false);
     text = data.password;
   } else if (sectionForItem(item) === 'library') text = libraryText(item);
   else if (item.type === 'protocol' && item.documentType !== 'procedure') text = protocolEndpoint(protocolData(item)).value;
@@ -8618,7 +8663,8 @@ function openVaultShare(itemId) {
   (async () => {
     const item = await get('items', itemId);
     if (!item || item.secretsRestricted || !itemActionSessionValid(key)) return;
-    const data = await vaultData(item, false);
+    let data = await vaultData(item, false);
+    if (data.locked && (!await vaultE2EUnlock(data.e2e) || (data = await vaultData(item, false)).locked)) return;
     const fields = [['username', 'Identifiant', data.username], ['password', 'Mot de passe', data.password], ['url', 'URL', data.url], ['notes', 'Notes', data.notes]].filter(field => field[2]);
     if (!fields.length) { appNotify('Cet accès ne contient aucun champ à partager.', {kind: 'error'}); return; }
     modal('Partager avec un lien à usage unique', `
@@ -8774,14 +8820,18 @@ async function vaultData(item, autoMigrate = true) {
   if (item.vaultBlobEnc) {
     try {
       const parsed = JSON.parse(await decSecret(item.vaultBlobEnc));
+      // Secrets sealed end to end stay empty until the owner types the vault phrase.
+      const secret = parsed.e2e ? await vaultE2EOpen(parsed.e2e) : parsed;
       return {
         username: parsed.username || '',
-        password: parsed.password || '',
+        password: secret?.password || '',
         url: parsed.url || '',
         host: parsed.host || '',
-        notes: parsed.notes || '',
-        totp: parsed.totp || '',
-        custom: Array.isArray(parsed.custom) ? parsed.custom : []
+        notes: secret?.notes || '',
+        totp: secret?.totp || '',
+        custom: Array.isArray(secret?.custom) ? secret.custom : [],
+        e2e: parsed.e2e || null,
+        locked: !!parsed.e2e && !secret
       };
     } catch (e) {
       console.warn('Lecture coffre chiffré impossible', e);
@@ -8885,6 +8935,11 @@ async function renderVaultDetail(item, isCurrent=()=>true) {
   const key = state.vaultKey;
   const d = await vaultData(item, true);
   if (!isCurrent()) return false;
+  if (d.locked) {
+    $('#detailHost').innerHTML = '<div class="vault-view"><div class="detail-head"><div class="detail-title"><h2>' + esc(item.title || 'Sans titre') + '</h2><div class="muted">' + esc(d.username || 'Aucun identifiant') + '</div></div><div class="detail-actions">' + itemActionsHTML(item) + '</div></div><div class="vault-view-body"><div class="info-box vault-e2e-panel"><div class="label">Protégé de bout en bout</div><div class="value secret-line"><span>Le mot de passe, le code TOTP, les notes et les champs personnalisés ne s’ouvrent qu’avec la phrase du coffre.</span><button type="button" id="unlockE2E" class="primary">Déverrouiller</button></div></div></div></div>';
+    $('#unlockE2E').onclick = async () => { if (itemActionSessionValid(key) && await vaultE2EUnlock(d.e2e) && isCurrent()) await renderWorkspace(); };
+    return;
+  }
   const password = String(d.password || '');
   const crumb = await breadcrumbHTML(item);
   if (!isCurrent() || !itemActionSessionValid(key)) return;
@@ -8959,8 +9014,14 @@ async function renderVaultEdit(item, isCurrent=()=>true) {
   const key = state.vaultKey;
   const folders = await foldersForSection('vault');
   if (!isCurrent()) return false;
-  const d = await vaultData(item, true);
+  let d = await vaultData(item, true);
   if (!isCurrent()) return false;
+  // Editing locked secrets would save them empty: open them first.
+  if (d.locked) {
+    if (!await vaultE2EUnlock(d.e2e) || !isCurrent()) { state.mode = 'view'; return renderWorkspace(); }
+    d = await vaultData(item, true);
+    if (!isCurrent() || d.locked) return false;
+  }
   const crumb = await breadcrumbHTML(item);
   if (!isCurrent() || !itemActionSessionValid(key)) return;
   $('#detailHost').innerHTML = `
@@ -8970,6 +9031,7 @@ async function renderVaultEdit(item, isCurrent=()=>true) {
         <div class="field"><label>Nom</label><input id="fTitle" value="${esc(item.title)}"></div>
         <div class="field"><label>Dossier</label><select id="fFolder"><option value="">Racine</option>${folderSelectOptions(folders,item.folderId)}</select></div>
         <div class="field"><label>Identifiant</label><input id="fUser" value="${esc(d.username||'')}"></div>
+        <div class="field wide"><label class="vault-e2e-option"><input id="fE2E" type="checkbox" ${d.e2e?'checked':''}> Protéger de bout en bout avec la phrase du coffre</label><div class="field-hint">Mot de passe, TOTP, notes et champs personnalisés chiffrés avec une phrase que seul toi connais : le serveur ne peut jamais les lire. Phrase oubliée = secrets perdus.</div></div>
         <div class="field"><label>Mot de passe</label><input id="fPass" type="password" autocomplete="new-password" spellcheck="false" value="${esc(d.password||'')}"><div class="password-tools"><button class="secondary" data-wg-click="openPasswordGenerator()">⚙ Générer</button><button class="secondary" data-wg-click="copySecret($('#fPass').value)">Copier</button></div><div class="strength-meter" id="editStrength" data-score="0"><span></span></div><div class="field-hint" id="editStrengthText" aria-live="polite"></div></div>
         <div class="field"><label for="fTotp">Secret TOTP (clé ou lien otpauth://)</label><input id="fTotp" type="password" autocomplete="off" spellcheck="false" value="${esc(d.totp||'')}" placeholder="Facultatif : code à usage unique de ce compte"></div>
         <div class="field third"><label>URL</label><input id="fUrl" value="${esc(d.url||'')}"></div>
@@ -9006,7 +9068,7 @@ async function persistVault(id) {
   const base=structuredClone($('#detailHost')?.workspaceEditBase)||await get('items', id);
   let x = structuredClone(base);
   await baseForm(x);
-  const d = {
+  let d = {
     username: $('#fUser').value,
     password: $('#fPass').value,
     url: $('#fUrl').value,
@@ -9019,6 +9081,11 @@ async function persistVault(id) {
     })).filter(a => a.k || a.v)
   };
   if (d.totp && !WolfGuardVaultTools.parseTotp(d.totp)) throw new Error('Le secret TOTP est invalide : colle la clé Base32 (au moins 16 caractères) ou le lien otpauth://.');
+  if ($('#fE2E')?.checked) {
+    if (!await vaultE2EUnlock()) return;
+    const {password, notes, totp, custom} = d;
+    d = {username: d.username, url: d.url, host: d.host, e2e: await vaultE2ESeal({password, notes, totp, custom})};
+  }
   x.vaultBlobEnc = await encSecret(JSON.stringify(d));
   x.encryptionVersion = 2;
   delete x.username;
