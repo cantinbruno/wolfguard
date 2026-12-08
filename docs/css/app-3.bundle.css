@@ -14004,7 +14004,7 @@ body::after {
 }
 
 /* Tools opened from a poste: one centred card; the dialog header already carries the title. */
-#agentToolHost .wgscan[data-layout]:not([data-history=true]),#agentToolHost .remote-workspace[data-phase=ready]{width:min(680px,100%);min-height:0;height:auto;margin:clamp(8px,6vh,56px) auto;padding:24px;border:1px solid #2a3c51;border-radius:16px;background:#142235}
+#agentToolHost .wgscan[data-layout]:not([data-history=true]),#agentToolHost .remote-workspace[data-phase=ready]{width:min(680px,100%);min-height:0;height:auto;margin:0 auto;background:none}
 #agentToolHost .wgscan[data-layout]:not([data-history=true]) .wgscan-heading,#agentToolHost .remote-workspace[data-phase=ready] .remote-heading{max-width:none;margin:0 0 18px;padding:0}
 #agentToolHost :is(.wgscan[data-layout]:not([data-history=true]),.remote-workspace) :is(.wgscan-heading h1,.remote-heading h1,.remote-heading span){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 #agentToolHost .wgscan[data-layout]:not([data-history=true]) .wgscan-title-group{flex:1 1 280px}
@@ -14021,6 +14021,8 @@ body::after {
 #agentToolHost .remote-workspace[data-phase=ready] .remote-connect{justify-items:center;text-align:center}
 #agentToolHost .remote-workspace[data-phase=ready] .remote-connect>*{grid-column:1}
 #agentToolHost .remote-workspace[data-phase=ready] .remote-connect-actions{justify-content:center}
+/* The window takes the size of its content; sessions and histories keep the full screen. */
+@media(min-width:761px){.agents-tool-panel:has(.wgscan[data-layout]:not([data-history=true]),.remote-workspace[data-phase=ready]){width:728px;height:fit-content}}
 
 /* css/scan-report.css */
 /* Report context and evidence use the same hierarchy on screen and in exports. */
@@ -14686,7 +14688,6 @@ html:has(.agents-tool-panel[open]) {overflow: hidden}
 .agents-group-toolbar .agents-bar-icon svg{width:16px;height:16px}
 .agents-group-toolbar #agentsClearFilters:disabled{display:none}
 .agents-bar-sep{width:1px;height:22px;background:var(--agents-line);flex:none;margin:0 4px}
-.agents-group-toolbar .agents-view-label select{padding:0 10px}
 .agents-group-toolbar #agentsGroupCount{display:none}
 .agents-group-toolbar .agents-table-actions button{padding:0 14px}
 .agents-group-toolbar #agentsManage.agents-primary{background:#6cb2f0;border-color:#6cb2f0;color:#06223a;font-weight:600}
@@ -15043,62 +15044,44 @@ html:has(.agents-tool-panel[open]) {overflow: hidden}
 .agent-enrollment-modal #closeAgentsBtn{position:absolute;right:20px;top:20px}
 .agent-enrollment-modal .agents-dialog-content{padding:0;margin-top:8px;overflow:auto;min-height:0;scrollbar-width:thin;grid-area:auto}
 #settings-agents.agent-enrollment{padding:0;min-width:0}
-.agent-enrollment .enrollment-intro{margin:0 0 22px;color:var(--ui-muted);font-size:.875rem;line-height:1.7;max-width:60ch}
-.enrollment-platforms{border:0;padding:0;margin:0 0 20px;min-width:0}
-.enrollment-platforms legend{font-size:.875rem;font-weight:600;margin-bottom:10px;padding:0}
-.enrollment-platforms>div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
-.enrollment-platforms button{display:flex;align-items:center;gap:9px;padding:12px 10px;min-width:0;border:1px solid var(--ui-border);border-radius:8px;background:transparent;color:var(--ui-text);cursor:pointer;text-align:left;min-height:68px;font-family:inherit}
-.enrollment-platforms button>svg{width:22px;height:22px;flex:none;color:var(--ui-muted)}
-.enrollment-platforms button>span[aria-hidden=true]:first-child{font-size:1.625rem;color:var(--ui-muted)}
-.enrollment-platforms button>span:not([aria-hidden]){min-width:0;flex:1}
-.enrollment-platforms strong{display:block;font-size:.875rem;font-weight:600;line-height:1.5}
-.enrollment-platforms small{display:block;font-size:.75rem;color:var(--ui-muted);line-height:1.5;overflow-wrap:anywhere}
-.enrollment-platform-check{flex:none;align-self:flex-start;font-size:.75rem;color:var(--agent-accent)}
-.enrollment-platforms button[aria-pressed=true]{border-color:var(--agent-accent);background:color-mix(in srgb,var(--agent-accent) 9%,var(--ui-sidebar))}
-.enrollment-platforms button:hover{border-color:var(--agent-accent)}
-.enrollment-platforms button:focus-visible{outline:2px solid var(--agent-accent);outline-offset:3px}
-.enrollment-install{padding:20px;border:1px solid var(--ui-border);border-radius:10px;background:var(--ui-page)}
-.enrollment-install-heading{display:flex;align-items:center;gap:12px}
-.enrollment-install-heading>span{display:grid;place-items:center;width:38px;height:38px;flex:none;border-radius:9px;background:var(--ui-surface);color:var(--agent-accent)}
-.enrollment-install-heading svg{width:19px;height:19px}
-.enrollment-install h3{margin:0;font-size:1rem;font-weight:600;line-height:1.5}
-.enrollment-install-heading p{margin:2px 0 0;font-size:.75rem;color:var(--ui-muted)}
-#wgAgentInstructions{font-size:.8125rem;line-height:1.7;color:var(--ui-muted);margin:14px 0 16px}
-.enrollment-install-actions{display:flex;flex-wrap:wrap;align-items:center;gap:9px}
+.enrollment-platforms{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin:14px 0;padding:4px;border:1px solid var(--ui-border);border-radius:12px;background:var(--ui-page)}
+.enrollment-platforms button{display:flex;align-items:center;justify-content:center;gap:8px;min-width:0;min-height:40px;border:0;border-radius:9px;background:transparent;color:var(--ui-muted);cursor:pointer;font:inherit;font-size:.875rem}
+.enrollment-platforms button>svg{width:17px;height:17px;flex:none}
+.enrollment-platforms button>span[aria-hidden=true]{font-size:1.125rem;line-height:1}
+.enrollment-platforms button[aria-pressed=true]{background:var(--agent-accent);color:#0b1828}
+.enrollment-platforms button:hover:not([aria-pressed=true]){color:var(--ui-text)}
+.enrollment-platforms button:focus-visible{outline:2px solid var(--agent-accent);outline-offset:2px}
+.enrollment-choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.enrollment-card{display:flex;flex-direction:column;gap:10px;min-width:0;padding:16px;border:1px solid var(--ui-border);border-radius:12px;background:var(--ui-page)}
+.enrollment-card h3{margin:0;font-size:.9375rem;font-weight:600}
+.enrollment-card p{margin:0;font-size:.8125rem;line-height:1.6;color:var(--ui-muted)}
+.enrollment-card code,.enrollment-share input{min-width:0;border:1px solid var(--ui-border);border-radius:8px;padding:9px 11px;font:12px/1.6 Consolas,monospace;background:var(--ui-sidebar);color:var(--ui-text);overflow-wrap:anywhere}
+.enrollment-card>button:last-child{margin-top:auto}
+.enrollment-share{display:flex;gap:7px}.enrollment-share[hidden]{display:none}
+.enrollment-share input{flex:1;width:100%}
+.enrollment-ticket-note{font-size:.75rem;color:var(--ui-muted);margin:10px 0 0;text-align:center}
+.enrollment-progress{display:flex;align-items:center;gap:14px;margin:14px 0 0;padding:13px 16px;border:1px solid var(--ui-border);border-radius:12px;background:var(--ui-surface);min-width:0}
+.enrollment-progress[hidden]{display:none}
+.enrollment-progress-dot{width:11px;height:11px;flex:none;border-radius:50%;background:#f3c85a;box-shadow:0 0 0 6px #f3c85a29}
+.enrollment-progress>div{flex:1;min-width:0}
+.enrollment-progress strong{display:block;font-size:.875rem;font-weight:600;overflow-wrap:anywhere}
+.enrollment-progress p{font-size:.75rem;line-height:1.6;color:var(--ui-muted);margin:2px 0 0}
+.enrollment-progress small{padding:4px 11px;border-radius:99px;background:#3a3014;color:#f3c85a;font-size:.75rem;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.enrollment-progress small:empty{display:none}
+.enrollment-progress[data-state=success] strong{color:#9de3c4}
+.enrollment-progress[data-state=success] .enrollment-progress-dot{background:#6fe0a4;box-shadow:0 0 0 6px #6fe0a429}
+.enrollment-progress[data-state=expired] strong{color:#efcd9a}
 #settings-agents.agent-enrollment .settings-btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;font-size:.75rem;min-height:38px;padding:9px 12px;white-space:normal;text-decoration:none}
 #settings-agents.agent-enrollment .settings-btn svg{width:15px;height:15px;flex:none}
-.enrollment-ticket-note{font-size:.75rem;line-height:1.6;color:var(--ui-muted);margin:12px 0 0}
-.enrollment-share{border-top:1px solid var(--ui-border);margin-top:18px;padding-top:16px}
-.enrollment-share label{display:block;font-size:.8125rem;line-height:1.6;margin-bottom:8px}
-.enrollment-share>div{display:flex;gap:7px}
-.enrollment-share input{min-width:0;width:100%;flex:1;border:1px solid var(--ui-border);border-radius:7px;padding:9px;font:12px/1.6 Consolas,monospace;background:var(--ui-sidebar);color:var(--ui-text)}
-.enrollment-share p{font-size:.75rem;color:var(--ui-muted);margin:8px 0 0}
-.enrollment-progress{display:flex;align-items:center;gap:12px;margin:16px 0 0;padding:14px 0;min-width:0}
-.enrollment-progress-icon{display:inline-flex;color:var(--ui-muted)}
-.enrollment-progress-icon svg{width:21px;height:21px}
-.enrollment-progress>div{flex:1;min-width:0}
-.enrollment-progress strong{display:block;font-size:.8125rem;font-weight:600;line-height:1.5;overflow-wrap:anywhere}
-.enrollment-progress p,.enrollment-progress small{display:block;font-size:.75rem;line-height:1.6;color:var(--ui-muted);margin:3px 0 0}
-.enrollment-progress small:empty{display:none}
-.enrollment-progress[data-state=success]{color:#9de3c4}
-.enrollment-progress[data-state=success] .enrollment-progress-icon{color:inherit}
-.enrollment-progress[data-state=expired] strong{color:#efcd9a}
 .agent-enrollment>p:empty{display:none}
 .enrollment-feedback{font-size:.75rem;line-height:1.6;color:var(--agent-accent);margin:12px 0}
 @media(max-width:580px){
   .agents-modal.agent-enrollment-modal{width:calc(100vw - 20px);max-height:calc(100dvh - 20px);padding:18px}
   .agent-enrollment-modal #closeAgentsBtn{right:14px;top:14px}
   .agents-modal.agent-enrollment-modal>h2{font-size:1.1875rem}
-  .enrollment-platforms button{flex-direction:column;align-items:flex-start;gap:5px;position:relative;padding:10px 8px}
-  .enrollment-platforms strong{font-size:.8125rem}
-  .enrollment-platforms small{font-size:.75rem}
-  .enrollment-platform-check{position:absolute;right:7px;top:8px}
-  .enrollment-platforms button>span[aria-hidden=true]:first-child{height:22px;line-height:22px}
-  .enrollment-install{padding:15px}
-  .enrollment-install-actions{display:grid}
+  .enrollment-choices{grid-template-columns:minmax(0,1fr)}
   .enrollment-share input{font-size:1rem}
   .enrollment-progress{flex-wrap:wrap}
-  .enrollment-progress #wgAgentViewPosts{margin-left:33px}
 }
 
 /* css/agent-removal.css */

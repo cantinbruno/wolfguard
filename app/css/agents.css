@@ -537,7 +537,6 @@ html:has(.agents-tool-panel[open]) {overflow: hidden}
 .agents-group-toolbar .agents-bar-icon svg{width:16px;height:16px}
 .agents-group-toolbar #agentsClearFilters:disabled{display:none}
 .agents-bar-sep{width:1px;height:22px;background:var(--agents-line);flex:none;margin:0 4px}
-.agents-group-toolbar .agents-view-label select{padding:0 10px}
 .agents-group-toolbar #agentsGroupCount{display:none}
 .agents-group-toolbar .agents-table-actions button{padding:0 14px}
 .agents-group-toolbar #agentsManage.agents-primary{background:#6cb2f0;border-color:#6cb2f0;color:#06223a;font-weight:600}

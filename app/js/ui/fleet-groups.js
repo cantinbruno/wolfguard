@@ -11,7 +11,7 @@ window.WolfGuardFleetGroups=(()=>{
     }
     const assignments=Object.fromEntries(Object.entries(value?.assignments&&typeof value.assignments==='object'?value.assignments:{}).filter(([id,group])=>validId(id)&&used.has(group)).slice(0,2000));
     const collapsed=[...new Set(Array.isArray(value?.collapsed)?value.collapsed:[])].filter(id=>used.has(id)||id==='ungrouped');
-    return {version:1,groups,assignments,collapsed,view:value?.view==='flat'?'flat':'groups'};
+    return {version:1,groups,assignments,collapsed};
   }
   function readPreference(){
     let fallback=null;
@@ -26,7 +26,7 @@ window.WolfGuardFleetGroups=(()=>{
       if(!manage||!initialized)throw new Error('La gestion des sections est réservée aux administrateurs.');
       busy=true;epoch++;try{accept(await request('/'+action,{...payload,revision}));}finally{busy=false;}
     }
-    async function preference(fn){const next=structuredClone(data);fn(next);await write(next);data={...data,collapsed:next.collapsed,view:next.view};}
+    async function preference(fn){const next=structuredClone(data);fn(next);await write(next);data={...data,collapsed:next.collapsed};}
     const api={
       async load(){
         if(loading)return loading;
@@ -38,8 +38,7 @@ window.WolfGuardFleetGroups=(()=>{
       list:()=>structuredClone(data.groups),
       name:id=>data.groups.find(row=>row.id===id)?.name||'Sans section',
       groupOf:id=>data.assignments[id]||'ungrouped',
-      closed:id=>data.collapsed.includes(id),view:()=>data.view,
-      setView:view=>preference(next=>{next.view=view==='flat'?'flat':'groups';}),
+      closed:id=>data.collapsed.includes(id),
       buckets:rows=>[...data.groups,{id:'ungrouped',name:'Sans section'}].map(group=>({...group,rows:rows.filter(row=>(data.assignments[row.id]||'ungrouped')===group.id)})),
       add:(name,ids=[])=>remote('create',{name,ids}),
       duplicate:(id,name)=>remote('duplicate',{id,name}),

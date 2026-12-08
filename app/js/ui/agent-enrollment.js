@@ -12,18 +12,18 @@ const workspaceAgentEnrollment=(()=>{
     let platform=/Mac/i.test(navigator.userAgentData?.platform||navigator.platform)?'darwin':/Linux/i.test(navigator.userAgentData?.platform||navigator.platform)?'linux':'win32';
     let ready=false,busy=false,stale=false,count=0,knownIds=new Set(),ticket=null,added=null,refreshing=null;
     root.classList.add('agent-enrollment');
-    root.innerHTML=`<p class="enrollment-intro">Installe WolfGuard sur le poste à ajouter. Il apparaîtra automatiquement dans ton parc.</p>
-      <fieldset class="enrollment-platforms"><legend>Système du poste</legend><div role="group" aria-label="Système du poste">${Object.entries(workspaceAgents.downloads).map(([id,item])=>'<button type="button" data-agent-platform="'+id+'" aria-pressed="false">'+workspaceAgents.platformIcon(id)+'<span><strong>'+item.name+'</strong><small>'+esc(item.help)+'</small></span><span class="enrollment-platform-check" aria-hidden="true"></span></button>').join('')}</div></fieldset>
-      <section id="wgAgentConnect" class="enrollment-install" aria-label="Installation du poste">
-        <div class="enrollment-install-heading"><span aria-hidden="true">${settingsIcon('download')}</span><div><h3>Installer et associer</h3><p>Aucun code à saisir.</p></div></div>
-        <p id="wgAgentInstructions"></p><div class="enrollment-install-actions"><button type="button" class="settings-btn primary" id="wgAgentPair" disabled>${settingsIcon('download')}<span>Télécharger l’installateur</span></button><button type="button" class="settings-btn" id="wgAgentShare" disabled>${settingsIcon('link')}Créer un lien pour un autre poste</button></div>
-        <p class="enrollment-ticket-note">Installateur personnel · Valable 1 heure · Un seul poste</p>
-        <section id="wgAgentShareLink" class="enrollment-share" hidden><label for="wgAgentShareURL">Ouvre ce lien sur le poste à ajouter</label><div><input id="wgAgentShareURL" type="url" readonly spellcheck="false"><button type="button" class="settings-btn" id="wgAgentShareCopy">Copier</button></div><p id="wgAgentShareExpiry"></p></section>
-      </section>
+    root.innerHTML=`<div class="enrollment-platforms" role="group" aria-label="Système du poste">${Object.entries(workspaceAgents.downloads).map(([id,item])=>'<button type="button" data-agent-platform="'+id+'" aria-pressed="false" title="'+esc(item.help)+'">'+workspaceAgents.platformIcon(id)+'<strong>'+item.name+'</strong></button>').join('')}</div>
+      <div id="wgAgentConnect" class="enrollment-choices">
+        <section class="enrollment-card" aria-label="Installation sur ce poste"><h3>Sur ce poste</h3><p id="wgAgentInstructions"></p><code id="wgAgentCommand"></code><button type="button" class="settings-btn primary" id="wgAgentPair" disabled>${settingsIcon('download')}<span>Télécharger l’installateur</span></button></section>
+        <section class="enrollment-card" aria-label="Installation sur un autre poste"><h3>Sur un autre poste</h3><p>Envoie ce lien, il s’ouvre sans compte.</p>
+          <div id="wgAgentShareLink" class="enrollment-share" hidden><input id="wgAgentShareURL" type="url" readonly spellcheck="false" aria-label="Lien à ouvrir sur le poste à ajouter"><button type="button" class="settings-btn" id="wgAgentShareCopy">Copier</button></div>
+          <button type="button" class="settings-btn" id="wgAgentShare" disabled>${settingsIcon('link')}Créer un lien</button></section>
+      </div>
+      <p class="enrollment-ticket-note">Aucun code à saisir · Valable 1 heure · Un seul poste</p>
       <p id="wgAgentSetupError" class="settings-agent-error" role="alert"></p><p id="wgAgentSetupStatus" class="enrollment-feedback" role="status" aria-live="polite"></p>
       <p id="wgAgentCapacity" class="settings-agent-notice" hidden>La limite de 200 postes est atteinte.</p>
       <p id="wgAgentConnectionNotice" class="settings-agent-notice" role="status" hidden></p>
-      <section id="wgAgentEnrollmentProgress" class="enrollment-progress" data-state="idle" role="status" hidden><span class="enrollment-progress-icon" aria-hidden="true">${settingsIcon('monitor')}</span><div><strong id="wgAgentEnrollmentTitle"></strong><p id="wgAgentEnrollmentHelp"></p><small id="wgAgentPairExpiry"></small></div><button type="button" class="settings-btn" id="wgAgentRefresh" aria-label="Vérifier l’arrivée du poste" title="Vérifier l’arrivée du poste">${settingsIcon('refresh-cw')}</button><button type="button" class="settings-btn primary" id="wgAgentViewPosts" hidden>Voir le poste</button></section>`;
+      <section id="wgAgentEnrollmentProgress" class="enrollment-progress" data-state="idle" role="status" hidden><span class="enrollment-progress-dot" aria-hidden="true"></span><div><strong id="wgAgentEnrollmentTitle"></strong><p id="wgAgentEnrollmentHelp"></p></div><small id="wgAgentPairExpiry"></small><button type="button" class="settings-btn" id="wgAgentRefresh" aria-label="Vérifier l’arrivée du poste" title="Vérifier l’arrivée du poste">${settingsIcon('refresh-cw')}</button><button type="button" class="settings-btn primary" id="wgAgentViewPosts" hidden>Voir le poste</button></section>`;
     const status=message=>{if(live())find('#wgAgentSetupStatus').textContent=message;};
     const error=message=>{if(live())find('#wgAgentSetupError').textContent=message;};
     function controls(){
@@ -36,16 +36,17 @@ const workspaceAgentEnrollment=(()=>{
     function selectPlatform(value){
       platform=value;clearTicket();added=null;status('');error('');
       const item=workspaceAgents.downloads[platform];
-      for(const button of root.querySelectorAll('[data-agent-platform]')){const selected=button.dataset.agentPlatform===platform;button.setAttribute('aria-pressed',String(selected));button.querySelector('.enrollment-platform-check').textContent=selected?'✓':'';}
-      find('#wgAgentInstructions').textContent=platform==='win32'?'Ouvre Installer-WolfGuard.cmd sur le poste. L’installation et l’association se font automatiquement.':platform==='linux'?'Sur le poste, exécute sh Installer-WolfGuard.sh. L’agent s’installe et rejoint automatiquement ton espace.':'Sur le Mac, exécute sh Installer-WolfGuard.sh. L’agent s’installe et rejoint automatiquement ton espace.';
+      for(const button of root.querySelectorAll('[data-agent-platform]')){const selected=button.dataset.agentPlatform===platform;button.setAttribute('aria-pressed',String(selected));}
+      find('#wgAgentInstructions').textContent=platform==='win32'?'Télécharge, puis ouvre le fichier :':'Télécharge, puis lance dans le terminal :';
+      find('#wgAgentCommand').textContent=platform==='win32'?'Installer-WolfGuard.cmd':'sh Installer-WolfGuard.sh';
       find('#wgAgentPair span').textContent='Télécharger pour '+item.name;
       find('#wgAgentViewPosts').hidden=true;find('#wgAgentEnrollmentProgress').hidden=true;find('#wgAgentEnrollmentProgress').dataset.state='idle';find('#wgAgentEnrollmentTitle').textContent='';find('#wgAgentEnrollmentHelp').textContent='';
     }
     function updateExpiry(){
       if(!ticket||added)return;
       const remaining=Math.max(0,Math.ceil((ticket.expiresAt-Date.now())/1000));
-      const label='Expire dans '+Math.floor(remaining/60)+' min '+String(remaining%60).padStart(2,'0')+' s';
-      find('#wgAgentPairExpiry').textContent=label;find('#wgAgentShareExpiry').textContent=label;
+      const label=Math.floor(remaining/60)+' min '+String(remaining%60).padStart(2,'0')+' s';
+      find('#wgAgentPairExpiry').textContent=label;
       if(!remaining){clearTicket();find('#wgAgentEnrollmentProgress').dataset.state='expired';find('#wgAgentEnrollmentTitle').textContent='Lien d’association expiré';find('#wgAgentEnrollmentHelp').textContent='Crée un nouvel installateur ou un nouveau lien pour continuer.';status('Le lien a expiré. Tu peux en créer un nouveau.');}
     }
     async function refresh(){
