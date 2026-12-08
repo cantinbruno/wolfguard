@@ -1343,12 +1343,12 @@ const agentsWorkspace = (() => {
     find('#agentToolPanel').addEventListener('cancel', event => { event.preventDefault(); closeTool(); }, {signal});
     find('#agentToolPanel').addEventListener('keydown', event => event.stopPropagation(), {signal});
     groups.load().then(()=>{if(live()){groupsReady=true;draw();}}).catch(error=>{if(live())find('#agentsStatus').textContent='Sections indisponibles : '+error.message;});
-    current = {root, key, renderTool, closeMenu, dismissTool, dismissDetails,openHistory,beforeLeave:protectionControls.beforeLeave};
+    current = {root, key, renderTool, closeMenu, dismissTool, dismissDetails,openHistory,openDetails,beforeLeave:protectionControls.beforeLeave};
     // The fleet shell is usable immediately. Its server refresh must not hold
     // the shared navigation queue or prevent leaving the Security section.
     if(state.section==='security'){refresh().catch(console.error);return;}
     await refresh();
     await renderTool();
   }
-  return {render, reset,openHistory:id=>current?.openHistory(id),beforeLeave:()=>current?.beforeLeave()??true};
+  return {render, reset,openHistory:id=>current?.openHistory(id),openRecord:id=>current?.openDetails(id),beforeLeave:()=>current?.beforeLeave()??true};
 })();

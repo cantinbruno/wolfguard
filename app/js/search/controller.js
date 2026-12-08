@@ -10,7 +10,16 @@ window.workspaceSearch = new WorkspaceSearch({
   escape: esc,
   protocolMetadata: item => item.documentType === 'procedure' ? null : protocolData(item),
   isUnlocked: () => !$('#app').classList.contains('hidden'),
-  openItem: id => String(id).startsWith('command:') ? runAppCommand(String(id).slice(8)) : String(id).startsWith('settings:') ? openSettings(String(id).slice(9)) : openById(id),
+  // Cached five minutes: the index is rebuilt after each edit and must not cost a request each time.
+  readEndpoints: async () => {
+    if (!workspaceAgents.available() || !workspaceModules.allows('security')) return [];
+    const cache = window.searchEndpointCache;
+    if (cache && Date.now() - cache.at < 300000) return cache.agents;
+    const {agents} = await workspaceAgents.snapshot();
+    window.searchEndpointCache = {at: Date.now(), agents};
+    return agents;
+  },
+  openItem: id => String(id).startsWith('poste:') ? openSection('security').then(open => open && agentsWorkspace.openRecord(String(id).slice(6))) : String(id).startsWith('command:') ? runAppCommand(String(id).slice(8)) : String(id).startsWith('settings:') ? openSettings(String(id).slice(9)) : openById(id),
   icon: name => name === 'open' ? PROTOCOL_ICONS.open : name === 'settings' ? settingsIcon('sliders-horizontal') : workspaceSectionIcon(name),
   // Commands of the application, searched like any other result (Ctrl+K, then type a few letters).
   commandEntries: () => {

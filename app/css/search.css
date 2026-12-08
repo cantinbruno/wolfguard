@@ -356,3 +356,5 @@
 }
 
 .search-group { padding: 10px 14px 4px; font-size: .75rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ui-muted, #8793a8); }
+
+::highlight(search-hit){background:#f5c46b;color:#111}

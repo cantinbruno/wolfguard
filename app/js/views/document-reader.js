@@ -242,7 +242,9 @@ function bindDocumentReader(root, item, key) {
       wrapper = document.createElement('figure');
     wrapper.className = 'reader-code';
     const bar = document.createElement('figcaption');
-    bar.innerHTML = '<span>Bloc de code</span><button type="button" aria-label="Copier ce bloc de code">' + ITEM_ACTION_ICONS.copy + 'Copier</button>';
+    const shell = shellHighlight.highlight(text);
+    if (shell.lang) (pre.querySelector('code') || pre).innerHTML = shell.html;
+    bar.innerHTML = '<span>' + (shellHighlight.LABELS[shell.lang] || 'Bloc de code') + '</span><button type="button" aria-label="Copier ce bloc de code">' + ITEM_ACTION_ICONS.copy + 'Copier</button>';
     pre.before(wrapper);
     wrapper.append(bar, pre);
     bar.querySelector('button').onclick = async event => {

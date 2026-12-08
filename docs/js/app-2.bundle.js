@@ -299,7 +299,18 @@ window.WorkspaceSearch = class WorkspaceSearch {
     routage: 'routing',
     commutateur: 'switch',
     commutateurs: 'switch',
-    reseaux: 'reseau'
+    reseaux: 'reseau',
+    mdp: 'passe',
+    pwd: 'passe',
+    password: 'passe',
+    motdepasse: 'passe',
+    bdd: 'base',
+    gpo: 'strategie',
+    certificat: 'certificate',
+    certificats: 'certificate',
+    cert: 'certificate',
+    maj: 'update',
+    updates: 'update'
   };
   constructor(options) {
     this.options = options;
@@ -563,6 +574,12 @@ window.WorkspaceSearch = class WorkspaceSearch {
         fingerprint: 'command:' + entry.name, titleFold: WorkspaceSearch.canonical(entry.title), technologyTerms: []
       }));
       settingsDocuments.push(...commandDocuments);
+      // Postes of the fleet: found by name, address, serial number or system.
+      for (const poste of await this.options.readEndpoints?.().catch(() => []) || []) {
+        const body = Object.entries(poste).filter(([key, value]) => typeof value === 'string' && !/id$|token|key/i.test(key)).map(([, value]) => value).join(' ');
+        settingsDocuments.push({id: 'poste:' + poste.id, type: 'poste', facets: [], section: 'security', title: poste.name || poste.hostname || 'Poste', technology: '', body,
+          path: 'Poste', port: '', keywords: body, pathIndexed: 'Poste', favorite: false, updatedAt: '', fingerprint: 'poste:' + poste.id, titleFold: WorkspaceSearch.canonical(poste.name || ''), technologyTerms: []});
+      }
       for (const document of settingsDocuments) documents.set(document.id, document);
       engine.addAll(settingsDocuments);
       if (revision !== this.revision) throw new DOMException('Search cancelled', 'AbortError');
@@ -738,7 +755,7 @@ window.WorkspaceSearch = class WorkspaceSearch {
       this.label = label;
       this.limit = 20;
       this.selected = rows.length ? 0 : -1;
-      this.suggestions = !rows.length && parsed.terms.length && !parsed.filters.phrases.length ? cache.engine.autoSuggest(parsed.terms.join(' '), {
+      this.suggestions = recent ? WorkspaceSearch.recentQueries() : !rows.length && parsed.terms.length && !parsed.filters.phrases.length ? cache.engine.autoSuggest(parsed.terms.join(' '), {
         fuzzy: 0.2,
         maxFuzzy: 1,
         filter: result => this.matches(cache.documents.get(result.id), parsed)
@@ -759,6 +776,7 @@ window.WorkspaceSearch = class WorkspaceSearch {
   // Heading under which a result is listed when all sections are searched together.
   static groupFor(document) {
     if (document.section === 'settings') return document.path === 'Commande' ? 'Commandes' : 'Paramètres';
+    if (document.type === 'poste') return 'Postes';
     const primary = primarySectionFor(document.section);
     return {library: 'Mes fiches', vault: 'Coffre-fort', tools: 'Outils', security: 'Sécurité'}[primary] || 'Autres';
   }
@@ -812,7 +830,7 @@ window.WorkspaceSearch = class WorkspaceSearch {
         lastGroup = group || lastGroup;
         return heading + `<div id="global-search-option-${index}" class="search-result ${index === this.selected ? 'is-active' : ''}" role="option" aria-selected="${index === this.selected}" data-search-index="${index}"><span class="search-type-icon search-type-${document.section}">${this.options.icon(document.section)}</span><div class="search-result-copy"><div class="search-result-title">${this.highlight(document.title, terms)}</div><div class="search-result-meta"><span>${escape(this.options.typeLabel(document.type))}</span>${document.path ? `<span class="search-result-path">${this.highlight(document.path, terms)}</span>` : ''}</div>${snippet ? `<div class="search-snippet ${document.section === 'command' ? 'search-command-snippet' : ''}">${snippet}</div>` : ''}</div><span class="search-open-icon">${this.options.icon('open')}</span></div>`;
       }).join('')}${!count ? '<div class="search-empty">Aucun r\u00e9sultat</div>' : ''}</div>
-      ${this.suggestions?.length ? `<div class="search-suggestions"><span>Suggestions</span>${this.suggestions.map(suggestion => `<button type="button" data-search-suggestion="${escape(suggestion)}">${escape(suggestion)}</button>`).join('')}</div>` : ''}
+      ${this.suggestions?.length ? `<div class="search-suggestions"><span>${this.label ? 'Dernières recherches' : 'Suggestions'}</span>${this.suggestions.map(suggestion => `<button type="button" data-search-suggestion="${escape(suggestion)}">${escape(suggestion)}</button>`).join('')}</div>` : ''}
       ${count > this.limit ? `<button type="button" class="search-more" data-search-more>Afficher plus <span>${Math.min(this.limit,count)} / ${count}</span></button>` : ''}`;
     this.box.querySelector('.search-list').scrollTop = previousScroll;
     this.show();
@@ -882,9 +900,41 @@ window.WorkspaceSearch = class WorkspaceSearch {
   open(index) {
     const row = this.rows[index];
     if (!row || !this.options.isUnlocked()) return;
+    const query = this.input.value.trim(), terms = this.parsed?.terms || [];
+    if (query) try { localStorage.setItem('wg-recent-searches', JSON.stringify([query, ...WorkspaceSearch.recentQueries().filter(q => q !== query)].slice(0, 6))); } catch {}
     this.hide();
     this.input.blur();
-    this.options.openItem(row.id);
+    Promise.resolve(this.options.openItem(row.id)).then(() => setTimeout(() => WorkspaceSearch.markInPage(terms), 450));
+  }
+
+  static recentQueries() {
+    try { const list = JSON.parse(localStorage.getItem('wg-recent-searches')); return Array.isArray(list) ? list.filter(q => typeof q === 'string').slice(0, 6) : []; } catch { return []; }
+  }
+
+  // Highlights the searched words in the opened page and scrolls to the first one, without touching its markup.
+  static markInPage(terms) {
+    if (!window.CSS?.highlights || !terms.length) return;
+    CSS.highlights.delete('search-hit');
+    const root = document.querySelector('#content .reader-rich-content') || document.querySelector('#content');
+    const wanted = terms.filter(term => term.length >= 3), ranges = [];
+    if (!root || !wanted.length) return;
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node && ranges.length < 200; node = walker.nextNode()) {
+      // Fold letter by letter so positions in the folded text map back to the real text.
+      const text = node.data, map = [];
+      let folded = '';
+      for (let i = 0; i < text.length; i++) { const f = WorkspaceSearch.fold(text[i]); folded += f; for (let k = 0; k < f.length; k++) map.push(i); }
+      for (const term of wanted) for (let at = folded.indexOf(term); at >= 0; at = folded.indexOf(term, at + term.length)) {
+        const range = new Range();
+        range.setStart(node, map[at]);
+        range.setEnd(node, map[at + term.length - 1] + 1);
+        ranges.push(range);
+      }
+    }
+    if (!ranges.length) return;
+    CSS.highlights.set('search-hit', new Highlight(...ranges));
+    ranges.sort((a, b) => a.compareBoundaryPoints(Range.START_TO_START, b));
+    ranges[0].startContainer.parentElement?.scrollIntoView({block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'});
   }
 };
 
@@ -902,7 +952,16 @@ window.workspaceSearch = new WorkspaceSearch({
   escape: esc,
   protocolMetadata: item => item.documentType === 'procedure' ? null : protocolData(item),
   isUnlocked: () => !$('#app').classList.contains('hidden'),
-  openItem: id => String(id).startsWith('command:') ? runAppCommand(String(id).slice(8)) : String(id).startsWith('settings:') ? openSettings(String(id).slice(9)) : openById(id),
+  // Cached five minutes: the index is rebuilt after each edit and must not cost a request each time.
+  readEndpoints: async () => {
+    if (!workspaceAgents.available() || !workspaceModules.allows('security')) return [];
+    const cache = window.searchEndpointCache;
+    if (cache && Date.now() - cache.at < 300000) return cache.agents;
+    const {agents} = await workspaceAgents.snapshot();
+    window.searchEndpointCache = {at: Date.now(), agents};
+    return agents;
+  },
+  openItem: id => String(id).startsWith('poste:') ? openSection('security').then(open => open && agentsWorkspace.openRecord(String(id).slice(6))) : String(id).startsWith('command:') ? runAppCommand(String(id).slice(8)) : String(id).startsWith('settings:') ? openSettings(String(id).slice(9)) : openById(id),
   icon: name => name === 'open' ? PROTOCOL_ICONS.open : name === 'settings' ? settingsIcon('sliders-horizontal') : workspaceSectionIcon(name),
   // Commands of the application, searched like any other result (Ctrl+K, then type a few letters).
   commandEntries: () => {
