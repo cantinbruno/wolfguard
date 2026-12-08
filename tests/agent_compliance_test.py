@@ -68,7 +68,7 @@ def run():
         recovery='-'.join(['123456']*8)
         assert owner.request.post(context.backend+'/api/agent/edr/recovery',data={'keys':[{'drive':'C:','id':'{0000000A-1111-2222-3333-444444444444}','key':recovery}]},headers=headers).status==200
         expect(owner.locator('.agent-recovery-panel')).not_to_contain_text(recovery)
-        owner.locator('[data-recovery-toggle]').click();expect(owner.locator('.agent-recovery-panel')).to_contain_text(recovery,timeout=15000)
+        owner.locator('[data-check-id=diskEncryption] [data-recovery-toggle]').click();expect(owner.locator('[data-check-id=diskEncryption]')).to_contain_text(recovery,timeout=15000)
         owner.locator('.agent-recovery-panel').scroll_into_view_if_needed();owner.screenshot(path=str(ROOT/'.cache/agent-recovery.png'),animations='disabled')
         owner.locator('[data-recovery-toggle]').click();expect(owner.locator('.agent-recovery-panel')).not_to_contain_text(recovery)
         # Software inventory: loaded on demand, searchable.
