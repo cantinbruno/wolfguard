@@ -143,3 +143,13 @@ test('the keyed address context is computed once per request and never shared be
   assert.notEqual(a.hash,c.hash);
   assert.deepEqual(await addressContext(new Request('https://api.test/api/me'),env),{ip:null,hash:null});
 });
+
+test('each session can name its own device, markup removed, other sessions unchanged', async () => {
+  const s = await setup(); try {
+    const other = await s.login('2001:db8::2');
+    assert.equal((await s.api('access/name', {name: '  PC <b>bureau</b>  '}, other, '2001:db8::2')).status, 200);
+    assert.equal((await s.api('access/name', {name: '   '}, other, '2001:db8::2')).status, 400);
+    const devices = (await s.list()).connections.map(row => row.device).sort();
+    assert.deepEqual(devices, ['Chrome · Windows', 'PC bureau']);
+  } finally { s.env.DB.db.close(); }
+});

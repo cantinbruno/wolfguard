@@ -204,6 +204,9 @@ rmSync(path.join(output,'browser','private-entry.html'));
 writeFileSync(path.join(output,'404.html'),readFileSync(path.join(output,'browser','not-found.html')));
 rmSync(path.join(output,'browser','not-found.html'));
 writeFileSync(path.join(output,'robots.txt'),'User-agent: *\nDisallow: /\n');
+// RFC 9116: where to report a flaw. No address is published: GitHub private reports reach the owner. Expires one year after each build.
+mkdirSync(path.join(output,'.well-known'));
+writeFileSync(path.join(output,'.well-known','security.txt'),'Contact: https://github.com/cantinbruno/wolfguard/security/advisories/new\nPolicy: https://github.com/cantinbruno/wolfguard/blob/main/SECURITY.md\nPreferred-Languages: fr, en\nExpires: '+new Date(Date.now()+365*86400000).toISOString().slice(0,10)+'T00:00:00.000Z\n');
 writeFileSync(path.join(output, '.nojekyll'), '');
 writeFileSync(path.join(output, 'CNAME'), 'wolfguard.wavetools.fr\n');
 const tracked=execFileSync('git',['ls-files','-z'],{cwd:root}).toString().split('\0').filter(Boolean);

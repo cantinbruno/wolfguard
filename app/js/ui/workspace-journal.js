@@ -6,7 +6,7 @@ const workspaceJournal=(()=>{
   const LABELS={
     'login':'Connexion','login-failed':'Code ou OTP incorrect','logout':'Déconnexion',
     'ip-blocked':'Adresse IP bloquée','ip-unblocked':'Adresse IP débloquée',
-    'session-revoked':'Session déconnectée','share-created':'Lien de partage créé','share-opened':'Lien de partage ouvert','website':'Site web','access-refused':'Accès refusé','recovery-key':'Clé BitLocker affichée','error':'Erreur du serveur'
+    'session-revoked':'Session déconnectée','share-created':'Lien de partage créé','share-opened':'Lien de partage ouvert','website':'Site web','access-refused':'Accès refusé','emergency-stop':'Arrêt d’urgence','recovery-key':'Clé BitLocker affichée','error':'Erreur du serveur'
   };
   const LEVELS={info:'Information',warning:'Avertissement',error:'Erreur'};
   let generation=0,controller=null,mountedRoot=null;
@@ -39,7 +39,7 @@ const workspaceJournal=(()=>{
       +'<p class="access-intro">Connexions, codes incorrects, blocages d’adresses et erreurs du serveur. Les événements sont supprimés automatiquement après 30 jours.</p>'
       +'<label class="reputation-search" for="wgJournalKind">Type d’événement<select id="wgJournalKind"><option value="">Tous</option>'
       +Object.entries(LABELS).map(([value,label])=>'<option value="'+value+'">'+esc(label)+'</option>').join('')+'</select></label>'
-      +'<p class="access-error" id="wgJournalError" role="alert"></p><div class="journal-list" id="wgJournalList" aria-live="polite"></div>'
+      +'<p class="journal-integrity" id="wgJournalIntegrity" role="status"></p><p class="access-error" id="wgJournalError" role="alert"></p><div class="journal-list" id="wgJournalList" aria-live="polite"></div>'
       +'<div class="reputation-pagination"><span id="wgJournalCount"></span><button type="button" class="settings-btn" id="wgJournalExport" disabled>Exporter en CSV</button><button type="button" class="settings-btn" id="wgJournalMore" hidden>Plus ancien</button></div>';
     const find=selector=>root.querySelector(selector);
     function render(){
@@ -81,6 +81,7 @@ const workspaceJournal=(()=>{
         const result=await cloud.agentRequest('logs'+(params.length?'?'+params.join('&'):''),undefined,{signal});
         if(!live())return;
         events=more?events.concat(result.events):result.events;done=result.events.length<100;
+        const check=result.integrity;if(check){const box=find('#wgJournalIntegrity');box.dataset.ok=String(check.ok);box.textContent=check.ok?'Intégrité vérifiée sur les '+check.checked+' dernières entrées : aucune modifiée, aucune supprimée.':'Alerte : '+(check.altered?check.altered+' entrée(s) modifiée(s)':'')+(check.altered&&check.missing?' et ':'')+(check.missing?check.missing+' entrée(s) supprimée(s)':'')+' en dehors de la purge automatique. Quelqu’un a peut-être touché la base.';}
       }catch(error){if(!live()||error.name==='AbortError')return;find('#wgJournalError').textContent=error.message||'Journal indisponible.';}
       finally{if(live()){busy=false;render();}}
     }

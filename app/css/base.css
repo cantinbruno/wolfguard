@@ -870,3 +870,5 @@ button {
   :root[data-ui-theme] { filter: none !important }
   :root[data-ui-theme] :is(img, video, canvas, picture, .word-page, .memo-paper) { filter: none !important }
 }
+
+.wg-away :is(.secret-mask,.totp-code,.agent-recovery-panel code,.web-otp-recovery textarea,#webOTPSecret){filter:blur(6px)}

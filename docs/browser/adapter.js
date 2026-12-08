@@ -40,6 +40,8 @@ const webWorkspace = (() => {
     armSessionTimer();
     activityRevision=1;reportedActivity=0;lastCloudPulse=0;cloudPulseFailed=false;
     if (cloud.enabled) { clearInterval(cloudHeartbeat); cloudHeartbeat = setInterval(pulseCloudSession, 25000); pulseCloudSession(); }
+    // The name given to this device lives in this browser; each new session carries it to the Connexions list.
+    try { const deviceName = localStorage.getItem('wg-device-name'); if (cloud.enabled && deviceName) cloud.agentRequest('access/name', {name: deviceName}).catch(() => {}); } catch {}
     resetSessionSettings(result.payload.settings); connectedWorkspaceReady = true; portableFileName = cloud.enabled ? 'Espace partagé chiffré' : 'Espace local chiffré';
     state.vaultKey = result.key; sessionAccessCode = '';
     topNavigation.refresh?.();
@@ -763,11 +765,12 @@ const webWorkspace = (() => {
     ($('#webMFASteps')||$('#settings-account')).append(root);
     const live=()=>session===current&&root.isConnected;
     const request=(path,value)=>cloud.agentRequest('users/otp'+path,value);
-    let enabled=false,pending=false,required=false,canReplace=false;
+    let enabled=false,pending=false,required=false,canReplace=false,recoveryLeft=0;
     const feedback=message=>{if(live())root.querySelector('[role=status]').textContent=message;};
-    function showRecovery(result,replacing){
+    function showRecovery(result,replacing,renewed=false){
+      recoveryLeft=result.recoveryCodes.length;render();
       const message=document.createElement('div');message.className='web-otp-recovery';
-      message.innerHTML='<p><strong>'+(replacing?'Le nouveau téléphone est confirmé.':'Authenticator est activé.')+'</strong> Conserve ces nouveaux codes de secours dans un endroit sûr. Chacun peut remplacer un OTP une seule fois si tu perds ton téléphone.</p><textarea readonly rows="8" aria-label="Codes de secours"></textarea><p>'+(replacing?'Les codes de l’ancien Authenticator et les anciens codes de secours ne sont plus valables.':'Pour te connecter, utilise les six chiffres de ton application Authenticator.')+'</p>';
+      message.innerHTML='<p><strong>'+(renewed?'Nouveaux codes de secours créés.':replacing?'Le nouveau téléphone est confirmé.':'Authenticator est activé.')+'</strong> Conserve ces nouveaux codes de secours dans un endroit sûr. Chacun peut remplacer un OTP une seule fois si tu perds ton téléphone.</p><textarea readonly rows="8" aria-label="Codes de secours"></textarea><p>'+(renewed?'Les anciens codes de secours ne sont plus valables.':replacing?'Les codes de l’ancien Authenticator et les anciens codes de secours ne sont plus valables.':'Pour te connecter, utilise les six chiffres de ton application Authenticator.')+'</p>';
       message.querySelector('textarea').value=result.recoveryCodes.join('\n');root.append(message);
     }
     function showSetup(setup,initialCode,replacing=false){
@@ -813,12 +816,27 @@ const webWorkspace = (() => {
       };
       root.querySelector('#webOTPReplacePassword').focus();
     }
+    function renewRecovery(){
+      if(!live()||pending)return;
+      root.dataset.mode='replace';
+      root.innerHTML='<h4>Nouveaux codes de secours</h4><p>Les anciens codes cesseront de fonctionner.</p><form><label>Code personnel actuel<input id="webOTPRenewPassword" type="password" inputmode="numeric" pattern="[0-9]{8}" minlength="8" maxlength="8" autocomplete="current-password" required></label><label>Code Authenticator ou code de secours<input id="webOTPRenewCode" type="text" autocomplete="one-time-code" maxlength="16" required></label><div class="settings-form-actions"><button type="submit" class="settings-btn primary">Créer les codes</button><button type="button" class="settings-btn" id="webOTPRenewCancel">Annuler</button></div></form><p role="status"></p>';
+      root.querySelector('#webOTPRenewCancel').onclick=()=>{if(!pending)render();};
+      root.querySelector('form').onsubmit=async event=>{
+        event.preventDefault();if(pending)return;pending=true;
+        const button=root.querySelector('[type=submit]');button.disabled=true;
+        let code=root.querySelector('#webOTPRenewPassword').value;
+        try{const result=await request('/recovery',{code,otp:root.querySelector('#webOTPRenewCode').value.trim()});if(live())showRecovery(result,false,true);}
+        catch(error){feedback(error.message);}
+        finally{code='';pending=false;if(button.isConnected)button.disabled=false;}
+      };
+      root.querySelector('#webOTPRenewPassword').focus();
+    }
     function render(){
       if(!live())return;
       root.dataset.mode='summary';
       let html='<div class="web-mfa-actions">';
       if(enabled&&canReplace)html+='<button type="button" class="settings-btn" id="webOTPChangePhone">'+settingsIcon('refresh-cw')+'Changer de téléphone</button>';
-      if(enabled)html+='<p class="access-help">Conserve tes codes de secours en cas de perte du téléphone.</p>';
+      if(enabled)html+='<button type="button" class="settings-btn" id="webOTPRenew">Nouveaux codes de secours</button><p class="access-help">'+(recoveryLeft?recoveryLeft+' code'+(recoveryLeft>1?'s':'')+' de secours restant'+(recoveryLeft>1?'s':'')+'.':'Plus aucun code de secours.')+(recoveryLeft<=2?' Crée-en de nouveaux.':' Garde-les ailleurs que sur ce téléphone.')+'</p>';
       html+='</div>';
       if(enabled&&required){
         root.innerHTML=html+'<p role="status"></p>';
@@ -836,8 +854,9 @@ const webWorkspace = (() => {
         };
       }
       root.querySelector('#webOTPChangePhone')?.addEventListener('click',changePhone);
+      root.querySelector('#webOTPRenew')?.addEventListener('click',renewRecovery);
     }
-    try{const info=await request('');enabled=info.enabled;required=info.required;canReplace=!!info.canReplace;render();}
+    try{const info=await request('');enabled=info.enabled;required=info.required;canReplace=!!info.canReplace;recoveryLeft=info.recoveryLeft|0;render();}
     catch(error){if(live())root.textContent=error.message;}
   }
   openSettings=async initialTab => {

@@ -166,7 +166,7 @@ export async function assertAddressAllowed(env, context, fail) {
 }
 export async function connectionStatement(env, request, tokenHash, now, context) {
   return env.DB.prepare(
-    'INSERT INTO access_connections (token_hash,id,created_at,ip_hash,ip_cipher,device_cipher) SELECT ?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM sessions WHERE token_hash=?) ON CONFLICT(token_hash) DO UPDATE SET ip_hash=excluded.ip_hash,ip_cipher=excluded.ip_cipher,device_cipher=excluded.device_cipher'
+    'INSERT INTO access_connections (token_hash,id,created_at,ip_hash,ip_cipher,device_cipher) SELECT ?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM sessions WHERE token_hash=?) ON CONFLICT(token_hash) DO UPDATE SET ip_hash=excluded.ip_hash,ip_cipher=excluded.ip_cipher'
   ).bind(
     tokenHash,
     random(),
@@ -196,8 +196,19 @@ export async function stopRemoteOwners(env, owners, now) {
 export async function handleAccessAPI(request, env, now, session, h) {
   const path = new URL(request.url).pathname,
     { fail, json, body } = h;
-  const action = path.slice('/api/access/'.length),
-    permission =
+  const action = path.slice('/api/access/'.length);
+  // Every account names its own device (kept in that browser, sent again after each login); no right needed.
+  if (path === '/api/access/name' && request.method === 'POST') {
+    const name = String((await body()).name ?? '').replace(/<[^>]*>/g, '').replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, 40);
+    if (!name) fail(400, 'Donne un nom à cet appareil.');
+    await env.DB.prepare(
+      'INSERT INTO access_connections (token_hash,id,created_at,device_cipher) SELECT ?,?,?,? WHERE EXISTS(SELECT 1 FROM sessions WHERE token_hash=?) ON CONFLICT(token_hash) DO UPDATE SET device_cipher=excluded.device_cipher'
+    )
+      .bind(session.hash, random(), now, await seal(name, 'WolfGuard access v1:device:' + session.hash, env), session.hash)
+      .run();
+    return json({ ok: true });
+  }
+  const permission =
       request.method === 'GET'
         ? 'access.read'
         : action === 'reputation/refresh'

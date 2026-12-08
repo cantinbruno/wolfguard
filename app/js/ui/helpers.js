@@ -209,3 +209,11 @@ function folderSelectOptions(folders, currentId = '', excludeId = null) {
   }
   return walk(null, 0);
 }
+
+// While the window is not in front, shown secrets are blurred (alt-tab, screen sharing, a passer-by).
+(() => {
+  const set = away => document.documentElement.classList.toggle('wg-away', away);
+  window.addEventListener('blur', () => set(true));
+  window.addEventListener('focus', () => set(false));
+  document.addEventListener('visibilitychange', () => set(document.hidden || !document.hasFocus()));
+})();

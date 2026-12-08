@@ -1,3 +1,4 @@
+import { logEvent } from './journal.mjs';
 import { accessibleAgent } from './agent-access.mjs';
 import { REMOTE_LIVE, desktopInput, desktopFrame } from './remote-spec.mjs';
 import { terminalView, handleTerminalAPI } from './terminal.mjs';
@@ -70,7 +71,23 @@ export async function handleRemoteAPI(request, env, now, h) {
   const agentRoute = path.startsWith('/api/agent/remote/'),
     auth = agentRoute ? await h.agentAuth() : await h.authorize(request, env, now);
   await expireRemote(env, now, h);
+  // Emergency stop: one switch cuts every remote desktop, terminal and file session and refuses new ones.
+  if (path === '/api/remote/emergency' && !agentRoute) {
+    if (request.method === 'GET')
+      return json({ pausedAt: (await env.DB.prepare('SELECT remote_paused_at FROM vault WHERE id=1').first())?.remote_paused_at || null });
+    if (auth.user?.role !== 'admin') fail(403, 'Seul un administrateur peut déclencher ou lever l’arrêt d’urgence.');
+    const on = (await body()).on === true;
+    await env.DB.prepare('UPDATE vault SET remote_paused_at=? WHERE id=1').bind(on ? now : null).run();
+    if (on) {
+      const open = await env.DB.prepare('SELECT id FROM remote_sessions WHERE status IN ' + liveSQL).all();
+      for (const row of open.results) await closeRemote(env, row.id, 'closed', now, 'Arrêt d’urgence déclenché.', h);
+    }
+    await logEvent(env, now, { level: on ? 'warning' : 'info', kind: 'emergency-stop', details: { by: auth.user?.username, on } });
+    return json({ pausedAt: on ? now : null });
+  }
   if (path === '/api/remote/start' && request.method === 'POST') {
+    if ((await env.DB.prepare('SELECT remote_paused_at FROM vault WHERE id=1').first())?.remote_paused_at)
+      fail(423, 'Arrêt d’urgence actif : la prise en main, le terminal et les fichiers sont suspendus. Lève-le dans Paramètres > Connexions.');
     const { agentId, mode = 'desktop' } = await body();
     if (!validId(agentId) || !['desktop', 'terminal', 'files'].includes(mode)) fail(400, 'Poste ou mode invalide.');
     requirePermission(auth.user, 'remote.' + mode, fail, now);
