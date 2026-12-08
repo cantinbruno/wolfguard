@@ -23,10 +23,10 @@ test('addresses and ranges are normalised and dangerous ranges are refused', () 
 });
 
 test('the policy carries a validated web filter, defaults to on and rejects bad entries', () => {
-  assert.deepEqual(endpointPolicy({ mode: 'protect', realtime: true, firewall: true }).webFilter, { enabled: true, dns: true, threats: true, phishing: true, domains: [], addresses: [], allow: [] });
-  assert.deepEqual(DEFAULT_ENDPOINT_POLICY.webFilter, { enabled: true, dns: true, threats: true, phishing: true, domains: [], addresses: [], allow: [] });
+  assert.deepEqual(endpointPolicy({ mode: 'protect', realtime: true, firewall: true }).webFilter, { enabled: true, dns: true, threats: true, phishing: true, domains: [], addresses: [], allow: [], categories: [] });
+  assert.deepEqual(DEFAULT_ENDPOINT_POLICY.webFilter, { enabled: true, dns: true, threats: true, phishing: true, domains: [], addresses: [], allow: [], categories: [] });
   const policy = endpointPolicy({ mode: 'protect', realtime: true, firewall: true, webFilter: { enabled: true, domains: ['Bad.com', 'https://bad.com/x', 'www.worse.net'], addresses: ['203.0.113.9', '203.0.113.9/32'] } });
-  assert.deepEqual(policy.webFilter, { enabled: true, dns: true, threats: true, phishing: true, domains: ['bad.com', 'worse.net'], addresses: ['203.0.113.9'], allow: [] });
+  assert.deepEqual(policy.webFilter, { enabled: true, dns: true, threats: true, phishing: true, domains: ['bad.com', 'worse.net'], addresses: ['203.0.113.9'], allow: [], categories: [] });
   assert.throws(() => endpointPolicy({ mode: 'protect', realtime: true, firewall: true, webFilter: { enabled: true, domains: ['ok.com', 'no spaces.com'], addresses: [] } }), /Domaine invalide/);
   assert.throws(() => endpointPolicy({ mode: 'protect', realtime: true, firewall: true, webFilter: { enabled: true, domains: [], addresses: ['0.0.0.0/0'] } }), /Adresse IP invalide/);
   assert.throws(() => endpointPolicy({ mode: 'protect', realtime: true, firewall: true, webFilter: { enabled: true, domains: Array.from({ length: 501 }, (_, i) => 'site' + i + '.com'), addresses: [] } }), /500 entrées/);
@@ -114,4 +114,12 @@ test('exceptions: an allowed domain and its subdomains are never blocked, by the
   const policy = endpointPolicy({ mode: 'protect', realtime: true, firewall: true, webFilter: { enabled: true, domains: ['bad.com'], addresses: [], allow: ['https://www.Good.org/x'] } });
   assert.deepEqual(policy.webFilter.allow, ['good.org']);
   assert.throws(() => endpointPolicy({ mode: 'protect', realtime: true, firewall: true, webFilter: { enabled: true, domains: [], addresses: [], allow: ['not a domain'] } }), /Domaine autorisé invalide/);
+});
+
+test('site categories are opt-in, unknown names are dropped and hosts-format lists are read', async () => {
+  const policy = endpointPolicy({ mode: 'protect', realtime: true, firewall: true, webFilter: { categories: ['gambling', 'weapons', 'adult', 'adult'] } });
+  assert.deepEqual(policy.webFilter.categories, ['adult', 'gambling']);
+  const { parseThreatList, CATEGORY_LIST_URLS } = await import('../agent/dns-system.mjs');
+  assert.deepEqual(parseThreatList('# StevenBlack\n0.0.0.0 0.0.0.0\n127.0.0.1 localhost\n0.0.0.0 casino.example # note\n'), ['casino.example']);
+  assert.deepEqual(Object.keys(CATEGORY_LIST_URLS), ['adult', 'gambling', 'social']);
 });

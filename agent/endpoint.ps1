@@ -1,4 +1,4 @@
-param([ValidateSet('collect','software','recovery','clean','fix','tool','enable-protection','harden','quick-scan','webfilter','dns')][string]$Operation='collect',[ValidateSet('','smb1','rdp','guest','autologon','asr-audit','asr-block','asr-off','firewall-off','firewall-on','bitlocker')][string]$Fix='',[ValidateSet('','services','processes','events','updates','admins','svc-start','svc-stop','svc-restart','proc-kill','winget-upgrade','winget-install','winget-uninstall','windows-update')][string]$Tool='',[ValidatePattern('^[A-Za-z0-9_.+-]{0,100}$')][string]$Arg='',[switch]$Deep,[switch]$NoAsr,[switch]$NoFirewall)
+param([ValidateSet('collect','software','recovery','clean','fix','tool','enable-protection','harden','quick-scan','webfilter','dns')][string]$Operation='collect',[ValidateSet('','smb1','rdp','guest','autologon','asr-audit','asr-block','asr-off','firewall-off','firewall-on','bitlocker','cfa-on','usb-block','usb-allow')][string]$Fix='',[ValidateSet('','services','processes','events','updates','admins','svc-start','svc-stop','svc-restart','proc-kill','winget-upgrade','winget-install','winget-uninstall','windows-update')][string]$Tool='',[ValidatePattern('^[A-Za-z0-9_.+-]{0,100}$')][string]$Arg='',[switch]$Deep,[switch]$NoAsr,[switch]$NoFirewall)
 $ErrorActionPreference='Stop'
 $ProgressPreference='SilentlyContinue'
 [Console]::OutputEncoding=New-Object Text.UTF8Encoding($false)
@@ -64,6 +64,10 @@ if($Operation -eq 'fix'){
       'autologon'{Set-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon' -Name AutoAdminLogon -Value '0';Remove-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon' -Name DefaultPassword -ErrorAction SilentlyContinue;$message='Ouverture de session automatique désactivée.'}
       'firewall-off'{Get-NetFirewallProfile|ForEach-Object{Set-NetFirewallProfile -Name $_.Name -Enabled False};$message='Pare-feu désactivé.'}
       'firewall-on'{Get-NetFirewallProfile|ForEach-Object{Set-NetFirewallProfile -Name $_.Name -Enabled True};$message='Pare-feu activé.'}
+      'cfa-on'{Set-MpPreference -EnableControlledFolderAccess Enabled -ErrorAction Stop;$message='Dossiers protégés activés : seuls les logiciels reconnus peuvent modifier Documents, Images et Bureau.'}
+      # USB storage driver: 4 = not loaded (keys and disks refused, keyboards and mice unaffected), 3 = loaded on demand.
+      'usb-block'{Set-ItemProperty -Path 'HKLM:SYSTEMCurrentControlSetServicesUSBSTOR' -Name Start -Value 4 -ErrorAction Stop;$message='Clés et disques USB bloqués pour les prochains branchements.'}
+      'usb-allow'{Set-ItemProperty -Path 'HKLM:SYSTEMCurrentControlSetServicesUSBSTOR' -Name Start -Value 3 -ErrorAction Stop;$message='Clés et disques USB de nouveau autorisés.'}
       'bitlocker'{
         # Resumes a suspended protection, else turns BitLocker on (TPM + recovery key). The agent then sends the key to the poste record.
         $drive=$env:SystemDrive;$volume=Get-BitLockerVolume -MountPoint $drive
@@ -312,6 +316,7 @@ if($Deep){try{$tpm=Get-CimInstance -Namespace 'root\cimv2\security\microsofttpm'
 if($Deep){try{$volume=Get-BitLockerVolume -MountPoint $env:SystemDrive -ErrorAction Stop;$posture.diskEncryption=if([string]$volume.ProtectionStatus -in @('On','1')){'yes'}else{'no'}}catch{}}
 if($Deep){try{$guest=Get-Guest;if($guest){$posture.guestEnabled=if($guest.Enabled){'yes'}else{'no'}}}catch{}}
 if($Deep){try{$posture.smb1Enabled=if((Get-SmbServerConfiguration -ErrorAction Stop).EnableSMB1Protocol){'yes'}else{'no'}}catch{}}
+try{$posture.usbStorageBlocked=if((Get-ItemProperty 'HKLM:SYSTEMCurrentControlSetServicesUSBSTOR' -Name Start -ErrorAction Stop).Start -eq 4){'yes'}else{'no'}}catch{}
 try{$posture.listeningPorts=@(Get-NetTCPConnection -State Listen -ErrorAction Stop).Count}catch{}
 if($Deep){try{$posture.localAdmins=@(Get-LocalGroupMember -SID 'S-1-5-32-544' -ErrorAction Stop).Count}catch{}}
 try{
@@ -320,6 +325,7 @@ try{
     $pref=Get-MpPreference -ErrorAction Stop;$ids=@($pref.AttackSurfaceReductionRules_Ids|ForEach-Object{([string]$_).ToUpper()});$actions=@($pref.AttackSurfaceReductionRules_Actions)
     $modes=@(foreach($rule in $asrRules){$index=[array]::IndexOf($ids,$rule);if($index -ge 0){[int]$actions[$index]}else{0}})
     $posture.asrMode=if(@($modes|Where-Object{$_ -ne 1}).Count -eq 0){'block'}elseif(@($modes|Where-Object{$_ -eq 0}).Count -eq 0){'audit'}else{'off'}
+    $posture.cfaEnabled=if([int]$pref.EnableControlledFolderAccess -eq 1){'yes'}else{'no'}
   }
 }catch{}
 if($Deep){

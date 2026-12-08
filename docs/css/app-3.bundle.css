@@ -14765,6 +14765,10 @@ html:has(.agents-tool-panel[open]) {overflow: hidden}
 .agent-maint-actions .settings-btn {min-height:0;padding:3px 9px;font-size:12px;margin-left:4px}
 .agent-maint-table td.agent-maint-actions {padding:4px 10px;vertical-align:middle}
 
+.agent-quarantine-day{margin:14px 0 6px;font-size:.8125rem;text-transform:capitalize;color:var(--muted,#64748b)}
+.agent-quarantine-hash{font-size:.75rem;overflow-wrap:anywhere}
+.agent-quarantine-hash code{font-size:.7rem}
+
 /* css/website.css */
 /* Site web: a console for the website hosted in a GitHub repository. */
 .section-accent-website{--accent:var(--workspace-website);--section-accent:var(--workspace-website)}
@@ -19646,6 +19650,8 @@ html:has(.agents-tool-panel[open]) {overflow: hidden}
 .agent-webfilter-empty{display:grid;place-items:center;flex:1;text-align:center}
 .agent-webfilter-rules,.agent-webfilter-blocked{display:grid;align-content:start;gap:6px;flex:1 1 0;min-height:160px;margin:0;padding:0;list-style:none;overflow:auto}
 @media(max-width:760px){.agent-webfilter-cards{min-height:0}.agent-webfilter-tile,.agent-webfilter-common,.agent-webfilter-history{grid-column:1/-1}}
+.agent-webfilter-categories{display:flex;flex-wrap:wrap;gap:8px 18px;margin:12px 0 0;padding:10px 12px;border:1px solid var(--ui-border,#d4d4d8);border-radius:8px}
+.agent-webfilter-categories legend{padding:0 4px;font-weight:600;font-size:.8125rem}
 
 /* css/users-management.css */
 /* One account workspace: directory, identity and permissions. */

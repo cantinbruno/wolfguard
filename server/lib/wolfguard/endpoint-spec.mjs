@@ -1,7 +1,7 @@
 import { antivirusSnapshot } from './antivirus-spec.mjs';
 // Fixed remediations an administrator can ask the agent to apply (Windows, administrator rights required).
 // The agent maps each name to a fixed script branch: no parameter from the network ever reaches a command line.
-export const ENDPOINT_FIXES = ['fix-smb1', 'fix-rdp', 'fix-guest', 'fix-autologon', 'fix-asr-audit', 'fix-asr-block', 'fix-asr-off', 'fix-firewall-off', 'fix-firewall-on', 'fix-bitlocker'];
+export const ENDPOINT_FIXES = ['fix-smb1', 'fix-rdp', 'fix-guest', 'fix-autologon', 'fix-asr-audit', 'fix-asr-block', 'fix-asr-off', 'fix-firewall-off', 'fix-firewall-on', 'fix-bitlocker', 'fix-cfa-on', 'fix-usb-block', 'fix-usb-allow'];
 // 'harden' applies the whole protection baseline of the platform in one go (fixed steps, reported one by one).
 export const ENDPOINT_COMMANDS = ['enable-protection', 'harden', 'quick-scan', 'refresh', 'collect-logs', 'clean', ...ENDPOINT_FIXES];
 // Maintenance tools (Windows). A tool reads (tool-*) or changes one thing; its single argument rides in the action
@@ -47,7 +47,7 @@ export function toolRows(value) {
 }
 // Upper bound of an agent journal sent back by collect-logs.
 export const AGENT_LOG_MAX_CHARS = 64000;
-export const DEFAULT_ENDPOINT_POLICY = Object.freeze({ mode: 'protect', realtime: true, firewall: true, asr: true, webFilter: Object.freeze({ enabled: true, dns: true, threats: true, phishing: true, domains: [], addresses: [], allow: [] }) });
+export const DEFAULT_ENDPOINT_POLICY = Object.freeze({ mode: 'protect', realtime: true, firewall: true, asr: true, webFilter: Object.freeze({ enabled: true, dns: true, threats: true, phishing: true, domains: [], addresses: [], allow: [], categories: [] }) });
 const text = (value, max = 500) =>
   typeof value === 'string' ? value.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').slice(0, max) : '';
 const state = value =>
@@ -123,6 +123,8 @@ export const POSTURE_TRI_FIELDS = [
   'autoLogon',
   'guestEnabled',
   'smb1Enabled',
+  'cfaEnabled',
+  'usbStorageBlocked',
   'sshRootLogin',
   'autoUpdates'
 ];
@@ -210,7 +212,9 @@ export function independentWindowsProtection(snapshot, now = Date.now()) {
 }
 // Web filter: domains are blocked through the hosts file, addresses and ranges through the system firewall.
 export const WEB_FILTER_MAX = 500;
-export const DEFAULT_WEB_FILTER = Object.freeze({ enabled: true, dns: true, threats: true, phishing: true, domains: [], addresses: [], allow: [] });
+export const DEFAULT_WEB_FILTER = Object.freeze({ enabled: true, dns: true, threats: true, phishing: true, domains: [], addresses: [], allow: [], categories: [] });
+// Optional site categories, blocked with public lists the agent downloads itself (off unless chosen).
+export const WEB_CATEGORIES = ['adult', 'gambling', 'social'];
 export function webFilterDomain(value) {
   let host = String(value ?? '').trim().toLowerCase();
   host = host.replace(/^[a-z][a-z0-9+.-]*:[/][/]/, '').split(/[/?#]/)[0];
@@ -272,7 +276,7 @@ function webFilterList(value, normalise, label) {
   return [...seen];
 }
 export function webFilterPolicy(value) {
-  if (!value || typeof value !== 'object') return { ...DEFAULT_WEB_FILTER, domains: [], addresses: [], allow: [] };
+  if (!value || typeof value !== 'object') return { ...DEFAULT_WEB_FILTER, domains: [], addresses: [], allow: [], categories: [] };
   return {
     // On unless explicitly turned off.
     enabled: value.enabled !== false,
@@ -285,7 +289,8 @@ export function webFilterPolicy(value) {
     domains: webFilterList(value.domains, webFilterDomain, 'Domaine'),
     addresses: webFilterList(value.addresses, webFilterAddress, 'Adresse IP'),
     // Domains never blocked, whatever the lists say (their subdomains included).
-    allow: webFilterList(value.allow, webFilterDomain, 'Domaine autorisé')
+    allow: webFilterList(value.allow, webFilterDomain, 'Domaine autorisé'),
+    categories: Array.isArray(value.categories) ? WEB_CATEGORIES.filter(name => value.categories.includes(name)) : []
   };
 }
 export function endpointPolicy(value) {

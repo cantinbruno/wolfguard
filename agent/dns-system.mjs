@@ -183,11 +183,18 @@ export function createSystemDns({ platform = process.platform, run, stateFile, s
 export const THREAT_LIST_URL = 'https://malware-filter.gitlab.io/malware-filter/urlhaus-filter-domains.txt';
 // Known phishing domains (OpenPhish, IPThreat and PhishTank, filtered by the same project).
 export const PHISHING_LIST_URL = 'https://malware-filter.gitlab.io/malware-filter/phishing-filter-domains.txt';
+// Category lists in hosts format (StevenBlack alternates, free). Downloaded only by postes whose policy asks for them.
+export const CATEGORY_LIST_URLS = {
+  adult: 'https://raw.githubusercontent.com/StevenBlack/hosts/master/alternates/porn-only/hosts',
+  gambling: 'https://raw.githubusercontent.com/StevenBlack/hosts/master/alternates/gambling-only/hosts',
+  social: 'https://raw.githubusercontent.com/StevenBlack/hosts/master/alternates/social-only/hosts'
+};
 export function parseThreatList(text) {
   const domains = new Set();
   for (const line of String(text).split('\n')) {
-    const entry = line.trim();
-    if (!entry || entry.startsWith('#')) continue;
+    // A hosts line "0.0.0.0 domain" keeps only its domain.
+    const entry = line.replace(/#.*/, '').trim().replace(/^(?:0\.0\.0\.0|127\.0\.0\.1)\s+/, '');
+    if (!entry || entry === '0.0.0.0' || entry === 'localhost') continue;
     const domain = webFilterDomain(entry);
     if (domain) domains.add(domain);
     if (domains.size >= 100000) break;
@@ -225,7 +232,8 @@ export const isAllowed = (domain, allow) => allow.some(item => domain === item |
 
 export class DnsFilterController {
   constructor({ platform = process.platform, run, stateFile, system = createSystemDns({ platform, run, stateFile }), filter = new DnsFilter(), now = () => Date.now(), refreshMs = 5 * 60000, threats = stateFile ? createThreatList({ file: stateFile + '.threats' }) : async () => [], phishing = stateFile ? createThreatList({ file: stateFile + '.phishing', url: PHISHING_LIST_URL }) : async () => [] } = {}) {
-    Object.assign(this, { platform, system, filter, now, refreshMs, threats, phishing });
+    Object.assign(this, { platform, system, filter, now, refreshMs, threats, phishing, stateFile });
+    this.categoryLists = {};
     this.counts = { domains: 0, threats: 0, phishing: 0, addresses: 0, listAt: 0 };
     this.running = false;
     this.lastApply = 0;
@@ -239,7 +247,7 @@ export class DnsFilterController {
   }
   // Brings the filter in line with the policy. Returns { ok, active, code?, message? }.
   async reconcile(webFilter, { protectedHosts = [], signal } = {}) {
-    const wanted = webFilter?.enabled === true && webFilter.dns !== false && (webFilter.domains?.length || webFilter.addresses?.length || webFilter.threats !== false || webFilter.phishing !== false);
+    const wanted = webFilter?.enabled === true && webFilter.dns !== false && (webFilter.domains?.length || webFilter.addresses?.length || webFilter.categories?.length || webFilter.threats !== false || webFilter.phishing !== false);
     if (!wanted) {
       if (this.running) await this.stop();
       else if (!this.recovered) {
@@ -252,16 +260,22 @@ export class DnsFilterController {
       own = webFilter.domains || [],
       malware = webFilter.threats !== false ? await this.threats({ signal }) : [],
       phishing = webFilter.phishing !== false ? await this.phishing({ signal }) : [];
+    const categories = [];
+    for (const name of webFilter.categories || []) {
+      if (!CATEGORY_LIST_URLS[name]) continue;
+      this.categoryLists[name] ??= this.stateFile ? createThreatList({ file: this.stateFile + '.' + name, url: CATEGORY_LIST_URLS[name] }) : async () => [];
+      categories.push(...(await this.categoryLists[name]({ signal })));
+    }
     const keep = domain => !isProtectedDomain(domain, protectedHosts) && !isAllowed(domain, allow);
     this.counts = {
-      domains: own.filter(keep).length,
+      domains: own.filter(keep).length + categories.filter(keep).length,
       threats: malware.filter(keep).length,
       phishing: phishing.filter(keep).length,
       addresses: (webFilter.addresses || []).length,
       listAt: Math.max(this.threats.updatedAt || 0, this.phishing.updatedAt || 0)
     };
     this.filter.configure({
-      domains: [...own, ...malware, ...phishing].filter(keep),
+      domains: [...own, ...malware, ...phishing, ...categories].filter(keep),
       addresses: webFilter.addresses || []
     });
     try {

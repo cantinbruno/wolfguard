@@ -679,12 +679,12 @@ export async function handleEndpointAPI(request, env, now, h) {
     const everyPoste = data.all === true;
     if (everyPoste) await manageEveryPoste();
     // The lists common to all postes: only they change, never the rest of the shared policy.
-    if (everyPoste && data.lists) {
+    if (everyPoste && (data.lists || Array.isArray(data.categories))) {
       const shared = await policyFor();
       let webFilter;
       try {
-        const { domains, addresses, allow } = data.lists;
-        webFilter = webFilterPolicy({ ...shared.policy.webFilter, domains, addresses, allow });
+        const { domains, addresses, allow } = data.lists || shared.policy.webFilter;
+        webFilter = webFilterPolicy({ ...shared.policy.webFilter, domains, addresses, allow, ...(Array.isArray(data.categories) ? { categories: data.categories } : {}) });
       } catch (error) {
         fail(400, error.message);
       }

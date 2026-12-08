@@ -10,7 +10,7 @@ const now = Date.UTC(2026, 10, 29);
 const healthy = {antivirus: 'enabled', realtime: 'enabled', signatures: 'enabled', firewall: 'enabled', platform: 'win32', activeThreats: 0,
   wolfguardAntivirus: {installed: true, enabled: true, state: 'ready', quarantine: []},
   inventory: {bootTime: new Date(now - 3 * 86400000).toISOString(), drives: [{name: 'C:', size: 1000, free: 400}]},
-  posture: {diskEncryption: 'yes', secureBoot: 'yes', tpm: 'yes', pendingReboot: 'no', rdpEnabled: 'no', uacEnabled: 'yes', autoLogon: 'no', guestEnabled: 'no', smb1Enabled: 'no', sshRootLogin: 'unknown', autoUpdates: 'yes', lastUpdateAt: now - 5 * 86400000, localAdmins: 2, listeningPorts: 20, screenLockSeconds: 600, asrMode: 'block'}};
+  posture: {diskEncryption: 'yes', secureBoot: 'yes', tpm: 'yes', pendingReboot: 'no', rdpEnabled: 'no', uacEnabled: 'yes', autoLogon: 'no', guestEnabled: 'no', smb1Enabled: 'no', cfaEnabled: 'yes', usbStorageBlocked: 'no', sshRootLogin: 'unknown', autoUpdates: 'yes', lastUpdateAt: now - 5 * 86400000, localAdmins: 2, listeningPorts: 20, screenLockSeconds: 600, asrMode: 'block'}};
 
 test('a healthy machine scores 100 and unknown checks stay out of the score', () => {
   const result = evaluate(healthy, now);
@@ -100,4 +100,12 @@ test('Windows end of support and failing disks are scored from the inventory', (
   assert.equal(find(at('', '', [{name: 'SSD', health: 'Healthy', wear: 93}]), 'diskHealth').status, 'fail', 'SMART wear past 90 %');
   const battery = health => evaluate({...healthy, inventory: {...healthy.inventory, battery: {percent: 80, status: '', health}}}, now).checks.find(check => check.id === 'battery');
   assert.equal(battery(45).status, 'warn');assert.equal(battery(88).status, 'pass');assert.equal(battery(-1), undefined);
+});
+
+test('protected folders count, USB keys allowed is only a hint that never lowers the score', () => {
+  const usb = evaluate(healthy, now).checks.find(c => c.id === 'usb');
+  assert.equal(usb.status, 'warn');assert.equal(usb.fix.action, 'fix-usb-block');
+  assert.equal(evaluate(healthy, now).score, 100);
+  const open = evaluate({...healthy, posture: {...healthy.posture, cfaEnabled: 'no'}}, now);
+  assert.ok(open.score < 100);assert.equal(open.checks.find(c => c.id === 'cfa').fix.action, 'fix-cfa-on');
 });

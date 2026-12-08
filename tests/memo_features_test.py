@@ -37,7 +37,8 @@ def run():
             with tempfile.TemporaryDirectory() as folder:
                 file=Path(folder)/'Plan-PRA.md';file.write_text('# Plan PRA nocturne\n\nÉtape **une** : restaurer.\n\n- base\n- API\n',encoding='utf-8')
                 page.evaluate("state.item=null;state.folder=null;renderWorkspace()")
-                with page.expect_file_chooser() as chooser:page.get_by_role('button',name='Importer un fichier Markdown ou texte').click()
+                page.get_by_role('button',name='Importer des fichiers ou un dossier').click()
+                with page.expect_file_chooser() as chooser:page.locator('#memoImportFiles').click()
                 chooser.value.set_files(str(file))
             # wait_for_function does not await an async predicate (a promise is always truthy): poll instead.
             imported=None

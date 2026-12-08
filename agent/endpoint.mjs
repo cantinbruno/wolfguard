@@ -344,7 +344,7 @@ export async function runEndpointProtection(client,{signal,wakeHandler=null,base
       }
     }catch(error){if(signal?.aborted)break;if(error.status===401||error.status===403)throw error;onStatus('La surveillance locale continue ; la remontée EDR sera retentée.',{state:'protection-offline'});}
     // The pause ends early when the agent learns that a protection action is waiting for this poste.
-    const pause=new AbortController();wakeHandler?.(()=>pause.abort());
+    const pause=new AbortController();wakeHandler?.(()=>pause.abort());if(antivirus)antivirus.wake=()=>pause.abort();
     await delay(typeof intervalMs==='function'?intervalMs():intervalMs,undefined,{signal:signal?AbortSignal.any([signal,pause.signal]):pause.signal}).catch(()=>{});
   }
   }finally{pending?.controller.abort();await pending?.promise;await dns?.shutdown();if(stateFile)await writeRunState(stateFile,true);}

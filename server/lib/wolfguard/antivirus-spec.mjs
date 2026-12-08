@@ -45,6 +45,7 @@ export function antivirusSnapshot(value) {
         id: row.id,
         status: row.status,
         path: text(row.path, 700),
+        sha256: /^[a-f0-9]{64}$/.test(row.sha256 || '') ? row.sha256 : '',
         threat: text(row.threat, 300),
         size: number(row.size),
         detectedAt: number(row.detectedAt)

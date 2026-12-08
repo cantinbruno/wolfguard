@@ -7,6 +7,7 @@ import {randomBytes,createHash} from 'node:crypto';
 import {ClamEngine,antivirusProcess} from './antivirus-engine.mjs';
 import {AntivirusStore,privateDirectory,safeAncestors,snapshotFile,within,MAX_FILE_BYTES} from './antivirus-store.mjs';
 import {antivirusCommand,antivirusSnapshot} from '../server/lib/wolfguard/antivirus-spec.mjs';
+import {checkDecoys} from './decoys.mjs';
 const provider='WolfGuard Antivirus / ClamAV';
 // The whole machine is covered: every drive on Windows, the system folders where files live elsewhere.
 function defaultScope({platform,home,temporary}){
@@ -25,7 +26,8 @@ export function antivirusDirectory({platform=process.platform,env=process.env,ho
   return path.join(agent,'antivirus');
 }
 export class AntivirusManager{
-  constructor({directory=antivirusDirectory(),platform=process.platform,arch=process.arch,home=homedir(),temporary=tmpdir(),engine,store,run=antivirusProcess,scope,clock=Date.now}={}){
+  constructor({directory=antivirusDirectory(),platform=process.platform,arch=process.arch,home=homedir(),temporary=tmpdir(),engine,store,run=antivirusProcess,scope,clock=Date.now,decoys=false}={}){
+    this.decoys=decoys;
     this.directory=path.resolve(directory);this.platform=platform;this.arch=arch;this.clock=clock;this.run=run;this.home=home;this.temporary=temporary;this.allowed=new Map();this.hot=new Map();this.churn=new Map();this.watchers=[];this.hotBusy=false;this.hotTimer=null;
     this.scopeConfigured=!!scope;this.scopeDiscovered=false;this.walkCursor=null;this.completedPasses=0;this.skippedFiles=0;
     this.scope=[...new Set((scope||defaultScope({platform,home,temporary})).map(p=>path.resolve(p)))].filter(p=>!within(p,this.directory)&&p!==this.directory).slice(0,26);
@@ -94,6 +96,7 @@ export class AntivirusManager{
   }
   async snapshot(){
     await this.load();
+    await this.checkDecoys();
     try{
       const engine=await this.engine.paths();this.state.installed=!!engine;this.state.engineVersion=engine?.version||'';
       if(engine){const signatures=await this.engine.signatures();this.state.signatureAt=signatures.at;this.state.signatureVersion=signatures.version;this.state.quarantine=(await this.store.list()).sort((a,b)=>b.detectedAt-a.detectedAt);for(const row of this.state.quarantine)this.event(row);}
@@ -230,8 +233,25 @@ export class AntivirusManager{
     signal?.addEventListener('abort',()=>this.stopRealtime(),{once:true});
   }
   stopRealtime(){for(const watcher of this.watchers)try{watcher.close();}catch{}this.watchers=[];this.state.realtimeZones=0;clearTimeout(this.hotTimer);this.hotTimer=null;}
+  decoyFolder(){return path.join(this.home,'Documents','WolfGuard - ne pas modifier');}
+  // Ransomware decoys (Windows, surveillance on): checked at each report and right after a change seen by the watchers.
+  async checkDecoys(){
+    if(!this.decoys||this.platform!=='win32'||!this.enabled||!this.monitorAllowed||this.loadFailed||this.decoyBusy||!existsSync(path.join(this.home,'Documents')))return;
+    this.decoyBusy=true;
+    try{
+      for(const file of await checkDecoys({folder:this.decoyFolder(),listFile:path.join(this.directory,'decoys.json')})){
+        const at=this.clock(),id=createHash('sha256').update('wolfguard-decoy:'+file+':'+at).digest('hex');
+        this.events.set(id,{id,occurredAt:at,provider,title:'Possible rançongiciel : fichier leurre modifié',detail:'Un fichier piège que personne n’ouvre a été modifié, renommé ou supprimé. Débrancher le poste du réseau et vérifier ses documents.',resource:file,status:'alert',severity:'critical'});
+        while(this.events.size>100)this.events.delete(this.events.keys().next().value);
+        this.wake?.();
+      }
+    }catch{ /* Documents unreachable: checked again at the next report */ }
+    finally{this.decoyQuiet=this.clock()+3000;this.decoyBusy=false;}
+  }
   queueHot(file){
     if(!this.enabled||!this.monitorAllowed||file===this.directory||within(file,this.directory))return;
+    // Our own planting also raises events: they are ignored for a few seconds.
+    if(within(path.resolve(file),this.decoyFolder())){if(this.clock()>(this.decoyQuiet||0)){clearTimeout(this.decoyTimer);this.decoyTimer=setTimeout(()=>this.checkDecoys(),1500);}return;}
     // A download in progress has a temporary name; the final rename raises its own event.
     if(SKIPPED_EXTENSION.has(path.extname(file).toLowerCase())||SKIPPED_PATH.test(file))return;
     // A file that keeps changing (a database, a log) is looked at again only once it is quiet.
@@ -361,4 +381,4 @@ export class AntivirusManager{
   }
 }
 let current;
-export function getAntivirusManager(){return current??=new AntivirusManager();}
+export function getAntivirusManager(){return current??=new AntivirusManager({decoys:true});}

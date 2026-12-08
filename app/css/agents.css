@@ -562,3 +562,7 @@ html:has(.agents-tool-panel[open]) {overflow: hidden}
 .agent-maint-actions {white-space:nowrap;text-align:right}
 .agent-maint-actions .settings-btn {min-height:0;padding:3px 9px;font-size:12px;margin-left:4px}
 .agent-maint-table td.agent-maint-actions {padding:4px 10px;vertical-align:middle}
+
+.agent-quarantine-day{margin:14px 0 6px;font-size:.8125rem;text-transform:capitalize;color:var(--muted,#64748b)}
+.agent-quarantine-hash{font-size:.75rem;overflow-wrap:anywhere}
+.agent-quarantine-hash code{font-size:.7rem}
