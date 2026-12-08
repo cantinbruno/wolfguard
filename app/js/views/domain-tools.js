@@ -29,19 +29,33 @@ function domainDetails(result) {
   const hosts = result.subdomains?.value || [];
   return '<section class="domain-check-panel"><h3>Détails</h3><dl class="network-result-list">' + rows.map(row => networkResultRow(...row)).join('') + '</dl>' +
     (errors.length ? '<p class="network-error">Non vérifié : ' + esc(errors.join(' · ')) + '</p>' : '') + '</section>' +
-    '<section class="domain-check-panel"><h3>Sous-domaines vus dans les certificats publics (' + hosts.length + ')</h3>' +
+    '<section class="domain-check-panel" data-area-panel="Sous-domaines"><h3>Sous-domaines vus dans les certificats publics (' + hosts.length + ')</h3>' +
     (hosts.length ? '<p class="access-help">Un ancien site de test ou d’administration oublié apparaît ici : supprimer ceux qui ne servent plus.</p><ul class="domain-hosts">' + hosts.map(host => '<li>' + esc(host) + '</li>').join('') + '</ul>' : '<p>Aucun.</p>') + '</section>';
 }
 
+// Dashboard: the score, one tile per area, the three things to do first, then every point on demand.
 function domainResultHTML(result) {
-  const counts = {fail: 0, warn: 0, ok: 0};
-  for (const check of result.checks || []) counts[check.status]++;
-  const areas = [...new Set((result.checks || []).map(check => check.area))];
-  const order = {fail: 0, warn: 1, ok: 2};
-  return '<section class="domain-score-card grade-' + esc(result.grade) + '"><strong class="domain-grade">' + esc(result.grade) + '</strong><div><span class="domain-score">' + result.score + ' / 100</span><p>' + counts.fail + ' à corriger · ' + counts.warn + ' à améliorer · ' + counts.ok + ' bons</p></div></section>' +
-    areas.map(area => '<section class="domain-check-panel"><h3>' + esc(area) + '</h3><ul class="domain-checks">' +
-      result.checks.filter(check => check.area === area).sort((a, b) => order[a.status] - order[b.status]).map(domainCheckRow).join('') + '</ul></section>').join('') +
-    domainDetails(result);
+  const checks = result.checks || [], order = {fail: 0, warn: 1, ok: 2};
+  const count = (rows, status) => rows.filter(check => check.status === status).length;
+  const areas = [...new Set(checks.map(check => check.area))];
+  const tiles = areas.map(area => {
+    const rows = checks.filter(check => check.area === area), fail = count(rows, 'fail'), warn = count(rows, 'warn');
+    const tone = fail ? 'fail' : warn ? 'warn' : 'ok';
+    return '<button type="button" class="domain-area-card is-' + tone + '" data-area="' + esc(area) + '"><span>' + esc(area) + '</span><strong>' + count(rows, 'ok') + ' / ' + rows.length + '</strong><em>' +
+      (fail ? fail + ' à corriger' : warn ? warn + ' à améliorer' : 'Tout est bon') + '</em></button>';
+  });
+  const hosts = result.subdomains?.value;
+  if (hosts) tiles.push('<button type="button" class="domain-area-card" data-area="Sous-domaines"><span>Sous-domaines</span><strong>' + hosts.length + '</strong><em>vus dans les certificats</em></button>');
+  const first = checks.filter(check => check.status !== 'ok').sort((a, b) => order[a.status] - order[b.status]).slice(0, 3);
+  return '<div class="domain-dashboard"><section class="domain-score-card grade-' + esc(result.grade) + '"><div class="domain-ring" style="--score:' + Number(result.score) + '"><strong>' + esc(result.grade) + '</strong><span>' + result.score + ' / 100</span></div>' +
+      '<p>' + count(checks, 'fail') + ' à corriger · ' + count(checks, 'warn') + ' à améliorer · ' + count(checks, 'ok') + ' bons</p>' +
+      (domainTool.checkedAt ? '<p class="access-help">Vérifié le ' + new Date(domainTool.checkedAt).toLocaleString('fr-FR', {dateStyle: 'medium', timeStyle: 'short'}) + '</p>' : '') + '</section>' +
+    '<div class="domain-area-grid">' + tiles.join('') + '</div></div>' +
+    (first.length ? '<section class="domain-check-panel"><h3>À faire en premier</h3><ul class="domain-checks">' + first.map(domainCheckRow).join('') + '</ul></section>' : '<p class="domain-all-good">Rien à corriger : tout est bon.</p>') +
+    '<details class="domain-all-panel" id="domainAll"><summary>Voir les ' + checks.length + ' points en détail</summary>' +
+    areas.map(area => '<section class="domain-check-panel" data-area-panel="' + esc(area) + '"><h3>' + esc(area) + '</h3><ul class="domain-checks">' +
+      checks.filter(check => check.area === area).sort((a, b) => order[a.status] - order[b.status]).map(domainCheckRow).join('') + '</ul></section>').join('') +
+    domainDetails(result) + '</details>';
 }
 
 function renderDomainTool() {
@@ -54,6 +68,12 @@ function renderDomainTool() {
     '<section class="network-tool-results" aria-label="Résultats"><div id="domainResult" aria-live="polite">' + (domainTool.result ? domainResultHTML(domainTool.result) : '') + '</div></section></div></div></div>';
   const form = $('#domainForm');
   $('#domainResult').onclick = event => {
+    const tile = event.target.closest('[data-area]');
+    if (tile) {
+      $('#domainAll').open = true;
+      [...document.querySelectorAll('[data-area-panel]')].find(panel => panel.dataset.areaPanel === tile.dataset.area)?.scrollIntoView({behavior: 'smooth', block: 'start'});
+      return;
+    }
     const button = event.target.closest('[data-copy]');
     if (button) copyText(button.dataset.copy).then(done => appNotify(done === false ? 'Copie impossible.' : 'Correction copiée.'));
   };
@@ -66,6 +86,7 @@ function renderDomainTool() {
     host.innerHTML = skeletonHTML('Audit du domaine en cours…', 6);
     try {
       domainTool.result = await WolfGuardCloud.agentRequest('domain-check?name=' + encodeURIComponent(domainTool.name));
+      domainTool.checkedAt = Date.now();
       if (host.isConnected) host.innerHTML = domainResultHTML(domainTool.result);
     } catch (failure) {
       if (!host.isConnected) return;
