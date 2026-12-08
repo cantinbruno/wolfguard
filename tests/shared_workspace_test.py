@@ -36,10 +36,11 @@ def run(backend=None):
     try:
         with sync_playwright() as p:
             browser=p.chromium.launch();a=browser.new_context(reduced_motion='reduce');b=browser.new_context(reduced_motion='reduce')
-            errors=[];calls=[];vault_calls=[];held=[];hold_next=[False];hold_put=[False]
+            errors=[];calls=[];vault_calls=[];held=[];hold_next=[False];hold_put=[False];offline=[None]
             for context in [a,b]:
                 def proxy(route):
                     calls.append(urlsplit(route.request.url).path)
+                    if offline[0] is route.request.frame.page.context and urlsplit(route.request.url).path=='/api/vault':return route.abort()
                     response=route.fetch(url=backend+urlsplit(route.request.url).path+('?' + urlsplit(route.request.url).query if urlsplit(route.request.url).query else ''))
                     if urlsplit(route.request.url).path=='/api/vault':vault_calls.append((route.request.method,response.status))
                     if hold_next[0] and urlsplit(route.request.url).path=='/api/vault' and route.request.method=='GET':
@@ -179,6 +180,19 @@ def run(backend=None):
             assert vault_calls==[],vault_calls
             first.evaluate('state.mode="view"');second.evaluate('state.mode="view"')
             print('PASS: fusion apres conflit de version, brouillon deja obsolete refuse sans envoi')
+
+            # Offline queue: the first device keeps writing without network, the second saves meanwhile, both survive.
+            offline[0]=a
+            first.evaluate("async()=>{const item=await get('items','memo-test');item.title='Ecrit hors connexion';await put('items',item)}")
+            assert first.evaluate("async()=>(await get('items','memo-test')).title")=='Ecrit hors connexion'
+            expect(first.locator('#webSaveLabel')).to_contain_text('Hors connexion')
+            second.evaluate("async()=>{const item=await get('items','memo-test');item.content='<p>Pendant la coupure</p>';await put('items',item)}")
+            offline[0]=None;first.evaluate('window.dispatchEvent(new Event("online"))')
+            expect(first.locator('#webSaveLabel')).to_contain_text('Enregistré',timeout=15000)
+            second.reload();expect(second.locator('#app')).to_be_visible(timeout=20000);second.wait_for_function('()=>!document.querySelector("#app").inert')
+            assert second.evaluate("async()=>(await get('items','memo-test')).title")=='Ecrit hors connexion'
+            assert second.evaluate("async()=>(await get('items','memo-test')).content")=='<p>Pendant la coupure</p>'
+            print('PASS: ecriture hors connexion gardee puis envoyee au retour du reseau, fusionnee avec l autre appareil')
 
             # Existing encrypted archives are retained when the scan UI only offers export.
             archive={'version':1,'reports':[{'name':'Releve partage de test','rows':[{'address':'192.0.2.77','transport':'ARP','status':'observed'}]}]}

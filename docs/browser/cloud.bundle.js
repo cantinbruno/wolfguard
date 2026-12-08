@@ -60,7 +60,7 @@ async function request(path,{method='GET',body,headers={},anonymous=false,signal
     return {data:await response.json(),headers:response.headers};
   }catch(error){
     if(signal?.aborted)throw new DOMException('Requête annulée.','AbortError');
-    if(error.name==='AbortError'||error instanceof TypeError)throw new Error('Connexion au stockage partagé impossible. Tes données existantes sont conservées.');throw error;
+    if(error.name==='AbortError'||error instanceof TypeError){const offline=new Error('Connexion au stockage partagé impossible. Tes données existantes sont conservées.');offline.code='CLOUD_OFFLINE';throw offline;}throw error;
   }
   finally{clearTimeout(timeout);signal?.removeEventListener('abort',cancel);}
 }
