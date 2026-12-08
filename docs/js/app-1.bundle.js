@@ -1337,90 +1337,6 @@ function itemLinkIds(item) {
   return [...new Set((Array.isArray(item?.linkedItemIds) ? item.linkedItemIds : []).filter(id => typeof id === 'string' && id !== item.id))]
 }
 
-function relatedItemRecords(item, items) {
-  const guides=new Map(items.flatMap(record=>(record.guideSourceIds||[]).map(id=>[id,record.id])));
-  const target=id=>guides.get(id)||id;
-  const links = new Set(itemLinkIds(item).map(target));
-  return items.filter(record => record.id !== item.id && !isDeleted(record) && (links.has(record.id) || itemLinkIds(record).map(target).includes(item.id)));
-}
-
-function saveItemRelations(id, selection, key = state.vaultKey) {
-  if (!itemActionSessionValid(key)) return Promise.reject(new Error('Session verrouill\u00e9e.'));
-  if (db?.native) return (async () => {
-    const items = (await all('items')).filter(item => !isDeleted(item)),
-      source = items.find(item => item.id === id);
-    if (!source || !itemActionSessionValid(key)) throw new Error('Cette fiche n\u2019est plus disponible.');
-    const available = new Set(items.map(item => item.id)),
-      selected = new Set(selection.filter(target => target !== id && available.has(target))),
-      operations = [],
-      stamp = now();
-    for (const item of items) {
-      const previous = itemLinkIds(item),
-        next = item.id === id ? [...selected] : selected.has(item.id) ? [...new Set([...previous, id])] : previous.filter(target => target !== id);
-      if (JSON.stringify([...previous].sort()) === JSON.stringify([...next].sort())) continue;
-      item.linkedItemIds = next;
-      item.updatedAt = stamp;
-      operations.push({
-        action: 'put',
-        store: 'items',
-        record: item
-      });
-    }
-    if (operations.length) await db.batch(operations);
-    return get('items', id);
-  })();
-  return new Promise((resolve, reject) => {
-    const transaction = db.transaction('items', 'readwrite'),
-      store = transaction.objectStore('items'),
-      request = store.getAll();
-    let saved = null,
-      failure = null,
-      changed = false;
-    request.onsuccess = () => {
-      try {
-        if (!itemActionSessionValid(key)) throw new Error('Session verrouill\u00e9e.');
-        const items = request.result.filter(item => !isDeleted(item)),
-          source = items.find(item => item.id === id);
-        if (!source) throw new Error('Cette fiche n\u2019existe plus.');
-        const available = new Set(items.map(item => item.id)),
-          selected = new Set(selection.filter(target => typeof target === 'string' && target !== id && available.has(target))),
-          stamp = now();
-        // Both ends are updated in one transaction; encrypted payloads stay untouched.
-        for (const item of items) {
-          const previous = itemLinkIds(item);
-          let next;
-          if (item.id === id) next = [...selected];
-          else if (selected.has(item.id)) next = [...new Set([...previous, id])];
-          else if (previous.includes(id)) next = previous.filter(target => target !== id);
-          else continue;
-          next.sort();
-          if (JSON.stringify([...previous].sort()) !== JSON.stringify(next)) {
-            item.linkedItemIds = next;
-            item.updatedAt = stamp;
-            store.put(item);
-            changed = true;
-          }
-          if (item.id === id) saved = item;
-        }
-      } catch (error) {
-        failure = error;
-        transaction.abort()
-      }
-    };
-    transaction.oncomplete = () => {
-      if (changed) {
-        window.workspaceSearch?.invalidate();
-        if (!portableBusy) schedulePortableSave()
-      }
-      resolve(saved);
-    };
-    transaction.onabort = () => reject(failure || transaction.error || new Error('Enregistrement interrompu.'));
-    transaction.onerror = () => {
-      failure ??= transaction.error
-    };
-  });
-}
-
 ;
 /* js/data/legacy-library.js */
 'use strict';
@@ -6929,147 +6845,6 @@ function openAgentRemovalInterface(options={}){
 }
 
 ;
-/* js/ui/item-relations.js */
-'use strict';
-
-const ITEM_RELATION_ICON = '<svg class="lucide lucide-link" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>';
-async function renderItemRelations(item, host) {
-  if (!host || state.mode === 'edit') return;
-  const key = state.vaultKey,
-    items = (await activeItems()).filter(workspaceModules.allowsItem);
-  if (!host.isConnected || state.item !== item.id || state.mode !== 'view' || !itemActionSessionValid(key)) return;
-  const linked = relatedItemRecords(item, items).sort((a, b) => (a.title || '').localeCompare(b.title || '', 'fr'));
-  const block = document.createElement('section');
-  block.className = 'item-relations';
-  block.setAttribute('aria-label', 'Fiches li\u00e9es');
-  block.innerHTML = '<header class="item-relations-head"><h3>' + ITEM_RELATION_ICON + 'Fiches li\u00e9es <span>' + linked.length + '</span></h3><button type="button" class="secondary workspace-icon" data-manage-relations title="G\u00e9rer les liens" aria-label="G\u00e9rer les liens">' + PROTOCOL_ICONS.plus + '</button></header>' + (linked.length ? '<div class="item-relations-list">' + linked.map(target => '<button type="button" class="item-related-link" data-related-id="' + esc(target.id) + '"><span class="item-related-icon relation-' + sectionForItem(target) + '">' + sectionItemIcon(target) + '</span><span class="item-related-name"><strong>' + esc(target.title || 'Sans titre') + '</strong><small>' + esc(typeLabel(target.type)) + '</small></span>' + PROTOCOL_ICONS.open + '</button>').join('') + '</div>' : '<p class="item-relations-empty">Aucune fiche li\u00e9e.</p>');
-  host.querySelector(':scope > .item-relations')?.remove();
-  host.appendChild(block);
-  block.querySelector('[data-manage-relations]').onclick = () => openItemRelations(item.id);
-  block.querySelectorAll('[data-related-id]').forEach(button => button.onclick = () => openById(button.dataset.relatedId));
-}
-async function openItemRelations(id) {
-  const key = state.vaultKey,
-    previousFocus = document.activeElement;
-  if (!itemActionSessionValid(key)) return;
-  const items = (await activeItems()).filter(workspaceModules.allowsItem),
-    folders = await activeFolders(),
-    source = items.find(item => item.id === id);
-  if (!source || !itemActionSessionValid(key)) return;
-  const names = new Map(folders.filter(folder => !folder.systemVaultHome).map(folder => [folder.id, folder.name])),
-    selected = new Set(relatedItemRecords(source, items).map(item => item.id));
-  const entries = items.filter(item => item.id !== id).sort((a, b) => (a.title || '').localeCompare(b.title || '', 'fr')).map(item => {
-    const folder = names.get(item.folderId) || '',
-      tags = Array.isArray(item.tags) ? item.tags : [];
-    return {
-      item,
-      folder,
-      section: primarySectionFor(sectionForItem(item)),
-      search: workspaceCatalogText([item.title, folder, ...tags].join(' '))
-    };
-  });
-  modal('Fiches li\u00e9es', `<div class="relation-picker">
-    <div class="relation-picker-source">${ITEM_RELATION_ICON}<span>${esc(source.title||'Sans titre')}</span></div>
-    <div class="relation-picker-filters"><label class="workspace-catalog-search">${PROTOCOL_ICONS.search}<input id="relationSearch" type="search" maxlength="200" placeholder="Rechercher une fiche" aria-label="Rechercher une fiche" autocomplete="off">${collectionSearchClearHTML('clearRelationSearch')}</label>
-      <select id="relationSection" aria-label="Section"><option value="all">Toutes les sections</option>${[['library','Mes fiches'],['tools','Outils']].map(([section,label])=>'<option value="'+section+'">'+label+'</option>').join('')}</select></div>
-    <div class="relation-picker-state"><label><input id="relationSelectedOnly" type="checkbox">S\u00e9lectionn\u00e9es</label><span id="relationCount" role="status" aria-live="polite"></span></div>
-    <div id="relationChoices" class="relation-picker-list"></div><p id="relationEmpty" class="item-relations-empty" hidden>Aucune fiche.</p>
-    <p id="relationError" class="network-error" role="alert" hidden></p>
-    <div class="relation-picker-footer"><span id="relationSelectionCount"></span><button type="button" class="secondary" id="relationCancel">Annuler</button><button type="button" class="primary" id="relationSave">${ITEM_RELATION_ICON}Enregistrer</button></div>
-  </div>`);
-  const dialog = $('#modalRoot .modal');
-  dialog.classList.add('relation-dialog');
-  dialog.setAttribute('role', 'dialog');
-  dialog.setAttribute('aria-modal', 'true');
-  dialog.querySelector('h2').id = 'relationDialogTitle';
-  dialog.setAttribute('aria-labelledby', 'relationDialogTitle');
-  const container = $('#relationChoices');
-  for (const entry of entries) {
-    const row = document.createElement('label');
-    row.className = 'relation-choice';
-    row.innerHTML = '<input type="checkbox" data-relation-id="' + esc(entry.item.id) + '" ' + (selected.has(entry.item.id) ? 'checked' : '') + '><span class="item-related-icon relation-' + entry.section + '">' + sectionItemIcon(entry.item) + '</span><span class="item-related-name"><strong>' + esc(entry.item.title || 'Sans titre') + '</strong><small>' + esc(typeLabel(entry.item.type)) + (entry.folder ? ' \u00b7 ' + esc(entry.folder) : '') + '</small></span>';
-    entry.node = row;
-    container.appendChild(row);
-    row.querySelector('input').onchange = event => {
-      if (event.target.checked) selected.add(entry.item.id);
-      else selected.delete(entry.item.id);
-      update()
-    };
-  }
-  const update = () => {
-    const terms = collectionSearchTerms($('#relationSearch').value),
-      section = $('#relationSection').value,
-      selectedOnly = $('#relationSelectedOnly').checked;
-    let count = 0;
-    for (const entry of entries) {
-      entry.node.hidden = !(collectionSearchMatches(entry.search, terms) && (section === 'all' || entry.section === section) && (!selectedOnly || selected.has(entry.item.id)));
-      if (!entry.node.hidden) count++
-    }
-    $('#relationCount').textContent = count + ' / ' + entries.length + ' fiches';
-    $('#relationSelectionCount').textContent = selected.size + ' lien(s)';
-    $('#relationEmpty').hidden = count > 0;
-  };
-  bindCollectionSearch($('#relationSearch'), $('#clearRelationSearch'), update);
-  $('#relationSection').onchange = update;
-  $('#relationSelectedOnly').onchange = update;
-  const close = () => {
-    closeModal();
-    if (previousFocus?.isConnected && !$('#app').classList.contains('hidden')) previousFocus.focus({
-      preventScroll: true
-    })
-  };
-  $('#relationCancel').onclick = close;
-  const wrap = dialog.parentElement;
-  wrap.onclick = event => {
-    if (event.target === wrap) close()
-  };
-  dialog.onkeydown = event => {
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      event.stopPropagation();
-      close();
-      return
-    }
-    if (event.key !== 'Tab') return;
-    const controls = [...dialog.querySelectorAll('button,input,select')].filter(control => !control.disabled && control.getClientRects().length);
-    const first = controls[0],
-      last = controls[controls.length - 1];
-    if (event.shiftKey && document.activeElement === first) {
-      event.preventDefault();
-      last.focus()
-    } else if (!event.shiftKey && document.activeElement === last) {
-      event.preventDefault();
-      first.focus()
-    }
-  };
-  $('#relationSave').onclick = async event => {
-    const button = event.currentTarget;
-    if (button.disabled) return;
-    button.disabled = true;
-    $('#relationError').hidden = true;
-    try {
-      await saveItemRelations(id, [...selected], key);
-      if (!dialog.isConnected || !itemActionSessionValid(key)) return;
-      closeModal();
-      if (state.item === id && state.mode === 'view') {
-        await renderWorkspace();
-        $('#detailHost [data-manage-relations]')?.focus({
-          preventScroll: true
-        });
-      }
-    } catch (error) {
-      if (dialog.isConnected && itemActionSessionValid(key)) {
-        $('#relationError').hidden = false;
-        $('#relationError').textContent = error.message
-      }
-    } finally {
-      if (button.isConnected) button.disabled = false
-    }
-  };
-  $('#relationSearch').focus();
-}
-
-;
 /* js/ui/navigation.js */
 'use strict';
 
@@ -8204,7 +7979,6 @@ async function openItem(id) {
       await updateItemRecord(id, record => {
         record.viewCount = (record.viewCount || 0) + 1;
         record.lastViewedAt = now();
-        if (record.type === 'vault') record.usageLog = [{at: now(), action: 'Ouvert'}, ...(record.usageLog || [])].slice(0, 20);
       });
       await logActivity(x);
     } catch (err) {
@@ -9039,8 +8813,6 @@ async function renderVaultDetail(item, isCurrent=()=>true) {
         ${(d.custom||[]).length?`<div class="custom-grid">${d.custom.map(c=>`<div class="info-box"><div class="label">${esc(c.k||'Champ')}</div><div class="value">${esc(c.v||'—')}</div></div>`).join('')}</div>`:''}
         ${typeof WolfGuardCloud!=='undefined'&&WolfGuardCloud.enabled&&WolfGuardCloud.hasSession()?'<div class="info-box"><div class="label">Partage</div><div class="value secret-line"><span>Lien chiffré à usage unique, sans compte pour le destinataire.</span><button type="button" id="shareVault" class="ghost">Créer un lien…</button></div></div>':''}
         <div class="info-box vault-notes"><div class="label">Notes</div><div class="value">${esc(d.notes||'Aucune note.')}</div></div>
-        ${(item.usageLog||[]).length?'<details class="info-box vault-usage"><summary>Dernières consultations <small>('+item.usageLog.length+')</small></summary><ul>'+item.usageLog.map(entry=>'<li><span>'+esc(entry.action)+'</span><time datetime="'+esc(entry.at)+'">'+esc(new Date(entry.at).toLocaleString('fr-FR'))+'</time></li>').join('')+'</ul></details>':''}
-        
       </div>
     </div>`;
   const mask = $('#passMask'),
@@ -9062,7 +8834,7 @@ async function renderVaultDetail(item, isCurrent=()=>true) {
     show.setAttribute('aria-pressed', String(revealed));
     if(revealed)revealTimer=setTimeout(conceal,15000);
   });
-  const bindCopy = (button, value, usage = '') => {
+  const bindCopy = (button, value) => {
     if (!button) return;
     let feedbackTimer;
     button.addEventListener('click', async () => {
@@ -9073,7 +8845,6 @@ async function renderVaultDetail(item, isCurrent=()=>true) {
         appNotify('Impossible de copier dans le presse-papiers.', {kind: 'error'});
         return
       }
-      if (usage) updateItemRecord(item.id, record => { record.usageLog = [{at: now(), action: usage}, ...(record.usageLog || [])].slice(0, 20); }).catch(() => {});
       clearTimeout(feedbackTimer);
       button.textContent = 'Copié';
       feedbackTimer = setTimeout(() => {
@@ -9083,12 +8854,11 @@ async function renderVaultDetail(item, isCurrent=()=>true) {
   };
   bindCopy($('#copyVaultTitle'), item.title);
   bindCopy($('#copyHost'), d.host);
-  bindCopy($('#copyUsername'), d.username, 'Identifiant copié');
-  bindCopy($('#copyPassword'), password, 'Mot de passe copié');
+  bindCopy($('#copyUsername'), d.username);
+  bindCopy($('#copyPassword'), password);
   bindCopy($('#copyUrl'), d.url);
   wireVaultHealth(item, password, d.totp, key);
   $('#shareVault')?.addEventListener('click', () => { if (itemActionSessionValid(key)) openVaultShare(item.id); });
-  await renderItemRelations(item, $('#detailHost .vault-view-body'));
 }
 
 async function renderVaultEdit(item, isCurrent=()=>true) {
@@ -10460,8 +10230,6 @@ async function renderDocumentReader(item, crumb, options = {}) {
   const root = host.querySelector('.document-reader'),
     extras = root.querySelector('.reader-extras');
   bindDocumentReader(root, item, key);
-  if (options.relations !== false) await renderItemRelations(item, extras);
-  if (!root.isConnected || state.item !== item.id || !itemActionSessionValid(key)) return;
   extras.appendChild(extras.querySelector('.reader-origin'));
   if (options.outline !== false) buildDocumentOutline(root, item);
 }
@@ -10691,7 +10459,6 @@ async function renderLibraryWorkspace({preserveExplorer=false,isCurrent=()=>true
   const breadcrumb = await breadcrumbHTML(item);
   if (!isCurrent()) return false;
   await renderDocumentReader(libraryDocument(item), breadcrumb, {
-    relations: false,
     outline: false
   });
   if (!isCurrent()) return false;

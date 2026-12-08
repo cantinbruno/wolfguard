@@ -20,7 +20,6 @@ async function openItem(id) {
       await updateItemRecord(id, record => {
         record.viewCount = (record.viewCount || 0) + 1;
         record.lastViewedAt = now();
-        if (record.type === 'vault') record.usageLog = [{at: now(), action: 'Ouvert'}, ...(record.usageLog || [])].slice(0, 20);
       });
       await logActivity(x);
     } catch (err) {

@@ -148,8 +148,6 @@ async function renderDocumentReader(item, crumb, options = {}) {
   const root = host.querySelector('.document-reader'),
     extras = root.querySelector('.reader-extras');
   bindDocumentReader(root, item, key);
-  if (options.relations !== false) await renderItemRelations(item, extras);
-  if (!root.isConnected || state.item !== item.id || !itemActionSessionValid(key)) return;
   extras.appendChild(extras.querySelector('.reader-origin'));
   if (options.outline !== false) buildDocumentOutline(root, item);
 }

@@ -137,8 +137,6 @@ async function renderVaultDetail(item, isCurrent=()=>true) {
         ${(d.custom||[]).length?`<div class="custom-grid">${d.custom.map(c=>`<div class="info-box"><div class="label">${esc(c.k||'Champ')}</div><div class="value">${esc(c.v||'—')}</div></div>`).join('')}</div>`:''}
         ${typeof WolfGuardCloud!=='undefined'&&WolfGuardCloud.enabled&&WolfGuardCloud.hasSession()?'<div class="info-box"><div class="label">Partage</div><div class="value secret-line"><span>Lien chiffré à usage unique, sans compte pour le destinataire.</span><button type="button" id="shareVault" class="ghost">Créer un lien…</button></div></div>':''}
         <div class="info-box vault-notes"><div class="label">Notes</div><div class="value">${esc(d.notes||'Aucune note.')}</div></div>
-        ${(item.usageLog||[]).length?'<details class="info-box vault-usage"><summary>Dernières consultations <small>('+item.usageLog.length+')</small></summary><ul>'+item.usageLog.map(entry=>'<li><span>'+esc(entry.action)+'</span><time datetime="'+esc(entry.at)+'">'+esc(new Date(entry.at).toLocaleString('fr-FR'))+'</time></li>').join('')+'</ul></details>':''}
-        
       </div>
     </div>`;
   const mask = $('#passMask'),
@@ -160,7 +158,7 @@ async function renderVaultDetail(item, isCurrent=()=>true) {
     show.setAttribute('aria-pressed', String(revealed));
     if(revealed)revealTimer=setTimeout(conceal,15000);
   });
-  const bindCopy = (button, value, usage = '') => {
+  const bindCopy = (button, value) => {
     if (!button) return;
     let feedbackTimer;
     button.addEventListener('click', async () => {
@@ -171,7 +169,6 @@ async function renderVaultDetail(item, isCurrent=()=>true) {
         appNotify('Impossible de copier dans le presse-papiers.', {kind: 'error'});
         return
       }
-      if (usage) updateItemRecord(item.id, record => { record.usageLog = [{at: now(), action: usage}, ...(record.usageLog || [])].slice(0, 20); }).catch(() => {});
       clearTimeout(feedbackTimer);
       button.textContent = 'Copié';
       feedbackTimer = setTimeout(() => {
@@ -181,12 +178,11 @@ async function renderVaultDetail(item, isCurrent=()=>true) {
   };
   bindCopy($('#copyVaultTitle'), item.title);
   bindCopy($('#copyHost'), d.host);
-  bindCopy($('#copyUsername'), d.username, 'Identifiant copié');
-  bindCopy($('#copyPassword'), password, 'Mot de passe copié');
+  bindCopy($('#copyUsername'), d.username);
+  bindCopy($('#copyPassword'), password);
   bindCopy($('#copyUrl'), d.url);
   wireVaultHealth(item, password, d.totp, key);
   $('#shareVault')?.addEventListener('click', () => { if (itemActionSessionValid(key)) openVaultShare(item.id); });
-  await renderItemRelations(item, $('#detailHost .vault-view-body'));
 }
 
 async function renderVaultEdit(item, isCurrent=()=>true) {
