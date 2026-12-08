@@ -43,3 +43,23 @@ test('a www host reads mail records and registration from its domain, and the ce
   assert.equal(result.tls.value.notAfter,'2099-01-01T00:00:00Z');
   assert.ok(!seen.some(url=>url.includes('crt.sh')),'crt.sh is not asked when CertSpotter answered');
 });
+
+test('the score lists each problem with its exact fix, and a domain without mail gets the strict records',async()=>{
+  const headers=new Headers({'strict-transport-security':'max-age=31536000','x-powered-by':'PHP/8.1','set-cookie':'sid=1; Path=/'});
+  const result=await domainCheck('exemple.fr',async(url,options)=>{const u=new URL(url);
+    if(u.protocol==='http:')return new Response(null,{status:301,headers:{location:'https://exemple.fr/'}});
+    if(u.hostname==='exemple.fr')return u.pathname==='/'?new Response('ok',{status:200,headers}):new Response('',{status:404});
+    if(u.hostname==='cloudflare-dns.com'){const name=u.searchParams.get('name'),type=u.searchParams.get('type');
+      const data=name==='exemple.fr'&&type==='A'?[{type:1,data:'192.0.2.10'}]:[];return reply({AD:false,Answer:data});}
+    if(u.hostname==='api.certspotter.com')return reply(u.searchParams.get('include_subdomains')?[{dns_names:['exemple.fr','old-admin.exemple.fr','*.exemple.fr']}]:[{dns_names:['exemple.fr'],issuer:{name:"O=Let's Encrypt"},not_before:'2026-01-01T00:00:00Z',not_after:'2099-01-01T00:00:00Z'}]);
+    return fake(url);});
+  const find=text=>result.checks.find(check=>check.title.includes(text));
+  assert.equal(find('HTTP redirige').status,'ok');assert.equal(find('HSTS').status,'ok');
+  assert.equal(find('version').status,'warn');assert.match(find('version').title,/PHP\/8\.1/);
+  assert.equal(find('Cookies').status,'warn');
+  assert.equal(find('SPF absent').status,'fail');assert.match(find('SPF absent').fix,/v=spf1 -all/);
+  assert.match(find('DMARC absent').fix,/p=reject/);
+  assert.equal(find('DNSSEC').status,'warn');assert.match(find('CAA').fix,/letsencrypt\.org/);
+  assert.deepEqual(result.subdomains.value,['old-admin.exemple.fr']);
+  assert.ok(result.score>0&&result.score<100);assert.match(result.grade,/^[A-E]$/);
+});

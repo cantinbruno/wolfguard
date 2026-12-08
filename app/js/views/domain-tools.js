@@ -3,51 +3,67 @@
 // Outils > Domaine: certificate, mail records and registration of a domain, checked by the API (the page may only reach it).
 const domainTool = {name: '', result: null, busy: false};
 
-const domainDays = date => date ? Math.floor((Date.parse(date) - Date.now()) / 86400000) : null;
 const domainDate = date => date ? new Date(date).toLocaleDateString('fr-FR') : null;
-function domainVerdict(days, warn) {
-  if (days == null) return '';
-  return days < 0 ? 'Expiré' : days <= warn ? 'Expire dans ' + days + ' j, à renouveler' : 'Valide encore ' + days + ' j';
+const DOMAIN_STATUS = {fail: ['À corriger', 'fail'], warn: ['À améliorer', 'warn'], ok: ['Bon', 'ok']};
+
+function domainCheckRow(check) {
+  const [label, tone] = DOMAIN_STATUS[check.status];
+  return '<li class="domain-check-row is-' + tone + '"><span class="domain-check-status">' + label + '</span><div><strong>' + esc(check.title) + '</strong>' +
+    (check.status !== 'ok' && check.fix ? domainFixHTML(check.fix) : '') + '</div></li>';
 }
 
-function domainSection(title, part, rows, advice) {
-  const body = part?.error ? '<p class="network-error">Vérification impossible : ' + esc(part.error) + '</p>'
-    : !part?.value ? '<p>Aucune information trouvée.</p>'
-    : '<dl class="network-result-list">' + rows(part.value).map(row => networkResultRow(...row)).join('') + '</dl>' + (advice?.(part.value) || []).map(text => '<p class="domain-advice">' + esc(text) + '</p>').join('');
-  return '<section class="domain-check-panel"><h3>' + title + '</h3>' + body + '</section>';
+// "TXT sur x : value" or "En-tête : value": only the value is copied; a plain instruction has nothing to copy.
+function domainFixHTML(fix) {
+  const parts = /^((?:TXT sur|En-tête|Enregistrement CAA sur)[^:]*?) : (.+)$/.exec(fix);
+  if (!parts) return '<p class="domain-fix">' + esc(fix) + '</p>';
+  return '<p class="domain-fix">' + esc(parts[1]) + ' : <code>' + esc(parts[2]) + '</code><button type="button" class="settings-btn domain-copy" data-copy="' + esc(parts[2]) + '">Copier</button></p>';
+}
+
+function domainDetails(result) {
+  const rows = [], d = result.dns?.value, m = result.mail?.value, w = result.whois?.value, tls = result.tls?.value;
+  if (d) rows.push(['Adresses IP', [...d.a, ...d.aaaa].join(', ') || d.cname.join(', ') || null], ['Serveurs DNS', d.ns.join(', ') || null], ['CAA', d.caa.join(', ') || null]);
+  if (m) rows.push(['Serveurs de mail (MX)', m.mx.join(', ') || 'Aucun'], ['SPF', m.spf || 'Absent'], ['DMARC', m.dmarc || 'Absent'], ['DKIM', m.dkim.join(', ') || 'Non trouvé']);
+  if (tls) rows.push(['Certificat', (tls.issuer || '') + ', du ' + domainDate(tls.notBefore) + ' au ' + domainDate(tls.notAfter)]);
+  if (w) rows.push(['Bureau d’enregistrement', w.registrar], ['Créé le', domainDate(w.created)], ['Expire le', domainDate(w.expires)]);
+  const errors = ['dns', 'mail', 'whois', 'tls', 'web', 'subdomains'].filter(key => result[key]?.error).map(key => ({dns: 'DNS', mail: 'Mail', whois: 'Enregistrement', tls: 'Certificat', web: 'Site', subdomains: 'Sous-domaines'})[key] + ' : ' + result[key].error);
+  const hosts = result.subdomains?.value || [];
+  return '<section class="domain-check-panel"><h3>Détails</h3><dl class="network-result-list">' + rows.map(row => networkResultRow(...row)).join('') + '</dl>' +
+    (errors.length ? '<p class="network-error">Non vérifié : ' + esc(errors.join(' · ')) + '</p>' : '') + '</section>' +
+    '<section class="domain-check-panel"><h3>Sous-domaines vus dans les certificats publics (' + hosts.length + ')</h3>' +
+    (hosts.length ? '<p class="access-help">Un ancien site de test ou d’administration oublié apparaît ici : supprimer ceux qui ne servent plus.</p><ul class="domain-hosts">' + hosts.map(host => '<li>' + esc(host) + '</li>').join('') + '</ul>' : '<p>Aucun.</p>') + '</section>';
 }
 
 function domainResultHTML(result) {
-  return domainSection('Certificat HTTPS', result.tls, tls => [['Émetteur', tls.issuer], ['Valide depuis', domainDate(tls.notBefore)], ['Expire le', domainDate(tls.notAfter)], ['État', domainVerdict(domainDays(tls.notAfter), 14)]],
-      tls => domainDays(tls.notAfter) <= 14 ? ['Le certificat expire bientôt : vérifier son renouvellement automatique.'] : []) +
-    domainSection('Messagerie (SPF, DKIM, DMARC)', result.mail, mail => [['SPF', mail.spf || 'Absent'], ['DKIM', mail.dkim.length ? 'Trouvé : ' + mail.dkim.join(', ') : 'Aucun sélecteur courant trouvé'], ['DMARC', mail.dmarc || 'Absent']],
-      mail => [
-        !mail.spf && 'Sans SPF, n’importe qui peut envoyer des mails au nom de ce domaine.',
-        mail.spfCount > 1 && 'Plusieurs enregistrements SPF : un seul est autorisé, les autres rendent SPF invalide.',
-        /[~?]all|\+all/.test(mail.spf || '') && 'Le SPF finit par une règle souple : « -all » refuse les expéditeurs non listés.',
-        !mail.dmarc && 'Sans DMARC, les mails usurpés ne sont ni rejetés ni signalés.',
-        mail.dmarcPolicy === 'none' && 'DMARC en « p=none » : il observe seulement, passer à quarantine puis reject.',
-        !mail.dkim.length && 'DKIM non trouvé avec les sélecteurs courants : il peut exister sous un autre nom.'].filter(Boolean)) +
-    domainSection('Enregistrement du domaine', result.whois, whois => [['Bureau d’enregistrement', whois.registrar], ['Créé le', domainDate(whois.created)], ['Expire le', domainDate(whois.expires)], ['État', domainVerdict(domainDays(whois.expires), 30) || (whois.status || []).join(', ')]],
-      whois => domainDays(whois.expires) != null && domainDays(whois.expires) <= 30 ? ['Le domaine expire bientôt : le renouveler pour ne pas perdre le site et les mails.'] : []);
+  const counts = {fail: 0, warn: 0, ok: 0};
+  for (const check of result.checks || []) counts[check.status]++;
+  const areas = [...new Set((result.checks || []).map(check => check.area))];
+  const order = {fail: 0, warn: 1, ok: 2};
+  return '<section class="domain-score-card grade-' + esc(result.grade) + '"><strong class="domain-grade">' + esc(result.grade) + '</strong><div><span class="domain-score">' + result.score + ' / 100</span><p>' + counts.fail + ' à corriger · ' + counts.warn + ' à améliorer · ' + counts.ok + ' bons</p></div></section>' +
+    areas.map(area => '<section class="domain-check-panel"><h3>' + esc(area) + '</h3><ul class="domain-checks">' +
+      result.checks.filter(check => check.area === area).sort((a, b) => order[a.status] - order[b.status]).map(domainCheckRow).join('') + '</ul></section>').join('') +
+    domainDetails(result);
 }
 
 function renderDomainTool() {
   const cloud = typeof WolfGuardCloud !== 'undefined' && !!WolfGuardCloud.hasSession?.();
   $('#content').innerHTML = '<div class="toolbox-network-workspace"><div id="detailHost"><div class="network-tools-page">' +
-    '<header class="network-tool-heading">' + workspaceNavigationButton() + '<span class="toolbox-page-symbol" aria-hidden="true">' + networkToolIcon('membership') + '</span><div><h2>Vérifier un domaine</h2><p>Certificat HTTPS, protection des mails et date d’expiration.</p></div></header>' +
+    '<header class="network-tool-heading">' + workspaceNavigationButton() + '<span class="toolbox-page-symbol" aria-hidden="true">' + networkToolIcon('membership') + '</span><div><h2>Vérifier un domaine</h2><p>Audit complet : site, en-têtes de sécurité, certificat, DNS et DNSSEC, mails, enregistrement et sous-domaines, avec la correction à appliquer.</p></div></header>' +
     '<form id="domainForm" class="network-unified-form" novalidate><div class="network-primary-fields">' + networkFieldHTML('domain', 'Nom de domaine', domainTool.name, 'exemple.fr') +
     '<button type="submit" class="primary network-submit"' + (cloud ? '' : ' disabled') + '>' + networkToolIcon('analyze') + 'Vérifier</button></div>' +
     '<p id="domainError" class="network-error" role="alert"' + (cloud ? ' hidden' : '') + '>' + (cloud ? '' : 'Cet outil demande l’espace en ligne.') + '</p></form>' +
     '<section class="network-tool-results" aria-label="Résultats"><div id="domainResult" aria-live="polite">' + (domainTool.result ? domainResultHTML(domainTool.result) : '') + '</div></section></div></div></div>';
   const form = $('#domainForm');
+  $('#domainResult').onclick = event => {
+    const button = event.target.closest('[data-copy]');
+    if (button) copyText(button.dataset.copy).then(done => appNotify(done === false ? 'Copie impossible.' : 'Correction copiée.'));
+  };
   form.onsubmit = async event => {
     event.preventDefault();
     if (domainTool.busy) return;
     domainTool.name = form.querySelector('input').value.trim();
     const error = $('#domainError'), host = $('#domainResult');
     error.hidden = true; domainTool.busy = true;
-    host.innerHTML = '<p>Vérification en cours…</p>';
+    host.innerHTML = skeletonHTML('Audit du domaine en cours…', 6);
     try {
       domainTool.result = await WolfGuardCloud.agentRequest('domain-check?name=' + encodeURIComponent(domainTool.name));
       if (host.isConnected) host.innerHTML = domainResultHTML(domainTool.result);
