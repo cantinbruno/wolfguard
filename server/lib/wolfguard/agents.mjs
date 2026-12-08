@@ -281,6 +281,7 @@ export async function handleAgentAPI(request, env, now, h) {
           'endpoint-protection-v1',
           'endpoint-remediation-v1',
           'endpoint-harden-v1',
+          'endpoint-clean-v1',
           'endpoint-webfilter-v1',
           'endpoint-dnsfilter-v1',
           'auto-update-v1',

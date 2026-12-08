@@ -12,7 +12,7 @@ def run():
         ticket=owner.evaluate("WolfGuardCloud.agentRequest('agents/pair',{})")
         enrolled=owner.request.post(context.backend+'/api/agent/enroll',data={'code':ticket['code'],'name':'PC-Conformite','platform':'win32'});assert enrolled.status==200
         agent=enrolled.json();headers={'Authorization':'Agent '+agent['token']}
-        owner.request.post(context.backend+'/api/agent/poll',data={'capabilities':['endpoint-protection-v1','endpoint-remediation-v1']},headers=headers)
+        owner.request.post(context.backend+'/api/agent/poll',data={'capabilities':['endpoint-protection-v1','endpoint-remediation-v1','endpoint-clean-v1']},headers=headers)
         now=int(time.time()*1000)
         report={'collectedAt':now,'platform':'win32','provider':'WolfGuard Antivirus / ClamAV','supported':True,'canEnforce':True,'antivirus':'enabled','realtime':'enabled','firewall':'disabled','signatures':'enabled','events':[],'warnings':[],
           'inventory':{'gpus':[{'name':'NVIDIA GeForce RTX 4060 Ti','memoryBytes':4293918720,'driver':'32.0.16.2101'}],'boardModel':'ASUS PRIME B760','firmware':'UEFI','biosVersion':'0403','serialNumber':'SN000001','chassis':'Poste fixe','memoryModules':[{'capacity':17179869184,'speed':3200,'manufacturer':'Corsair'},{'capacity':17179869184,'speed':3200,'manufacturer':'Corsair'}],'memorySlots':4,'physicalDisks':[{'name':'NVMe CT1000P3SSD8','kind':'SSD','size':1000204886016,'health':'Healthy'}],'installDate':'2025-01-17','gateway':'192.168.1.1','dnsServers':['1.1.1.1'],'addresses':['192.168.1.20'],'adapters':[{'name':'Ethernet','mac':'AA-BB-CC-DD-EE-FF','speed':'1 Gbps'}],'hostname':'PC-Conformite','os':'Windows 11','cpu':'Test CPU','logicalProcessors':8,'memoryBytes':17179869184,'bootTime':'2026-11-01T08:00:00.000Z','drives':[{'name':'C:','size':1000000000000,'free':40000000000}]},
@@ -118,6 +118,11 @@ def run():
         with owner.expect_download() as download:owner.locator('[data-timeline-export]').click()
         assert download.value.suggested_filename.endswith('.csv')
         owner.screenshot(path=str(ROOT/'.cache/agent-timeline.png'),animations='disabled')
+        # The tools tab cleans the poste: confirmed, queued for the agent, like a fix.
+        owner.locator('[data-record-tab=tools]').click();clean=owner.locator('[data-agent-fix=clean]');expect(clean).to_be_enabled(timeout=15000)
+        owner.screenshot(path=str(ROOT/'.cache/agent-tools.png'),animations='disabled')
+        clean.click();expect(owner.locator('.app-dialog')).to_contain_text('corbeille');owner.locator('.app-dialog-submit').click()
+        expect(clean).to_contain_text('Demandé',timeout=15000)
         for width in [900,390,320]:
             owner.set_viewport_size({'width':width,'height':900});assert owner.locator('#agentDetailsPanel').evaluate('el=>el.scrollWidth<=el.clientWidth+1'),width
             owner.locator('[data-record-tab=protection]').click()

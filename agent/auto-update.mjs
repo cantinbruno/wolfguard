@@ -15,7 +15,7 @@ async function publishedRelease(signal){
 export async function installUpdate(platform,release,{signal,run=fixedProcess}={}){
   const script=updateCommand(platform,validateRelease(release));
   const output=platform==='win32'
-    ? await run('powershell.exe',['-NoLogo','-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-EncodedCommand',Buffer.from(script,'utf16le').toString('base64')],{signal,timeout:60000,maxBytes:16000})
+    ? await run('powershell.exe',['-NoLogo','-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-EncodedCommand',Buffer.from(script,'utf16le').toString('base64')],{signal,timeout:60000,maxBytes:1000000})
     : await run('/bin/sh',['-s'],{input:script,signal,timeout:60000,maxBytes:16000});
   if(!output.includes('WOLFGUARD_UPDATE_READY'))throw new Error('Installation automatique non confirmée.');
 }

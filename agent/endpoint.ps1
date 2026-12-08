@@ -1,4 +1,4 @@
-param([ValidateSet('collect','software','recovery','fix','enable-protection','harden','quick-scan','webfilter','dns')][string]$Operation='collect',[ValidateSet('','smb1','rdp','guest','autologon','asr-audit','asr-block','asr-off','firewall-off','firewall-on','bitlocker')][string]$Fix='',[switch]$Deep,[switch]$NoAsr,[switch]$NoFirewall)
+param([ValidateSet('collect','software','recovery','clean','fix','enable-protection','harden','quick-scan','webfilter','dns')][string]$Operation='collect',[ValidateSet('','smb1','rdp','guest','autologon','asr-audit','asr-block','asr-off','firewall-off','firewall-on','bitlocker')][string]$Fix='',[switch]$Deep,[switch]$NoAsr,[switch]$NoFirewall)
 $ErrorActionPreference='Stop'
 $ProgressPreference='SilentlyContinue'
 [Console]::OutputEncoding=New-Object Text.UTF8Encoding($false)
@@ -7,6 +7,45 @@ $admin=(New-Object Security.Principal.WindowsPrincipal($identity)).IsInRole([Sec
 $asrRules=@('D4F940AB-401B-4EFC-AADC-AD5F3C50688A','5BEB7EFE-FD9A-4556-801D-275E5FFC04CC','9E6C4E1F-7D60-472F-BA1A-A39EF669E4B2','75668C1F-73B5-4CF0-BB93-3ECF5CB7CC84','92E97FA1-2EDF-4476-BDD6-9DD0B4DDDC7B','BE9BA2D9-53EA-4CDC-84E5-9B1EEEE46550','D3E037E1-3EB8-44C8-A917-57927947596D')
 # The guest account name is translated (Invité on French Windows); its SID always ends in -501.
 function Get-Guest{Get-LocalUser -ErrorAction Stop|Where-Object{$_.SID.Value -like 'S-1-5-21-*-501'}}
+# Deletes files older than the cutoff. Links and junctions are never entered nor removed: the agent is elevated and
+# some of these folders are writable by anyone, so a link could point it at files that must stay.
+# shortcut: a folder swapped for a link between the check and the delete is not caught, use handle-based deletion if postes get untrusted users.
+function Clear-Old([string]$Root,[int]$Days){
+  $result=@{bytes=[long]0;files=0}
+  if(-not $Root -or -not [IO.Directory]::Exists($Root) -or [IO.Path]::GetPathRoot($Root).TrimEnd('\') -eq $Root.TrimEnd('\')){return $result}
+  $link=[IO.FileAttributes]::ReparsePoint
+  if((New-Object IO.DirectoryInfo $Root).Attributes -band $link){return $result}
+  $cutoff=[DateTime]::UtcNow.AddDays(-$Days)
+  $pending=New-Object System.Collections.Stack;$pending.Push((New-Object IO.DirectoryInfo $Root));$folders=New-Object System.Collections.ArrayList
+  while($pending.Count){
+    try{$entries=$pending.Pop().GetFileSystemInfos()}catch{continue}
+    foreach($entry in $entries){
+      if($entry.Attributes -band $link){continue}
+      if($entry -is [IO.DirectoryInfo]){$pending.Push($entry);if($entry.CreationTimeUtc -lt $cutoff){[void]$folders.Add($entry.FullName)}}
+      elseif($entry.LastWriteTimeUtc -lt $cutoff -and $entry.CreationTimeUtc -lt $cutoff){try{$size=$entry.Length;$entry.Delete();$result.bytes+=$size;$result.files++}catch{}}
+    }
+  }
+  # Deepest first; a folder that still holds something refuses to be deleted.
+  for($i=$folders.Count-1;$i -ge 0;$i--){try{[IO.Directory]::Delete($folders[$i])}catch{}}
+  return $result
+}
+if($Operation -eq 'clean'){
+  $targets=@(
+    @('fichiers temporaires',[IO.Path]::GetTempPath(),1),
+    @('temporaires Windows',"$env:SystemRoot\Temp",1),
+    @('cache des mises à jour',"$env:SystemRoot\SoftwareDistribution\Download",7),
+    @("rapports d’erreurs","$env:ProgramData\Microsoft\Windows\WER\ReportArchive",7),
+    @("rapports d’erreurs","$env:ProgramData\Microsoft\Windows\WER\ReportQueue",7),
+    @('vidages mémoire',"$env:LOCALAPPDATA\CrashDumps",7),
+    @('vidages mémoire',"$env:SystemRoot\Minidump",7)
+  )
+  $total=[long]0;$count=0;$parts=[ordered]@{}
+  foreach($target in $targets){$done=Clear-Old $target[1] $target[2];$total+=$done.bytes;$count+=$done.files;$parts[$target[0]]+=$done.bytes}
+  $size={param($bytes) if($bytes -ge 1GB){'{0:N1} Go' -f ($bytes/1GB)}else{'{0:N0} Mo' -f ($bytes/1MB)}}
+  $detail=@($parts.Keys|Where-Object{$parts[$_] -ge 1MB}|ForEach-Object{$_+' : '+(& $size $parts[$_])}) -join ' · '
+  @{ok=$true;message='Nettoyage terminé : '+(& $size $total)+' libérés ('+$count+' fichiers).'+$(if($detail){' '+$detail+'.'}else{''})}|ConvertTo-Json -Compress
+  exit
+}
 if($Operation -eq 'recovery'){
   # BitLocker recovery passwords, sent apart from the report so the poste record can give them back. Empty without administrator rights.
   $keys=@()
