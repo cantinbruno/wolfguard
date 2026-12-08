@@ -22,6 +22,10 @@ L'application et les données vivent sur Cloudflare : elles continuent de marche
 4. Se connecter à GitHub pour pouvoir pousser (`gh auth login`).
 5. Si la base Cloudflare elle-même est perdue : `npx wrangler@latest d1 execute wolfguard-db --remote --file <sauvegarde déchiffrée>`.
 
+**Copie sans le PC :** chaque mercredi, GitHub fait aussi une copie chiffrée de la base (artefact gardé 35 jours de l'action « Sauvegarde hebdomadaire »), une fois posés les secrets décrits en tête de `.github/workflows/backup.yml`.
+
+**Une seule fiche à récupérer :** Paramètres > État du service > « Restaurer une fiche » (copies quotidiennes des 7 derniers jours, administrateurs).
+
 Sans la clé de signature, les agents installés refusent toute mise à jour : il faudrait les réinstaller un par un.
 
 ## Extension de remplissage
