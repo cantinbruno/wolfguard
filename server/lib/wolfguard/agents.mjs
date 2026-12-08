@@ -285,6 +285,7 @@ export async function handleAgentAPI(request, env, now, h) {
           'endpoint-webfilter-v1',
           'endpoint-dnsfilter-v1',
           'endpoint-tools-v1',
+          'remote-direct-v1',
           'auto-update-v1',
           'self-uninstall-v1'
         ].filter(value => info.capabilities.includes(value));
