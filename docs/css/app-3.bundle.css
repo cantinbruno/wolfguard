@@ -33,6 +33,7 @@
   --workspace-website: #b79cff;
   --workspace-marche: #f0ab6a;
   --workspace-ecommerce: #6fd3c2;
+  --workspace-domain: #7cc4ff;
   --bg: var(--ui-page);
   --panel: var(--ui-sidebar);
   --panel2: var(--ui-surface);
@@ -6836,6 +6837,8 @@ body::after {
 .workspace-section-button[data-section="website"] {--button-accent: var(--workspace-website)}
 .workspace-section-button[data-section="marche"] {--button-accent: var(--workspace-marche)}
 .workspace-section-button[data-section="ecommerce"] {--button-accent: var(--workspace-ecommerce)}
+.workspace-section-button[data-section="domain"] {--button-accent: var(--workspace-domain)}
+:root:has(#app[data-primary-section="domain"]:not(.hidden)), #app[data-primary-section="domain"] {--workspace-accent: var(--workspace-domain); --ui-accent: var(--workspace-domain); --ui-highlight: var(--workspace-domain)}
 :root:has(#app[data-primary-section="ecommerce"]:not(.hidden)), #app[data-primary-section="ecommerce"] {--workspace-accent: var(--workspace-ecommerce); --ui-accent: var(--workspace-ecommerce); --ui-highlight: var(--workspace-ecommerce)}
 :root:has(#app[data-primary-section="marche"]:not(.hidden)), #app[data-primary-section="marche"] {--workspace-accent: var(--workspace-marche); --ui-accent: var(--workspace-marche); --ui-highlight: var(--workspace-marche)}
 :root:has(#app[data-primary-section="website"]:not(.hidden)), #app[data-primary-section="website"] {--workspace-accent: var(--workspace-website); --ui-accent: var(--workspace-website); --ui-accent-hover: color-mix(in srgb, var(--workspace-website) 75%, white); --ui-accent-soft: color-mix(in srgb, var(--workspace-website) 15%, var(--ui-sidebar)); --ui-highlight: var(--workspace-website)}
@@ -8104,6 +8107,9 @@ body::after {
 .dns-record-row{display:grid;grid-template-columns:70px minmax(140px,1.1fr) minmax(0,2fr) 70px auto;gap:12px;align-items:center;padding:8px 10px;border-radius:8px;background:color-mix(in srgb,currentColor 3%,transparent)}
 .dns-type{font-weight:700}.dns-target{overflow-wrap:anywhere}.dns-ttl{font-size:.85rem;opacity:.75}.dns-actions{display:flex;gap:6px}
 @media (max-width:760px){.dns-summary{grid-template-columns:1fr}.dns-record-row{grid-template-columns:60px 1fr;}.dns-target,.dns-ttl,.dns-actions{grid-column:1/-1}}
+.domain-section-tabs{display:flex;gap:6px;margin-bottom:16px;border-bottom:1px solid var(--line,#334155)}
+.domain-tab-item{min-height:44px;padding:0 16px;border:0;border-bottom:3px solid transparent;background:none;color:var(--muted,#94a3b8);font:inherit;font-weight:600;cursor:pointer}
+.domain-tab-item.is-active{color:var(--ui-text,#e2e8f0);border-bottom-color:var(--workspace-accent,#7cc4ff)}
 
 /* css/section-catalogs.css */
 .content.explorer-content {

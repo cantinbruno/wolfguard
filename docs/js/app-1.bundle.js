@@ -20,7 +20,7 @@ function isScanSection(section) { return Object.hasOwn(SCAN_WORKSPACE_KINDS,sect
 
 const SECURITY_WORKSPACE_ACTIONS = ['agents', ...Object.keys(SCAN_WORKSPACE_KINDS), 'edr', 'remote'];
 function isSecurityWorkspace(section) { return section === 'security' || SECURITY_WORKSPACE_ACTIONS.includes(section); }
-const PRIMARY_WORKSPACE_SECTIONS = ['library', 'vault', 'tools', 'security', 'website', 'marche', 'ecommerce'];
+const PRIMARY_WORKSPACE_SECTIONS = ['library', 'vault', 'tools', 'security', 'website', 'domain', 'marche', 'ecommerce'];
 
 const workspaceModules = (() => {
   const installed = new Set(window.__BIBLIOTHEQUE_DESKTOP__?.modules ?? ['memo', 'tools', 'vault']);
@@ -5509,6 +5509,7 @@ function workspaceSectionIcon(section) {
   if (section === 'marche') return workspaceNavigationIcon('calculator');
   if (section === 'ecommerce') return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M3 4h2.5l2.2 10.2a1 1 0 0 0 1 .8h8.9a1 1 0 0 0 1-.8L20 8H6.2"/></svg>';
   if (section === 'website') return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.7 4 5.7 4 9s-1.4 6.3-4 9c-2.6-2.7-4-5.7-4-9s1.4-6.3 4-9Z"/></svg>';
+  if (section === 'domain') return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.7 4 5.7 4 9s-1.4 6.3-4 9"/><path d="m15 17 2 2 4-4"/></svg>';
   if (section === 'vault') return settingsIcon('key-round');
   if (section === 'memo') return PROTOCOL_ICONS.reference;
   if (section === 'personal') return workspaceNavigationIcon('file-text');
@@ -5907,7 +5908,7 @@ const primaryWorkspaces = {
     mode: 'view'
   }
 };
-const primarySectionFor = section => isSecurityWorkspace(section) ? 'security' : section === 'website' || section === 'marche' || section === 'ecommerce' ? section : section === 'modules' ? 'modules' : section === 'vault' ? 'vault' : section === 'home' || LIBRARY_SECTIONS.includes(section) ? 'library' : 'tools';
+const primarySectionFor = section => isSecurityWorkspace(section) ? 'security' : section === 'website' || section === 'domain' || section === 'marche' || section === 'ecommerce' ? section : section === 'modules' ? 'modules' : section === 'vault' ? 'vault' : section === 'home' || LIBRARY_SECTIONS.includes(section) ? 'library' : 'tools';
 const availablePrimarySections = () => PRIMARY_WORKSPACE_SECTIONS.filter(section => workspaceModules.allows(section));
 
 function resetPrimaryWorkspaces() {
@@ -6017,7 +6018,7 @@ function restoreMemoWorkspace(itemId = null) {
 async function switchPrimaryWorkspace(section) {
   if (!workspaceModules.allows(section)) return false;
   const target = primarySectionFor(section);
-  if (target === 'security' || target === 'website' || target === 'marche' || target === 'ecommerce') return openSection(section);
+  if (target === 'security' || target === 'website' || target === 'domain' || target === 'marche' || target === 'ecommerce') return openSection(section);
   if (target === primarySectionFor(state.section) && $('#content').childElementCount && !$('#content .section-load-error')) {
     // A click back to the current tab cancels a pending switch before its DOM swap.
     if (sectionTransition.active) return sectionTransition.navigate(state.section, async () => {
@@ -6054,7 +6055,7 @@ document.addEventListener('keydown', event => {
 
 const topNavigation = (() => {
   let permissionSignature = null, resizeObserver = null, navigation;
-  const labels = {library:'M\u00e9mo', vault:'Coffre-fort', tools:'Outils', security:'S\u00e9curit\u00e9', website:'Site web', marche:'Marché', ecommerce:'E-commerce'};
+  const labels = {library:'M\u00e9mo', vault:'Coffre-fort', tools:'Outils', security:'S\u00e9curit\u00e9', website:'Site web', domain:'Domaine', marche:'Marché', ecommerce:'E-commerce'};
   const signature = () => availablePrimarySections().join(',');
   function positionIndicator() {
     const button = navigation.querySelector('.workspace-section-button.active');
@@ -7058,8 +7059,8 @@ async function openSection(section, itemId = null, options = {}) {
     closeContextMenu();
     hideSearch();
     rememberPrimaryWorkspace(section);
-    if (options.tool && ['ip', 'hash', 'text', 'domain', 'dns'].includes(options.tool)) networkToolsView.tool = options.tool;
-    if (options.resume?.section === 'tools') networkToolsView.tool = ['ip', 'hash', 'text', 'domain', 'dns'].includes(options.resume.tool) ? options.resume.tool : 'ip';
+    if (options.tool && ['ip', 'hash', 'text'].includes(options.tool)) networkToolsView.tool = options.tool;
+    if (options.resume?.section === 'tools') networkToolsView.tool = ['ip', 'hash', 'text'].includes(options.resume.tool) ? options.resume.tool : 'ip';
     if(isScanSection(state.section)&&state.section!==section)webScanHistory.unmount();
     if (isSecurityWorkspace(state.section) && !isSecurityWorkspace(section)) agentsWorkspace.reset();
     if (state.section === 'website' && section !== 'website') websiteWorkspace.reset();
@@ -7561,6 +7562,7 @@ async function renderWorkspace({preserveExplorer=false,isCurrent=()=>true}={}) {
   else if (state.section === 'website') await websiteWorkspace.render();
   else if (state.section === 'marche') await marcheWorkspace.render();
   else if (state.section === 'ecommerce') await ecommerceWorkspace.render();
+  else if (state.section === 'domain') await domainWorkspace.render();
   else if (state.section === 'tools') await renderNetworkTools();
   else if (state.section === 'protocol') await renderProtocolWorkspace();
   else if (state.section === 'library') await renderLibraryWorkspace({preserveExplorer,isCurrent:fresh});
@@ -11318,10 +11320,8 @@ function networkToolNavigationButton(tool, icon, label) {
   return '<button type="button" data-network-tool="' + tool + '" ' + (networkToolsView.tool === tool ? 'aria-current="page"' : '') + '>' + networkToolIcon(icon) + '<span>' + label + '</span></button>';
 }
 async function renderNetworkTools() {
-  if (!['ip', 'hash', 'text', 'domain', 'dns'].includes(networkToolsView.tool)) networkToolsView.tool = 'ip';
+  if (!['ip', 'hash', 'text'].includes(networkToolsView.tool)) networkToolsView.tool = 'ip';
   if (networkToolsView.tool === 'text') return renderTextTools();
-  if (networkToolsView.tool === 'domain') return renderDomainTool();
-  if (networkToolsView.tool === 'dns') return renderDnsTool();
   $('#content').innerHTML = '<div class="toolbox-network-workspace"><div id="detailHost">' + (networkToolsView.tool === 'hash' ? renderHashVerifierHTML() : renderNetworkAnalysisHTML()) + '</div></div>';
   if (networkToolsView.tool === 'hash') initHashVerifierTool();
   else initNetworkAnalysisTool();
@@ -12369,10 +12369,23 @@ function domainResultHTML(result) {
     domainDetails(result) + '</details>';
 }
 
+// Section Domaine: two pages under one tab, the audit and the zone at OVH.
+function domainSectionTabs(active) {
+  return '<nav class="domain-section-tabs" aria-label="Domaine">' + [['check', 'Vérifier'], ['zone', 'Zone DNS (OVH)']].map(([id, label]) =>
+    '<button type="button" class="domain-tab-item' + (id === active ? ' is-active' : '') + '" data-domain-tab="' + id + '"' + (id === active ? ' aria-current="page"' : '') + '>' + label + '</button>').join('') + '</nav>';
+}
+window.domainWorkspace = {
+  tab: 'check',
+  async render() {
+    if (this.tab === 'zone') renderDnsTool(); else renderDomainTool();
+    for (const button of document.querySelectorAll('[data-domain-tab]')) button.onclick = () => { this.tab = button.dataset.domainTab; this.render(); };
+  }
+};
+
 function renderDomainTool() {
   const cloud = typeof WolfGuardCloud !== 'undefined' && !!WolfGuardCloud.hasSession?.();
   $('#content').innerHTML = '<div class="toolbox-network-workspace"><div id="detailHost"><div class="network-tools-page">' +
-    '<header class="network-tool-heading">' + workspaceNavigationButton() + '<span class="toolbox-page-symbol" aria-hidden="true">' + networkToolIcon('membership') + '</span><div><h2>Vérifier un domaine</h2><p>Audit complet : site, en-têtes de sécurité, certificat, DNS et DNSSEC, mails, enregistrement et sous-domaines, avec la correction à appliquer.</p></div></header>' +
+    domainSectionTabs('check') + '<header class="network-tool-heading"><span class="toolbox-page-symbol" aria-hidden="true">' + networkToolIcon('membership') + '</span><div><h2>Vérifier un domaine</h2><p>Audit complet : site, en-têtes de sécurité, certificat, DNS et DNSSEC, mails, enregistrement et sous-domaines, avec la correction à appliquer.</p></div></header>' +
     '<form id="domainForm" class="network-unified-form" novalidate><div class="network-primary-fields">' + networkFieldHTML('domain', 'Nom de domaine', domainTool.name, 'exemple.fr') +
     '<button type="submit" class="primary network-submit"' + (cloud ? '' : ' disabled') + '>' + networkToolIcon('analyze') + 'Vérifier</button></div>' +
     '<p id="domainError" class="network-error" role="alert"' + (cloud ? ' hidden' : '') + '>' + (cloud ? '' : 'Cet outil demande l’espace en ligne.') + '</p></form>' +
@@ -12504,7 +12517,7 @@ function paintDnsTool() {
 function renderDnsTool() {
   const allowed = typeof WolfGuardCloud !== 'undefined' && WolfGuardCloud.hasSession?.() && WolfGuardCloud.isAdmin?.();
   $('#content').innerHTML = '<div class="toolbox-network-workspace"><div id="detailHost"><div class="network-tools-page">' +
-    '<header class="network-tool-heading">' + workspaceNavigationButton() + '<span class="toolbox-page-symbol" aria-hidden="true">' + networkToolIcon('protocol') + '</span><div><h2>Gérer mon domaine</h2><p>Zone DNS, DNSSEC et échéance du domaine chez OVH. Chaque modification est notée dans le journal.</p></div></header>' +
+    domainSectionTabs('zone') + '<header class="network-tool-heading"><span class="toolbox-page-symbol" aria-hidden="true">' + networkToolIcon('protocol') + '</span><div><h2>Gérer mon domaine</h2><p>Zone DNS, DNSSEC et échéance du domaine chez OVH. Chaque modification est notée dans le journal.</p></div></header>' +
     '<div id="dnsBody">' + (allowed ? '' : '<p class="network-error">Réservé aux administrateurs, avec l’espace en ligne.</p>') + '</div></div></div></div>';
   if (!allowed) return;
   const host = $('#dnsBody');
@@ -17405,20 +17418,6 @@ const TOOLBOX_TOOLS = [{
   description: 'Base64, JSON, JWT, dates, cron, regex, mails',
   category: 'Texte',
   icon: 'code'
-}, {
-  id: 'domain',
-  section: 'tools',
-  title: 'Vérifier un domaine',
-  description: 'Certificat, SPF, DKIM, DMARC, expiration',
-  category: 'Réseau',
-  icon: 'membership'
-}, {
-  id: 'dns',
-  section: 'tools',
-  title: 'Gérer mon domaine',
-  description: 'Zone DNS, DNSSEC et échéance chez OVH',
-  category: 'Réseau',
-  icon: 'protocol'
 }];
 
 function toolboxIcon(tool) {
@@ -17426,8 +17425,6 @@ function toolboxIcon(tool) {
   if (tool.id === 'passive') return networkToolIcon('activity');
   if (tool.id === 'active') return networkToolIcon('radar');
   if (tool.id === 'text') return networkToolIcon('code');
-  if (tool.id === 'domain') return networkToolIcon('membership');
-  if (tool.id === 'dns') return networkToolIcon('protocol');
   return tool.icon === 'hash' ? networkToolIcon('hash') : workspaceSectionIcon(tool.icon)
 }
 

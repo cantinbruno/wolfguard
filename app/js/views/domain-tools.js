@@ -60,10 +60,23 @@ function domainResultHTML(result) {
     domainDetails(result) + '</details>';
 }
 
+// Section Domaine: two pages under one tab, the audit and the zone at OVH.
+function domainSectionTabs(active) {
+  return '<nav class="domain-section-tabs" aria-label="Domaine">' + [['check', 'Vérifier'], ['zone', 'Zone DNS (OVH)']].map(([id, label]) =>
+    '<button type="button" class="domain-tab-item' + (id === active ? ' is-active' : '') + '" data-domain-tab="' + id + '"' + (id === active ? ' aria-current="page"' : '') + '>' + label + '</button>').join('') + '</nav>';
+}
+window.domainWorkspace = {
+  tab: 'check',
+  async render() {
+    if (this.tab === 'zone') renderDnsTool(); else renderDomainTool();
+    for (const button of document.querySelectorAll('[data-domain-tab]')) button.onclick = () => { this.tab = button.dataset.domainTab; this.render(); };
+  }
+};
+
 function renderDomainTool() {
   const cloud = typeof WolfGuardCloud !== 'undefined' && !!WolfGuardCloud.hasSession?.();
   $('#content').innerHTML = '<div class="toolbox-network-workspace"><div id="detailHost"><div class="network-tools-page">' +
-    '<header class="network-tool-heading">' + workspaceNavigationButton() + '<span class="toolbox-page-symbol" aria-hidden="true">' + networkToolIcon('membership') + '</span><div><h2>Vérifier un domaine</h2><p>Audit complet : site, en-têtes de sécurité, certificat, DNS et DNSSEC, mails, enregistrement et sous-domaines, avec la correction à appliquer.</p></div></header>' +
+    domainSectionTabs('check') + '<header class="network-tool-heading"><span class="toolbox-page-symbol" aria-hidden="true">' + networkToolIcon('membership') + '</span><div><h2>Vérifier un domaine</h2><p>Audit complet : site, en-têtes de sécurité, certificat, DNS et DNSSEC, mails, enregistrement et sous-domaines, avec la correction à appliquer.</p></div></header>' +
     '<form id="domainForm" class="network-unified-form" novalidate><div class="network-primary-fields">' + networkFieldHTML('domain', 'Nom de domaine', domainTool.name, 'exemple.fr') +
     '<button type="submit" class="primary network-submit"' + (cloud ? '' : ' disabled') + '>' + networkToolIcon('analyze') + 'Vérifier</button></div>' +
     '<p id="domainError" class="network-error" role="alert"' + (cloud ? ' hidden' : '') + '>' + (cloud ? '' : 'Cet outil demande l’espace en ligne.') + '</p></form>' +

@@ -26,8 +26,8 @@ async function openSection(section, itemId = null, options = {}) {
     closeContextMenu();
     hideSearch();
     rememberPrimaryWorkspace(section);
-    if (options.tool && ['ip', 'hash', 'text', 'domain', 'dns'].includes(options.tool)) networkToolsView.tool = options.tool;
-    if (options.resume?.section === 'tools') networkToolsView.tool = ['ip', 'hash', 'text', 'domain', 'dns'].includes(options.resume.tool) ? options.resume.tool : 'ip';
+    if (options.tool && ['ip', 'hash', 'text'].includes(options.tool)) networkToolsView.tool = options.tool;
+    if (options.resume?.section === 'tools') networkToolsView.tool = ['ip', 'hash', 'text'].includes(options.resume.tool) ? options.resume.tool : 'ip';
     if(isScanSection(state.section)&&state.section!==section)webScanHistory.unmount();
     if (isSecurityWorkspace(state.section) && !isSecurityWorkspace(section)) agentsWorkspace.reset();
     if (state.section === 'website' && section !== 'website') websiteWorkspace.reset();
@@ -529,6 +529,7 @@ async function renderWorkspace({preserveExplorer=false,isCurrent=()=>true}={}) {
   else if (state.section === 'website') await websiteWorkspace.render();
   else if (state.section === 'marche') await marcheWorkspace.render();
   else if (state.section === 'ecommerce') await ecommerceWorkspace.render();
+  else if (state.section === 'domain') await domainWorkspace.render();
   else if (state.section === 'tools') await renderNetworkTools();
   else if (state.section === 'protocol') await renderProtocolWorkspace();
   else if (state.section === 'library') await renderLibraryWorkspace({preserveExplorer,isCurrent:fresh});
