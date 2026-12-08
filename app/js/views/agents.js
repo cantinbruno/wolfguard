@@ -29,6 +29,7 @@ const agentsWorkspace = (() => {
     let menu = null, menuAgentId = null, menuPoint = null, pressTimer = 0, touchStart = null, suppressClick = false;
     const journal={show(){},hide(){},close(){}};
     const protectionControls=WolfGuardAgentProtection.create({signal,can,onRefresh:refresh});
+    const maintenance=WolfGuardAgentMaintenance.create({signal,can});
     let detailAgentId = null, detailHTML = '', detailTab = 'overview';
     let revoking = false, revokeError = null;
     const groups=WolfGuardFleetGroups.create();let groupsReady=false,groupsBusy=false,menuPage='main';
@@ -519,7 +520,7 @@ const agentsWorkspace = (() => {
       if(id==='journal'&&journalPane==='timeline')timelineView.at=0;
       for(const button of find('#agentDetailsBody').querySelectorAll('[data-record-tab]')){const active=button.dataset.recordTab===id;button.setAttribute('aria-selected',String(active));button.tabIndex=active?0:-1;if(active&&focus)button.focus({preventScroll:true});}
       for(const panel of find('#agentDetailsBody').querySelectorAll('[role="tabpanel"]'))panel.hidden=panel.id!=='agentRecord-'+id&&!(merged&&id==='protection'&&panel.id==='agentRecord-compliance');
-      syncJournal();syncProtection();syncHistory();syncSoftware();syncVulns();syncTimeline();
+      syncJournal();syncProtection();syncHistory();syncSoftware();syncVulns();syncTimeline();syncMaintenance();
     }
     let historyAgent=null;
     function syncHistory(){
@@ -531,6 +532,10 @@ const agentsWorkspace = (() => {
     function syncProtection(){
       const agent=agents.find(row=>row.id===detailAgentId);
       if(agent&&!agent.local&&can('edr.read',agent)&&workspaceModules.allows('edr')&&['protection','agent','quarantine','webfilter'].includes(detailTab))protectionControls.show(find(detailTab==='quarantine'?'[data-agent-quarantine]':detailTab==='webfilter'?'[data-agent-webfilter]':detailTab==='agent'?'[data-agent-engine]':'[data-agent-protection]'),{agent,endpoint:protections.get(agent.id),stale:stale||protectionStale},detailTab);else protectionControls.hide();
+    }
+    function syncMaintenance(){
+      const agent=agents.find(row=>row.id===detailAgentId);
+      if(detailTab==='tools'&&agent&&!agent.local&&can('edr.read',agent)&&workspaceModules.allows('edr'))maintenance.show(find('[data-agent-maint]'),agent);
     }
     function syncJournal(){
       const agent=agents.find(item=>item.id===detailAgentId);
@@ -611,7 +616,7 @@ const agentsWorkspace = (() => {
       if(view.error)return '<p class="agent-activity-empty">'+esc(view.error)+'</p>';
       if(!view.data)return '<p class="agent-activity-empty" role="status">Chargement de l’activité…</p>';
       const rows=[...(view.data.events||[]).map(event=>({at:event.occurredAt,title:event.title,detail:event.resource||'',tone:['alert','failed'].includes(event.status)?'bad':['blocked','quarantined','removed','cleaned'].includes(event.status)?'good':'info',badge:({alert:'Alerte',failed:'Échec',blocked:'Bloqué',quarantined:'Mis en quarantaine',removed:'Supprimé',cleaned:'Nettoyé',info:'Info'})[event.status]||'Info'})),
-        ...(view.data.commands||[]).map(command=>({at:command.createdAt,title:ACTION_NAMES[command.action]||command.action,detail:command.result?.message||'',tone:command.status==='failed'?'bad':command.status==='completed'?'good':'info',badge:COMMAND_STATE[command.status]||command.status}))].sort((a,b)=>b.at-a.at).slice(0,8);
+        ...(view.data.commands||[]).map(command=>({at:command.createdAt,title:ACTION_NAMES[command.action]||WolfGuardAgentProtection.actionName(command.action),detail:command.result?.message||'',tone:command.status==='failed'?'bad':command.status==='completed'?'good':'info',badge:COMMAND_STATE[command.status]||command.status}))].sort((a,b)=>b.at-a.at).slice(0,8);
       if(!rows.length)return '<p class="agent-activity-empty">Aucune activité récente pour ce poste.</p>';
       return '<ol class="agent-activity-list">'+rows.map(row=>'<li data-tone="'+row.tone+'"><i aria-hidden="true"></i><div><strong>'+esc(row.title)+'</strong>'+(row.detail?'<small>'+esc(row.detail.slice(0,140))+'</small>':'')+'</div><span class="agent-activity-badge" data-tone="'+row.tone+'">'+esc(row.badge)+'</span><time>'+esc(timestamp(row.at))+'</time></li>').join('')+'</ol>';
     }
@@ -691,7 +696,7 @@ const agentsWorkspace = (() => {
     function timelineItems(){
       const view=timelineView;
       const fromEvents=view.events.map(event=>({key:event.key,acknowledged:!!event.acknowledgedAt,provider:event.provider||'',resource:event.resource||'',rule:{provider:event.provider,title:event.title},open:['alert','failed'].includes(event.status)&&!event.acknowledgedAt,at:event.occurredAt,title:event.title,detail:event.detail||event.resource||'',kind:/conformité/i.test(event.provider||'')||/état du poste/i.test(event.provider||'')?'compliance':/agent/i.test(event.provider||'')?'agent':['alert','failed'].includes(event.status)?'alert':['blocked','quarantined','removed','cleaned'].includes(event.status)?'alert':'scan',tone:['alert','failed'].includes(event.status)?'bad':['blocked','quarantined','removed','cleaned'].includes(event.status)?'good':event.severity==='low'||event.severity==='medium'?'warn':'info',badge:['alert','failed'].includes(event.status)&&event.acknowledgedAt?'Acquittée':({alert:'Alerte',failed:'Échec',blocked:'Bloqué',quarantined:'Quarantaine',removed:'Supprimé',cleaned:'Nettoyé',info:'Info'})[event.status]||'Info'}));
-      const fromCommands=view.commands.map(command=>({at:command.createdAt,title:ACTION_NAMES[command.action]||command.action,detail:command.result?.message||'',kind:['av-scan','quick-scan'].includes(command.action)?'scan':'fix',tone:command.status==='failed'?'bad':command.status==='completed'?'good':'info',badge:COMMAND_STATE[command.status]||command.status}));
+      const fromCommands=view.commands.map(command=>({at:command.createdAt,title:ACTION_NAMES[command.action]||WolfGuardAgentProtection.actionName(command.action),detail:command.result?.message||'',kind:['av-scan','quick-scan'].includes(command.action)?'scan':'fix',tone:command.status==='failed'?'bad':command.status==='completed'?'good':'info',badge:COMMAND_STATE[command.status]||command.status}));
       return [...fromEvents,...fromCommands].sort((a,b)=>b.at-a.at);
     }
     function timelineRows(){
@@ -814,12 +819,14 @@ const agentsWorkspace = (() => {
       const gpus=(inv?.gpus||[]).map(row=>[(inv.gpus.length>1?'Carte graphique':'Carte graphique'),[row.name,row.memoryBytes&&row.memoryBytes<4290000000?GIB(row.memoryBytes):'',row.driver?'pilote '+row.driver:''].filter(Boolean).join(' · ')]);
       const modules=inv?.memoryModules||[],moduleTotal=modules.reduce((sum,row)=>sum+row.capacity,0),speed=Math.max(0,...modules.map(row=>row.speed)),same=modules.length>0&&modules.every(row=>row.capacity===modules[0].capacity);
       const memory=modules.length?(same&&modules.length>1?modules.length+' × '+GIB(modules[0].capacity):GIB(moduleTotal))+(speed?' · '+speed+' MHz':'')+(inv.memorySlots?' · '+modules.length+' / '+inv.memorySlots+' emplacements':''):(inv?.memoryBytes?GIB(inv.memoryBytes):null);
-      const health={Healthy:'en bonne santé',Warning:'à surveiller',Unhealthy:'défaillant'},disks=(inv?.physicalDisks||[]).map(row=>['Disque physique',[row.name,row.kind&&row.kind!=='Unspecified'?row.kind:'',row.size?GIB(row.size):'',health[row.health]||row.health].filter(Boolean).join(' · ')]);
+      const health={Healthy:'en bonne santé',Warning:'à surveiller',Unhealthy:'défaillant'},disks=(inv?.physicalDisks||[]).map(row=>['Disque physique',[row.name,row.kind&&row.kind!=='Unspecified'?row.kind:'',row.size?GIB(row.size):'',health[row.health]||row.health,row.wear>=0?'usure '+row.wear+' %':'',row.temperature>0?row.temperature+' °C':''].filter(Boolean).join(' · ')]);
+      // The BIOS date is close to the build date of the machine: a fair estimate of its age.
+      const age=inv?.biosDate&&Number.isFinite(Date.parse(inv.biosDate))?Math.floor((Date.now()-Date.parse(inv.biosDate))/31557600000):null;
       const firmware=[inv?.firmware,inv?.biosVersion?'version '+inv.biosVersion:'',inv?.biosDate].filter(Boolean).join(' · ')||null;
       const cards=[
         card('Identité',fields([['Nom du poste',inv?.hostname||agent.name],['Système',[inv?.os||workspaceAgents.platformName(agent.platform),inv?.osVersion].filter(Boolean).join(' · ')],['Architecture',inv?.architecture],['Utilisateur connecté',inv?.username||'Aucune session interactive'],['Domaine',inv?.domain?inv.domain+(inv.domainJoined?' (domaine)':' (groupe de travail)'):null],['Section',groups.name(groups.groupOf(agent.id))],['Dernier démarrage',boot],['Installé le',inv?.installDate?new Date(inv.installDate).toLocaleDateString('fr-FR'):null],['Fuseau horaire',timeZoneLabel(inv?.timeZone)]]),' agent-record-general'),
         card('Réseau',fields([['Adresse IP publique',snapshot?.publicIp||null],['Adresses IP privées',(inv?.addresses||[]).join(' · ')||null],['Passerelle',inv?.gateway||null],['Serveurs DNS',(inv?.dnsServers||[]).join(' · ')||null],...adapters])),
-        card('Matériel',fields([['Fabricant / modèle',[inv?.manufacturer,inv?.model].filter(Boolean).join(' ')],['Type',inv?.chassis||null],['Carte mère',inv?.boardModel||null],['Firmware',firmware],['Numéro de série',inv?.serialNumber||null],['Processeur',inv?.cpu],['Cœurs logiques',inv?.logicalProcessors||null],...gpus,['Mémoire',memory],...disks,...(inv?.battery?[['Batterie',inv.battery.percent+' % · '+inv.battery.status]]:[])])+resourcesHTML(inv)),
+        card('Matériel',fields([['Fabricant / modèle',[inv?.manufacturer,inv?.model].filter(Boolean).join(' ')],['Type',inv?.chassis||null],['Carte mère',inv?.boardModel||null],['Firmware',firmware],['Numéro de série',inv?.serialNumber||null],['Processeur',inv?.cpu],['Cœurs logiques',inv?.logicalProcessors||null],...gpus,['Mémoire',memory],...disks,...(inv?.battery?[['Batterie',inv.battery.percent+' % · '+inv.battery.status+(inv.battery.health>=0?' · capacité '+inv.battery.health+' % de l’origine':'')]]:[]),['Âge estimé',age===null?null:age<1?'Moins d’un an':age+' an'+(age>1?'s':'')+' (date du BIOS)']])+resourcesHTML(inv)),
         card('Agent',fields([['Version installée',agent.version?agent.version.slice(0,12):null,'version'],['Mises à jour',agent.capabilities?.includes('auto-update-v1')?'Automatiques':'Manuelles'],['Dernier contact',timestamp(agent.lastSeen)],['Dernier relevé',timestamp(endpoint?.collectedAt)],['Identifiant',agent.id.slice(0,12)+'…']])+updateHTML(agent,{record:true}),' agent-record-maintenance')
 
       ];
@@ -840,7 +847,7 @@ const agentsWorkspace = (() => {
     }
     function systemActivityCard(snapshot,fields){
       const posture=snapshot?.posture,monitor=snapshot?.systemMonitor,known=value=>value>=0?value:null;
-      return '<section class="agent-record-card agent-info-card agent-details-single"><header><h3>Activité du système</h3></header>'+fields([['Processus',monitor?monitor.processes:null],['Services',monitor?monitor.services:null],['Éléments au démarrage',monitor?monitor.startupEntries:null],['Connexions établies',monitor?monitor.connections:null],['Ports en écoute',posture?known(posture.listeningPorts):null],['Administrateurs locaux',posture?known(posture.localAdmins):null]])+'</section>';
+      return '<section class="agent-record-card agent-info-card agent-details-single"><header><h3>Activité du système</h3></header>'+fields([['Processeur',monitor&&monitor.cpuLoad>=0?monitor.cpuLoad+' % de charge':null],['Mémoire utilisée',monitor&&monitor.memoryUsed>=0?monitor.memoryUsed+' %':null],['Température',monitor&&monitor.temperature>0?monitor.temperature+' °C':null],['Processus',monitor?monitor.processes:null],['Services',monitor?monitor.services:null],['Éléments au démarrage',monitor?monitor.startupEntries:null],['Connexions établies',monitor?monitor.connections:null],['Ports en écoute',posture?known(posture.listeningPorts):null],['Administrateurs locaux',posture?known(posture.localAdmins):null]])+'</section>';
     }
     // Compliance tab: score, then each check with its explanation and the advice to fix it.
     const CHECK_ICON={pass:'✓',warn:'!',fail:'✕',unknown:'?'},GRADE_LABEL={good:'Conforme',fair:'À améliorer',poor:'Non conforme',unknown:'Non évaluable'};
@@ -854,7 +861,7 @@ const agentsWorkspace = (() => {
       const boot=inventory?.bootTime&&Number.isFinite(Date.parse(inventory.bootTime))?Date.parse(inventory.bootTime):0;
       const collected=protections.get(agent.id)?.collectedAt;
       return '<div class="agent-record-page-heading"><h3>Protection du poste</h3><span class="agent-record-report-time">'+settingsIcon('clock')+'<span>'+esc(snapshot&&collected?'Relevé du '+timestamp(collected):'Aucun relevé récent')+'</span></span></div>'
-        +'<section class="agent-compliance-summary" data-grade="'+compliance.grade+'"><div class="agent-compliance-ring" style="--score:'+(compliance.score??0)+'%" role="img" aria-label="Score de conformité '+(compliance.score===null?'indisponible':compliance.score+' sur 100')+'"><strong>'+(compliance.score===null?'—':compliance.score)+'</strong><small>/ 100</small></div><div class="agent-compliance-verdict"><strong>'+GRADE_LABEL[compliance.grade]+'</strong><p>'+(compliance.score===null?'Le poste n’a remonté aucune information exploitable pour le moment.':compliance.checked+' contrôle'+(compliance.checked>1?'s':'')+' évalué'+(compliance.checked>1?'s':'')+' sur '+compliance.total+(compliance.counts.unknown?' · '+compliance.counts.unknown+' non confirmé'+(compliance.counts.unknown>1?'s':'')+' par l’agent':'')+'.')+'</p><div class="agent-compliance-counts"><span data-status="pass">'+compliance.counts.pass+' conforme'+(compliance.counts.pass>1?'s':'')+'</span><span data-status="warn">'+compliance.counts.warn+' à surveiller</span><span data-status="fail">'+compliance.counts.fail+' non conforme'+(compliance.counts.fail>1?'s':'')+'</span></div></div>'+'</section>'
+        +'<section class="agent-compliance-summary" data-grade="'+compliance.grade+'"><div class="agent-compliance-ring" style="--score:'+(compliance.score??0)+'%" role="img" aria-label="Score de conformité '+(compliance.score===null?'indisponible':compliance.score+' sur 100')+'"><strong>'+(compliance.score===null?'—':compliance.score)+'</strong><small>/ 100</small></div><div class="agent-compliance-verdict"><strong>'+GRADE_LABEL[compliance.grade]+'</strong><p>'+(compliance.score===null?'Le poste n’a remonté aucune information exploitable pour le moment.':'Profil '+compliance.profileLabel+' · '+compliance.checked+' contrôle'+(compliance.checked>1?'s':'')+' évalué'+(compliance.checked>1?'s':'')+' sur '+compliance.total+(compliance.counts.unknown?' · '+compliance.counts.unknown+' non confirmé'+(compliance.counts.unknown>1?'s':'')+' par l’agent':'')+'.')+'</p><div class="agent-compliance-counts"><span data-status="pass">'+compliance.counts.pass+' conforme'+(compliance.counts.pass>1?'s':'')+'</span><span data-status="warn">'+compliance.counts.warn+' à surveiller</span><span data-status="fail">'+compliance.counts.fail+' non conforme'+(compliance.counts.fail>1?'s':'')+'</span></div></div>'+'</section>'
         +extra+'<div class="agent-compliance-groups">'+groupsHTML+'</div>';
     }
     // The system and its updates, with the CERT-FR advisories below; the fix buttons stay in the protection tab.
@@ -984,17 +991,18 @@ const agentsWorkspace = (() => {
             <section class="agent-record-card">${sectionHeading('monitor','Accès à distance')}<div class="agent-details-actions">${actions.filter(a=>a.mode).map(tool).join('')}</div></section>
             <section class="agent-record-card">${sectionHeading('scan','Analyse et protection')}<div class="agent-details-actions">${actions.filter(a=>!a.mode&&a.id!=='edr').map(tool).join('')}</div></section>
             ${cleanHTML(agent,snapshot)}
+            ${edrAllowed&&!agent.local?'<section class="agent-record-card">'+sectionHeading('wrench','Maintenance à distance')+'<div data-agent-maint></div></section>':''}
             ${mergedProtection?'':removal}
           </section>
         </div>
       </div>`;
       if (html !== detailHTML) {
-        const preserved=[find('[data-agent-protection]'),find('[data-agent-engine]'),find('[data-agent-quarantine]'),find('[data-agent-history]'),find('[data-agent-software]'),find('[data-agent-certfr]'),find('[data-agent-timeline]')].filter(Boolean);
+        const preserved=[find('[data-agent-protection]'),find('[data-agent-engine]'),find('[data-agent-quarantine]'),find('[data-agent-history]'),find('[data-agent-software]'),find('[data-agent-certfr]'),find('[data-agent-timeline]'),find('[data-agent-maint]')].filter(Boolean);
         const activeProtection=document.activeElement?.dataset.protectionField||document.activeElement?.dataset.protectionAction;
         const scrollTop=find('.agent-record-content')?.scrollTop||0;
         const focused = document.activeElement, action = focused?.dataset.detailAction, update = focused?.dataset.agentInstallUpdate, tab = focused?.dataset.recordTab, log = focused?.hasAttribute('data-record-journal'), revoke = focused?.dataset.recordRevoke, disclosure = focused?.tagName==='SUMMARY'&&focused.parentElement?.id;
         find('#agentDetailsBody').innerHTML = html; detailHTML = html;
-        for(const node of preserved){const selector=node.hasAttribute('data-agent-protection')?'[data-agent-protection]':node.hasAttribute('data-agent-engine')?'[data-agent-engine]':node.hasAttribute('data-agent-quarantine')?'[data-agent-quarantine]':node.hasAttribute('data-agent-software')?'[data-agent-software]':node.hasAttribute('data-agent-certfr')?'[data-agent-certfr]':node.hasAttribute('data-agent-timeline')?'[data-agent-timeline]':'[data-agent-history]';find(selector)?.replaceWith(node);}
+        for(const node of preserved){const selector=node.hasAttribute('data-agent-protection')?'[data-agent-protection]':node.hasAttribute('data-agent-engine')?'[data-agent-engine]':node.hasAttribute('data-agent-quarantine')?'[data-agent-quarantine]':node.hasAttribute('data-agent-software')?'[data-agent-software]':node.hasAttribute('data-agent-certfr')?'[data-agent-certfr]':node.hasAttribute('data-agent-timeline')?'[data-agent-timeline]':node.hasAttribute('data-agent-maint')?'[data-agent-maint]':'[data-agent-history]';find(selector)?.replaceWith(node);}
         if(activeProtection)find('[data-protection-field="'+CSS.escape(activeProtection)+'"],[data-protection-action="'+CSS.escape(activeProtection)+'"]')?.focus({preventScroll:true});
         find('.agent-record-content').scrollTop=scrollTop;
         if (action) (find('[data-detail-action="' + CSS.escape(action) + '"]:not(:disabled)') || find('#agentDetailsClose')).focus({preventScroll:true});
@@ -1003,7 +1011,7 @@ const agentsWorkspace = (() => {
         else if(tab)find('[data-record-tab="'+CSS.escape(tab)+'"]')?.focus({preventScroll:true});
         else if(disclosure)find('#'+CSS.escape(disclosure)+' summary')?.focus({preventScroll:true});
       }
-      syncJournal();syncProtection();syncHistory();syncSoftware();syncVulns();syncTimeline();paintActivity();syncActivity();
+      syncJournal();syncProtection();syncHistory();syncSoftware();syncVulns();syncTimeline();paintActivity();syncActivity();syncMaintenance();
     }
     // Postes that asked to join without a code: the owner approves or refuses them here.
     let pendingRequests = [], pendingBusy = false, pendingOpen = false;

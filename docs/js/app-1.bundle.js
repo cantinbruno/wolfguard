@@ -4132,6 +4132,18 @@ function windowsSupport(caption, version) {
   return {name: release[1], endsAt: Date.parse(/enterprise|entreprise|education|éducation/i.test(caption) ? release[3] : release[2])};
 }
 
+// Requirements differ by kind of machine: a lost laptop exposes its disk, a server is reached through RDP and nobody
+// sits at its screen. The profile comes from the inventory (Windows Server, chassis, battery).
+const COMPLIANCE_PROFILES = {
+  server: {label: 'Serveur', weights: {diskEncryption: 2}, skip: ['screenLock', 'battery', 'rdp']},
+  laptop: {label: 'Portable', weights: {diskEncryption: 5, screenLock: 2}, skip: []},
+  desktop: {label: 'Poste fixe', weights: {}, skip: []}
+};
+function complianceProfile(inventory) {
+  if (/server/i.test(inventory?.os || '')) return 'server';
+  return inventory?.chassis === 'Portable' || inventory?.battery ? 'laptop' : 'desktop';
+}
+
 // context: {lastSeen} (ms) for the agent contact check, {vulnerabilities} (CERT-FR analysis of the installed software).
 function evaluateCompliance(snapshot, now = Date.now(), context = {}) {
   const known = !!snapshot;
@@ -4206,8 +4218,11 @@ function evaluateCompliance(snapshot, now = Date.now(), context = {}) {
     const days = Math.floor((support.endsAt - now) / 86400000), end = new Date(support.endsAt).toLocaleDateString('fr-FR');
     add('osSupport', 'system', 'Support de Windows', 3, days < 0 ? 'fail' : days < 90 ? 'warn' : 'pass', support.name + (days < 0 ? ' : plus de correctifs de sécurité depuis le ' + end + '.' : ' : correctifs jusqu’au ' + end + '.'), days < 90 ? 'Installe la version suivante de Windows (Paramètres > Windows Update).' : '');
   }
-  const failing = (inventory?.physicalDisks || []).filter(disk => disk.health && !/^(healthy|ok)$/i.test(disk.health));
-  if ((inventory?.physicalDisks || []).some(disk => disk.health)) add('diskHealth', 'system', 'Santé des disques', 3, failing.length ? 'fail' : 'pass', failing.length ? failing.map(disk => disk.name + ' : ' + disk.health).join(', ') : 'Windows ne signale aucun disque défaillant.', failing.length ? 'Sauvegarde ce poste puis remplace le disque.' : '');
+  // A disk Windows calls unhealthy, or one that used 90 % of its rated endurance (SMART wear).
+  const failing = (inventory?.physicalDisks || []).filter(disk => (disk.health && !/^(healthy|ok)$/i.test(disk.health)) || disk.wear >= 90);
+  if ((inventory?.physicalDisks || []).some(disk => disk.health)) add('diskHealth', 'system', 'Santé des disques', 3, failing.length ? 'fail' : 'pass', failing.length ? failing.map(disk => disk.name + ' : ' + (disk.wear >= 90 ? 'usure ' + disk.wear + ' %' : disk.health)).join(', ') : 'Windows ne signale aucun disque défaillant.', failing.length ? 'Sauvegarde ce poste puis remplace le disque.' : '');
+  const battery = inventory?.battery?.health;
+  if (battery >= 0) add('battery', 'system', 'Usure de la batterie', 1, battery >= 60 ? 'pass' : 'warn', 'Capacité : ' + battery + ' % de l’origine.', battery >= 60 ? '' : 'Prévois le remplacement de la batterie : l’autonomie a fortement baissé.');
   const drives = (inventory?.drives || []).filter(row => row.size > 0);
   if (drives.length) {
     const worst = drives.reduce((a, b) => (b.free / b.size < a.free / a.size ? b : a));
@@ -4225,11 +4240,18 @@ function evaluateCompliance(snapshot, now = Date.now(), context = {}) {
   else add('admins', 'access', 'Administrateurs locaux', 1, posture.localAdmins <= 3 ? 'pass' : 'warn', posture.localAdmins + ' compte(s) administrateur.', posture.localAdmins <= 3 ? '' : 'Réduis le nombre d’administrateurs locaux.');
   if (posture && posture.screenLockSeconds > 0) add('screenLock', 'access', 'Verrouillage automatique', 1, posture.screenLockSeconds <= 900 ? 'pass' : 'warn', 'Après ' + Math.round(posture.screenLockSeconds / 60) + ' min.', posture.screenLockSeconds <= 900 ? '' : 'Réduis le délai à 15 minutes.');
 
+  const profile = complianceProfile(inventory), rules = COMPLIANCE_PROFILES[profile];
+  for (let i = checks.length - 1; i >= 0; i--) {
+    if (rules.skip.includes(checks[i].id)) checks.splice(i, 1);
+    else if (rules.weights[checks[i].id]) checks[i].weight = rules.weights[checks[i].id];
+  }
   const counted = checks.filter(check => check.status !== 'unknown');
   const total = counted.reduce((sum, check) => sum + check.weight, 0);
   const earned = counted.reduce((sum, check) => sum + check.weight * (check.status === 'pass' ? 1 : check.status === 'warn' ? 0.5 : 0), 0);
   const score = total ? Math.round((earned / total) * 100) : null;
   return {
+    profile,
+    profileLabel: rules.label,
     score,
     grade: score === null ? 'unknown' : score >= 85 ? 'good' : score >= 60 ? 'fair' : 'poor',
     checked: counted.length,
@@ -13701,8 +13723,10 @@ const AGENT_REACHABLE_MS=16*60*1000,AGENT_REPORT_FRESH_MS=17*60*1000;
 
 window.WolfGuardAgentProtection=(()=>{
   const names={'collect-logs':'Journal de l’agent','av-install':'Installation du moteur','av-scan':'Analyse des disques','av-update':'Actualisation des signatures','av-pause':'Suspension de la surveillance','av-resume':'Activation de la surveillance',refresh:'Collecte de l’état'};
+  const MAINTENANCE={'tool-diagnose':'Diagnostic de l’agent','tool-services':'Liste des services','tool-processes':'Liste des processus','tool-events':'Lecture du journal Windows','tool-updates':'Recherche de mises à jour','tool-admins':'Liste des administrateurs','svc-start':'Démarrage du service','svc-stop':'Arrêt du service','svc-restart':'Redémarrage du service','proc-kill':'Arrêt du processus','winget-upgrade':'Mise à jour du logiciel','winget-install':'Installation du logiciel','winget-uninstall':'Désinstallation du logiciel','windows-update':'Mises à jour Windows'};
   const states={queued:'En attente du poste',running:'En cours',completed:'Confirmée par le poste',failed:'Échec signalé par le poste',expired:'Expirée',cancelled:'Annulée'};
   const time=value=>value?new Date(value).toLocaleString('fr-FR'):'Non renseigné';
+  const actionName=action=>names[action]||(action.startsWith('av-restore:')?'Restauration du fichier':action.startsWith('av-delete:')?'Suppression de la copie':MAINTENANCE[action.split(':')[0]]?MAINTENANCE[action.split(':')[0]]+(action.includes(':')?' · '+action.slice(action.indexOf(':')+1):''):action);
   function create({signal,can,onRefresh}){
     let host=null,mode='protection',model=null,id=null,controller=null,revision=0,busy=false,confirming=false,draft=null,draftRevision=0,commands=[],last=0,loading=false,historyWork=null,historyStale=true,message='',error='',query='',submittedId=null;
     const active=()=>!signal.aborted&&id&&can('edr.read',model?.agent);
@@ -13711,7 +13735,6 @@ window.WolfGuardAgentProtection=(()=>{
     const fresh=()=>active()&&!model.stale&&model.agent?.online&&model.endpoint?.online&&Date.now()-model.endpoint.receivedAt<AGENT_REPORT_FRESH_MS&&Date.now()-model.endpoint.collectedAt<AGENT_REPORT_FRESH_MS;
     const manage=()=>active()&&can('edr.manage',model.agent);
     const request=(path,value)=>WolfGuardCloud.agentRequest('edr'+path,value,{signal:AbortSignal.any([signal,controller.signal])});
-    const actionName=action=>names[action]||(action.startsWith('av-restore:')?'Restauration du fichier':action.startsWith('av-delete:')?'Suppression de la copie':action);
     function close(){revision++;controller?.abort();controller=null;host=null;model=null;id=null;busy=false;confirming=false;draft=null;commands=[];blocked=[];last=0;loading=false;historyWork=null;historyStale=true;message='';error='';query='';submittedId=null;}
     function hide(){host=null;}
     async function beforeLeave(){
@@ -13891,6 +13914,125 @@ window.WolfGuardAgentProtection=(()=>{
     signal.addEventListener('abort',close,{once:true});
     return {show,hide,close,beforeLeave,refresh:()=>live()?history(true):Promise.resolve()};
   }
+  return {create,actionName};
+})();
+
+;
+/* js/ui/agent-maintenance.js */
+'use strict';
+
+// Poste record → Outils → « Maintenance à distance ». Each button queues one agent action (server/lib/wolfguard/endpoint-spec.mjs
+// ENDPOINT_TOOLS); the poste answers with a short message and, for the lists, a table read through /api/edr/command-result.
+window.WolfGuardAgentMaintenance=(()=>{
+  const READ=[['tool-diagnose','Diagnostiquer l’agent'],['tool-services','Services'],['tool-processes','Processus'],['tool-events:System','Journal système'],['tool-events:Application','Journal des applications'],['tool-updates','Mises à jour disponibles'],['tool-admins','Administrateurs locaux']];
+  const COLUMNS={
+    'tool-diagnose':[['check','Point'],['ok','État'],['detail','Détail']],
+    'tool-services':[['label','Service'],['state','État'],['start','Démarrage']],
+    'tool-processes':[['name','Processus'],['pid','PID'],['memory','Mémoire'],['cpu','Processeur (s)']],
+    'tool-events':[['at','Date'],['level','Niveau'],['source','Source'],['message','Message']],
+    'tool-updates':[['name','Logiciel'],['version','Installée'],['available','Disponible'],['source','Origine']],
+    'tool-admins':[['name','Compte'],['kind','Type'],['source','Origine']],
+    'windows-update':[['name','Mise à jour'],['result','Résultat']]
+  };
+  const WORDS={Running:'En marche',Stopped:'Arrêté',Paused:'En pause','Start Pending':'Démarrage…','Stop Pending':'Arrêt…',Auto:'Automatique',Manual:'Manuel',Disabled:'Désactivé',Boot:'Démarrage',System:'Système',windows:'Windows Update',winget:'winget'};
+  const LEVELS={1:'Critique',2:'Erreur',3:'Avertissement'},RESULTS={2:'Installée',3:'Installée avec erreurs',4:'Échec',5:'Annulée'};
+  const PACKAGE=/^[A-Za-z0-9][A-Za-z0-9_.+-]{0,99}$/;
+  const kind=action=>action.split(':')[0];
+  function cell(key,value){
+    if(key==='ok')return value?'OK':'À regarder';
+    if(key==='memory')return Math.round(value/1048576).toLocaleString('fr-FR')+' Mo';
+    if(key==='level')return LEVELS[value]||String(value);
+    if(key==='result')return RESULTS[value]||String(value);
+    if(key==='at')return value?new Date(value).toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'}):'';
+    return WORDS[value]||String(value??'');
+  }
+  // Changes offered on a row of a list, with the list to read again once the change is done.
+  function rowActions(list,row){
+    if(list==='tool-services'&&row.name){
+      if(row.state==='Running')return [['svc-restart:'+row.name,'Redémarrer'],['svc-stop:'+row.name,'Arrêter','Arrêter le service « '+row.label+' » ?']];
+      return row.start==='Disabled'?[]:[['svc-start:'+row.name,'Démarrer']];
+    }
+    if(list==='tool-processes'&&row.pid)return [['proc-kill:'+row.pid,'Arrêter','Arrêter « '+row.name+' » (PID '+row.pid+') ? Le travail non enregistré dans ce programme sera perdu.']];
+    if(list==='tool-updates'&&row.source==='winget'&&PACKAGE.test(row.id||''))return [['winget-upgrade:'+row.id,'Mettre à jour']];
+    return [];
+  }
+  function create({signal,can}){
+    let host=null,agent=null,job=null,list=null;
+    const busy=()=>job&&['sending','queued','running'].includes(job.status);
+    function show(target,value){
+      if(!target||signal.aborted)return;
+      if(agent?.id!==value.id){job=null;list=null;}
+      agent=value;
+      if(host!==target){
+        host=target;
+        host.onclick=event=>{const button=event.target.closest('[data-maint]');if(button&&!button.disabled)run(button.dataset.maint,button.dataset.confirm||'');};
+        host.oninput=event=>{if(event.target.matches('[data-maint-filter]')&&list){list.query=event.target.value.toLocaleLowerCase('fr');drawRows();}};
+      }
+      draw();
+    }
+    async function run(action,question){
+      if(busy()||!agent)return;
+      if(/:\?$/.test(action)){
+        const install=action.startsWith('winget-install');
+        const id=(await appPrompt(install?'Identifiant winget du logiciel à installer (exemple : Mozilla.Firefox) :':'Identifiant winget du logiciel à désinstaller :','',{title:agent.name,confirmLabel:install?'Installer':'Désinstaller'}))?.trim();
+        if(!id)return;
+        if(!PACKAGE.test(id)){appNotify('Identifiant winget invalide.');return;}
+        action=action.slice(0,-1)+id;
+        question=install?'':'Désinstaller « '+id+' » de ce poste ?';
+      }
+      if(action==='windows-update')question='Télécharger et installer les mises à jour Windows sur ce poste ? Il ne sera pas redémarré automatiquement.';
+      if(question&&!await appConfirm(question,{title:agent.name,confirmLabel:'Confirmer',danger:/^(svc-stop|proc-kill|winget-uninstall)/.test(action)}))return;
+      const target=agent.id,current={action,status:'sending',message:'Envoi au poste…',then:list&&action.split(':')[0]!==list.action&&!action.startsWith('tool-')?list.action:null};
+      job=current;draw();
+      try{const sent=await WolfGuardCloud.agentRequest('edr/command',{agentId:target,action},{signal});current.id=sent.id;current.status='queued';current.message='En attente du poste. Il répond à son prochain contact (quelques secondes à quelques minutes).';}
+      catch(problem){current.status='failed';current.message=problem.message;}
+      if(job===current){draw();if(current.id)follow(current);}
+    }
+    async function follow(current){
+      while(job===current&&!signal.aborted){
+        await new Promise(resolve=>setTimeout(resolve,4000));
+        if(job!==current||signal.aborted)return;
+        try{
+          const answer=await WolfGuardCloud.agentRequest('edr/command-result?id='+encodeURIComponent(current.id),undefined,{signal});
+          if(job!==current)return;
+          current.status=answer.status;
+          if(answer.status==='running')current.message='En cours sur le poste…';
+          if(['completed','failed','expired','cancelled'].includes(answer.status)){
+            current.message=answer.result?.message||(answer.status==='expired'?'Le poste n’a pas répondu à temps.':answer.status==='cancelled'?'Action annulée.':'Terminé.');
+            if(Array.isArray(answer.result?.rows)&&COLUMNS[kind(current.action)])list={action:current.action,rows:answer.result.rows,query:''};
+            draw();
+            // A change on a row reads its list again, so the table shows the new state.
+            if(answer.status==='completed'&&current.then)run(current.then,'');
+            return;
+          }
+          draw();
+        }catch(problem){if(problem.name==='AbortError')return;current.message='Suivi indisponible : '+problem.message;draw();}
+      }
+    }
+    function button(action,label,question=''){return '<button type="button" class="settings-btn" data-maint="'+esc(action)+'"'+(question?' data-confirm="'+esc(question)+'"':'')+(busy()?' disabled':'')+'>'+esc(label)+'</button>';}
+    function draw(){
+      if(!host?.isConnected||!agent)return;
+      if(!can('edr.manage',agent)){host.innerHTML='<p class="muted">Réservé aux comptes qui gèrent la protection de ce poste.</p>';return;}
+      if(!agent.capabilities?.includes('endpoint-tools-v1')){host.innerHTML='<p class="muted">Mets à jour l’agent de ce poste pour utiliser la maintenance à distance.</p>';return;}
+      const windows=agent.platform==='win32';
+      let html='<div class="agent-maint-buttons">'+READ.filter(([action])=>windows||action==='tool-diagnose').map(([action,label])=>button(action,label)).join('')+'</div>';
+      if(windows)html+='<div class="agent-maint-buttons">'+button('windows-update','Installer les mises à jour Windows')+button('winget-install:?','Installer un logiciel…')+button('winget-uninstall:?','Désinstaller un logiciel…')+'</div>';
+      if(job)html+='<p class="agent-maint-status" role="status" data-state="'+esc(job.status)+'">'+esc(job.message)+'</p>';
+      if(list){
+        const label=(READ.find(([action])=>action===list.action)||[,'Résultat'])[1];
+        html+='<div class="agent-maint-list"><div class="agent-maint-head"><strong>'+esc(label)+'</strong><input type="search" data-maint-filter placeholder="Filtrer" aria-label="Filtrer la liste" value="'+esc(list.query)+'"></div><div class="agent-maint-scroll"><table class="agent-maint-table"><thead><tr>'+COLUMNS[kind(list.action)].map(([,title])=>'<th>'+title+'</th>').join('')+'<th aria-label="Actions"></th></tr></thead><tbody data-maint-rows></tbody></table></div></div>';
+      }
+      host.innerHTML=html;
+      drawRows();
+    }
+    function drawRows(){
+      const body=host?.querySelector('[data-maint-rows]');if(!body||!list)return;
+      const columns=COLUMNS[kind(list.action)],rows=list.rows.filter(row=>!list.query||Object.values(row).join(' ').toLocaleLowerCase('fr').includes(list.query));
+      body.innerHTML=rows.length?rows.map(row=>'<tr'+(row.ok===false?' data-state="warning"':'')+'>'+columns.map(([key])=>'<td>'+esc(cell(key,row[key]))+'</td>').join('')+'<td class="agent-maint-actions">'+rowActions(list.action,row).map(([action,label,question])=>button(action,label,question)).join('')+'</td></tr>').join(''):'<tr><td colspan="'+(columns.length+1)+'" class="muted">'+(list.rows.length?'Aucune ligne ne correspond au filtre.':'Liste vide.')+'</td></tr>';
+    }
+    signal.addEventListener('abort',()=>{job=null;host=null;},{once:true});
+    return {show};
+  }
   return {create};
 })();
 
@@ -13927,6 +14069,7 @@ const agentsWorkspace = (() => {
     let menu = null, menuAgentId = null, menuPoint = null, pressTimer = 0, touchStart = null, suppressClick = false;
     const journal={show(){},hide(){},close(){}};
     const protectionControls=WolfGuardAgentProtection.create({signal,can,onRefresh:refresh});
+    const maintenance=WolfGuardAgentMaintenance.create({signal,can});
     let detailAgentId = null, detailHTML = '', detailTab = 'overview';
     let revoking = false, revokeError = null;
     const groups=WolfGuardFleetGroups.create();let groupsReady=false,groupsBusy=false,menuPage='main';
@@ -14417,7 +14560,7 @@ const agentsWorkspace = (() => {
       if(id==='journal'&&journalPane==='timeline')timelineView.at=0;
       for(const button of find('#agentDetailsBody').querySelectorAll('[data-record-tab]')){const active=button.dataset.recordTab===id;button.setAttribute('aria-selected',String(active));button.tabIndex=active?0:-1;if(active&&focus)button.focus({preventScroll:true});}
       for(const panel of find('#agentDetailsBody').querySelectorAll('[role="tabpanel"]'))panel.hidden=panel.id!=='agentRecord-'+id&&!(merged&&id==='protection'&&panel.id==='agentRecord-compliance');
-      syncJournal();syncProtection();syncHistory();syncSoftware();syncVulns();syncTimeline();
+      syncJournal();syncProtection();syncHistory();syncSoftware();syncVulns();syncTimeline();syncMaintenance();
     }
     let historyAgent=null;
     function syncHistory(){
@@ -14429,6 +14572,10 @@ const agentsWorkspace = (() => {
     function syncProtection(){
       const agent=agents.find(row=>row.id===detailAgentId);
       if(agent&&!agent.local&&can('edr.read',agent)&&workspaceModules.allows('edr')&&['protection','agent','quarantine','webfilter'].includes(detailTab))protectionControls.show(find(detailTab==='quarantine'?'[data-agent-quarantine]':detailTab==='webfilter'?'[data-agent-webfilter]':detailTab==='agent'?'[data-agent-engine]':'[data-agent-protection]'),{agent,endpoint:protections.get(agent.id),stale:stale||protectionStale},detailTab);else protectionControls.hide();
+    }
+    function syncMaintenance(){
+      const agent=agents.find(row=>row.id===detailAgentId);
+      if(detailTab==='tools'&&agent&&!agent.local&&can('edr.read',agent)&&workspaceModules.allows('edr'))maintenance.show(find('[data-agent-maint]'),agent);
     }
     function syncJournal(){
       const agent=agents.find(item=>item.id===detailAgentId);
@@ -14509,7 +14656,7 @@ const agentsWorkspace = (() => {
       if(view.error)return '<p class="agent-activity-empty">'+esc(view.error)+'</p>';
       if(!view.data)return '<p class="agent-activity-empty" role="status">Chargement de l’activité…</p>';
       const rows=[...(view.data.events||[]).map(event=>({at:event.occurredAt,title:event.title,detail:event.resource||'',tone:['alert','failed'].includes(event.status)?'bad':['blocked','quarantined','removed','cleaned'].includes(event.status)?'good':'info',badge:({alert:'Alerte',failed:'Échec',blocked:'Bloqué',quarantined:'Mis en quarantaine',removed:'Supprimé',cleaned:'Nettoyé',info:'Info'})[event.status]||'Info'})),
-        ...(view.data.commands||[]).map(command=>({at:command.createdAt,title:ACTION_NAMES[command.action]||command.action,detail:command.result?.message||'',tone:command.status==='failed'?'bad':command.status==='completed'?'good':'info',badge:COMMAND_STATE[command.status]||command.status}))].sort((a,b)=>b.at-a.at).slice(0,8);
+        ...(view.data.commands||[]).map(command=>({at:command.createdAt,title:ACTION_NAMES[command.action]||WolfGuardAgentProtection.actionName(command.action),detail:command.result?.message||'',tone:command.status==='failed'?'bad':command.status==='completed'?'good':'info',badge:COMMAND_STATE[command.status]||command.status}))].sort((a,b)=>b.at-a.at).slice(0,8);
       if(!rows.length)return '<p class="agent-activity-empty">Aucune activité récente pour ce poste.</p>';
       return '<ol class="agent-activity-list">'+rows.map(row=>'<li data-tone="'+row.tone+'"><i aria-hidden="true"></i><div><strong>'+esc(row.title)+'</strong>'+(row.detail?'<small>'+esc(row.detail.slice(0,140))+'</small>':'')+'</div><span class="agent-activity-badge" data-tone="'+row.tone+'">'+esc(row.badge)+'</span><time>'+esc(timestamp(row.at))+'</time></li>').join('')+'</ol>';
     }
@@ -14589,7 +14736,7 @@ const agentsWorkspace = (() => {
     function timelineItems(){
       const view=timelineView;
       const fromEvents=view.events.map(event=>({key:event.key,acknowledged:!!event.acknowledgedAt,provider:event.provider||'',resource:event.resource||'',rule:{provider:event.provider,title:event.title},open:['alert','failed'].includes(event.status)&&!event.acknowledgedAt,at:event.occurredAt,title:event.title,detail:event.detail||event.resource||'',kind:/conformité/i.test(event.provider||'')||/état du poste/i.test(event.provider||'')?'compliance':/agent/i.test(event.provider||'')?'agent':['alert','failed'].includes(event.status)?'alert':['blocked','quarantined','removed','cleaned'].includes(event.status)?'alert':'scan',tone:['alert','failed'].includes(event.status)?'bad':['blocked','quarantined','removed','cleaned'].includes(event.status)?'good':event.severity==='low'||event.severity==='medium'?'warn':'info',badge:['alert','failed'].includes(event.status)&&event.acknowledgedAt?'Acquittée':({alert:'Alerte',failed:'Échec',blocked:'Bloqué',quarantined:'Quarantaine',removed:'Supprimé',cleaned:'Nettoyé',info:'Info'})[event.status]||'Info'}));
-      const fromCommands=view.commands.map(command=>({at:command.createdAt,title:ACTION_NAMES[command.action]||command.action,detail:command.result?.message||'',kind:['av-scan','quick-scan'].includes(command.action)?'scan':'fix',tone:command.status==='failed'?'bad':command.status==='completed'?'good':'info',badge:COMMAND_STATE[command.status]||command.status}));
+      const fromCommands=view.commands.map(command=>({at:command.createdAt,title:ACTION_NAMES[command.action]||WolfGuardAgentProtection.actionName(command.action),detail:command.result?.message||'',kind:['av-scan','quick-scan'].includes(command.action)?'scan':'fix',tone:command.status==='failed'?'bad':command.status==='completed'?'good':'info',badge:COMMAND_STATE[command.status]||command.status}));
       return [...fromEvents,...fromCommands].sort((a,b)=>b.at-a.at);
     }
     function timelineRows(){
@@ -14712,12 +14859,14 @@ const agentsWorkspace = (() => {
       const gpus=(inv?.gpus||[]).map(row=>[(inv.gpus.length>1?'Carte graphique':'Carte graphique'),[row.name,row.memoryBytes&&row.memoryBytes<4290000000?GIB(row.memoryBytes):'',row.driver?'pilote '+row.driver:''].filter(Boolean).join(' · ')]);
       const modules=inv?.memoryModules||[],moduleTotal=modules.reduce((sum,row)=>sum+row.capacity,0),speed=Math.max(0,...modules.map(row=>row.speed)),same=modules.length>0&&modules.every(row=>row.capacity===modules[0].capacity);
       const memory=modules.length?(same&&modules.length>1?modules.length+' × '+GIB(modules[0].capacity):GIB(moduleTotal))+(speed?' · '+speed+' MHz':'')+(inv.memorySlots?' · '+modules.length+' / '+inv.memorySlots+' emplacements':''):(inv?.memoryBytes?GIB(inv.memoryBytes):null);
-      const health={Healthy:'en bonne santé',Warning:'à surveiller',Unhealthy:'défaillant'},disks=(inv?.physicalDisks||[]).map(row=>['Disque physique',[row.name,row.kind&&row.kind!=='Unspecified'?row.kind:'',row.size?GIB(row.size):'',health[row.health]||row.health].filter(Boolean).join(' · ')]);
+      const health={Healthy:'en bonne santé',Warning:'à surveiller',Unhealthy:'défaillant'},disks=(inv?.physicalDisks||[]).map(row=>['Disque physique',[row.name,row.kind&&row.kind!=='Unspecified'?row.kind:'',row.size?GIB(row.size):'',health[row.health]||row.health,row.wear>=0?'usure '+row.wear+' %':'',row.temperature>0?row.temperature+' °C':''].filter(Boolean).join(' · ')]);
+      // The BIOS date is close to the build date of the machine: a fair estimate of its age.
+      const age=inv?.biosDate&&Number.isFinite(Date.parse(inv.biosDate))?Math.floor((Date.now()-Date.parse(inv.biosDate))/31557600000):null;
       const firmware=[inv?.firmware,inv?.biosVersion?'version '+inv.biosVersion:'',inv?.biosDate].filter(Boolean).join(' · ')||null;
       const cards=[
         card('Identité',fields([['Nom du poste',inv?.hostname||agent.name],['Système',[inv?.os||workspaceAgents.platformName(agent.platform),inv?.osVersion].filter(Boolean).join(' · ')],['Architecture',inv?.architecture],['Utilisateur connecté',inv?.username||'Aucune session interactive'],['Domaine',inv?.domain?inv.domain+(inv.domainJoined?' (domaine)':' (groupe de travail)'):null],['Section',groups.name(groups.groupOf(agent.id))],['Dernier démarrage',boot],['Installé le',inv?.installDate?new Date(inv.installDate).toLocaleDateString('fr-FR'):null],['Fuseau horaire',timeZoneLabel(inv?.timeZone)]]),' agent-record-general'),
         card('Réseau',fields([['Adresse IP publique',snapshot?.publicIp||null],['Adresses IP privées',(inv?.addresses||[]).join(' · ')||null],['Passerelle',inv?.gateway||null],['Serveurs DNS',(inv?.dnsServers||[]).join(' · ')||null],...adapters])),
-        card('Matériel',fields([['Fabricant / modèle',[inv?.manufacturer,inv?.model].filter(Boolean).join(' ')],['Type',inv?.chassis||null],['Carte mère',inv?.boardModel||null],['Firmware',firmware],['Numéro de série',inv?.serialNumber||null],['Processeur',inv?.cpu],['Cœurs logiques',inv?.logicalProcessors||null],...gpus,['Mémoire',memory],...disks,...(inv?.battery?[['Batterie',inv.battery.percent+' % · '+inv.battery.status]]:[])])+resourcesHTML(inv)),
+        card('Matériel',fields([['Fabricant / modèle',[inv?.manufacturer,inv?.model].filter(Boolean).join(' ')],['Type',inv?.chassis||null],['Carte mère',inv?.boardModel||null],['Firmware',firmware],['Numéro de série',inv?.serialNumber||null],['Processeur',inv?.cpu],['Cœurs logiques',inv?.logicalProcessors||null],...gpus,['Mémoire',memory],...disks,...(inv?.battery?[['Batterie',inv.battery.percent+' % · '+inv.battery.status+(inv.battery.health>=0?' · capacité '+inv.battery.health+' % de l’origine':'')]]:[]),['Âge estimé',age===null?null:age<1?'Moins d’un an':age+' an'+(age>1?'s':'')+' (date du BIOS)']])+resourcesHTML(inv)),
         card('Agent',fields([['Version installée',agent.version?agent.version.slice(0,12):null,'version'],['Mises à jour',agent.capabilities?.includes('auto-update-v1')?'Automatiques':'Manuelles'],['Dernier contact',timestamp(agent.lastSeen)],['Dernier relevé',timestamp(endpoint?.collectedAt)],['Identifiant',agent.id.slice(0,12)+'…']])+updateHTML(agent,{record:true}),' agent-record-maintenance')
 
       ];
@@ -14738,7 +14887,7 @@ const agentsWorkspace = (() => {
     }
     function systemActivityCard(snapshot,fields){
       const posture=snapshot?.posture,monitor=snapshot?.systemMonitor,known=value=>value>=0?value:null;
-      return '<section class="agent-record-card agent-info-card agent-details-single"><header><h3>Activité du système</h3></header>'+fields([['Processus',monitor?monitor.processes:null],['Services',monitor?monitor.services:null],['Éléments au démarrage',monitor?monitor.startupEntries:null],['Connexions établies',monitor?monitor.connections:null],['Ports en écoute',posture?known(posture.listeningPorts):null],['Administrateurs locaux',posture?known(posture.localAdmins):null]])+'</section>';
+      return '<section class="agent-record-card agent-info-card agent-details-single"><header><h3>Activité du système</h3></header>'+fields([['Processeur',monitor&&monitor.cpuLoad>=0?monitor.cpuLoad+' % de charge':null],['Mémoire utilisée',monitor&&monitor.memoryUsed>=0?monitor.memoryUsed+' %':null],['Température',monitor&&monitor.temperature>0?monitor.temperature+' °C':null],['Processus',monitor?monitor.processes:null],['Services',monitor?monitor.services:null],['Éléments au démarrage',monitor?monitor.startupEntries:null],['Connexions établies',monitor?monitor.connections:null],['Ports en écoute',posture?known(posture.listeningPorts):null],['Administrateurs locaux',posture?known(posture.localAdmins):null]])+'</section>';
     }
     // Compliance tab: score, then each check with its explanation and the advice to fix it.
     const CHECK_ICON={pass:'✓',warn:'!',fail:'✕',unknown:'?'},GRADE_LABEL={good:'Conforme',fair:'À améliorer',poor:'Non conforme',unknown:'Non évaluable'};
@@ -14752,7 +14901,7 @@ const agentsWorkspace = (() => {
       const boot=inventory?.bootTime&&Number.isFinite(Date.parse(inventory.bootTime))?Date.parse(inventory.bootTime):0;
       const collected=protections.get(agent.id)?.collectedAt;
       return '<div class="agent-record-page-heading"><h3>Protection du poste</h3><span class="agent-record-report-time">'+settingsIcon('clock')+'<span>'+esc(snapshot&&collected?'Relevé du '+timestamp(collected):'Aucun relevé récent')+'</span></span></div>'
-        +'<section class="agent-compliance-summary" data-grade="'+compliance.grade+'"><div class="agent-compliance-ring" style="--score:'+(compliance.score??0)+'%" role="img" aria-label="Score de conformité '+(compliance.score===null?'indisponible':compliance.score+' sur 100')+'"><strong>'+(compliance.score===null?'—':compliance.score)+'</strong><small>/ 100</small></div><div class="agent-compliance-verdict"><strong>'+GRADE_LABEL[compliance.grade]+'</strong><p>'+(compliance.score===null?'Le poste n’a remonté aucune information exploitable pour le moment.':compliance.checked+' contrôle'+(compliance.checked>1?'s':'')+' évalué'+(compliance.checked>1?'s':'')+' sur '+compliance.total+(compliance.counts.unknown?' · '+compliance.counts.unknown+' non confirmé'+(compliance.counts.unknown>1?'s':'')+' par l’agent':'')+'.')+'</p><div class="agent-compliance-counts"><span data-status="pass">'+compliance.counts.pass+' conforme'+(compliance.counts.pass>1?'s':'')+'</span><span data-status="warn">'+compliance.counts.warn+' à surveiller</span><span data-status="fail">'+compliance.counts.fail+' non conforme'+(compliance.counts.fail>1?'s':'')+'</span></div></div>'+'</section>'
+        +'<section class="agent-compliance-summary" data-grade="'+compliance.grade+'"><div class="agent-compliance-ring" style="--score:'+(compliance.score??0)+'%" role="img" aria-label="Score de conformité '+(compliance.score===null?'indisponible':compliance.score+' sur 100')+'"><strong>'+(compliance.score===null?'—':compliance.score)+'</strong><small>/ 100</small></div><div class="agent-compliance-verdict"><strong>'+GRADE_LABEL[compliance.grade]+'</strong><p>'+(compliance.score===null?'Le poste n’a remonté aucune information exploitable pour le moment.':'Profil '+compliance.profileLabel+' · '+compliance.checked+' contrôle'+(compliance.checked>1?'s':'')+' évalué'+(compliance.checked>1?'s':'')+' sur '+compliance.total+(compliance.counts.unknown?' · '+compliance.counts.unknown+' non confirmé'+(compliance.counts.unknown>1?'s':'')+' par l’agent':'')+'.')+'</p><div class="agent-compliance-counts"><span data-status="pass">'+compliance.counts.pass+' conforme'+(compliance.counts.pass>1?'s':'')+'</span><span data-status="warn">'+compliance.counts.warn+' à surveiller</span><span data-status="fail">'+compliance.counts.fail+' non conforme'+(compliance.counts.fail>1?'s':'')+'</span></div></div>'+'</section>'
         +extra+'<div class="agent-compliance-groups">'+groupsHTML+'</div>';
     }
     // The system and its updates, with the CERT-FR advisories below; the fix buttons stay in the protection tab.
@@ -14882,17 +15031,18 @@ const agentsWorkspace = (() => {
             <section class="agent-record-card">${sectionHeading('monitor','Accès à distance')}<div class="agent-details-actions">${actions.filter(a=>a.mode).map(tool).join('')}</div></section>
             <section class="agent-record-card">${sectionHeading('scan','Analyse et protection')}<div class="agent-details-actions">${actions.filter(a=>!a.mode&&a.id!=='edr').map(tool).join('')}</div></section>
             ${cleanHTML(agent,snapshot)}
+            ${edrAllowed&&!agent.local?'<section class="agent-record-card">'+sectionHeading('wrench','Maintenance à distance')+'<div data-agent-maint></div></section>':''}
             ${mergedProtection?'':removal}
           </section>
         </div>
       </div>`;
       if (html !== detailHTML) {
-        const preserved=[find('[data-agent-protection]'),find('[data-agent-engine]'),find('[data-agent-quarantine]'),find('[data-agent-history]'),find('[data-agent-software]'),find('[data-agent-certfr]'),find('[data-agent-timeline]')].filter(Boolean);
+        const preserved=[find('[data-agent-protection]'),find('[data-agent-engine]'),find('[data-agent-quarantine]'),find('[data-agent-history]'),find('[data-agent-software]'),find('[data-agent-certfr]'),find('[data-agent-timeline]'),find('[data-agent-maint]')].filter(Boolean);
         const activeProtection=document.activeElement?.dataset.protectionField||document.activeElement?.dataset.protectionAction;
         const scrollTop=find('.agent-record-content')?.scrollTop||0;
         const focused = document.activeElement, action = focused?.dataset.detailAction, update = focused?.dataset.agentInstallUpdate, tab = focused?.dataset.recordTab, log = focused?.hasAttribute('data-record-journal'), revoke = focused?.dataset.recordRevoke, disclosure = focused?.tagName==='SUMMARY'&&focused.parentElement?.id;
         find('#agentDetailsBody').innerHTML = html; detailHTML = html;
-        for(const node of preserved){const selector=node.hasAttribute('data-agent-protection')?'[data-agent-protection]':node.hasAttribute('data-agent-engine')?'[data-agent-engine]':node.hasAttribute('data-agent-quarantine')?'[data-agent-quarantine]':node.hasAttribute('data-agent-software')?'[data-agent-software]':node.hasAttribute('data-agent-certfr')?'[data-agent-certfr]':node.hasAttribute('data-agent-timeline')?'[data-agent-timeline]':'[data-agent-history]';find(selector)?.replaceWith(node);}
+        for(const node of preserved){const selector=node.hasAttribute('data-agent-protection')?'[data-agent-protection]':node.hasAttribute('data-agent-engine')?'[data-agent-engine]':node.hasAttribute('data-agent-quarantine')?'[data-agent-quarantine]':node.hasAttribute('data-agent-software')?'[data-agent-software]':node.hasAttribute('data-agent-certfr')?'[data-agent-certfr]':node.hasAttribute('data-agent-timeline')?'[data-agent-timeline]':node.hasAttribute('data-agent-maint')?'[data-agent-maint]':'[data-agent-history]';find(selector)?.replaceWith(node);}
         if(activeProtection)find('[data-protection-field="'+CSS.escape(activeProtection)+'"],[data-protection-action="'+CSS.escape(activeProtection)+'"]')?.focus({preventScroll:true});
         find('.agent-record-content').scrollTop=scrollTop;
         if (action) (find('[data-detail-action="' + CSS.escape(action) + '"]:not(:disabled)') || find('#agentDetailsClose')).focus({preventScroll:true});
@@ -14901,7 +15051,7 @@ const agentsWorkspace = (() => {
         else if(tab)find('[data-record-tab="'+CSS.escape(tab)+'"]')?.focus({preventScroll:true});
         else if(disclosure)find('#'+CSS.escape(disclosure)+' summary')?.focus({preventScroll:true});
       }
-      syncJournal();syncProtection();syncHistory();syncSoftware();syncVulns();syncTimeline();paintActivity();syncActivity();
+      syncJournal();syncProtection();syncHistory();syncSoftware();syncVulns();syncTimeline();paintActivity();syncActivity();syncMaintenance();
     }
     // Postes that asked to join without a code: the owner approves or refuses them here.
     let pendingRequests = [], pendingBusy = false, pendingOpen = false;

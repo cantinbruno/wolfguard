@@ -4,7 +4,7 @@ import {setTimeout as delay} from 'node:timers/promises';
 import {readFile,writeFile,mkdir,rename,lstat,chmod} from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {hostname,homedir} from 'node:os';
+import {hostname,homedir,setPriority,constants} from 'node:os';
 import {randomBytes} from 'node:crypto';
 import {createInterface} from 'node:readline/promises';
 import {runNetworkScan,fixedProcess} from './network.mjs';
@@ -89,7 +89,7 @@ export async function runAgent(client,{signal,onStatus=()=>{},passiveCollector,s
   // server gives (30 s for a small fleet, up to 15 minutes for 200 postes; online means a contact within 16 minutes);
   // work requested from the site, including a forced synchronisation, is picked up at the next contact.
   while(!combined.aborted){
-    try{const {job,remote,nextPollSeconds,endpointPending}=await client.post('poll',{version:AGENT_VERSION,capabilities:['security-audit-v1','network-scan-v2','network-target-v1','network-scan-v3','network-auto-map-v1','network-topology-v1','remote-desktop-v1','remote-terminal-v1','remote-files-v1','remote-consent-v1','agent-logs-v1','endpoint-protection-v1','endpoint-remediation-v1','endpoint-harden-v1','endpoint-clean-v1','endpoint-webfilter-v1','endpoint-dnsfilter-v1',...(updateChecker?['auto-update-v1']:[]),...(retiredHandler?['self-uninstall-v1']:[])]}, {signal:combined});if(combined.aborted)break;{const hint=Number(nextPollSeconds);idleMs=Number.isFinite(hint)&&hint>=30&&hint*1000<=idlePollMs?hint*1000:idlePollMs;}if(endpointPending)wakeProtection();if(remote||job)lastWork=Date.now();if(remote)await remoteRunner(client,remote,{signal:combined,onStatus,directory:agentDirectory()});else if(job)await executeJob(client,job,{signal:combined,onStatus,passiveCollector,securityCollector});else{onStatus('Agent connecté. Prêt à recevoir un scan ou une prise en main depuis le site.',{state:'connected'});if(updateChecker)await updateChecker({signal:combined,onStatus});}}
+    try{const {job,remote,nextPollSeconds,endpointPending}=await client.post('poll',{version:AGENT_VERSION,capabilities:['security-audit-v1','network-scan-v2','network-target-v1','network-scan-v3','network-auto-map-v1','network-topology-v1','remote-desktop-v1','remote-terminal-v1','remote-files-v1','remote-consent-v1','agent-logs-v1','endpoint-protection-v1','endpoint-remediation-v1','endpoint-harden-v1','endpoint-clean-v1','endpoint-webfilter-v1','endpoint-dnsfilter-v1','endpoint-tools-v1',...(updateChecker?['auto-update-v1']:[]),...(retiredHandler?['self-uninstall-v1']:[])]}, {signal:combined});if(combined.aborted)break;{const hint=Number(nextPollSeconds);idleMs=Number.isFinite(hint)&&hint>=30&&hint*1000<=idlePollMs?hint*1000:idlePollMs;}if(endpointPending)wakeProtection();if(remote||job)lastWork=Date.now();if(remote)await remoteRunner(client,remote,{signal:combined,onStatus,directory:agentDirectory()});else if(job)await executeJob(client,job,{signal:combined,onStatus,passiveCollector,securityCollector});else{onStatus('Agent connecté. Prêt à recevoir un scan ou une prise en main depuis le site.',{state:'connected'});if(updateChecker)await updateChecker({signal:combined,onStatus});}}
     catch(error){if(error.uninstall){await retire();break;}if(combined.aborted)break;if(error.status===401||error.status===403)throw error;onStatus('Connexion interrompue. Nouvelle tentative automatique.',{state:'offline'});}
     try{await delay(Date.now()-lastWork>idleAfterMs?idleMs:pollMs,undefined,{signal:combined});}catch{break;}
   }
@@ -121,6 +121,8 @@ export function diskCredentialStore(directory=agentDirectory(),{platform=process
 // The background launcher sends only pairing/control commands over stdin. Status
 // events on stdout contain no credential, pairing code, target or scan report.
 export async function desktopAgent({client=new AgentClient(),store=diskCredentialStore(),input=process.stdin,emit=event=>process.stdout.write(JSON.stringify(event)+'\n'),name=hostname(),pollMs=4000,passiveCollector,securityCollector,remoteRunner=executeRemoteSession,protectionRunner=runEndpointProtection}={}){
+  // Installed agent: below normal priority, so it and the scans and scripts it starts give way to the user's programs.
+  if(process.env.WOLFGUARD_AGENT_HOME)try{setPriority(constants.priority.PRIORITY_BELOW_NORMAL);}catch{}
   let controller=null,remoteController=null,work=null,closing=false;
   const state=(message,detail={})=>emit({type:'state',state:detail.state||'error',message,...detail});
   async function stop(){if(controller)controller.abort();if(work)await work;controller=null;work=null;}

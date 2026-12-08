@@ -13,14 +13,14 @@ import {
   DEFAULT_ENDPOINT_POLICY,
   ENDPOINT_COMMANDS,
   ENDPOINT_FIXES,
-  AGENT_LOG_MAX_CHARS, webFilterPolicy
+  AGENT_LOG_MAX_CHARS, webFilterPolicy, endpointTool, toolRows
 } from './endpoint-spec.mjs';
 
 // Command results listed in the console never carry a journal, only its presence.
 const withoutLogs = result => {
-  if (!result || typeof result.logs !== 'string') return result;
-  const { logs, ...rest } = result;
-  return { ...rest, hasLogs: logs.length > 0 };
+  if (!result || (typeof result.logs !== 'string' && !Array.isArray(result.rows))) return result;
+  const { logs, rows, ...rest } = result;
+  return { ...rest, ...(typeof logs === 'string' ? { hasLogs: logs.length > 0 } : { rowCount: rows.length }) };
 };
 import { antivirusCommand } from './antivirus-spec.mjs';
 import { retainRecentLogs, LOG_RETENTION_MS } from './retention.mjs';
@@ -156,7 +156,8 @@ export async function handleEndpointAPI(request, env, now, h) {
         code: typeof data.code === 'string' ? data.code.slice(0, 80) : '',
         ...(command.action === 'collect-logs' && typeof data.logs === 'string'
           ? { logs: data.logs.slice(-AGENT_LOG_MAX_CHARS) }
-          : {})
+          : {}),
+        ...(endpointTool(command.action) ? { rows: toolRows(data.rows) } : {})
       };
       await env.DB.prepare(
         "UPDATE endpoint_commands SET status=?,updated_at=?,result_cipher=? WHERE id=? AND status='running'"
@@ -506,6 +507,23 @@ export async function handleEndpointAPI(request, env, now, h) {
       logs: typeof result?.logs === 'string' ? result.logs : ''
     });
   }
+  // A maintenance tool's status and, once done, its table: polled by the Maintenance tab of the poste record.
+  if (path === '/api/edr/command-result' && request.method === 'GET') {
+    const commandId = url.searchParams.get('id');
+    if (!idOK(commandId)) fail(400, 'Action invalide.');
+    const row = await env.DB.prepare('SELECT * FROM endpoint_commands WHERE id=?').bind(commandId).first();
+    if (!row || !endpointTool(row.action)) fail(404, 'Action introuvable.');
+    await permit(row.agent_id, 'edr.manage');
+    requirePermission(user, 'edr.manage', fail, now);
+    const result = row.result_cipher ? await open(row.result_cipher, row.id + ':endpoint-result') : null;
+    return json({
+      id: row.id,
+      action: row.action,
+      status: row.expires_at <= now && ['queued', 'running'].includes(row.status) ? 'expired' : row.status,
+      updatedAt: row.updated_at,
+      result
+    });
+  }
   if (path === '/api/edr/events' && request.method === 'GET') {
     const id = url.searchParams.get('agentId');
     await permit(id);
@@ -722,7 +740,10 @@ export async function handleEndpointAPI(request, env, now, h) {
   }
   if (path === '/api/edr/command') {
     const ownAntivirus = antivirusCommand(data.action);
-    if (!ENDPOINT_COMMANDS.includes(data.action) && !ownAntivirus) fail(400, 'Action de protection inconnue.');
+    const tool = endpointTool(data.action);
+    if (!ENDPOINT_COMMANDS.includes(data.action) && !ownAntivirus && !tool) fail(400, 'Action de protection inconnue.');
+    if (tool && !metadata.capabilities?.includes('endpoint-tools-v1'))
+      fail(409, 'Mets à jour cet agent pour utiliser la maintenance à distance.');
     if (ownAntivirus) {
       const row = await env.DB.prepare('SELECT snapshot_cipher FROM endpoint_states WHERE agent_id=? AND generation=?')
         .bind(agent.id, agent.generation)

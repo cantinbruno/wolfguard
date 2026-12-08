@@ -31,6 +31,18 @@ function windowsSupport(caption, version) {
   return {name: release[1], endsAt: Date.parse(/enterprise|entreprise|education|éducation/i.test(caption) ? release[3] : release[2])};
 }
 
+// Requirements differ by kind of machine: a lost laptop exposes its disk, a server is reached through RDP and nobody
+// sits at its screen. The profile comes from the inventory (Windows Server, chassis, battery).
+const COMPLIANCE_PROFILES = {
+  server: {label: 'Serveur', weights: {diskEncryption: 2}, skip: ['screenLock', 'battery', 'rdp']},
+  laptop: {label: 'Portable', weights: {diskEncryption: 5, screenLock: 2}, skip: []},
+  desktop: {label: 'Poste fixe', weights: {}, skip: []}
+};
+function complianceProfile(inventory) {
+  if (/server/i.test(inventory?.os || '')) return 'server';
+  return inventory?.chassis === 'Portable' || inventory?.battery ? 'laptop' : 'desktop';
+}
+
 // context: {lastSeen} (ms) for the agent contact check, {vulnerabilities} (CERT-FR analysis of the installed software).
 function evaluateCompliance(snapshot, now = Date.now(), context = {}) {
   const known = !!snapshot;
@@ -105,8 +117,11 @@ function evaluateCompliance(snapshot, now = Date.now(), context = {}) {
     const days = Math.floor((support.endsAt - now) / 86400000), end = new Date(support.endsAt).toLocaleDateString('fr-FR');
     add('osSupport', 'system', 'Support de Windows', 3, days < 0 ? 'fail' : days < 90 ? 'warn' : 'pass', support.name + (days < 0 ? ' : plus de correctifs de sécurité depuis le ' + end + '.' : ' : correctifs jusqu’au ' + end + '.'), days < 90 ? 'Installe la version suivante de Windows (Paramètres > Windows Update).' : '');
   }
-  const failing = (inventory?.physicalDisks || []).filter(disk => disk.health && !/^(healthy|ok)$/i.test(disk.health));
-  if ((inventory?.physicalDisks || []).some(disk => disk.health)) add('diskHealth', 'system', 'Santé des disques', 3, failing.length ? 'fail' : 'pass', failing.length ? failing.map(disk => disk.name + ' : ' + disk.health).join(', ') : 'Windows ne signale aucun disque défaillant.', failing.length ? 'Sauvegarde ce poste puis remplace le disque.' : '');
+  // A disk Windows calls unhealthy, or one that used 90 % of its rated endurance (SMART wear).
+  const failing = (inventory?.physicalDisks || []).filter(disk => (disk.health && !/^(healthy|ok)$/i.test(disk.health)) || disk.wear >= 90);
+  if ((inventory?.physicalDisks || []).some(disk => disk.health)) add('diskHealth', 'system', 'Santé des disques', 3, failing.length ? 'fail' : 'pass', failing.length ? failing.map(disk => disk.name + ' : ' + (disk.wear >= 90 ? 'usure ' + disk.wear + ' %' : disk.health)).join(', ') : 'Windows ne signale aucun disque défaillant.', failing.length ? 'Sauvegarde ce poste puis remplace le disque.' : '');
+  const battery = inventory?.battery?.health;
+  if (battery >= 0) add('battery', 'system', 'Usure de la batterie', 1, battery >= 60 ? 'pass' : 'warn', 'Capacité : ' + battery + ' % de l’origine.', battery >= 60 ? '' : 'Prévois le remplacement de la batterie : l’autonomie a fortement baissé.');
   const drives = (inventory?.drives || []).filter(row => row.size > 0);
   if (drives.length) {
     const worst = drives.reduce((a, b) => (b.free / b.size < a.free / a.size ? b : a));
@@ -124,11 +139,18 @@ function evaluateCompliance(snapshot, now = Date.now(), context = {}) {
   else add('admins', 'access', 'Administrateurs locaux', 1, posture.localAdmins <= 3 ? 'pass' : 'warn', posture.localAdmins + ' compte(s) administrateur.', posture.localAdmins <= 3 ? '' : 'Réduis le nombre d’administrateurs locaux.');
   if (posture && posture.screenLockSeconds > 0) add('screenLock', 'access', 'Verrouillage automatique', 1, posture.screenLockSeconds <= 900 ? 'pass' : 'warn', 'Après ' + Math.round(posture.screenLockSeconds / 60) + ' min.', posture.screenLockSeconds <= 900 ? '' : 'Réduis le délai à 15 minutes.');
 
+  const profile = complianceProfile(inventory), rules = COMPLIANCE_PROFILES[profile];
+  for (let i = checks.length - 1; i >= 0; i--) {
+    if (rules.skip.includes(checks[i].id)) checks.splice(i, 1);
+    else if (rules.weights[checks[i].id]) checks[i].weight = rules.weights[checks[i].id];
+  }
   const counted = checks.filter(check => check.status !== 'unknown');
   const total = counted.reduce((sum, check) => sum + check.weight, 0);
   const earned = counted.reduce((sum, check) => sum + check.weight * (check.status === 'pass' ? 1 : check.status === 'warn' ? 0.5 : 0), 0);
   const score = total ? Math.round((earned / total) * 100) : null;
   return {
+    profile,
+    profileLabel: rules.label,
     score,
     grade: score === null ? 'unknown' : score >= 85 ? 'good' : score >= 60 ? 'fair' : 'poor',
     checked: counted.length,
