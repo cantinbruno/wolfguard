@@ -9,6 +9,7 @@ import { can, requirePermission } from './permissions.mjs';
 import { userPolicy } from './permission-store.mjs';
 import { objectJSON } from './request.mjs';
 import { REACHABLE_MS, WAKE_MS, pollIntervalSeconds } from './presence.mjs';
+import { quotaSaving } from './service.mjs';
 const encode = new TextEncoder();
 // "Online" means a contact within the last 16 minutes: the contact time is written at most every 2 minutes,
 // which removes most of the database writes of a fleet polling every 30 seconds.
@@ -257,7 +258,7 @@ export async function handleAgentAPI(request, env, now, h) {
       const fleet = await env.DB.prepare('SELECT COUNT(*) AS total FROM scan_agents WHERE generation=? AND revoked_at IS NULL')
         .bind(agent.generation)
         .first();
-      const nextPollSeconds = pollIntervalSeconds(fleet.total);
+      const nextPollSeconds = pollIntervalSeconds(fleet.total, { now, saving: await quotaSaving(env, now).catch(() => false) });
       // A protection action waiting for this poste: the agent sends its protection report at once instead of waiting.
       const endpointPending = !!(await env.DB.prepare(
         "SELECT 1 AS waiting FROM endpoint_commands WHERE agent_id=? AND status='queued' AND expires_at>? LIMIT 1"
@@ -296,14 +297,15 @@ export async function handleAgentAPI(request, env, now, h) {
             .bind(await seal({ ...metadata, capabilities, version }, agent.id + ':name'), agent.id)
             .run();
       }
-      const old = await env.DB.prepare("SELECT id FROM scan_jobs WHERE agent_id=? AND status='running'")
+      // The redundant status list lets SQLite use the partial "one active per agent" index (see scripts/query-plans.mjs).
+      const old = await env.DB.prepare("SELECT id FROM scan_jobs WHERE agent_id=? AND status='running' AND status IN ('queued','running')")
         .bind(agent.id)
         .first();
       if (old) return reply({ job: null });
       const remote = await claimRemote(env, agent, now, remoteHelpers);
       if (remote) return reply({ job: null, remote });
       const candidate = await env.DB.prepare(
-        "SELECT id FROM scan_jobs WHERE agent_id=? AND generation=? AND status='queued' AND expires_at>? ORDER BY created_at LIMIT 1"
+        "SELECT id FROM scan_jobs WHERE agent_id=? AND generation=? AND status='queued' AND status IN ('queued','running') AND expires_at>? ORDER BY created_at LIMIT 1"
       )
         .bind(agent.id, agent.generation, now)
         .first();

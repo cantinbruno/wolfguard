@@ -42,6 +42,13 @@ async function cloudflareUsage(env, now) {
   return value;
 }
 
+// Saving mode: 80 % of the day's requests or written rows. Read from the same 5-minute cache as the gauges;
+// without the analytics token it never turns on.
+export async function quotaSaving(env, now) {
+  const usage = await cloudflareUsage(env, now);
+  return !!usage.configured && !usage.error && (usage.requests >= LIMITS.requests * 0.8 || usage.rowsWritten >= LIMITS.rowsWritten * 0.8);
+}
+
 // Last summary of the marche measurement, written from the measuring PC (marche/report.py --publish).
 export async function handleMarcheAPI(request, env, now, session, { fail, json }) {
   if (request.method !== 'GET') fail(404, 'Adresse inconnue.');

@@ -88,7 +88,7 @@ const workspaceAgentEnrollment=(()=>{
     find('#wgAgentRefresh').onclick=refresh;
     find('#wgAgentViewPosts').onclick=()=>{if(added)onAdded?.(added);};
     selectPlatform(platform);controls();
-    async function poll(){updateExpiry();await refresh();if(live())timer=setTimeout(poll,3000);}
+    async function poll(){updateExpiry();if(!document.hidden)await refresh();if(live())timer=setTimeout(poll,3000);}
     if(workspaceAgents.available())poll();else{find('#wgAgentConnectionNotice').hidden=false;find('#wgAgentConnectionNotice').textContent='Connecte-toi au service partagé pour ajouter un poste.';}
   }
   return {mount,unmount};

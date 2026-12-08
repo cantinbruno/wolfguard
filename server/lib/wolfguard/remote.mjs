@@ -66,7 +66,7 @@ export async function claimRemote(env, agent, now, h) {
   await expireRemote(env, now, h);
   const lease = h.random(32),
     candidate = await env.DB.prepare(
-      "SELECT id FROM remote_sessions WHERE agent_id=? AND generation=? AND status='requested' AND viewer_until>? AND expires_at>? LIMIT 1"
+      "SELECT id FROM remote_sessions WHERE agent_id=? AND generation=? AND status='requested' AND status IN ('requested','preparing','active') AND viewer_until>? AND expires_at>? LIMIT 1"
     )
       .bind(agent.id, agent.generation, now, now)
       .first();

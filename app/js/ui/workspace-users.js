@@ -167,7 +167,7 @@ const workspaceUsers=(()=>{
       }
       catch(error){feedback(error.message,true);}finally{busy=false;if(live())await refresh({reloadGroups:action==='delete'});}
     },{signal});
-    async function poll(){try{await refresh();}finally{if(live())timer=setTimeout(poll,20000);}}poll();
+    async function poll(){try{if(!document.hidden)await refresh();}finally{if(live())timer=setTimeout(poll,20000);}}poll();
   }
   return {mount,unmount,beforeLeave:()=>canLeave()};
 })();

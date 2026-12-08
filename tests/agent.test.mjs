@@ -519,3 +519,11 @@ test('the desktop protocol pairs, reports real scans, stops and re-pairs without
     send({type:'shutdown'});await work;
   }finally{input.end();await work;s.env.DB.db.close();}
 });
+
+test('agents slow down at night (Paris time) and in saving mode, never beyond fifteen minutes',()=>{
+  const noon=Date.parse('2026-12-08T11:00:00Z'),night=Date.parse('2026-12-08T23:30:00Z');
+  assert.equal(pollIntervalSeconds(2,{now:noon}),30);
+  assert.equal(pollIntervalSeconds(2,{now:night}),120,'four times slower at 0 h 30 in Paris');
+  assert.equal(pollIntervalSeconds(100,{now:night}),900);
+  assert.equal(pollIntervalSeconds(2,{now:noon,saving:true}),900);
+});

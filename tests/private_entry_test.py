@@ -71,7 +71,8 @@ def run():
             page.keyboard.type('01234567');expect(page.locator('#app')).to_be_visible(timeout=30000)
             page.wait_for_function('()=>!document.querySelector("#app").inert')
             assert page.locator('script[src*="push-device"]').count()==0
-            assert page.evaluate("async()=>!(await navigator.serviceWorker.getRegistration('/'))")
+            # Only the file cache (sw.js) may be registered: no push worker.
+            assert page.evaluate("async()=>{const r=await navigator.serviceWorker.getRegistration('/');return !r||[r.active,r.waiting,r.installing].filter(Boolean).every(w=>new URL(w.scriptURL).pathname==='/sw.js')}")
             assert not page.workers
             manifest=context.new_cdp_session(page).send('Page.getAppManifest')
             assert manifest['url'].endswith('/phone-manifest.json') and not manifest['errors'],manifest

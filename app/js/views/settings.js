@@ -438,6 +438,8 @@ async function loadSettingsHealth(dialog){
     try{await cloud.status();const ms=Math.round(performance.now()-started);add('Serveur (API)',ms<1500?'ok':'warn','Joignable · '+ms+' ms');}
     catch(error){add('Serveur (API)','bad','Injoignable : '+error.message);}
   }else add('Serveur (API)','warn','Service partagé non utilisé sur cet appareil');
+  const boot=openTimeMedian('boot'),unlock=openTimeMedian('unlock'),seconds=ms=>(ms/1000).toLocaleString('fr-FR',{maximumFractionDigits:1})+' s';
+  if(boot||unlock)add('Ouverture sur cet appareil',Math.max(boot?.ms||0,unlock?.ms||0)>5000?'warn':'ok',[boot&&'page prête en '+seconds(boot.ms),unlock&&'espace ouvert en '+seconds(unlock.ms)].filter(Boolean).join(' · ')+' (médiane de '+Math.max(boot?.count||0,unlock?.count||0)+' ouvertures)');
   try{
     const response=await fetch('build-info.json',{cache:'no-cache'}),info=response.ok?await response.json():null;
     add('Site',info?'ok':'warn',info?info.files.toLocaleString('fr-FR')+' fichiers publiés · '+(info.repositoryBytes/1048576).toLocaleString('fr-FR',{maximumFractionDigits:1})+' Mo':'Informations indisponibles');
@@ -460,6 +462,7 @@ async function loadSettingsHealth(dialog){
       else{const age=Date.now()-backup.at,label='Le '+new Date(backup.at).toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'})+(backup.verifiedAt?' · restauration testée le '+new Date(backup.verifiedAt).toLocaleDateString('fr-FR'):'');add('Sauvegarde',!backup.ok||age>9*day?'bad':age>8*day?'warn':'ok',backup.ok?label:'Échec : '+backup.message);}
       if(!usage?.configured)add('Quotas Cloudflare','warn','Jeton de lecture absent (secret CF_ANALYTICS_TOKEN du Worker)');
       else if(usage.error)add('Quotas Cloudflare','warn','Lecture impossible : '+usage.error);
+      else if(usage.requests>=usage.limits.requests*.8||usage.rowsWritten>=usage.limits.rowsWritten*.8)add('Mode économie','warn','Actif : les postes se signalent toutes les 15 min jusqu’à la remise à zéro des quotas (1 h du matin, heure de Paris)');
       else for(const [label,value,limit,unit] of [['Requêtes du jour',usage.requests,usage.limits.requests,''],['Lignes écrites du jour',usage.rowsWritten,usage.limits.rowsWritten,''],['Lignes lues du jour',usage.rowsRead,usage.limits.rowsRead,''],['Taille de la base',usage.databaseBytes/1048576,usage.limits.databaseBytes/1048576,' Mo']]){
         const ratio=limit?value/limit:0;add(label,ratio>=.8?'bad':ratio>=.5?'warn':'ok',Math.round(value).toLocaleString('fr-FR')+unit+' sur '+Math.round(limit).toLocaleString('fr-FR')+unit+' ('+Math.round(ratio*100)+' %)');
       }

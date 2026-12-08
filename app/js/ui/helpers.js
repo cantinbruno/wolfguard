@@ -21,6 +21,21 @@ function workspaceDisplayFolders(folders, section = state.section) {
   return scoped.filter(folder => folder.id !== root && visible.has(folder.id));
 }
 
+// Real opening times on this device (milliseconds, last 20 of each): 'boot' until the code screen, 'unlock' from the code to the workspace.
+function recordOpenTime(kind, ms) {
+  try {
+    const times = JSON.parse(localStorage.getItem('wg-open-times') || '{}');
+    times[kind] = [...(Array.isArray(times[kind]) ? times[kind] : []), Math.round(ms)].slice(-20);
+    localStorage.setItem('wg-open-times', JSON.stringify(times));
+  } catch {}
+}
+function openTimeMedian(kind) {
+  try {
+    const list = [...(JSON.parse(localStorage.getItem('wg-open-times') || '{}')[kind] || [])].filter(Number.isFinite).sort((a, b) => a - b);
+    return list.length ? {ms: list[Math.floor(list.length / 2)], count: list.length} : null;
+  } catch { return null; }
+}
+
 // Grey placeholder lines while a list loads, read by screen readers as the given label.
 function skeletonHTML(label = 'Chargement…', rows = 4) {
   return '<div class="wg-skeleton" role="status" aria-label="' + esc(label) + '">' + Array.from({length: rows}, (_, i) => '<span style="width:' + [92, 74, 84, 60][i % 4] + '%"></span>').join('') + '</div>';

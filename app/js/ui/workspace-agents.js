@@ -215,7 +215,7 @@ const workspaceAgents = (() => {
     }
     find('#wgAgentPair').onclick=()=>prepareInstaller(false);
     find('#wgAgentShare').onclick=()=>prepareInstaller(true);
-    async function poll(){if(live())updatePairing();await refresh();if(live())timer=setTimeout(poll,3000);}
+    async function poll(){if(live())updatePairing();if(!document.hidden)await refresh();if(live())timer=setTimeout(poll,3000);}
     if(available())poll();else{renderAgents();find('#wgAgentCurrentDetail').textContent='L’association est disponible sur le site après saisie de ton code.';}
   }
   return {mount,unmount,snapshot,platformName,platformIcon,downloads,downloadRevision,available};

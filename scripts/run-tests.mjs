@@ -30,6 +30,8 @@ const suites={
     ['python','vault_features_test.py'],
     ['python','share_workspace_test.py'],
     ['python','memo_templates_test.py'],
+    ['python','memo_import_test.py'],
+    ['python','offline_cache_test.py'],
     ['python','global_search_test.py'],
     ['python','memo_history_test.py'],
     ['python','workspace_weight_test.py'],

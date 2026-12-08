@@ -4791,6 +4791,21 @@ function workspaceDisplayFolders(folders, section = state.section) {
   return scoped.filter(folder => folder.id !== root && visible.has(folder.id));
 }
 
+// Real opening times on this device (milliseconds, last 20 of each): 'boot' until the code screen, 'unlock' from the code to the workspace.
+function recordOpenTime(kind, ms) {
+  try {
+    const times = JSON.parse(localStorage.getItem('wg-open-times') || '{}');
+    times[kind] = [...(Array.isArray(times[kind]) ? times[kind] : []), Math.round(ms)].slice(-20);
+    localStorage.setItem('wg-open-times', JSON.stringify(times));
+  } catch {}
+}
+function openTimeMedian(kind) {
+  try {
+    const list = [...(JSON.parse(localStorage.getItem('wg-open-times') || '{}')[kind] || [])].filter(Number.isFinite).sort((a, b) => a - b);
+    return list.length ? {ms: list[Math.floor(list.length / 2)], count: list.length} : null;
+  } catch { return null; }
+}
+
 // Grey placeholder lines while a list loads, read by screen readers as the given label.
 function skeletonHTML(label = 'Chargement…', rows = 4) {
   return '<div class="wg-skeleton" role="status" aria-label="' + esc(label) + '">' + Array.from({length: rows}, (_, i) => '<span style="width:' + [92, 74, 84, 60][i % 4] + '%"></span>').join('') + '</div>';
@@ -6836,7 +6851,7 @@ const workspaceAgents = (() => {
     }
     find('#wgAgentPair').onclick=()=>prepareInstaller(false);
     find('#wgAgentShare').onclick=()=>prepareInstaller(true);
-    async function poll(){if(live())updatePairing();await refresh();if(live())timer=setTimeout(poll,3000);}
+    async function poll(){if(live())updatePairing();if(!document.hidden)await refresh();if(live())timer=setTimeout(poll,3000);}
     if(available())poll();else{renderAgents();find('#wgAgentCurrentDetail').textContent='L’association est disponible sur le site après saisie de ton code.';}
   }
   return {mount,unmount,snapshot,platformName,platformIcon,downloads,downloadRevision,available};
@@ -6944,7 +6959,7 @@ const workspaceAgentEnrollment=(()=>{
     find('#wgAgentRefresh').onclick=refresh;
     find('#wgAgentViewPosts').onclick=()=>{if(added)onAdded?.(added);};
     selectPlatform(platform);controls();
-    async function poll(){updateExpiry();await refresh();if(live())timer=setTimeout(poll,3000);}
+    async function poll(){updateExpiry();if(!document.hidden)await refresh();if(live())timer=setTimeout(poll,3000);}
     if(workspaceAgents.available())poll();else{find('#wgAgentConnectionNotice').hidden=false;find('#wgAgentConnectionNotice').textContent='Connecte-toi au service partagé pour ajouter un poste.';}
   }
   return {mount,unmount};
@@ -17969,6 +17984,8 @@ async function loadSettingsHealth(dialog){
     try{await cloud.status();const ms=Math.round(performance.now()-started);add('Serveur (API)',ms<1500?'ok':'warn','Joignable · '+ms+' ms');}
     catch(error){add('Serveur (API)','bad','Injoignable : '+error.message);}
   }else add('Serveur (API)','warn','Service partagé non utilisé sur cet appareil');
+  const boot=openTimeMedian('boot'),unlock=openTimeMedian('unlock'),seconds=ms=>(ms/1000).toLocaleString('fr-FR',{maximumFractionDigits:1})+' s';
+  if(boot||unlock)add('Ouverture sur cet appareil',Math.max(boot?.ms||0,unlock?.ms||0)>5000?'warn':'ok',[boot&&'page prête en '+seconds(boot.ms),unlock&&'espace ouvert en '+seconds(unlock.ms)].filter(Boolean).join(' · ')+' (médiane de '+Math.max(boot?.count||0,unlock?.count||0)+' ouvertures)');
   try{
     const response=await fetch('build-info.json',{cache:'no-cache'}),info=response.ok?await response.json():null;
     add('Site',info?'ok':'warn',info?info.files.toLocaleString('fr-FR')+' fichiers publiés · '+(info.repositoryBytes/1048576).toLocaleString('fr-FR',{maximumFractionDigits:1})+' Mo':'Informations indisponibles');
@@ -17991,6 +18008,7 @@ async function loadSettingsHealth(dialog){
       else{const age=Date.now()-backup.at,label='Le '+new Date(backup.at).toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'})+(backup.verifiedAt?' · restauration testée le '+new Date(backup.verifiedAt).toLocaleDateString('fr-FR'):'');add('Sauvegarde',!backup.ok||age>9*day?'bad':age>8*day?'warn':'ok',backup.ok?label:'Échec : '+backup.message);}
       if(!usage?.configured)add('Quotas Cloudflare','warn','Jeton de lecture absent (secret CF_ANALYTICS_TOKEN du Worker)');
       else if(usage.error)add('Quotas Cloudflare','warn','Lecture impossible : '+usage.error);
+      else if(usage.requests>=usage.limits.requests*.8||usage.rowsWritten>=usage.limits.rowsWritten*.8)add('Mode économie','warn','Actif : les postes se signalent toutes les 15 min jusqu’à la remise à zéro des quotas (1 h du matin, heure de Paris)');
       else for(const [label,value,limit,unit] of [['Requêtes du jour',usage.requests,usage.limits.requests,''],['Lignes écrites du jour',usage.rowsWritten,usage.limits.rowsWritten,''],['Lignes lues du jour',usage.rowsRead,usage.limits.rowsRead,''],['Taille de la base',usage.databaseBytes/1048576,usage.limits.databaseBytes/1048576,' Mo']]){
         const ratio=limit?value/limit:0;add(label,ratio>=.8?'bad':ratio>=.5?'warn':'ok',Math.round(value).toLocaleString('fr-FR')+unit+' sur '+Math.round(limit).toLocaleString('fr-FR')+unit+' ('+Math.round(ratio*100)+' %)');
       }
@@ -18162,7 +18180,7 @@ const workspaceAccess=(()=>{
     },{signal});
     find('#wgAccessBlockForm').onsubmit=event=>{event.preventDefault();const ip=find('#wgAccessBlockIP').value.trim();if(ip)perform('block',{ip},ip);};
     find('#wgAccessRefresh').onclick=()=>refresh();
-    async function poll(){try{await refresh();}finally{if(live())timer=setTimeout(poll,20000);}}
+    async function poll(){try{if(!document.hidden)await refresh();}finally{if(live())timer=setTimeout(poll,20000);}}
     render();poll();
   }
   return {mount,unmount};

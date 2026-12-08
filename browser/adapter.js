@@ -97,6 +97,8 @@ const webWorkspace = (() => {
   const inactiveFor=()=>Math.max(0,Date.now()-sessionClock.active,performance.now()-sessionClock.monotonicActive);
   async function pulseCloudSession(){
     if(!session||sessionExpired()||cloudPulse)return;
+    // Hidden tab: one pulse every 5 minutes is enough to keep the 4-hour session, instead of every 25 s.
+    if(document.hidden&&performance.now()-lastCloudPulse<300000)return;
     const current=session,revision=activityRevision,activityAge=revision>reportedActivity?Math.floor(inactiveFor()):undefined;
     lastCloudPulse=performance.now();
     const pending=cloud.touch({activityAge});cloudPulse=pending;
@@ -619,7 +621,7 @@ const webWorkspace = (() => {
     event.preventDefault(); if (busy || locking || booting || accessBlocked()) {renderKeypad();return;}
     busy=true; $('#webUnlock').disabled=true; $('#lockError').textContent='';
     renderKeypad();
-    const generation=epoch; let password=$('#webPassword').value, retained=false, attemptedScope='';
+    const generation=epoch, started=performance.now(); let password=$('#webPassword').value, retained=false, attemptedScope='';
     try {
       await claimTab(); await queue; envelope=await storage.read();
       await loadAttempts();
@@ -647,6 +649,8 @@ const webWorkspace = (() => {
       $('#webPassword').value=''; $('#webConfirm').value='';
       await openSection(workspaceModules.landingSection);
       if (generation !== epoch) return;
+      // The unlock animation is left out: it is decoration, not waiting.
+      recordOpenTime('unlock',performance.now()-started);
       await rememberSession();
       if (generation !== epoch) return;
       await unlockTransition.play();
@@ -1031,6 +1035,9 @@ const webWorkspace = (() => {
       catch(error){$('#lockError').textContent=error.message;}
     }
     booting=false;renderKeypad();if(!resumed)$('#lock').focus({preventScroll:true});
+    recordOpenTime('boot',performance.now());
+    // Versioned scripts and styles kept on the device for the next openings (see sw.js).
+    navigator.serviceWorker?.register('sw.js').catch(()=>{});
     if(invited)await showAccountSetup();
   }
   async function exportData(code) {

@@ -29,7 +29,7 @@ def run():
                 c=browser.new_context(viewport={'width':1440,'height':1000},reduced_motion='reduce')
                 c.route(API+'/**',lambda route:route.fulfill(response=route.fetch(url=backend+urlsplit(route.request.url).path+('?' + urlsplit(route.request.url).query if urlsplit(route.request.url).query else ''))))
                 c.on('page',lambda page:page.on('pageerror',lambda error:errors.append(str(error))))
-                c.add_init_script("globalThis.browserEnrollCalls=0;if(navigator.serviceWorker)navigator.serviceWorker.register=async()=>{browserEnrollCalls++;throw new Error('Browser registration must not be needed for TOTP');};")
+                c.add_init_script("globalThis.browserEnrollCalls=0;if(navigator.serviceWorker)navigator.serviceWorker.register=async url=>{if(new URL(url,location.href).pathname==='/sw.js')return;browserEnrollCalls++;throw new Error('Browser registration must not be needed for TOTP');};")
                 return c
             owner=context().new_page();owner.goto(origin+'/?sync-test');ready(owner)
             encrypted=owner.evaluate("""async()=>{const c=await import('./browser/crypto.js');const result=await c.create({version:2,items:[{id:'private-note',type:'memo',title:'Private fixture',content:'<p>Only after MFA</p>'}],folders:[],settings:[],activity:[]},'99887766');return {envelope:result.envelope,workspace:await c.workspaceMaterial('99887766',result.salt)}}""")
