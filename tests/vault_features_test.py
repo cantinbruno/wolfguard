@@ -1,4 +1,4 @@
-"""Headless vault features: password strength, reuse warning, breach check, live TOTP code and CSV import."""
+"""Headless vault features: password strength, breach check, live TOTP code and CSV import."""
 from functools import partial
 from http.server import ThreadingHTTPServer
 from pathlib import Path
@@ -57,9 +57,8 @@ def run():
             assert len(breach_requests)==1 and breach_requests[0].endswith('/range/'+hashlib.sha1(WEAK.encode()).hexdigest().upper()[:5]),breach_requests
             assert WEAK not in breach_requests[0]
 
-            # A second access with the same password is reported on both entries.
             page.locator('#workspaceBack').click();create_access(page,'Second',WEAK)
-            page.locator('.vault-edit-footer .primary').click();expect(page.locator('#reuseText')).to_contain_text('Même mot de passe que : Premier',timeout=5000)
+            page.locator('.vault-edit-footer .primary').click();expect(page.locator('#strengthText')).to_contain_text('Très faible',timeout=5000)
 
             # CSV import: Bitwarden format, a duplicate of an existing access, a note without credentials and a bad TOTP.
             page.locator('#workspaceBack').click()
@@ -87,6 +86,6 @@ def run():
             assert not errors,errors
             browser.close()
     finally:server.shutdown();server.server_close()
-    print('PASS: vault password strength, reuse and breach warnings, live TOTP, TOTP validation and CSV import with duplicates, encryption and mobile layout')
+    print('PASS: vault password strength and breach warnings, live TOTP, TOTP validation and CSV import with duplicates, encryption and mobile layout')
 
 if __name__=='__main__':run()

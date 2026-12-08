@@ -2260,7 +2260,7 @@ button {
   line-height: 18px !important;
 }
 
-/* Vault: password strength, reuse and breach warnings, live TOTP code */
+/* Vault: password strength and breach warnings, live TOTP code */
 .strength-meter {
   --strength: var(--ui-muted);
   height: 6px;
