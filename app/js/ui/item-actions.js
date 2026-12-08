@@ -60,7 +60,8 @@ async function copyItemById(id) {
   let text;
   if (item.type === 'vault') {
     if (!key) return false;
-    const data = await vaultData(item, false);
+    let data = await vaultData(item, false);
+    if (data.locked && await vaultE2EUnlock(data.e2e)) data = await vaultData(item, false);
     text = data.password;
   } else if (sectionForItem(item) === 'library') text = libraryText(item);
   else if (item.type === 'protocol' && item.documentType !== 'procedure') text = protocolEndpoint(protocolData(item)).value;
