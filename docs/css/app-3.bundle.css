@@ -15037,6 +15037,12 @@ html:has(.agents-tool-panel[open]) {overflow: hidden}
 .ecom-table thead th{color:var(--ui-muted);font-weight:600;font-size:.75rem}
 .ecom-verdict{border-radius:999px;padding:3px 9px;border:1px solid var(--ui-border);font-size:.75rem}
 .ecom-verdict[data-tone=good]{color:#69c9a1}.ecom-verdict[data-tone=bad]{color:#f08a8a}.ecom-verdict[data-tone=warn]{color:#e6b45a}
+.ecom-actions{display:flex;gap:8px}
+.ecom-sort{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px;font-size:.8rem;color:var(--ui-muted)}
+.ecom-curve{width:100%;height:auto;max-height:160px;display:block}
+.ecom-curve polyline{fill:none;stroke:#69c9a1;stroke-width:2.5;stroke-linejoin:round}.ecom-curve polyline[data-tone=bad]{stroke:#f08a8a}
+.ecom-curve circle{fill:var(--ui-text)}.ecom-curve .ecom-zero{stroke:var(--ui-border);stroke-dasharray:4 4}
+.ecom-table small{color:var(--ui-muted)}
 
 /* css/agent-enrollment.css */
 .agents-modal.agent-enrollment-modal{display:flex;flex-direction:column;width:min(720px,calc(100vw - 32px));max-width:720px;height:auto;max-height:calc(100dvh - 40px);padding:24px;background:var(--ui-sidebar);border:1px solid var(--ui-border);border-radius:12px;overflow:hidden;box-sizing:border-box}
