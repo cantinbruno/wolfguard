@@ -51,18 +51,6 @@ const webScanHistory = (() => {
       controls();
       if(focused&&!focused.isConnected){const target=exportId?[...panel.querySelectorAll('[data-history-export]')].find(button=>button.dataset.historyExport===exportId):deleteId?[...panel.querySelectorAll('[data-history-delete]')].find(button=>button.dataset.historyDelete===deleteId):focusId?find('#'+focusId):null;if(target&&!target.disabled)target.focus({preventScroll:true});else find('#wgHistoryList').focus({preventScroll:true});}
     }
-    async function legacy(){
-      const settings=await Promise.all(kinds.map(value=>get('settings','scan-web-'+value+'-reports-v1')));if(!live())return;
-      let invalid=0;const records=[];
-      for(const [index,record] of settings.entries())for(const [position,raw] of (Array.isArray(record?.value?.reports)?record.value.reports:[]).entries()){
-        try{
-          const report=webScanModel.parse(JSON.stringify(raw),scanInsights.definitions[kinds[index]].strategy,raw.name,kinds[index]);
-          const stamp=new Date(raw.importedAt||report.importedAt);report.importedAt=Number.isNaN(stamp.getTime())?report.importedAt:stamp.toISOString();report.source=String(raw.source||report.source).slice(0,100);report.jobStatus=raw.jobStatus||'';
-          records.push(({id:'saved-'+kinds[index]+'-'+position,kind:kinds[index],name:report.name,target:report.target,agentName:report.name,createdAt:Date.parse(report.importedAt),status:'saved',report,archive:raw,archiveKey:record.key,archivePosition:position}));
-        }catch{invalid++;}
-      }
-      return {invalid,records};
-    }
     async function refresh(){
       if(loading||busy||!live())return;loading=true;complete=false;const previous=items;let candidates=[];status('Chargement de l’historique…');draw();
       try{

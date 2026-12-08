@@ -851,9 +851,9 @@
 .settings-health { display: flex; flex-direction: column; gap: 2px; margin-bottom: 18px; }
 .settings-health-row { display: grid; grid-template-columns: 14px minmax(120px, 1fr) minmax(0, 2fr); align-items: center; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--ui-border, rgba(127, 127, 127, .25)); font-size: .8125rem; }
 .settings-health-row i { width: 10px; height: 10px; border-radius: 50%; background: #8793a8; }
-.settings-health-row[data-state="ok"] i { background: #3ecf8e; }
+.settings-health-row[data-state="ok"] i { background: var(--ui-success); }
 .settings-health-row[data-state="warn"] i { background: #f0b429; }
-.settings-health-row[data-state="bad"] i { background: #ff6b7a; }
+.settings-health-row[data-state="bad"] i { background: var(--ui-danger); }
 .settings-health-row b { font-weight: 600; text-align: right; overflow-wrap: anywhere; }
 
 /* Onglet Données : trois chiffres en tuiles, puis ce qui pèse, la répartition, le transfert et les actions du fichier. */

@@ -341,7 +341,6 @@ const agentsWorkspace = (() => {
     function draw(preserveRows = false) {
       if (!live()) return;
       const online = agents.filter(agent => agent.online).length;
-      const protectionAvailable = !stale && !protectionStale && can('edr.read') && workspaceModules.allows('edr');
       root.dataset.stale = String(stale);
       const unknown = agents.filter(agent => protection(agent).health === 'unknown').length;
       find('#agentsFleetSummary').textContent = stale ? 'Disponibilité des postes à confirmer' : online + ' connecté' + (online === 1 ? '' : 's') + ' · ' + (agents.length - online) + ' hors ligne · ' + unknown + ' protection' + (unknown === 1 ? '' : 's') + ' à confirmer';
@@ -822,11 +821,13 @@ const agentsWorkspace = (() => {
       const health={Healthy:'en bonne santé',Warning:'à surveiller',Unhealthy:'défaillant'},disks=(inv?.physicalDisks||[]).map(row=>['Disque physique',[row.name,row.kind&&row.kind!=='Unspecified'?row.kind:'',row.size?GIB(row.size):'',health[row.health]||row.health,row.wear>=0?'usure '+row.wear+' %':'',row.temperature>0?row.temperature+' °C':''].filter(Boolean).join(' · ')]);
       // The BIOS date is close to the build date of the machine: a fair estimate of its age.
       const age=inv?.biosDate&&Number.isFinite(Date.parse(inv.biosDate))?Math.floor((Date.now()-Date.parse(inv.biosDate))/31557600000):null;
+      // Load and temperature at the last report.
+      const monitor=snapshot?.systemMonitor;
       const firmware=[inv?.firmware,inv?.biosVersion?'version '+inv.biosVersion:'',inv?.biosDate].filter(Boolean).join(' · ')||null;
       const cards=[
         card('Identité',fields([['Nom du poste',inv?.hostname||agent.name],['Système',[inv?.os||workspaceAgents.platformName(agent.platform),inv?.osVersion].filter(Boolean).join(' · ')],['Architecture',inv?.architecture],['Utilisateur connecté',inv?.username||'Aucune session interactive'],['Domaine',inv?.domain?inv.domain+(inv.domainJoined?' (domaine)':' (groupe de travail)'):null],['Section',groups.name(groups.groupOf(agent.id))],['Dernier démarrage',boot],['Installé le',inv?.installDate?new Date(inv.installDate).toLocaleDateString('fr-FR'):null],['Fuseau horaire',timeZoneLabel(inv?.timeZone)]]),' agent-record-general'),
         card('Réseau',fields([['Adresse IP publique',snapshot?.publicIp||null],['Adresses IP privées',(inv?.addresses||[]).join(' · ')||null],['Passerelle',inv?.gateway||null],['Serveurs DNS',(inv?.dnsServers||[]).join(' · ')||null],...adapters])),
-        card('Matériel',fields([['Fabricant / modèle',[inv?.manufacturer,inv?.model].filter(Boolean).join(' ')],['Type',inv?.chassis||null],['Carte mère',inv?.boardModel||null],['Firmware',firmware],['Numéro de série',inv?.serialNumber||null],['Processeur',inv?.cpu],['Cœurs logiques',inv?.logicalProcessors||null],...gpus,['Mémoire',memory],...disks,...(inv?.battery?[['Batterie',inv.battery.percent+' % · '+inv.battery.status+(inv.battery.health>=0?' · capacité '+inv.battery.health+' % de l’origine':'')]]:[]),['Âge estimé',age===null?null:age<1?'Moins d’un an':age+' an'+(age>1?'s':'')+' (date du BIOS)']])+resourcesHTML(inv)),
+        card('Matériel',fields([['Fabricant / modèle',[inv?.manufacturer,inv?.model].filter(Boolean).join(' ')],['Type',inv?.chassis||null],['Carte mère',inv?.boardModel||null],['Firmware',firmware],['Numéro de série',inv?.serialNumber||null],['Processeur',[inv?.cpu,monitor&&monitor.cpuLoad>=0?monitor.cpuLoad+' % de charge':''].filter(Boolean).join(' · ')||null],['Cœurs logiques',inv?.logicalProcessors||null],...gpus,['Mémoire',[memory,monitor&&monitor.memoryUsed>=0?monitor.memoryUsed+' % utilisée':''].filter(Boolean).join(' · ')||null],['Température',monitor&&monitor.temperature>0?monitor.temperature+' °C':null],...disks,...(inv?.battery?[['Batterie',inv.battery.percent+' % · '+inv.battery.status+(inv.battery.health>=0?' · capacité '+inv.battery.health+' % de l’origine':'')]]:[]),['Âge estimé',age===null?null:age<1?'Moins d’un an':age+' an'+(age>1?'s':'')+' (date du BIOS)']])+resourcesHTML(inv)),
         card('Agent',fields([['Version installée',agent.version?agent.version.slice(0,12):null,'version'],['Mises à jour',agent.capabilities?.includes('auto-update-v1')?'Automatiques':'Manuelles'],['Dernier contact',timestamp(agent.lastSeen)],['Dernier relevé',timestamp(endpoint?.collectedAt)],['Identifiant',agent.id.slice(0,12)+'…']])+updateHTML(agent,{record:true}),' agent-record-maintenance')
 
       ];
@@ -845,20 +846,13 @@ const agentsWorkspace = (() => {
         return (label?label+' ':'')+'('+(offset==='UTC'?'UTC':offset)+')';
       }catch{return value;}
     }
-    function systemActivityCard(snapshot,fields){
-      const posture=snapshot?.posture,monitor=snapshot?.systemMonitor,known=value=>value>=0?value:null;
-      return '<section class="agent-record-card agent-info-card agent-details-single"><header><h3>Activité du système</h3></header>'+fields([['Processeur',monitor&&monitor.cpuLoad>=0?monitor.cpuLoad+' % de charge':null],['Mémoire utilisée',monitor&&monitor.memoryUsed>=0?monitor.memoryUsed+' %':null],['Température',monitor&&monitor.temperature>0?monitor.temperature+' °C':null],['Processus',monitor?monitor.processes:null],['Services',monitor?monitor.services:null],['Éléments au démarrage',monitor?monitor.startupEntries:null],['Connexions établies',monitor?monitor.connections:null],['Ports en écoute',posture?known(posture.listeningPorts):null],['Administrateurs locaux',posture?known(posture.localAdmins):null]])+'</section>';
-    }
     // Compliance tab: score, then each check with its explanation and the advice to fix it.
     const CHECK_ICON={pass:'✓',warn:'!',fail:'✕',unknown:'?'},GRADE_LABEL={good:'Conforme',fair:'À améliorer',poor:'Non conforme',unknown:'Non évaluable'};
     function complianceHTML(compliance,agent,snapshot,edrAllowed,extra=''){
-      const inventory=snapshot?.inventory,gib=value=>(value/1073741824).toFixed(value>=10737418240?0:1)+' Go';
       const groupsHTML=COMPLIANCE_GROUPS.map(([id,label])=>{
         const rows=compliance.checks.filter(check=>check.group===id);if(!rows.length)return '';
         return '<section class="agent-compliance-group"><h4>'+esc(label)+'<small>'+rows.filter(row=>row.status==='pass').length+' / '+rows.length+'</small></h4>'+rows.map(check=>'<div class="agent-compliance-check" data-status="'+check.status+'" data-check-id="'+check.id+'"><span class="agent-compliance-mark" aria-hidden="true">'+CHECK_ICON[check.status]+'</span><div><strong>'+esc(check.label)+'</strong><small>'+esc(check.detail)+'</small>'+(check.advice&&check.status!=='pass'?'<em>'+esc(check.advice)+'</em>':'')+(check.id==='asr'&&check.status!=='unknown'?asrNoteHTML(agent,snapshot,check):FUNCTIONS[check.id]&&!functionWanted(agent,check.id)?'<em>Désactivé volontairement sur ce poste.</em>':check.fix&&fixAvailability(check,agent,snapshot)?.disabled?'<em>'+esc(fixAvailability(check,agent,snapshot).why)+'</em>':'')+'</div><span class="agent-compliance-state">'+({pass:'Conforme',warn:'À surveiller',fail:'Non conforme',unknown:'Non confirmé'})[check.status]+(check.fix&&(!FUNCTIONS[check.id]||functionWanted(agent,check.id))?fixButtonHTML(check,agent,snapshot):'')+(FUNCTIONS[check.id]?functionHTML(agent,snapshot,check):'')+(check.id==='asr'&&check.status!=='unknown'?asrSwitchHTML(agent,snapshot):'')+'</span>'+(check.id==='diskEncryption'&&!agent.local?recoveryHTML(agent):'')+'</div>').join('')+(id==='protection'&&edrAllowed&&!agent.local?'<div data-agent-protection></div>':'')+'</section>';
       }).join('');
-      const drives=(inventory?.drives||[]).filter(row=>row.size>0).map(row=>{const used=Math.round((row.size-row.free)/row.size*100);return '<div class="agent-resource-drive"><span>'+esc(row.name)+'</span><i class="agent-resource-bar" data-level="'+(used>=95?'bad':used>=90?'warn':'good')+'"><b style="width:'+used+'%"></b></i><small>'+gib(row.free)+' libres sur '+gib(row.size)+'</small></div>';}).join('');
-      const boot=inventory?.bootTime&&Number.isFinite(Date.parse(inventory.bootTime))?Date.parse(inventory.bootTime):0;
       const collected=protections.get(agent.id)?.collectedAt;
       return '<div class="agent-record-page-heading"><h3>Protection du poste</h3><span class="agent-record-report-time">'+settingsIcon('clock')+'<span>'+esc(snapshot&&collected?'Relevé du '+timestamp(collected):'Aucun relevé récent')+'</span></span></div>'
         +'<section class="agent-compliance-summary" data-grade="'+compliance.grade+'"><div class="agent-compliance-ring" style="--score:'+(compliance.score??0)+'%" role="img" aria-label="Score de conformité '+(compliance.score===null?'indisponible':compliance.score+' sur 100')+'"><strong>'+(compliance.score===null?'—':compliance.score)+'</strong><small>/ 100</small></div><div class="agent-compliance-verdict"><strong>'+GRADE_LABEL[compliance.grade]+'</strong><p>'+(compliance.score===null?'Le poste n’a remonté aucune information exploitable pour le moment.':'Profil '+compliance.profileLabel+' · '+compliance.checked+' contrôle'+(compliance.checked>1?'s':'')+' évalué'+(compliance.checked>1?'s':'')+' sur '+compliance.total+(compliance.counts.unknown?' · '+compliance.counts.unknown+' non confirmé'+(compliance.counts.unknown>1?'s':'')+' par l’agent':'')+'.')+'</p><div class="agent-compliance-counts"><span data-status="pass">'+compliance.counts.pass+' conforme'+(compliance.counts.pass>1?'s':'')+'</span><span data-status="warn">'+compliance.counts.warn+' à surveiller</span><span data-status="fail">'+compliance.counts.fail+' non conforme'+(compliance.counts.fail>1?'s':'')+'</span></div></div>'+'</section>'
@@ -936,8 +930,7 @@ const agentsWorkspace = (() => {
       const status = protection(agent);
       const edrAllowed = can('edr.read',agent) && workspaceModules.allows('edr');
       const endpoint = edrAllowed && !protectionStale && !stale ? protections.get(agent.id) : null;
-      const snapshot = status.snapshot, policy = endpoint?.policy;
-      const count = value => Number.isSafeInteger(value) && value >= 0 ? value : 'Non renseigné';
+      const snapshot = status.snapshot;
       const metric = value => Number.isSafeInteger(value) && value >= 0 ? value : '—';
       const fields = rows => '<dl>' + rows.map(([label,value,format]) => '<div><dt>' + esc(label) + '</dt><dd>' + (format==='version'?'<code class="agent-record-code">'+esc(String(value??'Non remontée'))+'</code>':format?'<span class="agent-record-value" data-tone="'+esc(format)+'">'+esc(String(value??'Non renseigné'))+'</span>':esc(String(value??'Non renseigné'))) + '</dd></div>').join('') + '</dl>';
       const tool = action => {

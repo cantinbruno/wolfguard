@@ -15,6 +15,10 @@
   --ui-highlight-hover: #c6ebff;
   --ui-highlight-soft: #203d50;
   --ui-on-accent: #0d1724;
+  /* State colours: success, danger, warning. */
+  --ui-success: #3ecf8e;
+  --ui-danger: #ff6b7a;
+  --ui-warning: #f2c14e;
   --ui-code: #0a1421;
   --workspace-library: #9edcff;
   --workspace-tools: #ffaddb;

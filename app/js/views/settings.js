@@ -160,7 +160,6 @@ async function openSettings(initialTab = 'account') {
   if(initialTab==='groups')initialTab='rights';
   sectionTransition.cancel();
   const n = (await activeItems()).length;
-  const autoLock = 240;
   const width = getExplorerWidth();
   const connected = workspaceCanWrite();
   const loaded = portableReadOnly && !connected;
@@ -478,7 +477,6 @@ async function loadSettingsWeight(dialog){
   if(!host.isConnected||!itemActionSessionValid(key))return;
   const weight=workspaceWeight({items,folders,activity,settings}),top=weight.categories[0]?.bytes||1;
   const bar=row=>'<div class="settings-weight-row"><span>'+esc(row.label)+(row.hint?' <small>('+esc(row.hint)+')</small>':'')+'</span><span class="settings-weight-bar"><i style="width:'+Math.max(2,Math.round(row.bytes/top*100))+'%"></i></span><b>'+esc(formatWeight(row.bytes))+'</b></div>';
-  const withHistory=weight.top.filter(row=>row.history>0);
   host.innerHTML='<h4 class="settings-group-title">Ce qui pèse dans l’espace : '+esc(formatWeight(weight.total))+'</h4>'
     +'<p class="settings-row-desc">Chaque enregistrement traite l’espace entier : plus il est léger, plus c’est rapide. Ce calcul est fait ici, dans ton navigateur ; rien n’est envoyé. Chaque fiche garde ses 10 dernières versions.</p>'
     +'<div class="settings-weight-list">'+weight.categories.map(bar).join('')+'</div>'

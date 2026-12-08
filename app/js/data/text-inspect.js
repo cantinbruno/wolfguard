@@ -3,7 +3,6 @@
 // Read-only analyses for the "Décodeur et formateur" tool: each takes the pasted text and returns a readable report.
 // Everything runs in the browser; nothing is sent anywhere.
 const textInspect = (() => {
-  const pad = n => String(n).padStart(2, '0');
   const local = date => date.toLocaleString('fr-FR', {dateStyle: 'full', timeStyle: 'medium'});
   const ago = ms => {
     const s = Math.round(Math.abs(ms) / 1000), unit = s < 120 ? s + ' s' : s < 7200 ? Math.round(s / 60) + ' min' : s < 172800 ? Math.round(s / 3600) + ' h' : Math.round(s / 86400) + ' j';

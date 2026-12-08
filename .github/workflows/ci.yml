@@ -49,6 +49,9 @@ jobs:
       - name: Compilation du site
         run: npm run build
 
+      - name: Vérification des types des modules partagés
+        run: npm run check:types
+
       - name: Tests (publication, Node, navigateur sans fenêtre)
         run: npm run test:ci
 

@@ -13,6 +13,7 @@ const POSTURE_PLATFORMS = {secureBoot: ['win32', 'linux'], tpm: ['win32', 'linux
 
 // End of security updates by Windows build, for Home/Pro and for Enterprise/Education (Microsoft lifecycle pages,
 // read in December 2026). shortcut: fixed table, add each new release when Microsoft publishes its date.
+/** @type {Array<[number, string, string, string]>} */
 const WINDOWS_RELEASES = [
   [26200, 'Windows 11 25H2', '2027-10-12', '2028-10-10'],
   [26100, 'Windows 11 24H2', '2026-10-13', '2027-10-12'],
