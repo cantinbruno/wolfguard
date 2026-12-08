@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "WolfGuard Remplissage",
+  "description": "Remplit identifiant et mot de passe depuis le coffre WolfGuard ouvert dans un onglet.",
+  "version": "1",
+  "action": { "default_popup": "popup.html", "default_title": "Remplir avec WolfGuard" },
+  "permissions": ["activeTab", "scripting"],
+  "host_permissions": ["https://wolfguard.wavetools.fr/*"],
+  "content_scripts": [{ "matches": ["https://wolfguard.wavetools.fr/*"], "js": ["bridge.js"], "run_at": "document_idle" }]
+}

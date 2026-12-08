@@ -23,3 +23,9 @@ L'application et les données vivent sur Cloudflare : elles continuent de marche
 5. Si la base Cloudflare elle-même est perdue : `npx wrangler@latest d1 execute wolfguard-db --remote --file <sauvegarde déchiffrée>`.
 
 Sans la clé de signature, les agents installés refusent toute mise à jour : il faudrait les réinstaller un par un.
+
+## Extension de remplissage
+
+Le dossier `extension/` remplit identifiant et mot de passe depuis le coffre, sans boutique ni compte : dans Chrome ou Edge, ouvrir `chrome://extensions` (ou `edge://extensions`), activer le mode développeur, puis « Charger l'extension non empaquetée » et choisir ce dossier.
+
+WolfGuard doit être ouvert et déverrouillé dans un onglet. Sur la page de connexion d'un site, cliquer sur l'icône de l'extension : seuls les accès dont l'URL correspond au site s'affichent, et le mot de passe n'est lu qu'au clic sur l'un d'eux. Une page en `http://` n'est remplie que depuis un accès enregistré en `http://`, et un accès protégé de bout en bout doit d'abord être ouvert dans WolfGuard.
