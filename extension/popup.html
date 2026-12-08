@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>WolfGuard</title>
+<style>
+  body { width: 300px; margin: 0; padding: 12px; font: 13px system-ui, sans-serif; background: #10151c; color: #e8edf3; }
+  h1 { margin: 0 0 8px; font-size: 14px; }
+  #status { margin: 0 0 10px; color: #9aa7b6; overflow-wrap: anywhere; }
+  button { display: block; width: 100%; margin: 0 0 6px; padding: 8px 10px; text-align: left; border: 1px solid #2a3441; border-radius: 8px; background: #18202a; color: inherit; cursor: pointer; animation: rise .25s ease both; }
+  button:hover, button:focus-visible { border-color: #3ecf8e; outline: none; }
+  button strong, button span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  button span { color: #9aa7b6; font-size: 12px; }
+  @keyframes rise { from { opacity: 0; transform: translateY(6px); } }
+  @media (prefers-reduced-motion: reduce) { button { animation: none; } }
+</style>
+</head>
+<body>
+<h1>Remplir avec WolfGuard</h1>
+<p id="status" role="status">Recherche…</p>
+<div id="list"></div>
+<script src="popup.js"></script>
+</body>
+</html>
