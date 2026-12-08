@@ -61,7 +61,7 @@ def architecture():
     c.arrow([(2130, 880), (1550, 880)], '', 'green', both=True)
     c.tag(1900, 880, ['rapports ↔ consignes', 'HTTPS 443 · jeton'], 'green')
     c.arrow([(2130, 1060), (1550, 1060)], '', 'green', both=True)
-    c.tag(1900, 1060, ['prise en main', 'relayée par l’API'], 'green')
+    c.tag(1900, 1060, ['prise en main', 'directe (WebRTC)', 'ou relayée par l’API'], 'green')
     c.arrow([(2325, 682), (2325, 340), (1820, 340)], '', 'violet', dashed=True)
     c.tag(2090, 340, ['mises à jour signées', 'Ed25519 · HTTPS 443'], 'violet')
     c.arrow([(1300, 1140), (1300, 1192)], '', 'amber', both=True)

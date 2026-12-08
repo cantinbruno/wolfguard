@@ -321,6 +321,39 @@ test('the viewer sets the image quality and fetches the poste clipboard without 
   assert.throws(()=>desktopInput({type:'quality',level:'ultra'}));
 });
 
+test('the direct link offer goes to the agent and its answer is handed to the viewer once, sealed at rest',async()=>{
+  const s=await setup(),agent=await s.pair(),session=await s.start(agent);
+  assert.equal((await s.exchange(agent,session,{frame})).status,200);
+  assert.equal((await s.api('remote/input',{id:session.id,seq:1,events:[{type:'rtc-offer',sdp:'not sdp'}]},s.user)).status,400);
+  assert.equal((await s.api('remote/input',{id:session.id,seq:1,events:[{type:'rtc-offer',sdp:'v=0\r\no=offer'}]},s.user)).status,200);
+  assert.equal((await s.exchange(agent,session,{rtc:'v=0\r\no=answer-secret'})).status,200);
+  assert.ok(![...s.objects.values()].some(value=>value.includes('answer-secret')),'encrypted at rest');
+  assert.equal((await (await s.api('remote/session?id='+session.id,undefined,s.user)).json()).rtc,'v=0\r\no=answer-secret');
+  assert.equal((await (await s.api('remote/session?id='+session.id,undefined,s.user)).json()).rtc,undefined,'handed over once');
+});
+
+test('once the direct link opens, images and actions travel over it instead of the relay',async()=>{
+  const cancel=new AbortController(),inputs=[],relayFrames=[],answers=[],peers=[];let step=0;
+  class FakePeer{constructor(){peers.push(this);this.iceGatheringState='complete';}addEventListener(){}async setRemoteDescription(value){this.offer=value;}async createAnswer(){return {type:'answer',sdp:'v=0 answer'};}async setLocalDescription(value){this.localDescription=value;}close(){this.closed=true;}}
+  const channel={readyState:'open',bufferedAmount:0,sent:[],send(message){this.sent.push(message);}};
+  const client={async post(route,data){
+    if(route==='remote/consent')return {status:data.status==='accepted'?'active':data.status};
+    if(data.frame)relayFrames.push(step);
+    if(data.rtc){answers.push(data.rtc);step=2;peers[0].ondatachannel({channel});channel.onmessage({data:JSON.stringify([{type:'key',key:'Enter',down:true}])});}
+    if(data.status==='active'&&step===0){step=1;return {status:'active',inputs:[{seq:1,events:[{type:'rtc-offer',sdp:'v=0 offer'}]}]};}
+    if(step===2&&inputs.length&&channel.sent.some(message=>message[0]==='e'))cancel.abort();
+    return {status:data.status,inputs:[]};
+  }};
+  let count=0;
+  await executeRemoteSession(client,{id:'a'.repeat(32),lease:'b'.repeat(64),expiresAt:Date.now()+10000},{signal:cancel.signal,requestConsent:async()=>true,intervalMs:2,idleIntervalMs:2,captureIntervalMs:2,directIntervalMs:2,prepare:async()=>({}),prepareDirect:async()=>({RTCPeerConnection:FakePeer}),
+    openDesktop:async()=>({capture:async()=>({...frame,width:++count}),input:async value=>inputs.push(value),close:async()=>{}})});
+  assert.equal(peers[0].offer.sdp,'v=0 offer');assert.deepEqual(answers,['v=0 answer']);
+  assert.deepEqual(inputs.map(value=>value.type),['key'],'the action from the direct link reached the desktop');
+  assert.ok(channel.sent.some(message=>message[0]==='e'),'images go over the direct link');
+  assert.ok(!relayFrames.includes(2),'no image through the relay once the link is open');
+  assert.ok(peers[0].closed,'the link is closed with the session');
+});
+
 test('the clipboard is relayed once to the viewer and a finished session is written to the journal with its length',async()=>{
   const s=await setup(),agent=await s.pair(),session=await s.start(agent);
   assert.equal((await s.exchange(agent,session,{frame})).status,200);

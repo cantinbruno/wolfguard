@@ -13475,7 +13475,7 @@ const remoteDesktopWorkspace=(()=>{
     host.replaceChildren(root);
     root.innerHTML='<header class="remote-heading"><div class="remote-heading-icon">'+workspaceSectionIcon('remote')+'</div><div><span>ASSISTANCE DU POSTE</span><h1>Prise en main</h1><p>Bureau, terminal et fichiers du poste choisi dans Agents.</p></div></header><section class="remote-connect"><div class="remote-agent"><span class="remote-agent-icon">'+settingsIcon('monitor')+'</span><div><small>POSTE CHOISI</small><strong id="wgRemoteAgent">Chargement du poste…</strong><span id="wgRemotePresence"></span></div></div><button type="button" id="wgRemoteConnect" class="remote-primary" disabled>Se connecter</button><p id="wgRemoteHint"></p></section><p id="wgRemoteStatus" role="status" aria-live="polite"></p><section id="wgRemoteSession" class="remote-session" hidden><div class="remote-toolbar"><p class="remote-title"><strong id="wgRemoteTitle"></strong><small id="wgRemoteSubtitle"></small></p><span id="wgRemoteSessionState"></span><div><button type="button" id="wgRemoteControl" disabled aria-pressed="true">Souris et clavier activés</button><button type="button" id="wgRemoteScale" aria-pressed="false">Taille réelle</button><button type="button" id="wgRemoteFullscreen" disabled>Plein écran</button><select id="wgRemoteQuality" class="remote-select" aria-label="Qualité de l’image" title="Rapide : image plus petite, pour une connexion lente. Nette : image plus grande." disabled><option value="fast">Image rapide</option><option value="balanced" selected>Image équilibrée</option><option value="sharp">Image nette</option></select><select id="wgRemoteKeys" class="remote-select" aria-label="Touches spéciales" disabled><option value="">Touches spéciales…</option><option value="Control+Shift+Escape">Gestionnaire des tâches (Ctrl+Maj+Échap)</option><option value="Alt+Tab">Changer de fenêtre (Alt+Tab)</option><option value="Meta">Menu Démarrer (Windows)</option><option value="Meta+KeyD">Afficher le bureau (Windows+D)</option><option value="Meta+KeyE">Explorateur (Windows+E)</option><option value="Meta+KeyR">Exécuter (Windows+R)</option><option value="Alt+F4">Fermer la fenêtre (Alt+F4)</option><option value="Control+KeyC">Copier (Ctrl+C)</option><option value="Control+KeyV">Coller (Ctrl+V)</option></select><button type="button" id="wgRemoteClipboard" disabled title="Copie le texte du presse-papiers du poste sur cet appareil">Récupérer le presse-papiers</button><button type="button" id="wgRemoteDisconnect" class="remote-disconnect">Déconnecter</button></div></div><div id="wgRemoteViewport" class="remote-viewport"><div id="wgRemoteWaiting"><h2></h2><p class="remote-wait-text"></p><ol class="remote-steps"><li><i></i><b>Demande envoyée</b><small></small></li><li><i></i><b>Contact du poste</b><small></small></li><li><i></i><b>Accord</b><small></small></li><li><i></i><b id="wgRemoteLastStep">Bureau affiché</b><small></small></li></ol><p class="remote-wait-note"></p></div><canvas id="wgRemoteCanvas" width="1" height="1" tabindex="0" aria-label="Bureau distant : cliquer pour utiliser la souris et le clavier" hidden></canvas></div><div class="remote-session-footer"><span id="wgRemoteImageInfo">En attente du bureau…</span><span id="wgRemoteInputHint">Cliquer sur le bureau pour le contrôler. Ctrl + Alt + Échap pour libérer le clavier.</span></div></section><section class="remote-explanation"><h2>Comment ça marche</h2><div><article><span>01</span><h3>Choisir le poste</h3><p>Dans Agents.</p></article><article><span>02</span><h3>Se connecter</h3><p>Bureau, Terminal ou Fichiers : l’utilisateur doit accepter la popup sur son poste.</p></article><article><span>03</span><h3>Déconnecter</h3><p>Depuis WolfGuard ou l’icône de l’agent.</p></article></div><details><summary>Autorisations système</summary><p><strong>Windows :</strong> accepter la popup ; les écrans verrouillés et l’UAC restent limités par Windows.</p><p><strong>macOS :</strong> autoriser Accessibilité et Enregistrement de l’écran.</p><p><strong>Linux (Wayland) :</strong> portail de bureau et GStreamer requis.</p></details></section>';
     const find=selector=>root.querySelector(selector),live=()=>generation===token&&root.isConnected&&state.section==='remote'&&state.vaultKey===key&&!$('#app').classList.contains('hidden');
-    let screens=[],screenIndex=0,fullSize={w:0,h:0},lastFrame=null,inputRetry=false,agent=null,checking=0,revision=-1,frameAt=0,inputAt=0,controlling=true,drawing=false,viewBusy=false,ending=false,starting=false,lastImage=0,lastContact=Date.now(),polling=false,selectedMode=preferredMode,terminalSequence=0,terminalBusy=false,terminalSubmitting=false,terminalFingerprint='',historyIndex=0;const pressed=new Map(),commandHistory=[];
+    let screens=[],screenIndex=0,fullSize={w:0,h:0},lastFrame=null,inputRetry=false,agent=null,checking=0,revision=-1,frameAt=0,inputAt=0,controlling=true,drawing=false,viewBusy=false,ending=false,starting=false,lastImage=0,lastContact=Date.now(),polling=false,selectedMode=preferredMode,terminalSequence=0,terminalBusy=false,terminalSubmitting=false,terminalFingerprint='',historyIndex=0,peer=null,direct=null,pieces='';const pressed=new Map(),commandHistory=[];
         find('.remote-heading p').textContent='Bureau, terminal et fichiers du poste choisi dans Agents.';
     const actions=document.createElement('div');actions.className='remote-connect-actions';
     actions.innerHTML='<div class="remote-modes" role="group" aria-label="Mode de prise en main"><button type="button" id="wgRemoteModeDesktop" aria-pressed="true">Bureau</button><button type="button" id="wgRemoteModeTerminal" aria-pressed="false">Terminal</button><button type="button" id="wgRemoteModeFiles" aria-pressed="false">Fichiers</button></div>';
@@ -13645,9 +13645,34 @@ const remoteDesktopWorkspace=(()=>{
     function enableInput(value){for(const id of ['wgRemoteControl','wgRemoteFullscreen','wgRemoteScale','wgRemoteQuality','wgRemoteKeys','wgRemoteClipboard'])find('#'+id).disabled=!value;drawFilesEnabled(value);}
     function drawFilesEnabled(value){find('#wgFilesRefresh').disabled=!value;}
     function enqueue(event){if(!live()||!session||root.dataset.phase!=='active')return;inputAt=Date.now();if(events.length>=96){finish('Contrôle interrompu : trop d’actions en attente.',true);return;}if(event.type==='move'&&events.at(-1)?.type==='move')events[events.length-1]=event;else if(event.type==='text'&&events.at(-1)?.type==='text'&&events.at(-1).text.length+event.text.length<=500)events[events.length-1].text+=event.text;else events.push(event);if(!inputTimer&&!inputBusy)inputTimer=setTimeout(flush,16);}
+    // Direct link: an offer sent through the relay, the agent's answer read back from it, then images and actions go
+    // peer to peer over an encrypted WebRTC data channel. Without an answer or once it drops, the relay carries on.
+    function closeDirect(){try{peer?.close();}catch{}peer=null;direct=null;pieces='';}
+    async function startDirect(current){
+      if(peer||typeof RTCPeerConnection!=='function'||!agent?.capabilities?.includes('remote-direct-v1'))return;
+      const own=peer=new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'}]}),channel=own.createDataChannel('wg',{ordered:true});
+      signal.addEventListener('abort',()=>own.close(),{once:true});
+      channel.onopen=()=>{if(peer===own&&session?.id===current){direct=channel;status('Liaison directe établie : image plus fluide, sans passer par le serveur.');}};
+      channel.onclose=()=>{if(direct===channel){direct=null;pieces='';if(live()&&session)status('Liaison directe perdue : l’image repasse par le serveur.');}};
+      channel.onmessage=({data})=>{
+        if(typeof data!=='string'||peer!==own)return;pieces+=data.slice(1);
+        if(pieces.length>700000){pieces='';return;}
+        if(data[0]!=='e')return;const text=pieces;pieces='';
+        try{show(JSON.parse(text));}catch{}
+      };
+      // The last image that arrived while another was being drawn is drawn right after it, never lost.
+      let waiting=null;
+      const show=async frame=>{frameAt=Date.now();if(drawing){waiting=frame;return;}await image(frame,current);if(waiting&&peer===own){const next=waiting;waiting=null;show(next);}};
+      try{
+        await own.setLocalDescription(await own.createOffer());
+        await new Promise(resolve=>{if(own.iceGatheringState==='complete')return resolve();const timer=setTimeout(resolve,3000);own.addEventListener('icegatheringstatechange',()=>{if(own.iceGatheringState==='complete'){clearTimeout(timer);resolve();}});});
+        if(peer===own&&session?.id===current&&root.dataset.phase==='active')enqueue({type:'rtc-offer',sdp:own.localDescription.sdp});else if(peer===own)closeDirect();
+      }catch{if(peer===own)closeDirect();}
+    }
     async function flush(){
       clearTimeout(inputTimer);inputTimer=0;
       if(inputBusy||!events.length||!session||!live())return;
+      if(direct?.readyState==='open'){const batch=events.splice(0,32);try{direct.send(JSON.stringify(batch));}catch{events.unshift(...batch);direct=null;}if(events.length)inputTimer=setTimeout(flush,0);return;}
       inputRetry=false;inputBusy=true;const owner=++inputRequest,current=session.id,batch=events.splice(0,32),seq=++sequence;
       try{await request('remote/input',{id:current,seq,events:batch},{signal});}
       catch(error){if(live()&&session?.id===current){if([401,403,404].includes(error.status)||Date.now()-lastContact>90000)await finish('La transmission des actions a été interrompue.',true);else{sequence--;events.unshift(...batch);inputRetry=true;status('Transmission suspendue. Reconnexion en cours…');}}}
@@ -13655,7 +13680,7 @@ const remoteDesktopWorkspace=(()=>{
     }
     function release(){pressed.clear();if(session&&root.dataset.phase==='active')enqueue({type:'release'});}
     async function finish(message,error=false){
-      if(ending)return;ending=true;if(document.fullscreenElement&&root.contains(document.fullscreenElement))document.exitFullscreen().catch(()=>{});const old=session;session=null;events=[];clearTimeout(inputTimer);inputTimer=0;inputBusy=false;inputRequest++;enableInput(false);pressed.clear();
+      if(ending)return;ending=true;closeDirect();if(document.fullscreenElement&&root.contains(document.fullscreenElement))document.exitFullscreen().catch(()=>{});const old=session;session=null;events=[];clearTimeout(inputTimer);inputTimer=0;inputBusy=false;inputRequest++;enableInput(false);pressed.clear();
       terminalControls(false);terminalBusy=false;terminalSubmitting=false;const canvas=find('#wgRemoteCanvas');canvas.width=1;canvas.height=1;canvas.hidden=true;find('#wgRemoteWaiting').hidden=false;phase('ready');
       try{if(old)await request('remote/stop',{id:old.id},{signal});}catch{}
       ending=false;if(live()){status(message,error);await refreshAgent(true).catch(()=>{find('#wgRemoteConnect').disabled=true;find('#wgRemotePresence').textContent='○ État indisponible';find('#wgRemotePresence').dataset.online='false';});}
@@ -13691,13 +13716,15 @@ const remoteDesktopWorkspace=(()=>{
             if(filesMode()){phase(result.status);fileControls();if(result.status==='active'&&!filesInitialized){filesInitialized=true;listFiles();}return;}
             if(terminalMode()){phase(result.status);terminalView(result);return;}
             if(result.clipboard)receiveClipboard(result.clipboard);
+            if(result.status==='active'&&lastImage)startDirect(current);
+            if(result.rtc&&peer&&!peer.remoteDescription)peer.setRemoteDescription({type:'answer',sdp:result.rtc}).catch(()=>closeDirect());
             if(result.status!=='active')phase(result.status);else if(lastImage===0)phase('connecting');
             if(result.frame&&result.revision!==revision){await image(result.frame,current);revision=result.revision;frameAt=Date.now();}
             if(lastImage&&Date.now()-lastImage>10000)status('En attente du prochain écran… La session reste connectée.');
           }finally{viewBusy=false;}
         }
       }catch(error){if(live()){if(session){if([401,403,404].includes(error.status)||Date.now()-lastContact>90000)await finish('Connexion interrompue trop longtemps. Reconnecte la session.',true);else status('Connexion temporairement indisponible. Reconnexion en cours…');}else{find('#wgRemoteConnect').disabled=true;status(error.message,true);}}}
-      finally{polling=false;if(live()){clearTimeout(timer);timer=setTimeout(poll,session?Math.max(0,(terminalMode()||filesMode()?500:Date.now()-Math.max(frameAt,inputAt)>5000?1000:250)-(Date.now()-started)):3500);}}
+      finally{polling=false;if(live()){clearTimeout(timer);timer=setTimeout(poll,session?Math.max(0,(terminalMode()||filesMode()?500:direct||Date.now()-Math.max(frameAt,inputAt)>5000?1000:250)-(Date.now()-started)):3500);}}
     }
     find('#wgRemoteConnect').onclick=async()=>{
       if(!agent||session||ending||starting)return;starting=true;modeLayout();find('#wgRemoteConnect').disabled=true;status('Envoi de la demande…');

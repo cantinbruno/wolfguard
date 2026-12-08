@@ -33,6 +33,12 @@ export function desktopInput(raw) {
     return { type: 'quality', level: raw.level };
   }
   if (raw.type === 'clipboard') return { type: 'clipboard' };
+  // The viewer's WebRTC offer for the direct link, read by the agent itself.
+  if (raw.type === 'rtc-offer') {
+    const sdp = remoteSdp(raw.sdp);
+    if (!sdp) throw new Error('Offre de liaison directe invalide.');
+    return { type: 'rtc-offer', sdp };
+  }
   if (raw.type === 'text') {
     if (
       typeof raw.text !== 'string' ||
@@ -75,6 +81,9 @@ export function desktopInput(raw) {
   throw new Error('Action de contrôle inconnue.');
 }
 // Text of the poste's clipboard, sent once on request: bounded, no NUL.
+export function remoteSdp(value) {
+  return typeof value === 'string' && value.startsWith('v=0') && value.length <= 16000 && !value.includes('\u0000') ? value : null;
+}
 export function remoteClipboard(value) {
   return typeof value === 'string' ? value.replace(/\u0000/g, '').slice(0, 20000) : null;
 }

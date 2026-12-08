@@ -46,5 +46,65 @@
     "version": "3.3.6",
     "url": "https://registry.npmjs.org/@koromix/koffi-darwin-arm64/-/koffi-darwin-arm64-3.3.6.tgz",
     "integrity": "sha512-++V4qscXff/Ya5cE6vOPOomcxk3T5JQu81Uc0fvoso3VVELcoHt2/dz9E0FY0EPyQNIRcWOVg7CgvsPCKId9lg=="
+  },
+  {
+    "name": "node-datachannel",
+    "version": "0.33.7",
+    "url": "https://registry.npmjs.org/node-datachannel/-/node-datachannel-0.33.7.tgz",
+    "integrity": "sha512-rIxbsUYCAcLznFnWWSebBQzrqaMfmQk/I3to85bp9IR7hiFRpHctJhovIDWl0gJIc7wQJbpinnMWLJwKle9U9g=="
+  },
+  {
+    "name": "detect-libc",
+    "version": "2.1.2",
+    "url": "https://registry.npmjs.org/detect-libc/-/detect-libc-2.1.2.tgz",
+    "integrity": "sha512-Btj2BOOO83o3WyH59e8MgXsxEQVcarkUOpEYrubB0urwnN10yQ364rsiByU11nZlqWYZm05i/of7io4mzihBtQ=="
+  },
+  {
+    "name": "@node-datachannel/win32-x64-msvc",
+    "version": "0.33.7",
+    "url": "https://registry.npmjs.org/@node-datachannel/win32-x64-msvc/-/win32-x64-msvc-0.33.7.tgz",
+    "integrity": "sha512-aGWqdG7tquq5ys+v3Spy8ZVU7YiQlb/dWJu1bfsNUQR7zzt9ApCdCp5DPebbKfNFHFB7c8kHxCApQJ6coqIBoA=="
+  },
+  {
+    "name": "@node-datachannel/win32-arm64-msvc",
+    "version": "0.33.7",
+    "url": "https://registry.npmjs.org/@node-datachannel/win32-arm64-msvc/-/win32-arm64-msvc-0.33.7.tgz",
+    "integrity": "sha512-nR0+vkNosz6UySuWPbfjLqMeTlY5aE7Zsoa9gIRIVTzLy9YUNcuSH0wkqoxUb4WJaQ1F2LN+JsTQQTSf85VulQ=="
+  },
+  {
+    "name": "@node-datachannel/linux-x64-gnu",
+    "version": "0.33.7",
+    "url": "https://registry.npmjs.org/@node-datachannel/linux-x64-gnu/-/linux-x64-gnu-0.33.7.tgz",
+    "integrity": "sha512-hVa3lD6wDU2nShh48tu/RjmOVlLKjpcj+v/7fL8I9gKlUbUudm796KNJzM9+AB2gcPUcw6yJhwgSGAax/QeP3g=="
+  },
+  {
+    "name": "@node-datachannel/linux-arm64-gnu",
+    "version": "0.33.7",
+    "url": "https://registry.npmjs.org/@node-datachannel/linux-arm64-gnu/-/linux-arm64-gnu-0.33.7.tgz",
+    "integrity": "sha512-yWARkZ+acB8AXcLVWhFwjwLCR34uk0lbNl/ARWEmWiNxwz8/lToAPvDpCjyQDnh/b9DI0yTybrbESyvsGBx+zg=="
+  },
+  {
+    "name": "@node-datachannel/linux-x64-musl",
+    "version": "0.33.7",
+    "url": "https://registry.npmjs.org/@node-datachannel/linux-x64-musl/-/linux-x64-musl-0.33.7.tgz",
+    "integrity": "sha512-UxKeIdExVsHwi1Incklsvt0OfP8+SAiyOgtoBun5x6eubACBPoAubTM+mq3vDVE0dfyPfxTuIeQ5jxGR9ccNPw=="
+  },
+  {
+    "name": "@node-datachannel/linux-arm64-musl",
+    "version": "0.33.7",
+    "url": "https://registry.npmjs.org/@node-datachannel/linux-arm64-musl/-/linux-arm64-musl-0.33.7.tgz",
+    "integrity": "sha512-MHxO5ldX1x/UoZ0NKDUtpEwARt9xW7tlo6v4xr7SeIGPBub3pd9WiPHBtVE7W5swqhs+BZEDbEiD6csGk9T1SA=="
+  },
+  {
+    "name": "@node-datachannel/darwin-x64",
+    "version": "0.33.7",
+    "url": "https://registry.npmjs.org/@node-datachannel/darwin-x64/-/darwin-x64-0.33.7.tgz",
+    "integrity": "sha512-FEaHzypupjro65D4aKXMse0djvSs/SR8NQhxQC0vCOR/8tG7yCUnWrY/CuPOxJCM389QpNeO9lzXtRmMElzH3g=="
+  },
+  {
+    "name": "@node-datachannel/darwin-arm64",
+    "version": "0.33.7",
+    "url": "https://registry.npmjs.org/@node-datachannel/darwin-arm64/-/darwin-arm64-0.33.7.tgz",
+    "integrity": "sha512-w5Wepi1Q5315+2EZAakidBF4D1BOUdAvONU+T0YY+erTYzgf7+U7ZrN3xzr2gCS55L87zlpSk0KGegMf3ebW+w=="
   }
 ]

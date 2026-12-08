@@ -1,6 +1,6 @@
 import { logEvent } from './journal.mjs';
 import { accessibleAgent } from './agent-access.mjs';
-import { REMOTE_LIVE, desktopInput, desktopFrame, remoteClipboard } from './remote-spec.mjs';
+import { REMOTE_LIVE, desktopInput, desktopFrame, remoteClipboard, remoteSdp } from './remote-spec.mjs';
 import { terminalView, handleTerminalAPI } from './terminal.mjs';
 import { handleFileAPI, clearFileCommands } from './files.mjs';
 import { userPolicy } from './permission-store.mjs';
@@ -8,7 +8,8 @@ import { REACHABLE_MS, WAKE_MS } from './presence.mjs';
 const liveSQL = "('requested','preparing','active')";
 const validId = value => typeof value === 'string' && /^[a-f0-9]{32}$/.test(value);
 const key = id => 'remote/' + id + '/frame',
-  clipboardKey = id => 'remote/' + id + '/clipboard';
+  clipboardKey = id => 'remote/' + id + '/clipboard',
+  rtcKey = id => 'remote/' + id + '/rtc';
 export async function closeRemote(env, id, status, now, message, h) {
   const before = await env.DB.prepare('SELECT status,mode,expires_at,who_cipher FROM remote_sessions WHERE id=?').bind(id).first();
   const closed = await env.DB.prepare('UPDATE remote_sessions SET status=?,message_cipher=? WHERE id=? AND status IN ' + liveSQL)
@@ -19,6 +20,7 @@ export async function closeRemote(env, id, status, now, message, h) {
   await env.DB.prepare('DELETE FROM terminal_commands WHERE session_id=?').bind(id).run();
   await env.BUCKET.delete(key(id));
   await env.BUCKET.delete(clipboardKey(id));
+  await env.BUCKET.delete(rtcKey(id));
   // Who used which poste and for how long: one journal line per session the poste accepted. Its 20 minutes started
   // when the agent took it (expires_at was set then).
   if (closed.meta.changes && before?.status === 'active') {
@@ -171,10 +173,15 @@ export async function handleRemoteAPI(request, env, now, h) {
     const stored = row.status === 'active' ? await env.BUCKET.get(clipboardKey(row.id)) : null,
       copied = stored ? await stored.text() : null;
     if (copied) await env.BUCKET.delete(clipboardKey(row.id));
+    // The agent's answer for the direct link, handed over once too.
+    const answered = row.status === 'active' ? await env.BUCKET.get(rtcKey(row.id)) : null,
+      rtc = answered ? await answered.text() : null;
+    if (rtc) await env.BUCKET.delete(rtcKey(row.id));
     return json({
       ...(await describe(row)),
       frame: object ? await open(await object.text(), row.id + ':remote-frame') : null,
-      ...(copied ? { clipboard: await open(copied, row.id + ':remote-clipboard') } : {})
+      ...(copied ? { clipboard: await open(copied, row.id + ':remote-clipboard') } : {}),
+      ...(rtc ? { rtc: await open(rtc, row.id + ':remote-rtc') } : {})
     });
   }
   if (path === '/api/remote/stop' && request.method === 'POST') {
@@ -278,6 +285,8 @@ export async function handleRemoteAPI(request, env, now, h) {
     }
     const clipboard = data.status === 'active' ? remoteClipboard(data.clipboard) : null;
     if (clipboard !== null) await env.BUCKET.put(clipboardKey(row.id), await seal({ text: clipboard, at: now }, row.id + ':remote-clipboard'));
+    const rtc = data.status === 'active' ? remoteSdp(data.rtc) : null;
+    if (rtc) await env.BUCKET.put(rtcKey(row.id), await seal(rtc, row.id + ':remote-rtc'));
     const updated = await env.DB.prepare(
       'UPDATE remote_sessions SET status=?,agent_until=?,input_ack=?,frame_revision=frame_revision+? WHERE id=? AND status IN ' +
         liveSQL +
