@@ -292,3 +292,16 @@ test('a frame can describe where each screen sits in the image; invalid layouts 
   assert.equal(desktopFrame({...base,screens:[two[0],{x:900,y:0,w:800,h:450}]}).screens,undefined,'a screen outside the image is refused');
   assert.equal(desktopFrame({...base,screens:[two[0],{x:'a',y:0,w:1,h:1}]}).screens,undefined);
 });
+
+test('the emergency stop closes live sessions, refuses new ones and is lifted by an admin only', async () => {
+  const s = await setup(); try {
+    const agent = await s.pair(), session = await s.start(agent);
+    assert.equal((await (await s.api('remote/emergency', undefined, s.user)).json()).pausedAt, null);
+    assert.ok((await (await s.api('remote/emergency', {on: true}, s.user)).json()).pausedAt);
+    assert.equal(s.env.DB.db.prepare('SELECT status FROM remote_sessions WHERE id=?').get(session.id).status, 'closed');
+    assert.equal((await s.api('remote/start', {agentId: agent.id}, s.user)).status, 423);
+    assert.equal((await s.api('remote/emergency', {on: true}, 'Agent ' + agent.token)).status >= 400, true);
+    assert.equal((await (await s.api('remote/emergency', {on: false}, s.user)).json()).pausedAt, null);
+    assert.equal((await s.api('remote/start', {agentId: agent.id}, s.user)).status, 201);
+  } finally { s.env.DB.db.close(); }
+});

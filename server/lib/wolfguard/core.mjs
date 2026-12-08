@@ -40,7 +40,7 @@ import { workspaceUsage } from './storage-usage.mjs';
 import { addVaultIdentity, allVaultHomes, withVaultHomes } from './personal-vault.mjs';
 import { SESSION_MS, SESSION_MAX_MS } from './session-policy.mjs';
 import { retainRecentLogs } from './retention.mjs';
-import { logEvent, listEvents } from './journal.mjs';
+import { logEvent, listEvents, verifyJournal } from './journal.mjs';
 import { handleShareAPI } from './share.mjs';
 import { handleSiteHit, handleWebsiteAPI } from './website.mjs';
 import { handleServiceAPI, handleMarcheAPI } from './service.mjs';
@@ -1037,7 +1037,8 @@ export async function handleAPI(request, env, clock = Date.now) {
               before: Number.isSafeInteger(before) ? before : null,
               kind: params.get('kind') || null,
               limit: 100
-            })
+            }),
+            integrity: params.has('before') ? undefined : await verifyJournal(env)
           });
         } else if (path === '/api/touch' && request.method === 'POST')
           response = json({ ok: true, user: session.user });

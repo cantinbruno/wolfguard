@@ -148,6 +148,9 @@ async function renderVaultDetail(item, isCurrent=()=>true) {
     mask.textContent=password?'••••••••••••':'Aucun mot de passe';
     show.textContent='Afficher';show.setAttribute('aria-label','Afficher le mot de passe');show.setAttribute('aria-pressed','false');
   };
+  // Leaving the window (another app, screen share) hides the password again.
+  const away=()=>{if(!mask.isConnected)return window.removeEventListener('blur',away);if(revealed)conceal();};
+  window.addEventListener('blur',away);
   show.addEventListener('click', () => {
     if(!itemActionSessionValid(key))return;
     clearTimeout(revealTimer);

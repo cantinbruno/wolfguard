@@ -67,18 +67,20 @@ const workspaceUsers=(()=>{
     function visibleUsers(){
       return users.filter(user=>(!search||[user.username,groupName(user)].some(value=>String(value).toLocaleLowerCase().includes(search)))&&(filter==='all'||accountState(user)===filter));
     }
+    // An active account unused for 90 days is an open door nobody watches.
+    const idleDays=user=>accountState(user)==='active'&&!user.current?Math.floor((Date.now()-(user.lastLogin||user.createdAt||Date.now()))/86400000):0;
     function render(){
       if(!live())return;
       find('#wgUserAdd').disabled=busy||stale||!available()||!manage('create');
       const counts={all:users.length,active:0,pending:0,disabled:0};for(const user of users)counts[accountState(user)]++;
-      find('#wgUsersSummary').textContent=users.length?users.length+' compte'+(users.length>1?'s':'')+' · '+counts.active+' actif'+(counts.active>1?'s':'')+(counts.pending?' · '+counts.pending+' à activer':'')+(counts.disabled?' · '+counts.disabled+' désactivé'+(counts.disabled>1?'s':''):''):'Aucun compte';
+      find('#wgUsersSummary').textContent=users.length?users.length+' compte'+(users.length>1?'s':'')+' · '+counts.active+' actif'+(counts.active>1?'s':'')+(counts.pending?' · '+counts.pending+' à activer':'')+(counts.disabled?' · '+counts.disabled+' désactivé'+(counts.disabled>1?'s':''):'')+(n=>n?' · '+n+' inactif'+(n>1?'s':'')+' depuis 90 jours':'')(users.filter(user=>idleDays(user)>=90).length):'Aucun compte';
       find('#wgUsersFilter').innerHTML=[['all','Tous'],['active','Actifs'],['pending','À activer'],['disabled','Désactivés']].map(([value,label])=>'<button type="button" data-filter="'+value+'" aria-pressed="'+(filter===value)+'">'+label+' <b>'+counts[value]+'</b></button>').join('');
       const list=visibleUsers(),openMenu=find('.accounts-menu[open] summary')?.getAttribute('aria-label');
       find('#wgUsersList').innerHTML=list.length?'<div class="accounts-row accounts-head" role="row"><span role="columnheader">Utilisateur</span><span role="columnheader">Groupe</span><span role="columnheader">Statut</span><span role="columnheader">Dernière connexion</span><span role="columnheader"></span></div>'+list.map(user=>{
         const status=accountState(user),mfa=user.mfa?.complete;
         return '<div class="accounts-row" role="row" data-user-row="'+esc(user.id)+'"><div class="accounts-user" role="cell"><span class="user-avatar" aria-hidden="true">'+esc(user.username.slice(0,2).toUpperCase())+'</span><span class="accounts-identity"><strong>'+esc(user.username)+'</strong>'+(user.current?'<small>Mon compte</small>':'')+'</span></div>'
           +'<div class="accounts-cell" role="cell" data-label="Groupe">'+groupCell(user)+'</div>'
-          +'<div class="accounts-cell" role="cell" data-label="Statut"><span class="accounts-badge" data-tone="'+status+'">'+STATE_LABEL[status]+'</span><span class="accounts-badge" data-tone="'+(mfa?'mfa-on':'mfa-off')+'" data-mfa-state="'+(mfa?'complete':'missing')+'">MFA '+(mfa?'active':'à configurer')+'</span></div>'
+          +'<div class="accounts-cell" role="cell" data-label="Statut"><span class="accounts-badge" data-tone="'+status+'">'+STATE_LABEL[status]+'</span><span class="accounts-badge" data-tone="'+(mfa?'mfa-on':'mfa-off')+'" data-mfa-state="'+(mfa?'complete':'missing')+'">MFA '+(mfa?'active':'à configurer')+'</span>'+(idleDays(user)>=90?'<span class="accounts-badge" data-tone="pending" title="Désactive ce compte s’il ne sert plus">Inactif depuis '+idleDays(user)+' j</span>':'')+'</div>'
           +'<div class="accounts-cell accounts-muted" role="cell" data-label="Dernière connexion">'+esc(date(user.lastLogin))+(user.sessions?' · '+user.sessions+' session'+(user.sessions>1?'s':''):'')+'</div>'
           +'<div class="accounts-actions" role="cell">'+actionsMenu(user)+'</div></div>';
       }).join(''):'<p class="accounts-empty">'+(users.length?'Aucun compte ne correspond.':'Aucun compte.')+'</p>';

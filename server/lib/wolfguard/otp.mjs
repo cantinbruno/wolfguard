@@ -141,7 +141,12 @@ export async function handleOTP(request, env, now, session, h) {
   const user = await env.DB.prepare('SELECT * FROM users WHERE id=?').bind(session.user.id).first();
   if (!user) fail(401, 'Reconnecte-toi.');
   if (path === '/api/users/otp' && request.method === 'GET')
-    return json({ enabled: !!user.otp_secret_cipher, required: requiresMFA(env), canReplace: true });
+    return json({
+      enabled: !!user.otp_secret_cipher,
+      required: requiresMFA(env),
+      canReplace: true,
+      recoveryLeft: user.otp_recovery_cipher ? (await open(user.otp_recovery_cipher, recoveryContext(user.id), env)).length : 0
+    });
   if (request.method !== 'POST') fail(404, 'Adresse inconnue.');
   const data = await body();
   if (path === '/api/users/otp/replace') {
@@ -174,6 +179,21 @@ export async function handleOTP(request, env, now, session, h) {
         secret +
         '&issuer=WolfGuard&algorithm=SHA1&digits=6&period=30'
     });
+  }
+  // New set of recovery codes; the old ones stop working. A recovery code is accepted as proof (and spent).
+  if (path === '/api/users/otp/recovery') {
+    if (!user.otp_secret_cipher) fail(409, 'Configure d’abord Authenticator.');
+    await verifyPIN(data.code, env, now, () => consumeOTP(user, data.otp, env, now), user);
+    const recoveryCodes = Array.from({ length: 8 }, () =>
+      Array.from(crypto.getRandomValues(new Uint8Array(8)), n => n.toString(16).padStart(2, '0')).join('')
+    );
+    const changed = await env.DB.prepare(
+      'UPDATE users SET otp_recovery_cipher=? WHERE id=? AND otp_secret_cipher=? AND code_version=? AND disabled_at IS NULL AND credential_pending=0 RETURNING id'
+    )
+      .bind(await seal(await Promise.all(recoveryCodes.map(recoveryHash)), recoveryContext(user.id), env), user.id, user.otp_secret_cipher, user.code_version)
+      .first();
+    if (!changed) fail(409, 'Ce compte a changé. Recharge les paramètres.');
+    return json({ recoveryCodes });
   }
   if (path === '/api/users/otp/replace/confirm' || path === '/api/users/otp/replace/cancel') {
     const pending = user.otp_pending_cipher ? await open(user.otp_pending_cipher, context(user.id), env) : null;

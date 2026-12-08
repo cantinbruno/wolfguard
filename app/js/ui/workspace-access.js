@@ -23,6 +23,32 @@ const workspaceAccess=(()=>{
       find('#wgReputationPrevious').onclick=()=>{reputationPage=Math.max(0,reputationPage-1);refresh();};find('#wgReputationNext').onclick=()=>{reputationPage++;refresh();};
       find('#wgReputationRefresh').onclick=async()=>{if(busy)return;busy=true;render();try{await request('/reputation/refresh',{});feedback('Liste de réputation vérifiée. La source est interrogée au maximum une fois par heure.');}catch(error){feedback(error.message,true);}finally{busy=false;await refresh({clearError:false});}};
     }
+    if(!blocking){
+      find('#wgAccessConnectionsTitle').closest('section').insertAdjacentHTML('beforebegin','<section class="access-section emergency-panel"><header class="access-section-heading"><h4>En cas d’incident</h4></header>'
+        +'<div class="emergency-row"><div><strong>Arrêt d’urgence</strong><p id="wgEmergencyState" class="access-help">Lecture…</p></div><button type="button" class="settings-btn access-danger" id="wgEmergencyToggle" disabled>Tout arrêter</button></div>'
+        +'<details class="emergency-steps"><summary>Procédure « j’ai été piraté »</summary><ol>'
+        +'<li><strong>Tout arrêter</strong> avec le bouton ci-dessus : prise en main, terminal et fichiers sont coupés sur tous les postes.</li>'
+        +'<li>Dans la liste ci-dessous, <strong>déconnecter</strong> chaque session que tu ne reconnais pas et <strong>bloquer son IP</strong>.</li>'
+        +'<li><button type="button" class="settings-btn" data-open-settings="account">Mon compte</button> Changer ton code personnel, puis créer de nouveaux codes de secours. Si ton téléphone est compromis, changer de téléphone Authenticator.</li>'
+        +'<li><button type="button" class="settings-btn" data-open-settings="journal">Journal</button> Repérer depuis quand : connexions, accès refusés, clés BitLocker affichées, liens de partage créés.</li>'
+        +'<li><button type="button" class="settings-btn" data-open-settings="users">Utilisateurs</button> Désactiver tout compte suspect ou inconnu.</li>'
+        +'<li>Dans Sécurité, retirer tout poste que tu ne reconnais pas (fiche du poste, onglet Agent).</li>'
+        +'<li>Sur ton PC : <code>node scripts/create-private-link.mjs --rotate</code>, puis publier. L’ancien lien privé cesse de marcher.</li>'
+        +'<li>Changer en priorité, dans les vrais services, les mots de passe du coffre : messagerie, comptes administrateur, banque.</li>'
+        +'<li>Si des fiches ont été modifiées : leur historique, ou en dernier recours la sauvegarde (README : « Si le PC principal est perdu »).</li>'
+        +'<li>Quand tout est propre, lever l’arrêt d’urgence.</li></ol></details></section>');
+      root.querySelectorAll('[data-open-settings]').forEach(button=>button.onclick=()=>openSettings(button.dataset.openSettings));
+      const toggle=find('#wgEmergencyToggle');let pausedAt=null;
+      const show=()=>{if(!live())return;find('#wgEmergencyState').textContent=pausedAt?'Actif depuis le '+new Date(pausedAt).toLocaleString('fr-FR')+' : aucune prise en main possible.':'Inactif. Coupe d’un coup toute prise en main, tout terminal et tout transfert de fichiers.';toggle.textContent=pausedAt?'Lever l’arrêt':'Tout arrêter';toggle.disabled=!cloud()?.isAdmin?.();toggle.title=toggle.disabled?'Réservé aux administrateurs':'';};
+      cloud()?.agentRequest('remote/emergency',undefined,{signal}).then(result=>{pausedAt=result.pausedAt;show();},()=>{if(live())find('#wgEmergencyState').textContent='État non disponible.';});
+      toggle.onclick=async()=>{
+        const on=!pausedAt;
+        if(on&&!await appConfirm('Couper tout de suite toutes les prises en main, terminaux et transferts de fichiers, et refuser les nouveaux jusqu’à ce que tu lèves l’arrêt ?',{title:'Arrêt d’urgence',confirmLabel:'Tout arrêter',danger:true}))return;
+        toggle.disabled=true;
+        try{pausedAt=(await cloud().agentRequest('remote/emergency',{on},{signal})).pausedAt;}catch(error){feedback(error.message,true);}
+        show();
+      };
+    }
     function feedback(message,error=false){if(live())find(error?'#wgAccessError':'#wgAccessStatus').textContent=message;}
     const date=value=>value?new Date(value).toLocaleString('fr-FR',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit',second:'2-digit'}):'Non renseigné';
     function render(){
@@ -43,7 +69,7 @@ const workspaceAccess=(()=>{
       find('#wgAccessBlockCount').textContent=String(data.blocks.length);
       find('#wgAccessIP').textContent=data.currentIP?'Ton IP : '+data.currentIP:'L’hébergement ne transmet pas l’IP de cette connexion. Les sessions restent déconnectables.';
       const focused=document.activeElement,focusAction=focused?.dataset.accessAction,focusId=focused?.dataset.accessId;
-      find('#wgAccessConnections').innerHTML=data.connections.filter(row=>(!query||[row.username,row.device,row.ip].some(value=>String(value||'').toLocaleLowerCase().includes(query)))&&(presence==='all'||presence==='current'&&row.current||presence==='online'&&row.online||presence==='inactive'&&!row.online)).map(row=>'<article class="access-card" data-access-session="'+esc(row.id||'')+'"><div class="access-card-heading"><strong>'+esc(row.username||row.device)+'</strong><span class="access-device">'+esc(row.device)+'</span>'+(row.current?'<span class="access-badge">Cet onglet</span>':'')+'<span class="access-presence" data-online="'+row.online+'">'+(stale?'État non confirmé':row.online?'En ligne':'Inactive')+'</span></div><code class="access-ip">'+esc(row.ip||'IP non disponible')+'</code><p class="access-details">Connexion : '+esc(date(row.createdAt))+'<br>Dernière activité : '+esc(date(row.lastSeen))+'</p><div class="access-actions"><button type="button" class="settings-btn" data-access-action="disconnect" data-access-id="'+esc(row.id||'')+'" '+(disabled||!cloud()?.can('access.disconnect')||!row.id?'disabled':'')+'>'+(row.current?'Déconnecter cet onglet':'Déconnecter')+'</button><button type="button" class="settings-btn access-danger" data-access-action="block" data-access-id="'+esc(row.id||'')+'" '+(disabled||!cloud()?.can('access.block')||!row.ip||row.sameIP||row.current?'disabled':'')+' title="'+(row.sameIP||row.current?'Cette IP est utilisée par ta connexion':'Couper les connexions et bloquer cette IP')+'">Bloquer l’IP</button>'+(row.sameIP&&!row.current?'<small>Même IP que toi</small>':'')+'</div></article>').join('')||'<p class="access-empty">Aucune connexion active.</p>';
+      find('#wgAccessConnections').innerHTML=data.connections.filter(row=>(!query||[row.username,row.device,row.ip].some(value=>String(value||'').toLocaleLowerCase().includes(query)))&&(presence==='all'||presence==='current'&&row.current||presence==='online'&&row.online||presence==='inactive'&&!row.online)).map(row=>'<article class="access-card" data-access-session="'+esc(row.id||'')+'"><div class="access-card-heading"><strong>'+esc(row.username||row.device)+'</strong><span class="access-device">'+esc(row.device)+'</span>'+(row.current?'<span class="access-badge">Cet onglet</span>':'')+'<span class="access-presence" data-online="'+row.online+'">'+(stale?'État non confirmé':row.online?'En ligne':'Inactive')+'</span></div><code class="access-ip">'+esc(row.ip||'IP non disponible')+'</code><p class="access-details">Connexion : '+esc(date(row.createdAt))+'<br>Dernière activité : '+esc(date(row.lastSeen))+'</p><div class="access-actions"><button type="button" class="settings-btn" data-access-action="disconnect" data-access-id="'+esc(row.id||'')+'" '+(disabled||!cloud()?.can('access.disconnect')||!row.id?'disabled':'')+'>'+(row.current?'Déconnecter cet onglet':'Déconnecter')+'</button><button type="button" class="settings-btn access-danger" data-access-action="block" data-access-id="'+esc(row.id||'')+'" '+(disabled||!cloud()?.can('access.block')||!row.ip||row.sameIP||row.current?'disabled':'')+' title="'+(row.sameIP||row.current?'Cette IP est utilisée par ta connexion':'Couper les connexions et bloquer cette IP')+'">Bloquer l’IP</button>'+(row.current?'<button type="button" class="settings-btn" data-access-action="name" data-access-id="'+esc(row.id||'')+'">Nommer cet appareil</button>':'')+(row.sameIP&&!row.current?'<small>Même IP que toi</small>':'')+'</div></article>').join('')||'<p class="access-empty">Aucune connexion active.</p>';
       find('#wgAccessBlocks').innerHTML=data.blocks.map(row=>'<article class="access-card access-blocked"><div><code class="access-ip">'+esc(row.ip)+'</code><p class="access-details">Bloquée le '+esc(date(row.createdAt))+'</p></div><button type="button" class="settings-btn" data-access-action="unblock" data-access-id="'+esc(row.id)+'" '+(disabled||!cloud()?.can('access.unblock')?'disabled':'')+'>Débloquer</button></article>').join('')||'<p class="access-empty">Aucune adresse IP bloquée.</p>';
       if(focusAction&&focusId){const button=[...root.querySelectorAll('[data-access-action]')].find(button=>button.dataset.accessAction===focusAction&&button.dataset.accessId===focusId);if(button&&!button.disabled)button.focus({preventScroll:true});}
     }
@@ -60,6 +86,13 @@ const workspaceAccess=(()=>{
       })();
       try{await refreshing;}finally{refreshing=null;}
     }
+    async function nameDevice(){
+      let current='';try{current=localStorage.getItem('wg-device-name')||'';}catch{}
+      const name=String(await appPrompt('Nom de cet appareil (gardé dans ce navigateur, repris à chaque connexion)',current,{title:'Nommer cet appareil'})||'').trim().slice(0,40);
+      if(!name||!live())return;
+      try{localStorage.setItem('wg-device-name',name);await request('/name',{name});feedback('Appareil nommé.');}catch(error){feedback(error.message,true);}
+      if(live())await refresh({clearError:false});
+    }
     async function perform(action,value,label){
       if(busy||!live()||stale||!cloud()?.can('access.'+action))return;
       const message=action==='disconnect'?'Déconnecter '+label+' ? Cette session devra saisir le code à nouveau.':action==='block'?'Bloquer l’IP '+label+' ? Toutes ses connexions seront coupées et elle ne pourra plus se reconnecter.':'Débloquer l’IP '+label+' ? Une nouvelle connexion avec le code sera autorisée.';
@@ -72,6 +105,7 @@ const workspaceAccess=(()=>{
     root.addEventListener('click',event=>{
       const button=event.target.closest('[data-access-action]');if(!button||button.disabled||!data)return;
       const action=button.dataset.accessAction,id=button.dataset.accessId;
+      if(action==='name'){nameDevice();return;}
       if(action==='unblock'){const row=data.blocks.find(row=>row.id===id);if(row)perform(action,{id},row.ip);}
       else{const row=data.connections.find(row=>row.id===id);if(row)perform(action,action==='block'?{ip:row.ip}:{id},action==='block'?row.ip:row.current?'cet onglet':row.device+' · '+(row.ip||'IP non disponible'));}
     },{signal});

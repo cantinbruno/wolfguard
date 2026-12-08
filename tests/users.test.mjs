@@ -426,7 +426,11 @@ test('Authenticator enrollment, encrypted secrets, OTP gates, replay protection 
     assert.equal((await s.api('login',{code:'09876543',otp})).status,401);s.advance(5001);
     const recovery=await s.api('login',{code:'09876543',otp:recoveryCodes[0]});assert.equal(recovery.status,200);
     assert.equal((await s.api('login',{code:'09876543',otp:recoveryCodes[0]})).status,401);s.advance(5001);
-    assert.equal((await s.api('users/otp/disable',{code:'09876543',otp:recoveryCodes[1]},logged.token)).status,200);
+    assert.equal((await(await s.api('users/otp',undefined,logged.token)).json()).recoveryLeft,7);
+    const renewed=await s.api('users/otp/recovery',{code:'09876543',otp:recoveryCodes[1]},logged.token);assert.equal(renewed.status,200);
+    const fresh=(await renewed.json()).recoveryCodes;assert.equal(fresh.length,8);s.advance(5001);
+    assert.equal((await s.api('users/otp/disable',{code:'09876543',otp:recoveryCodes[2]},logged.token)).status,401,'old recovery codes stop working');s.advance(10001);
+    assert.equal((await s.api('users/otp/disable',{code:'09876543',otp:fresh[0]},logged.token)).status,200);
     assert.equal((await s.api('login',{code:'09876543'})).status,200);
   }finally{s.env.DB.db.close();}
 });
