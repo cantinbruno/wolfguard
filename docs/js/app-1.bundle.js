@@ -7059,8 +7059,8 @@ async function openSection(section, itemId = null, options = {}) {
     closeContextMenu();
     hideSearch();
     rememberPrimaryWorkspace(section);
-    if (options.tool && ['ip', 'hash', 'text'].includes(options.tool)) networkToolsView.tool = options.tool;
-    if (options.resume?.section === 'tools') networkToolsView.tool = ['ip', 'hash', 'text'].includes(options.resume.tool) ? options.resume.tool : 'ip';
+    if (options.tool && ['ip', 'hash', 'text', 'domain'].includes(options.tool)) networkToolsView.tool = options.tool;
+    if (options.resume?.section === 'tools') networkToolsView.tool = ['ip', 'hash', 'text', 'domain'].includes(options.resume.tool) ? options.resume.tool : 'ip';
     if(isScanSection(state.section)&&state.section!==section)webScanHistory.unmount();
     if (isSecurityWorkspace(state.section) && !isSecurityWorkspace(section)) agentsWorkspace.reset();
     if (state.section === 'website' && section !== 'website') websiteWorkspace.reset();
@@ -11320,8 +11320,9 @@ function networkToolNavigationButton(tool, icon, label) {
   return '<button type="button" data-network-tool="' + tool + '" ' + (networkToolsView.tool === tool ? 'aria-current="page"' : '') + '>' + networkToolIcon(icon) + '<span>' + label + '</span></button>';
 }
 async function renderNetworkTools() {
-  if (!['ip', 'hash', 'text'].includes(networkToolsView.tool)) networkToolsView.tool = 'ip';
+  if (!['ip', 'hash', 'text', 'domain'].includes(networkToolsView.tool)) networkToolsView.tool = 'ip';
   if (networkToolsView.tool === 'text') return renderTextTools();
+  if (networkToolsView.tool === 'domain') return renderDomainTool();
   $('#content').innerHTML = '<div class="toolbox-network-workspace"><div id="detailHost">' + (networkToolsView.tool === 'hash' ? renderHashVerifierHTML() : renderNetworkAnalysisHTML()) + '</div></div>';
   if (networkToolsView.tool === 'hash') initHashVerifierTool();
   else initNetworkAnalysisTool();
@@ -12369,23 +12370,10 @@ function domainResultHTML(result) {
     domainDetails(result) + '</details>';
 }
 
-// Section Domaine: two pages under one tab, the audit and the zone at OVH.
-function domainSectionTabs(active) {
-  return '<nav class="domain-section-tabs" aria-label="Domaine">' + [['check', 'Vérifier'], ['zone', 'Zone DNS (OVH)']].map(([id, label]) =>
-    '<button type="button" class="domain-tab-item' + (id === active ? ' is-active' : '') + '" data-domain-tab="' + id + '"' + (id === active ? ' aria-current="page"' : '') + '>' + label + '</button>').join('') + '</nav>';
-}
-window.domainWorkspace = {
-  tab: 'check',
-  async render() {
-    if (this.tab === 'zone') renderDnsTool(); else renderDomainTool();
-    for (const button of document.querySelectorAll('[data-domain-tab]')) button.onclick = () => { this.tab = button.dataset.domainTab; this.render(); };
-  }
-};
-
 function renderDomainTool() {
   const cloud = typeof WolfGuardCloud !== 'undefined' && !!WolfGuardCloud.hasSession?.();
   $('#content').innerHTML = '<div class="toolbox-network-workspace"><div id="detailHost"><div class="network-tools-page">' +
-    domainSectionTabs('check') + '<header class="network-tool-heading"><span class="toolbox-page-symbol" aria-hidden="true">' + networkToolIcon('membership') + '</span><div><h2>Vérifier un domaine</h2><p>Audit complet : site, en-têtes de sécurité, certificat, DNS et DNSSEC, mails, enregistrement et sous-domaines, avec la correction à appliquer.</p></div></header>' +
+    '<header class="network-tool-heading">' + workspaceNavigationButton() + '<span class="toolbox-page-symbol" aria-hidden="true">' + networkToolIcon('membership') + '</span><div><h2>Vérifier un domaine</h2><p>Audit complet : site, en-têtes de sécurité, certificat, DNS et DNSSEC, mails, enregistrement et sous-domaines, avec la correction à appliquer.</p></div></header>' +
     '<form id="domainForm" class="network-unified-form" novalidate><div class="network-primary-fields">' + networkFieldHTML('domain', 'Nom de domaine', domainTool.name, 'exemple.fr') +
     '<button type="submit" class="primary network-submit"' + (cloud ? '' : ' disabled') + '>' + networkToolIcon('analyze') + 'Vérifier</button></div>' +
     '<p id="domainError" class="network-error" role="alert"' + (cloud ? ' hidden' : '') + '>' + (cloud ? '' : 'Cet outil demande l’espace en ligne.') + '</p></form>' +
@@ -12517,7 +12505,7 @@ function paintDnsTool() {
 function renderDnsTool() {
   const allowed = typeof WolfGuardCloud !== 'undefined' && WolfGuardCloud.hasSession?.() && WolfGuardCloud.isAdmin?.();
   $('#content').innerHTML = '<div class="toolbox-network-workspace"><div id="detailHost"><div class="network-tools-page">' +
-    domainSectionTabs('zone') + '<header class="network-tool-heading"><span class="toolbox-page-symbol" aria-hidden="true">' + networkToolIcon('protocol') + '</span><div><h2>Gérer mon domaine</h2><p>Zone DNS, DNSSEC et échéance du domaine chez OVH. Chaque modification est notée dans le journal.</p></div></header>' +
+    '<header class="network-tool-heading"><span class="toolbox-page-symbol" aria-hidden="true">' + networkToolIcon('protocol') + '</span><div><h2>Gérer mon domaine</h2><p>Zone DNS, DNSSEC et échéance du domaine chez OVH. Chaque modification est notée dans le journal.</p></div></header>' +
     '<div id="dnsBody">' + (allowed ? '' : '<p class="network-error">Réservé aux administrateurs, avec l’espace en ligne.</p>') + '</div></div></div></div>';
   if (!allowed) return;
   const host = $('#dnsBody');
@@ -12542,6 +12530,9 @@ function renderDnsTool() {
   if (dnsTool.data) paintDnsTool();
   else { paintDnsTool(); loadDnsZone().catch(error => { dnsTool.error = error.message; }).finally(paintDnsTool); }
 }
+
+// Section Domaine: managing the domain itself (the audit stays in Outils).
+window.domainWorkspace = {render: async () => renderDnsTool()};
 
 // Used by "Vérifier un domaine": a TXT or CAA fix for a zone managed here is applied in one click.
 function dnsApplicableFix(fix) {
@@ -17418,6 +17409,13 @@ const TOOLBOX_TOOLS = [{
   description: 'Base64, JSON, JWT, dates, cron, regex, mails',
   category: 'Texte',
   icon: 'code'
+}, {
+  id: 'domain',
+  section: 'tools',
+  title: 'Vérifier un domaine',
+  description: 'Audit complet avec note et corrections',
+  category: 'Réseau',
+  icon: 'membership'
 }];
 
 function toolboxIcon(tool) {
@@ -17425,6 +17423,7 @@ function toolboxIcon(tool) {
   if (tool.id === 'passive') return networkToolIcon('activity');
   if (tool.id === 'active') return networkToolIcon('radar');
   if (tool.id === 'text') return networkToolIcon('code');
+  if (tool.id === 'domain') return networkToolIcon('membership');
   return tool.icon === 'hash' ? networkToolIcon('hash') : workspaceSectionIcon(tool.icon)
 }
 

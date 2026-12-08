@@ -21,6 +21,13 @@ const TOOLBOX_TOOLS = [{
   description: 'Base64, JSON, JWT, dates, cron, regex, mails',
   category: 'Texte',
   icon: 'code'
+}, {
+  id: 'domain',
+  section: 'tools',
+  title: 'Vérifier un domaine',
+  description: 'Audit complet avec note et corrections',
+  category: 'Réseau',
+  icon: 'membership'
 }];
 
 function toolboxIcon(tool) {
@@ -28,6 +35,7 @@ function toolboxIcon(tool) {
   if (tool.id === 'passive') return networkToolIcon('activity');
   if (tool.id === 'active') return networkToolIcon('radar');
   if (tool.id === 'text') return networkToolIcon('code');
+  if (tool.id === 'domain') return networkToolIcon('membership');
   return tool.icon === 'hash' ? networkToolIcon('hash') : workspaceSectionIcon(tool.icon)
 }
 

@@ -82,7 +82,7 @@ function paintDnsTool() {
 function renderDnsTool() {
   const allowed = typeof WolfGuardCloud !== 'undefined' && WolfGuardCloud.hasSession?.() && WolfGuardCloud.isAdmin?.();
   $('#content').innerHTML = '<div class="toolbox-network-workspace"><div id="detailHost"><div class="network-tools-page">' +
-    domainSectionTabs('zone') + '<header class="network-tool-heading"><span class="toolbox-page-symbol" aria-hidden="true">' + networkToolIcon('protocol') + '</span><div><h2>Gérer mon domaine</h2><p>Zone DNS, DNSSEC et échéance du domaine chez OVH. Chaque modification est notée dans le journal.</p></div></header>' +
+    '<header class="network-tool-heading"><span class="toolbox-page-symbol" aria-hidden="true">' + networkToolIcon('protocol') + '</span><div><h2>Gérer mon domaine</h2><p>Zone DNS, DNSSEC et échéance du domaine chez OVH. Chaque modification est notée dans le journal.</p></div></header>' +
     '<div id="dnsBody">' + (allowed ? '' : '<p class="network-error">Réservé aux administrateurs, avec l’espace en ligne.</p>') + '</div></div></div></div>';
   if (!allowed) return;
   const host = $('#dnsBody');
@@ -107,6 +107,9 @@ function renderDnsTool() {
   if (dnsTool.data) paintDnsTool();
   else { paintDnsTool(); loadDnsZone().catch(error => { dnsTool.error = error.message; }).finally(paintDnsTool); }
 }
+
+// Section Domaine: managing the domain itself (the audit stays in Outils).
+window.domainWorkspace = {render: async () => renderDnsTool()};
 
 // Used by "Vérifier un domaine": a TXT or CAA fix for a zone managed here is applied in one click.
 function dnsApplicableFix(fix) {
