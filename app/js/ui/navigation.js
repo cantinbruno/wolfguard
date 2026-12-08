@@ -26,8 +26,8 @@ async function openSection(section, itemId = null, options = {}) {
     closeContextMenu();
     hideSearch();
     rememberPrimaryWorkspace(section);
-    if (options.tool && ['ip', 'hash', 'text'].includes(options.tool)) networkToolsView.tool = options.tool;
-    if (options.resume?.section === 'tools') networkToolsView.tool = ['ip', 'hash', 'text'].includes(options.resume.tool) ? options.resume.tool : 'ip';
+    if (options.tool && ['ip', 'hash', 'text', 'domain'].includes(options.tool)) networkToolsView.tool = options.tool;
+    if (options.resume?.section === 'tools') networkToolsView.tool = ['ip', 'hash', 'text', 'domain'].includes(options.resume.tool) ? options.resume.tool : 'ip';
     if(isScanSection(state.section)&&state.section!==section)webScanHistory.unmount();
     if (isSecurityWorkspace(state.section) && !isSecurityWorkspace(section)) agentsWorkspace.reset();
     if (state.section === 'website' && section !== 'website') websiteWorkspace.reset();

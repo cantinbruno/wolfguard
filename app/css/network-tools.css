@@ -1012,3 +1012,8 @@
     font-size: .75rem
   }
 }
+
+/* Outils > Domaine */
+.domain-check-panel{margin-top:18px}
+.domain-check-panel h3{margin:0 0 8px;font-size:1rem}
+.domain-advice{margin:8px 0 0;padding:8px 12px;border-left:3px solid var(--warning,#d97706);background:color-mix(in srgb,var(--warning,#d97706) 10%,transparent);border-radius:6px}

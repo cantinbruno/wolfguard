@@ -45,6 +45,7 @@ import { handleShareAPI } from './share.mjs';
 import { handleSiteHit, handleWebsiteAPI } from './website.mjs';
 import { handleServiceAPI, handleMarcheAPI } from './service.mjs';
 import { administrator } from './agent-access.mjs';
+import { domainCheck, domainName } from './domain-check.mjs';
 import { d1ObjectStore } from './object-store.mjs';
 const encoder = new TextEncoder();
 const MAX_BYTES = 46 * 1024 * 1024,
@@ -1079,6 +1080,10 @@ export async function handleAPI(request, env, clock = Date.now) {
             details: { by: session.user?.username, message: text('message', 300), where: text('where', 200), page: text('page', 60) }
           });
           response = json({ ok: true });
+        } else if (path === '/api/domain-check' && request.method === 'GET') {
+          const name = domainName(new URL(request.url).searchParams.get('name'));
+          if (!name) fail(400, 'Nom de domaine invalide.');
+          response = json(await domainCheck(name));
         } else if (path === '/api/touch' && request.method === 'POST')
           response = json({ ok: true, user: session.user });
         else if (path === '/api/storage/usage' && request.method === 'GET') {
