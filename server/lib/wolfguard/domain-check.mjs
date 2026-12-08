@@ -8,8 +8,8 @@ export function domainName(value) {
   return DOMAIN.test(name) ? name : null;
 }
 
-async function getJSON(fetcher, url, accept = 'application/json') {
-  const response = await fetcher(url, { headers: { accept, 'user-agent': 'WolfGuard' }, signal: AbortSignal.timeout(10000) });
+async function getJSON(fetcher, url, accept = 'application/json', ms = 10000) {
+  const response = await fetcher(url, { headers: { accept, 'user-agent': 'WolfGuard' }, signal: AbortSignal.timeout(ms) });
   if (response.status === 404) return null;
   if (!response.ok) throw new Error('HTTP ' + response.status);
   return response.json();
@@ -29,8 +29,11 @@ export async function mailRecords(name, fetcher = fetch) {
   return { spf: spf[0] || null, spfCount: spf.length, dmarc: dmarc[0] || null, dmarcPolicy: policy, dkim: dkim.sort() };
 }
 
+// A sub-domain (www.example.fr) has no registration of its own: walk up to the registered name.
 export async function registration(name, fetcher = fetch) {
-  const data = await getJSON(fetcher, 'https://rdap.org/domain/' + encodeURIComponent(name), 'application/rdap+json');
+  let data = null;
+  for (let labels = name.split('.'); !data && labels.length >= 2; labels = labels.slice(1))
+    data = await getJSON(fetcher, 'https://rdap.org/domain/' + encodeURIComponent(labels.join('.')), 'application/rdap+json');
   if (!data) return null;
   const event = action => (data.events || []).find(entry => entry.eventAction === action)?.eventDate || null;
   const registrar = (data.entities || []).find(entity => (entity.roles || []).includes('registrar'));
@@ -38,9 +41,18 @@ export async function registration(name, fetcher = fetch) {
   return { registrar: fn || registrar?.handle || null, created: event('registration'), expires: event('expiration'), status: data.status || [] };
 }
 
+// CertSpotter answers in about a second; crt.sh, often overloaded, is only the fallback.
 export async function certificate(name, fetcher = fetch) {
-  const rows = await getJSON(fetcher, 'https://crt.sh/?exclude=expired&deduplicate=Y&output=json&q=' + encodeURIComponent(name));
-  const covers = row => String(row.name_value || '').split('\n').some(entry => entry === name || entry === '*.' + name.split('.').slice(1).join('.'));
+  const covered = names => names.some(entry => entry === name || entry === '*.' + name.split('.').slice(1).join('.'));
+  try {
+    const issued = (await getJSON(fetcher, 'https://api.certspotter.com/v1/issuances?domain=' + encodeURIComponent(name) + '&expand=dns_names&expand=issuer')) || [];
+    const best = issued
+      .filter(row => !row.revoked && covered(row.dns_names || []) && Date.parse(row.not_after) > Date.now())
+      .sort((a, b) => String(b.not_after).localeCompare(String(a.not_after)))[0];
+    if (best) return { issuer: /O=([^,]+)/.exec(best.issuer?.name || '')?.[1] || best.issuer?.friendly_name || null, notBefore: best.not_before, notAfter: best.not_after };
+  } catch {}
+  const rows = await getJSON(fetcher, 'https://crt.sh/?exclude=expired&deduplicate=Y&output=json&q=' + encodeURIComponent(name), 'application/json', 25000);
+  const covers = row => covered(String(row.name_value || '').split('\n'));
   const latest = (rows || []).filter(covers).sort((a, b) => String(b.not_after).localeCompare(String(a.not_after)))[0];
   return latest ? { issuer: /O=([^,]+)/.exec(latest.issuer_name || '')?.[1] || latest.issuer_name || null, notBefore: latest.not_before + 'Z', notAfter: latest.not_after + 'Z' } : null;
 }
@@ -48,6 +60,7 @@ export async function certificate(name, fetcher = fetch) {
 // Each part is checked on its own: one public service being down does not hide the others.
 export async function domainCheck(name, fetcher = fetch) {
   const part = promise => promise.then(value => ({ value }), error => ({ error: String(error?.message || error).slice(0, 120) }));
-  const [mail, whois, tls] = await Promise.all([part(mailRecords(name, fetcher)), part(registration(name, fetcher)), part(certificate(name, fetcher))]);
+  // Mail records live on the domain itself, not on its www host.
+  const [mail, whois, tls] = await Promise.all([part(mailRecords(name.replace(/^www\./, ''), fetcher)), part(registration(name, fetcher)), part(certificate(name, fetcher))]);
   return { domain: name, mail, whois, tls };
 }

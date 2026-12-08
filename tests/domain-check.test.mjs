@@ -31,3 +31,15 @@ test('one public service failing leaves the other checks',async()=>{
   const result=await domainCheck('exemple.fr',async url=>url.includes('crt.sh')?new Response('',{status:502}):fake(url));
   assert.match(result.tls.error,/502/);assert.ok(result.mail.value&&result.whois.value);
 });
+
+test('a www host reads mail records and registration from its domain, and the certificate from CertSpotter first',async()=>{
+  const seen=[];
+  const result=await domainCheck('www.exemple.fr',async url=>{seen.push(url);const u=new URL(url);
+    if(u.hostname==='rdap.org'&&u.pathname.endsWith('/www.exemple.fr'))return new Response('',{status:404});
+    if(u.hostname==='api.certspotter.com')return reply([{dns_names:['exemple.fr','www.exemple.fr'],issuer:{name:"C=US, O=Let's Encrypt, CN=R12"},not_before:'2026-11-01T00:00:00Z',not_after:'2099-01-01T00:00:00Z',revoked:false}]);
+    return fake(url);});
+  assert.equal(result.mail.value.spf,'v=spf1 include:_spf.google.com ~all');
+  assert.equal(result.whois.value.registrar,'OVH');
+  assert.equal(result.tls.value.notAfter,'2099-01-01T00:00:00Z');
+  assert.ok(!seen.some(url=>url.includes('crt.sh')),'crt.sh is not asked when CertSpotter answered');
+});
