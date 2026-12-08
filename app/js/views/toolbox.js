@@ -18,7 +18,7 @@ const TOOLBOX_TOOLS = [{
   id: 'text',
   section: 'tools',
   title: 'Décodeur et formateur',
-  description: 'Base64, URL, JSON et XML',
+  description: 'Base64, JSON, JWT, dates, cron, regex, mails',
   category: 'Texte',
   icon: 'code'
 }];

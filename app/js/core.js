@@ -49,6 +49,7 @@ const timestamp = value => {
 const typeLabel = t => ({
   vault: 'Coffre-fort',
   setting: 'Paramètre',
+  poste: 'Poste',
   memo: 'Fiche',
   personal: 'Note',
   procedure: 'Procédure',

@@ -5367,6 +5367,8 @@ body::after {
 
 .search-group { padding: 10px 14px 4px; font-size: .75rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--ui-muted, #8793a8); }
 
+::highlight(search-hit){background:#f5c46b;color:#111}
+
 /* css/workspace-controls.css */
 .workspace-tools {
   display: flex;
@@ -16039,6 +16041,14 @@ html:has(.agents-tool-panel[open]) {overflow: hidden}
 /* Tight rows: a paragraph inside a cell must not add its own bottom margin. */
 .reader-table-scroll :is(td, th) > :is(p, ul, ol) { margin: 0 }
 .reader-table-scroll :is(td, th) > :is(p, ul, ol) + :is(p, ul, ol) { margin-top: 4px }
+
+/* Memo sheets are white: dark, saturated colours stay readable on them. */
+.reader-code .sh-comment{color:#5f6b7a;font-style:italic}
+.reader-code .sh-string{color:#0f7b3f}
+.reader-code .sh-variable{color:#9a5200}
+.reader-code .sh-option{color:#1d5fbf}
+.reader-code .sh-command{color:#7a3fc2}
+.reader-code .sh-keyword{color:#b42318}
 
 /* css/protocol-polish.css */
 /* Network reference follows the dark-blue and pink tools workspace. */

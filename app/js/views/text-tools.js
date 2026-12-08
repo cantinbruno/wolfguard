@@ -99,6 +99,7 @@ const textTransforms = (() => {
       catch { throw new Error('URL invalide : vérifie les séquences « %xx » et l’encodage UTF-8.'); }
     } else if (format === 'json' && ['format', 'compact'].includes(action)) output = json(text, action === 'format', spaces);
     else if (format === 'xml' && ['format', 'compact'].includes(action)) output = xml(text, action === 'format', spaces);
+    else if (action === 'inspect' && Object.hasOwn(textInspect, format)) output = textInspect[format](text);
     else throw new Error('Choisis un format et une opération valides.');
     if (output.length > maximumOutput) throw new Error('Le résultat dépasse la taille maximale de 6 000 000 de caractères.');
     return output;
@@ -110,7 +111,13 @@ const TEXT_TOOL_FORMATS = {
   base64: {label: 'Base64', help: 'Texte UTF-8. Le décodage accepte aussi le Base64 URL-safe.', actions: {encode: 'Encoder', decode: 'Décoder'}},
   url: {label: 'URL', help: 'Encodage d’un composant d’URL en %xx. Le signe + est conservé au décodage.', actions: {encode: 'Encoder', decode: 'Décoder'}},
   json: {label: 'JSON', help: 'Mise en forme ou version compacte, en conservant les nombres et l’ordre des clés.', actions: {format: 'Mettre en forme', compact: 'Compacter'}},
-  xml: {label: 'XML', help: 'Mise en forme ou version compacte, en conservant les textes, commentaires et CDATA.', actions: {format: 'Mettre en forme', compact: 'Compacter'}}
+  xml: {label: 'XML', help: 'Mise en forme ou version compacte, en conservant les textes, commentaires et CDATA.', actions: {format: 'Mettre en forme', compact: 'Compacter'}},
+  jwt: {label: 'JWT', help: 'Colle un jeton (avec ou sans « Bearer »). Affiche son contenu et sa date d’expiration ; la signature n’est pas vérifiée.', actions: {inspect: 'Décoder'}},
+  time: {label: 'Horodatage', help: 'Unix en secondes ou millisecondes, FileTime Windows ou date écrite : toutes les formes sont affichées.', actions: {inspect: 'Convertir'}},
+  cron: {label: 'Cron', help: 'Cinq champs (minute heure jour mois jour-de-semaine) ou @daily, @hourly… Explication et prochaines exécutions.', actions: {inspect: 'Expliquer'}},
+  chmod: {label: 'chmod', help: 'Mode en chiffres (755, 4755) ou en lettres (rwxr-xr-x) : traduction et explication.', actions: {inspect: 'Expliquer'}},
+  regex: {label: 'Regex', help: 'Première ligne : l’expression (ou /expression/drapeaux). Lignes suivantes : le texte à tester.', actions: {inspect: 'Tester'}},
+  mail: {label: 'En-têtes mail', help: 'Colle les en-têtes d’un message (Afficher l’original) : expéditeur réel, SPF, DKIM, DMARC, trajet et signes d’hameçonnage.', actions: {inspect: 'Analyser'}}
 };
 const textToolState = {format: 'base64', action: 'encode', indentation: '2', input: '', output: '', hasResult: false, error: ''};
 
@@ -124,7 +131,7 @@ function resetTextTools() {
 function renderTextTools() {
   const model = textToolState, format = TEXT_TOOL_FORMATS[model.format], key = state.vaultKey;
   $('#content').innerHTML = '<div class="toolbox-network-workspace"><div id="detailHost"><section class="network-tools-page text-tools-page" aria-labelledby="textToolTitle">' +
-    '<header class="network-tool-heading"><span class="toolbox-page-symbol" aria-hidden="true">' + networkToolIcon('code') + '</span><div><h2 id="textToolTitle">Décodeur et formateur</h2><p>Transformer du texte en Base64, URL, JSON ou XML.</p></div><button type="button" class="secondary workspace-icon" id="textToolReset" title="Effacer les textes" aria-label="Effacer les textes">' + networkToolIcon('reset') + '</button></header>' +
+    '<header class="network-tool-heading"><span class="toolbox-page-symbol" aria-hidden="true">' + networkToolIcon('code') + '</span><div><h2 id="textToolTitle">Décodeur et formateur</h2><p>Base64, URL, JSON, XML, JWT, dates, cron, chmod, regex et en-têtes de mail.</p></div><button type="button" class="secondary workspace-icon" id="textToolReset" title="Effacer les textes" aria-label="Effacer les textes">' + networkToolIcon('reset') + '</button></header>' +
     '<form id="textToolForm" novalidate><div class="text-tool-controls"><div class="text-tool-formats" role="group" aria-label="Format du texte">' +
     Object.entries(TEXT_TOOL_FORMATS).map(([id, entry]) => '<button type="button" data-text-format="' + id + '" aria-pressed="' + (model.format === id) + '">' + entry.label + '</button>').join('') +
     '</div><label class="text-tool-choice" for="textToolAction">Opération<select id="textToolAction">' + Object.entries(format.actions).map(([id, label]) => '<option value="' + id + '" ' + (model.action === id ? 'selected' : '') + '>' + label + '</option>').join('') +

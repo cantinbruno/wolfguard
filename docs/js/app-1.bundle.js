@@ -138,6 +138,7 @@ const timestamp = value => {
 const typeLabel = t => ({
   vault: 'Coffre-fort',
   setting: 'Paramètre',
+  poste: 'Poste',
   memo: 'Fiche',
   personal: 'Note',
   procedure: 'Procédure',
@@ -1156,6 +1157,37 @@ const networkMath = (() => {
     overlaps,
     maxRanges
   };
+})();
+
+;
+/* js/network/mac-vendor.js */
+'use strict';
+
+// Maker of a network card from the first half of its MAC address (IEEE list, loaded on first use only).
+const macVendor = (() => {
+  let table = null, loading = null;
+  const waiting = new Set();
+  function load() {
+    loading ||= fetch('data/mac-vendors.json').then(response => response.ok ? response.json() : Promise.reject(new Error('Liste des fabricants indisponible.'))).then(data => {
+      table = new Map();
+      for (const entry of data.prefixes.split(',')) table.set(entry.slice(0, 6), data.names[parseInt(entry.slice(6), 36)]);
+      for (const done of waiting) done();
+      waiting.clear();
+    }).catch(() => { loading = null; });
+    return loading;
+  }
+  // Returns the maker now if known; otherwise starts loading and calls redraw once the list is there.
+  function label(mac, redraw) {
+    const hex = String(mac || '').replace(/[^0-9a-f]/gi, '').toUpperCase();
+    if (hex.length < 6) return '';
+    // Second bit of the first byte: an address chosen by the device itself (phones hide their real one this way).
+    if (parseInt(hex[1], 16) & 2) return 'adresse aléatoire (souvent un téléphone)';
+    if (table) return table.get(hex.slice(0, 6)) || '';
+    if (redraw) waiting.add(redraw);
+    load();
+    return '';
+  }
+  return Object.freeze({label, load});
 })();
 
 ;
@@ -10080,6 +10112,40 @@ async function renderProtocolMatrix() {
 }
 
 ;
+/* js/data/shell-highlight.js */
+'use strict';
+
+// Colours shell commands in memo code blocks: comments, strings, variables, commands and options.
+// shortcut: one regex pass, no real parser; nested quotes or here-strings may be coloured loosely.
+const shellHighlight = (() => {
+  const escape = text => text.replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[c]);
+  function language(text) {
+    if (/\b[A-Z][a-z]+-[A-Z][A-Za-z]+\b|\$env:|\$_\b|\|\s*(Where|Select|ForEach)-Object/.test(text)) return 'powershell';
+    if (/%\w+%|^\s*(@?echo off|set \w+=|ipconfig|netsh|reg (add|query)|sc (query|config)|wmic)\b/im.test(text)) return 'cmd';
+    if (/^\s*(sudo|apt|yum|dnf|systemctl|grep|cat|ls|chmod|chown|cd|export|curl|ssh|journalctl|ip a)\b|^#!|\$\{?\w+\}?|\|\s*(grep|awk|sed)\b/m.test(text)) return 'bash';
+    return '';
+  }
+  const KEYWORDS = /^(if|then|else|elif|fi|for|foreach|while|do|done|in|function|return|param|try|catch|finally|switch|case|esac|goto|call|exit)$/i;
+  const TOKEN = /(#[^\n]*|^\s*rem\b[^\n]*|::[^\n]*)|("(?:[^"\\`]|[\\`].)*"|'[^']*')|(\$\{?[\w:]+\}?|%\w+%)|((?:^|(?<=\s))(?:--?[A-Za-z][\w-]*|\/[A-Za-z?]{1,12}(?=\s|$)))|(\b[A-Z][a-z]+-[A-Z][A-Za-z]+\b)|(\b[a-z]+\b)/gim;
+  function highlight(text) {
+    const lang = language(text);
+    if (!lang) return {lang, html: escape(text)};
+    let html = '', last = 0;
+    for (const m of text.matchAll(TOKEN)) {
+      const [all, comment, string, variable, option, cmdlet, word] = m;
+      // In cmd, # is not a comment; in bash, :: is not one.
+      const isComment = comment && (lang === 'cmd' ? !comment.startsWith('#') : !comment.startsWith('::') && !/^\s*rem\b/i.test(comment));
+      const kind = isComment ? 'comment' : string ? 'string' : variable ? 'variable' : option ? 'option' : cmdlet ? 'command' : word && KEYWORDS.test(word) ? 'keyword' : '';
+      if (!kind) continue;
+      html += escape(text.slice(last, m.index)) + '<span class="sh-' + kind + '">' + escape(all) + '</span>';
+      last = m.index + all.length;
+    }
+    return {lang, html: html + escape(text.slice(last))};
+  }
+  return Object.freeze({highlight, LABELS: {powershell: 'PowerShell', bash: 'Bash', cmd: 'Invite de commandes'}});
+})();
+
+;
 /* js/views/document-reader.js */
 'use strict';
 
@@ -10325,7 +10391,9 @@ function bindDocumentReader(root, item, key) {
       wrapper = document.createElement('figure');
     wrapper.className = 'reader-code';
     const bar = document.createElement('figcaption');
-    bar.innerHTML = '<span>Bloc de code</span><button type="button" aria-label="Copier ce bloc de code">' + ITEM_ACTION_ICONS.copy + 'Copier</button>';
+    const shell = shellHighlight.highlight(text);
+    if (shell.lang) (pre.querySelector('code') || pre).innerHTML = shell.html;
+    bar.innerHTML = '<span>' + (shellHighlight.LABELS[shell.lang] || 'Bloc de code') + '</span><button type="button" aria-label="Copier ce bloc de code">' + ITEM_ACTION_ICONS.copy + 'Copier</button>';
     pre.before(wrapper);
     wrapper.append(bar, pre);
     bar.querySelector('button').onclick = async event => {
@@ -11554,6 +11622,158 @@ function renderHashResult() {
 }
 
 ;
+/* js/data/text-inspect.js */
+'use strict';
+
+// Read-only analyses for the "Décodeur et formateur" tool: each takes the pasted text and returns a readable report.
+// Everything runs in the browser; nothing is sent anywhere.
+const textInspect = (() => {
+  const pad = n => String(n).padStart(2, '0');
+  const local = date => date.toLocaleString('fr-FR', {dateStyle: 'full', timeStyle: 'medium'});
+  const ago = ms => {
+    const s = Math.round(Math.abs(ms) / 1000), unit = s < 120 ? s + ' s' : s < 7200 ? Math.round(s / 60) + ' min' : s < 172800 ? Math.round(s / 3600) + ' h' : Math.round(s / 86400) + ' j';
+    return ms >= 0 ? 'il y a ' + unit : 'dans ' + unit;
+  };
+
+  function b64url(part) {
+    const value = part.replace(/-/g, '+').replace(/_/g, '/');
+    const binary = atob(value + '='.repeat((4 - value.length % 4) % 4));
+    return new TextDecoder().decode(Uint8Array.from(binary, c => c.charCodeAt(0)));
+  }
+  function jwt(text, now = Date.now()) {
+    const parts = text.trim().replace(/^Bearer\s+/i, '').split('.');
+    if (parts.length !== 3) throw new Error('Un JWT a trois parties séparées par des points.');
+    let header, payload;
+    try { header = JSON.parse(b64url(parts[0])); payload = JSON.parse(b64url(parts[1])); }
+    catch { throw new Error('JWT illisible : l’en-tête ou le contenu n’est pas du JSON en Base64 URL.'); }
+    const lines = ['En-tête', JSON.stringify(header, null, 2), '', 'Contenu', JSON.stringify(payload, null, 2), ''];
+    for (const [key, label] of [['iat', 'Émis'], ['nbf', 'Valable à partir du'], ['exp', 'Expire']]) {
+      if (Number.isFinite(payload[key])) lines.push(label + ' : ' + local(new Date(payload[key] * 1000)) + ' (' + ago(now - payload[key] * 1000) + ')');
+    }
+    if (Number.isFinite(payload.exp)) lines.push(payload.exp * 1000 < now ? 'État : EXPIRÉ' : 'État : encore valable');
+    if (String(header.alg).toLowerCase() === 'none') lines.push('Attention : alg « none », ce jeton n’est pas signé.');
+    lines.push('', 'La signature n’est pas vérifiée : il faudrait la clé du service.');
+    return lines.join('\n');
+  }
+
+  function time(text, now = Date.now()) {
+    const value = text.trim();
+    let ms, source;
+    if (/^\d{17,19}$/.test(value)) { ms = Number(BigInt(value) / 10000n) - 11644473600000; source = 'FileTime Windows'; }
+    else if (/^-?\d{12,14}$/.test(value)) { ms = Number(value); source = 'Unix en millisecondes'; }
+    else if (/^-?\d{1,11}(\.\d+)?$/.test(value)) { ms = Number(value) * 1000; source = 'Unix en secondes'; }
+    else { ms = Date.parse(value); source = 'date écrite'; }
+    if (!Number.isFinite(ms)) throw new Error('Date non reconnue. Exemples : 1765190400, 1765190400000, 134097636000000000, 2026-12-08T10:00:00Z.');
+    const date = new Date(ms);
+    return ['Lu comme : ' + source, '', 'Heure locale : ' + local(date), 'UTC (ISO 8601) : ' + date.toISOString(), 'Unix (secondes) : ' + Math.floor(ms / 1000), 'Unix (millisecondes) : ' + ms,
+      'FileTime Windows : ' + (BigInt(ms + 11644473600000) * 10000n), 'Écart avec maintenant : ' + ago(now - ms)].join('\n');
+  }
+
+  const DAYS = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
+  const MONTHS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+  const NAMES = {jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12, sun: 0, mon: 1, tue: 2, wed: 3, thu: 4, fri: 5, sat: 6};
+  const MACROS = {'@yearly': '0 0 1 1 *', '@annually': '0 0 1 1 *', '@monthly': '0 0 1 * *', '@weekly': '0 0 * * 0', '@daily': '0 0 * * *', '@midnight': '0 0 * * *', '@hourly': '0 * * * *'};
+  function field(spec, min, max, label) {
+    const set = new Set();
+    for (const part of spec.toLowerCase().split(',')) {
+      const m = part.match(/^(\*|[a-z0-9]+(?:-[a-z0-9]+)?)(?:\/(\d+))?$/);
+      if (!m) throw new Error('Champ « ' + label + ' » invalide : ' + part);
+      const num = v => { const n = v in NAMES ? NAMES[v] : Number(v); if (!Number.isInteger(n) || n < min || n > (label === 'jour de semaine' ? 7 : max)) throw new Error('Valeur hors limites pour « ' + label + ' » : ' + v); return label === 'jour de semaine' && n === 7 ? 0 : n; };
+      const [from, to] = m[1] === '*' ? [min, max] : m[1].includes('-') ? m[1].split('-').map(num) : [num(m[1]), m[2] ? max : num(m[1])];
+      const step = Number(m[2] || 1);
+      if (!step) throw new Error('Pas nul dans « ' + label + ' ».');
+      for (let v = from; v <= to; v += step) set.add(v);
+    }
+    return set;
+  }
+  function cron(text, now = Date.now()) {
+    const expression = MACROS[text.trim().toLowerCase()] || text.trim();
+    const parts = expression.split(/\s+/);
+    if (parts.length !== 5) throw new Error('Une expression cron a 5 champs : minute heure jour mois jour-de-semaine.');
+    const [mi, h, dom, mo, dow] = [field(parts[0], 0, 59, 'minute'), field(parts[1], 0, 23, 'heure'), field(parts[2], 1, 31, 'jour du mois'), field(parts[3], 1, 12, 'mois'), field(parts[4], 0, 6, 'jour de semaine')];
+    const all = (set, n) => set.size === n, list = (set, names) => [...set].sort((a, b) => a - b).map(v => names ? names[v] : v).join(', ');
+    const lines = ['Minute : ' + (all(mi, 60) ? 'chaque minute' : list(mi)), 'Heure : ' + (all(h, 24) ? 'chaque heure' : list(h)),
+      'Jour du mois : ' + (all(dom, 31) ? 'tous' : list(dom)), 'Mois : ' + (all(mo, 12) ? 'tous' : list(mo, [, ...MONTHS])), 'Jour de semaine : ' + (all(dow, 7) ? 'tous' : list(dow, DAYS))];
+    if (!all(dom, 31) && !all(dow, 7)) lines.push('Jour du mois et jour de semaine sont tous deux fixés : cron s’exécute quand l’un OU l’autre correspond.');
+    const runs = [], t = new Date(now);
+    t.setSeconds(0, 0);
+    // A year of minutes at most: enough for any valid expression (29 February aside).
+    for (let i = 0; i < 527040 && runs.length < 5; i++) {
+      t.setMinutes(t.getMinutes() + 1);
+      const dayOk = all(dom, 31) || all(dow, 7) ? dom.has(t.getDate()) && dow.has(t.getDay()) : dom.has(t.getDate()) || dow.has(t.getDay());
+      if (mi.has(t.getMinutes()) && h.has(t.getHours()) && mo.has(t.getMonth() + 1) && dayOk) runs.push(local(t));
+    }
+    return [...lines, '', 'Prochaines exécutions (heure de ce navigateur) :', ...(runs.length ? runs : ['aucune dans l’année'])].join('\n');
+  }
+
+  function chmod(text) {
+    const value = text.trim();
+    let mode;
+    if (/^[0-7]{3,4}$/.test(value)) mode = parseInt(value, 8);
+    else if (/^[-dlbcps]?[-r][-w][-xsS][-r][-w][-xsS][-r][-w][-xtT]$/.test(value)) {
+      const s = value.slice(-9);
+      mode = [...s].reduce((m, c, i) => m | (c !== '-' && !'ST'.includes(c) ? 1 << (8 - i) : 0), 0);
+      if ('sS'.includes(s[2])) mode |= 0o4000;
+      if ('sS'.includes(s[5])) mode |= 0o2000;
+      if ('tT'.includes(s[8])) mode |= 0o1000;
+    } else throw new Error('Saisis un mode en chiffres (755, 0644, 4755) ou en lettres (rwxr-xr-x).');
+    const bits = (n, special, letter) => (n & 4 ? 'r' : '-') + (n & 2 ? 'w' : '-') + (special ? (n & 1 ? letter : letter.toUpperCase()) : n & 1 ? 'x' : '-');
+    const sym = bits(mode >> 6 & 7, mode & 0o4000, 's') + bits(mode >> 3 & 7, mode & 0o2000, 's') + bits(mode & 7, mode & 0o1000, 't');
+    const say = n => [n & 4 && 'lire', n & 2 && 'écrire', n & 1 && 'exécuter (ou entrer dans le dossier)'].filter(Boolean).join(', ') || 'rien';
+    const octal = (mode & 0o7000 ? (mode >> 9).toString(8) : '') + (mode & 0o777).toString(8).padStart(3, '0');
+    const lines = ['En chiffres : ' + octal, 'En lettres : ' + sym, '', 'Propriétaire : ' + say(mode >> 6 & 7), 'Groupe : ' + say(mode >> 3 & 7), 'Tous les autres : ' + say(mode & 7)];
+    if (mode & 0o4000) lines.push('setuid : le programme tourne avec les droits de son propriétaire.');
+    if (mode & 0o2000) lines.push('setgid : avec les droits du groupe (dans un dossier : les fichiers créés héritent du groupe).');
+    if (mode & 0o1000) lines.push('sticky : dans un dossier partagé, chacun ne peut supprimer que ses propres fichiers.');
+    if (mode & 2) lines.push('Attention : tout le monde peut modifier.');
+    return [...lines, '', 'Commande : chmod ' + octal + ' <fichier>'].join('\n');
+  }
+
+  function regex(text) {
+    const [first, ...rest] = text.split(/\r?\n/);
+    const wrapped = first.match(/^\/(.+)\/([a-z]*)$/);
+    let pattern;
+    try { pattern = new RegExp(wrapped ? wrapped[1] : first, (wrapped?.[2] || '').replace('g', '') + 'g'); }
+    catch (error) { throw new Error('Expression invalide : ' + error.message); }
+    const subject = rest.join('\n'), lines = [];
+    let count = 0;
+    for (const m of subject.matchAll(pattern)) {
+      if (++count > 500) { lines.push('… arrêt après 500 résultats.'); break; }
+      const line = subject.slice(0, m.index).split('\n').length;
+      lines.push('#' + count + ' ligne ' + line + ' : « ' + m[0] + ' »' + (m.length > 1 ? '  groupes : ' + m.slice(1).map((g, i) => (i + 1) + '=' + (g ?? '∅')).join(' ') : '') + (m.groups ? '  noms : ' + JSON.stringify(m.groups) : ''));
+      if (!m[0].length) pattern.lastIndex++;
+    }
+    return (count ? count + ' correspondance(s)' : 'Aucune correspondance') + ' pour ' + pattern + '\n\n' + lines.join('\n');
+  }
+
+  const domainOf = value => (String(value || '').match(/@([\w.-]+)/) || [])[1]?.toLowerCase() || '';
+  const base = domain => domain.split('.').slice(-2).join('.');
+  function mail(text) {
+    const head = text.split(/\r?\n\r?\n/)[0].replace(/\r?\n[ \t]+/g, ' ');
+    const headers = [];
+    for (const line of head.split(/\r?\n/)) { const m = line.match(/^([\w-]+):\s*(.*)$/); if (m) headers.push([m[1].toLowerCase(), m[2]]); }
+    if (!headers.length) throw new Error('Colle les en-têtes complets du message (Afficher l’original, ou Propriétés du message).');
+    const one = name => headers.find(h => h[0] === name)?.[1] || '', many = name => headers.filter(h => h[0] === name).map(h => h[1]);
+    const from = one('from'), fromDomain = domainOf((from.match(/<([^>]+)>/) || [])[1] || from), warnings = [];
+    const auth = many('authentication-results').join(' ').toLowerCase();
+    const result = key => (auth.match(new RegExp('\\b' + key + '=(\\w+)')) || [])[1] || 'absent';
+    const spf = result('spf'), dkim = result('dkim'), dmarc = result('dmarc');
+    for (const [name, value] of [['SPF', spf], ['DKIM', dkim], ['DMARC', dmarc]]) if (value !== 'pass') warnings.push(name + ' : ' + value + ' (attendu : pass).');
+    const reply = one('reply-to'), returnPath = one('return-path');
+    if (reply && fromDomain && base(domainOf(reply)) !== base(fromDomain)) warnings.push('Les réponses partent vers un autre domaine (' + domainOf(reply) + ') que l’expéditeur (' + fromDomain + ').');
+    if (returnPath && fromDomain && domainOf(returnPath) && base(domainOf(returnPath)) !== base(fromDomain)) warnings.push('Adresse de retour sur un autre domaine : ' + domainOf(returnPath) + ' (fréquent pour les envois de masse, suspect sinon).');
+    const shown = (from.match(/^\s*"?([^"<]*)"?\s*</) || [])[1] || '';
+    if (domainOf(shown) && domainOf(shown) !== fromDomain) warnings.push('Le nom affiché contient une autre adresse (' + shown.trim() + ') que la vraie (' + fromDomain + ').');
+    const hops = many('received').reverse().map((r, i) => (i + 1) + '. ' + ((r.match(/from\s+(\S+)/i) || [])[1] || '?') + ' → ' + ((r.match(/by\s+(\S+)/i) || [])[1] || '?') + ((r.match(/\[(\d{1,3}(?:\.\d{1,3}){3}|[0-9a-f:]+)\]/i) || [])[1] ? '  [' + r.match(/\[(\d{1,3}(?:\.\d{1,3}){3}|[0-9a-f:]+)\]/i)[1] + ']' : ''));
+    return ['Expéditeur : ' + (from || 'absent'), 'Répondre à : ' + (reply || 'même adresse'), 'Adresse de retour : ' + (returnPath || 'absente'), 'Sujet : ' + one('subject'), 'Date : ' + one('date'), '',
+      'SPF : ' + spf + '   DKIM : ' + dkim + '   DMARC : ' + dmarc, '', 'Verdict : ' + (warnings.length ? warnings.length + ' point(s) à vérifier' : 'rien de suspect dans les en-têtes'), ...warnings.map(w => '• ' + w),
+      '', 'Trajet (' + hops.length + ' serveur(s), du premier au dernier) :', ...hops].join('\n');
+  }
+
+  return Object.freeze({jwt, time, cron, chmod, regex, mail});
+})();
+
+;
 /* js/views/text-tools.js */
 'use strict';
 
@@ -11656,6 +11876,7 @@ const textTransforms = (() => {
       catch { throw new Error('URL invalide : vérifie les séquences « %xx » et l’encodage UTF-8.'); }
     } else if (format === 'json' && ['format', 'compact'].includes(action)) output = json(text, action === 'format', spaces);
     else if (format === 'xml' && ['format', 'compact'].includes(action)) output = xml(text, action === 'format', spaces);
+    else if (action === 'inspect' && Object.hasOwn(textInspect, format)) output = textInspect[format](text);
     else throw new Error('Choisis un format et une opération valides.');
     if (output.length > maximumOutput) throw new Error('Le résultat dépasse la taille maximale de 6 000 000 de caractères.');
     return output;
@@ -11667,7 +11888,13 @@ const TEXT_TOOL_FORMATS = {
   base64: {label: 'Base64', help: 'Texte UTF-8. Le décodage accepte aussi le Base64 URL-safe.', actions: {encode: 'Encoder', decode: 'Décoder'}},
   url: {label: 'URL', help: 'Encodage d’un composant d’URL en %xx. Le signe + est conservé au décodage.', actions: {encode: 'Encoder', decode: 'Décoder'}},
   json: {label: 'JSON', help: 'Mise en forme ou version compacte, en conservant les nombres et l’ordre des clés.', actions: {format: 'Mettre en forme', compact: 'Compacter'}},
-  xml: {label: 'XML', help: 'Mise en forme ou version compacte, en conservant les textes, commentaires et CDATA.', actions: {format: 'Mettre en forme', compact: 'Compacter'}}
+  xml: {label: 'XML', help: 'Mise en forme ou version compacte, en conservant les textes, commentaires et CDATA.', actions: {format: 'Mettre en forme', compact: 'Compacter'}},
+  jwt: {label: 'JWT', help: 'Colle un jeton (avec ou sans « Bearer »). Affiche son contenu et sa date d’expiration ; la signature n’est pas vérifiée.', actions: {inspect: 'Décoder'}},
+  time: {label: 'Horodatage', help: 'Unix en secondes ou millisecondes, FileTime Windows ou date écrite : toutes les formes sont affichées.', actions: {inspect: 'Convertir'}},
+  cron: {label: 'Cron', help: 'Cinq champs (minute heure jour mois jour-de-semaine) ou @daily, @hourly… Explication et prochaines exécutions.', actions: {inspect: 'Expliquer'}},
+  chmod: {label: 'chmod', help: 'Mode en chiffres (755, 4755) ou en lettres (rwxr-xr-x) : traduction et explication.', actions: {inspect: 'Expliquer'}},
+  regex: {label: 'Regex', help: 'Première ligne : l’expression (ou /expression/drapeaux). Lignes suivantes : le texte à tester.', actions: {inspect: 'Tester'}},
+  mail: {label: 'En-têtes mail', help: 'Colle les en-têtes d’un message (Afficher l’original) : expéditeur réel, SPF, DKIM, DMARC, trajet et signes d’hameçonnage.', actions: {inspect: 'Analyser'}}
 };
 const textToolState = {format: 'base64', action: 'encode', indentation: '2', input: '', output: '', hasResult: false, error: ''};
 
@@ -11681,7 +11908,7 @@ function resetTextTools() {
 function renderTextTools() {
   const model = textToolState, format = TEXT_TOOL_FORMATS[model.format], key = state.vaultKey;
   $('#content').innerHTML = '<div class="toolbox-network-workspace"><div id="detailHost"><section class="network-tools-page text-tools-page" aria-labelledby="textToolTitle">' +
-    '<header class="network-tool-heading"><span class="toolbox-page-symbol" aria-hidden="true">' + networkToolIcon('code') + '</span><div><h2 id="textToolTitle">Décodeur et formateur</h2><p>Transformer du texte en Base64, URL, JSON ou XML.</p></div><button type="button" class="secondary workspace-icon" id="textToolReset" title="Effacer les textes" aria-label="Effacer les textes">' + networkToolIcon('reset') + '</button></header>' +
+    '<header class="network-tool-heading"><span class="toolbox-page-symbol" aria-hidden="true">' + networkToolIcon('code') + '</span><div><h2 id="textToolTitle">Décodeur et formateur</h2><p>Base64, URL, JSON, XML, JWT, dates, cron, chmod, regex et en-têtes de mail.</p></div><button type="button" class="secondary workspace-icon" id="textToolReset" title="Effacer les textes" aria-label="Effacer les textes">' + networkToolIcon('reset') + '</button></header>' +
     '<form id="textToolForm" novalidate><div class="text-tool-controls"><div class="text-tool-formats" role="group" aria-label="Format du texte">' +
     Object.entries(TEXT_TOOL_FORMATS).map(([id, entry]) => '<button type="button" data-text-format="' + id + '" aria-pressed="' + (model.format === id) + '">' + entry.label + '</button>').join('') +
     '</div><label class="text-tool-choice" for="textToolAction">Opération<select id="textToolAction">' + Object.entries(format.actions).map(([id, label]) => '<option value="' + id + '" ' + (model.action === id ? 'selected' : '') + '>' + label + '</option>').join('') +
@@ -11997,7 +12224,7 @@ function renderActiveTable(filtered) {
   scanView.activeRows = page;
   $('.scan-table').classList.toggle('is-active-hosts', hosts);
   $('#scanTableHead').innerHTML = '<tr>' + (hosts ? ['Machine', 'Présence observée', 'Ports TCP ouverts', 'Réponses / services', 'MAC connue', 'Actions'] : ['Adresse', 'Port', 'Transport', 'Résultat', 'Délai', 'Service / preuve']).map(label => '<th scope="col">' + label + '</th>').join('') + '</tr>';
-  $('#scanRows').innerHTML = hosts ? page.map((host, index) => '<tr><td class="scan-address"><button type="button" class="passive-address-button" data-active-detail="' + index + '">' + esc(host.address) + '</button></td><td><span class="scan-state ' + (host.responding ? 'is-reachable' : 'is-no-response') + '">' + (host.responding ? 'Réponse confirmée' : 'Non confirmée') + '</span></td><td>' + ([...host.open].sort((a, b) => a - b).join(', ') || '—') + '</td><td class="scan-service">' + esc([...host.services].join(' · ') || host.rows[0].detail) + '</td><td class="scan-observation-context">' + esc(host.macAddress || '—') + '</td><td><button type="button" class="secondary protocol-button" data-active-ports="' + index + '" ' + (scanView.busy ? 'disabled' : '') + '>Analyser les ports</button></td></tr>').join('') : page.map((row, index) => '<tr><td class="scan-address"><button type="button" class="passive-address-button" data-active-detail="' + index + '">' + esc(row.address) + '</button></td><td>' + (row.port == null ? '—' : '<button type="button" class="scan-port-reference" data-scan-reference="' + row.port + '" data-scan-transport="' + esc(row.transport) + '">' + row.port + '</button>') + '</td><td>' + esc(row.transport) + '</td><td><span class="scan-state is-' + esc(row.status) + '" title="' + esc(row.detail) + '">' + esc(SCAN_STATUS[row.status] || row.status) + '</span></td><td class="scan-latency">' + (row.latencyMs == null ? '—' : row.latencyMs.toLocaleString('fr-FR') + ' ms') + '</td><td class="scan-service">' + esc(activeServiceLabel(row)) + (row.service?.status === 'observed' ? '<small>Réponse observée · <button type="button" class="passive-address-button" data-active-detail="' + index + '">Voir la preuve</button></small>' : '') + '</td></tr>').join('');
+  $('#scanRows').innerHTML = hosts ? page.map((host, index) => '<tr><td class="scan-address"><button type="button" class="passive-address-button" data-active-detail="' + index + '">' + esc(host.address) + '</button></td><td><span class="scan-state ' + (host.responding ? 'is-reachable' : 'is-no-response') + '">' + (host.responding ? 'Réponse confirmée' : 'Non confirmée') + '</span></td><td>' + ([...host.open].sort((a, b) => a - b).join(', ') || '—') + '</td><td class="scan-service">' + esc([...host.services].join(' · ') || host.rows[0].detail) + '</td><td class="scan-observation-context">' + esc(host.macAddress || '—') + (host.macAddress && macVendor.label(host.macAddress, () => $('#scanRows')?.isConnected && renderActiveTable(filtered)) ? '<small>' + esc(macVendor.label(host.macAddress)) + '</small>' : '') + '</td><td><button type="button" class="secondary protocol-button" data-active-ports="' + index + '" ' + (scanView.busy ? 'disabled' : '') + '>Analyser les ports</button></td></tr>').join('') : page.map((row, index) => '<tr><td class="scan-address"><button type="button" class="passive-address-button" data-active-detail="' + index + '">' + esc(row.address) + '</button></td><td>' + (row.port == null ? '—' : '<button type="button" class="scan-port-reference" data-scan-reference="' + row.port + '" data-scan-transport="' + esc(row.transport) + '">' + row.port + '</button>') + '</td><td>' + esc(row.transport) + '</td><td><span class="scan-state is-' + esc(row.status) + '" title="' + esc(row.detail) + '">' + esc(SCAN_STATUS[row.status] || row.status) + '</span></td><td class="scan-latency">' + (row.latencyMs == null ? '—' : row.latencyMs.toLocaleString('fr-FR') + ' ms') + '</td><td class="scan-service">' + esc(activeServiceLabel(row)) + (row.service?.status === 'observed' ? '<small>Réponse observée · <button type="button" class="passive-address-button" data-active-detail="' + index + '">Voir la preuve</button></small>' : '') + '</td></tr>').join('');
   return data.length;
 }
 
@@ -12316,7 +12543,7 @@ const scanInsights = (() => {
     const names=[...new Set(rows.map(row=>row.hostname).filter(Boolean))];
     const summary='<section class="passive-target-summary"><span aria-hidden="true">'+workspaceSectionIcon('scan-passive')+'</span><div><small>CIBLE OBSERVÉE</small><h2>'+esc(report.target||rows[0]?.address||'Cible du relevé')+'</h2><p>'+esc(names.length?names.slice(0,3).join(' · '):'Informations présentes sur le poste de l’agent')+'</p></div><span class="passive-observation-tag">Sans sonde</span></section>';
     const toolbar='<div class="passive-explorer-tools"><div class="passive-explorer-categories" role="group" aria-label="Type d’observation">'+[['all','Tout',rows.length],['ARP','ARP',rows.filter(row=>row.transport==='ARP').length],['NDP','NDP',rows.filter(row=>row.transport==='NDP').length],['DNS','Noms DNS',rows.filter(row=>row.transport==='DNS').length],['TCP','TCP',rows.filter(row=>row.transport==='TCP').length],['UDP','UDP',rows.filter(row=>row.transport==='UDP').length]].map(([value,label,count])=>'<button type="button" data-passive-category="'+value+'" aria-pressed="'+(options.passiveCategory===value)+'">'+label+'<span>'+count+'</span></button>').join('')+'</div><div class="passive-network-search"><label class="wgscan-search">'+PROTOCOL_ICONS.search+'<input id="wgPassiveSearch" type="search" value="'+esc(options.query)+'" placeholder="Adresse, nom, port ou processus…" aria-label="Rechercher dans les observations"></label><select id="wgPassiveInterface" aria-label="Interface réseau"><option value="all">Toutes les interfaces</option>'+interfaces.map(value=>'<option value="'+esc('iface:'+value)+'" '+(options.passiveInterface==='iface:'+value?'selected':'')+'>'+esc(value||'Interface non renseignée')+'</option>').join('')+'</select></div><div class="passive-explorer-count"><span>'+visible.length+' / '+rows.length+' observations</span>'+(filters?'<button type="button" data-passive-reset>Effacer les filtres</button>':'')+'</div></div>';
-    const neighborCards='<div class="passive-network-devices">'+neighbors.slice(0,24).map(row=>detailButton(row,'<div><span class="passive-network-protocol" data-protocol="'+row.transport+'">'+row.transport+'</span><span>Cache voisin</span></div><strong>'+esc(row.address)+'</strong><code>'+esc(row.macAddress||'MAC non disponible')+'</code><small>'+esc([row.interfaceName,row.detail].filter(Boolean).join(' · '))+'</small>','wgscan-neighbor-row passive-network-device')).join('')+'</div>';
+    const neighborCards='<div class="passive-network-devices">'+neighbors.slice(0,24).map(row=>detailButton(row,'<div><span class="passive-network-protocol" data-protocol="'+row.transport+'">'+row.transport+'</span><span>Cache voisin</span></div><strong>'+esc(row.address)+'</strong><code>'+esc(row.macAddress||'MAC non disponible')+'</code><small>'+esc([macVendor.label(row.macAddress),row.interfaceName,row.detail].filter(Boolean).join(' · '))+'</small>','wgscan-neighbor-row passive-network-device')).join('')+'</div>';
     const dnsCards='<div class="passive-observation-list">'+dns.slice(0,40).map(row=>detailButton(row,'<span><strong>'+esc(row.hostname||row.address)+'</strong><small>'+esc(row.address)+'</small></span><span>'+esc(row.source==='agent-hosts'?'Fichier hosts':row.ttl==null?'Cache local':'TTL : '+row.ttl+' s')+'</span><span class="passive-observation-proof">'+esc(sources[row.source]||row.source)+'</span><span aria-hidden="true">↗</span>','passive-observation passive-dns-observation')).join('')+'</div>';
     const connectionCards='<div class="passive-observation-list">'+connections.slice(0,40).map(row=>detailButton(row,'<span><strong>'+esc(endpoint(row.address,row.port))+'</strong><small>'+esc(row.direction==='local'?'Distant : ':'Local : ')+esc(row.direction==='local'?endpoint(row.remoteAddress,row.remotePort):endpoint(row.localAddress,row.localPort))+'</small></span><span><strong>'+esc(row.processName||'Processus non disponible')+'</strong><small>'+esc(row.pid==null?'':('PID '+row.pid))+'</small></span><span class="passive-observation-proof">'+esc(row.detail||'Connexion connue')+'</span><span aria-hidden="true">↗</span>','passive-observation passive-connection-observation')).join('')+'</div>';
     const socketCards='<div class="passive-observation-list">'+sockets.slice(0,40).map(row=>detailButton(row,'<span><strong>'+esc(row.transport+' / '+row.port)+'</strong><small>'+esc(row.status==='listening'?'Écoute locale':'Socket UDP locale')+'</small></span><span><strong>'+esc(row.processName||'Processus non disponible')+'</strong><small>'+esc(row.pid==null?'':('PID '+row.pid))+'</small></span><span>'+esc(row.interfaceName||row.localAddress||'')+'</span><span aria-hidden="true">↗</span>','passive-observation passive-socket-observation')).join('')+'</div>';
@@ -14976,14 +15203,14 @@ const agentsWorkspace = (() => {
     find('#agentToolPanel').addEventListener('cancel', event => { event.preventDefault(); closeTool(); }, {signal});
     find('#agentToolPanel').addEventListener('keydown', event => event.stopPropagation(), {signal});
     groups.load().then(()=>{if(live()){groupsReady=true;draw();}}).catch(error=>{if(live())find('#agentsStatus').textContent='Sections indisponibles : '+error.message;});
-    current = {root, key, renderTool, closeMenu, dismissTool, dismissDetails,openHistory,beforeLeave:protectionControls.beforeLeave};
+    current = {root, key, renderTool, closeMenu, dismissTool, dismissDetails,openHistory,openDetails,beforeLeave:protectionControls.beforeLeave};
     // The fleet shell is usable immediately. Its server refresh must not hold
     // the shared navigation queue or prevent leaving the Security section.
     if(state.section==='security'){refresh().catch(console.error);return;}
     await refresh();
     await renderTool();
   }
-  return {render, reset,openHistory:id=>current?.openHistory(id),beforeLeave:()=>current?.beforeLeave()??true};
+  return {render, reset,openHistory:id=>current?.openHistory(id),openRecord:id=>current?.openDetails(id),beforeLeave:()=>current?.beforeLeave()??true};
 })();
 
 ;
@@ -16444,7 +16671,7 @@ const TOOLBOX_TOOLS = [{
   id: 'text',
   section: 'tools',
   title: 'Décodeur et formateur',
-  description: 'Base64, URL, JSON et XML',
+  description: 'Base64, JSON, JWT, dates, cron, regex, mails',
   category: 'Texte',
   icon: 'code'
 }];

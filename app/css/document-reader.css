@@ -919,3 +919,11 @@
 /* Tight rows: a paragraph inside a cell must not add its own bottom margin. */
 .reader-table-scroll :is(td, th) > :is(p, ul, ol) { margin: 0 }
 .reader-table-scroll :is(td, th) > :is(p, ul, ol) + :is(p, ul, ol) { margin-top: 4px }
+
+/* Memo sheets are white: dark, saturated colours stay readable on them. */
+.reader-code .sh-comment{color:#5f6b7a;font-style:italic}
+.reader-code .sh-string{color:#0f7b3f}
+.reader-code .sh-variable{color:#9a5200}
+.reader-code .sh-option{color:#1d5fbf}
+.reader-code .sh-command{color:#7a3fc2}
+.reader-code .sh-keyword{color:#b42318}
