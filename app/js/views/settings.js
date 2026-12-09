@@ -474,10 +474,6 @@ async function loadSettingsHealth(dialog){
   }catch{}
   if(!host.isConnected)return;
   host.innerHTML=rows.join('');
-  if(cloud?.enabled&&cloud.isAdmin?.()&&typeof restoreRecordFromHistory==='function'){
-    const button=document.createElement('button');button.type='button';button.className='settings-btn';button.textContent='Restaurer une fiche depuis une copie quotidienne…';
-    button.onclick=()=>restoreRecordFromHistory();host.append(button);
-  }
 }
 
 // What weighs the workspace down: computed here, in the browser, from the decrypted data. Each enregistrement
