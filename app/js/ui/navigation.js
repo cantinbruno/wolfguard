@@ -466,15 +466,21 @@ function restoreExplorerScroll() {
   if (tree) tree.scrollTop = explorerScrollTop;
 }
 
-// The Coffre-fort is a locked folder pinned at the top of Mémo (each account has its own); inside it, the same row leads back.
-function vaultFolderEntryHTML() {
+// One tree for Fiches and Coffre-fort: the vault is a row of the folder list. Opened, it shows the Fiches folders above it
+// (a click leads back) and its own entries below it, so the two never feel like separate sections.
+async function vaultFolderEntryHTML() {
   if (!workspaceModules.allows('vault') || !workspaceModules.allows('library')) return '';
   const inVault = state.section === 'vault';
   if (!inVault && state.section !== 'library') return '';
-  const target = inVault ? 'library' : 'vault';
-  return `<div class="tree-row tree-vault-row${inVault ? ' is-open' : ''}" role="button" tabindex="0" data-open-vault data-wg-click="switchPrimaryWorkspace('${target}')">` +
-    `<span class="tree-caret"></span><span class="tree-icon">${workspaceSectionIcon(target)}</span><span class="tree-label">${inVault ? 'Retour aux fiches' : 'Coffre-fort'}</span>` +
-    (inVault ? '' : `<span class="tree-vault-lock" aria-label="Verrouillé">${settingsIcon('lock')}</span>`) + '</div>';
+  const row = (open) => `<div class="tree-row tree-vault-row${open ? ' is-open' : ''}" role="button" tabindex="0" data-open-vault ${open ? '' : `data-wg-click="switchPrimaryWorkspace('vault')"`}>` +
+    `<span class="tree-caret"></span><span class="tree-icon">${workspaceSectionIcon('vault')}</span><span class="tree-label">Coffre-fort</span>` +
+    `<span class="tree-vault-lock" aria-label="Verrouillé">${settingsIcon('lock')}</span></div>`;
+  if (!inVault) return row(false);
+  const folders = (await activeFolders()).filter(f => f.section === 'library' && !f.parentId).sort((a, b) => a.name.localeCompare(b.name));
+  const items = (await activeItems()).filter(x => LIBRARY_TYPES.includes(x.type));
+  const all = (await activeFolders()).filter(f => f.section === 'library'), counts = workspaceFolderCounts(all, items);
+  const back = (icon, label, count) => `<div class="tree-row tree-library-row" role="button" tabindex="0" data-wg-click="switchPrimaryWorkspace('library')"><span class="tree-caret"></span><span class="tree-icon">${icon}</span><span class="tree-label">${esc(label)}</span><span class="tree-folder-count">${count}</span></div>`;
+  return back(WORKSPACE_LAYOUT_ICONS.cards, 'Fiches', items.length) + folders.map(f => back(PROTOCOL_ICONS.folder, f.name, counts.get(f.id) || 0)).join('') + row(true);
 }
 
 async function renderUnifiedExplorer(detailHtml = '', isCurrent = () => true) {
@@ -482,6 +488,8 @@ async function renderUnifiedExplorer(detailHtml = '', isCurrent = () => true) {
     folders,
     items
   } = await explorerData();
+  if (!isCurrent()) return false;
+  const vaultEntry = await vaultFolderEntryHTML();
   if (!isCurrent()) return false;
   const sec = sectionName();
 
@@ -503,14 +511,14 @@ async function renderUnifiedExplorer(detailHtml = '', isCurrent = () => true) {
         </div>
 
         <div id="unifiedTree" class="explorer-tree" data-wg-contextmenu="navigationContextMenu(event)">
-          ${state.section==='vault'?vaultFolderEntryHTML():''}
+          ${state.section==='vault'?vaultEntry:''}
           <div class="tree-row tree-overview-row ${state.folder === workspaceRootFolder() && !state.item?'active':''}" data-wg-click="selectFolder(null)">
             <span class="tree-caret"></span>
             <span class="tree-icon">${WORKSPACE_LAYOUT_ICONS.cards}</span>
             <span class="tree-label">Tous</span><span class="tree-folder-count">${items.length}</span>
           </div>
           ${renderUnifiedTree(folders,desktopBridge.available?[]:items,workspaceRootFolder(),0,workspaceFolderCounts(folders,items))}
-          ${state.section==='vault'?'':vaultFolderEntryHTML()}
+          ${state.section==='vault'?'':vaultEntry}
           <p id="workspaceTreeEmpty" class="workspace-tree-empty" role="status" aria-live="polite" hidden>Aucun résultat.</p>
         </div>`}
       </section>

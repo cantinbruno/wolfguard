@@ -6304,6 +6304,7 @@ body::after {
 .tree-vault-row .tree-icon svg,.tree-vault-lock svg{width:18px;height:18px;display:block}
 .tree-vault-row .tree-label{color:inherit;font-weight:600}.tree-vault-lock{margin-left:auto;padding-right:8px;opacity:.7}
 .tree-vault-row.is-open{color:var(--ui-muted)}
+.tree-library-row{cursor:pointer}.tree-vault-row.is-open{color:var(--workspace-vault);cursor:default}
 
 /* css/unlock-transition.css */
 .unlock-transition {
