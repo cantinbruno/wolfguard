@@ -148,6 +148,7 @@ async function setSettingsTab(name, focus = false) {
   workspaceJournal.unmount();
   if(name==='data'){loadSettingsStorageUsage(dialog);loadSettingsWeight(dialog);}
   if(name==='service')loadSettingsHealth(dialog);
+  if (name === 'domain') renderDnsTool(dialog.querySelector('#settings-domain'));
   if (name === 'journal') workspaceJournal.mount(dialog.querySelector('#settings-journal'));
   if (name === 'access' || name === 'blocking') workspaceAccess.mount(dialog.querySelector('#settings-'+name),name);
   if (name === 'rights') workspaceRights.mount(dialog.querySelector('#settings-rights'));
@@ -173,7 +174,7 @@ async function openSettings(initialTab = 'account') {
   const filename = multipleDatabases ? 'Bases par section' : portableFileName || 'Bases par section';
   const admin=typeof WolfGuardCloud==='undefined'||WolfGuardCloud.isAdmin();
   const canUsers=admin||WolfGuardCloud.can?.('users.read'),canAccess=admin||WolfGuardCloud.can?.('access.read');
-  const tabName = ['account', 'data', 'interface', 'modules', 'users', 'rights', 'access', 'blocking', 'journal', 'service', 'about'].includes(initialTab)&&(initialTab==='users'?canUsers:['access','blocking'].includes(initialTab)?canAccess:initialTab==='journal'?admin:initialTab==='rights'?WolfGuardCloud.can('users.permissions'):true) ? initialTab : 'account';
+  const tabName = ['account', 'data', 'interface', 'modules', 'users', 'rights', 'access', 'blocking', 'journal', 'domain', 'service', 'about'].includes(initialTab)&&(initialTab==='users'?canUsers:['access','blocking'].includes(initialTab)?canAccess:['journal','domain'].includes(initialTab)?admin:initialTab==='rights'?WolfGuardCloud.can('users.permissions'):true) ? initialTab : 'account';
 
   modal('Paramètres', `
     <button type="button" class="settings-btn settings-btn-icon settings-close" id="closeSettingsBtn" title="Fermer les paramètres" aria-label="Fermer les paramètres">${settingsIcon('x')}</button>
@@ -189,6 +190,7 @@ async function openSettings(initialTab = 'account') {
           <button type="button" class="settings-tab" id="settings-tab-access" data-settings-tab="access" role="tab" aria-controls="settings-access" aria-selected="false" tabindex="-1" ${canAccess?'':'disabled aria-disabled="true" title="Réservé à l’administrateur"'}>${settingsIcon('plug')}<span>Connexions</span></button>
           <button type="button" class="settings-tab" id="settings-tab-blocking" data-settings-tab="blocking" role="tab" aria-controls="settings-blocking" aria-selected="false" tabindex="-1" ${canAccess?'':'disabled'}>${settingsIcon('shield-alert')}<span>Blocage</span></button>
           <button type="button" class="settings-tab" id="settings-tab-journal" data-settings-tab="journal" role="tab" aria-controls="settings-journal" aria-selected="false" tabindex="-1" ${admin?'':'disabled aria-disabled="true" title="Réservé à l’administrateur"'}>${settingsIcon('history')}<span>Journal</span></button>
+          <button type="button" class="settings-tab" id="settings-tab-domain" data-settings-tab="domain" role="tab" aria-controls="settings-domain" aria-selected="false" tabindex="-1" ${admin&&typeof WolfGuardCloud!=='undefined'&&WolfGuardCloud.hasSession?.()?'':'disabled aria-disabled="true" title="Réservé à l’administrateur, avec l’espace en ligne"'}>${settingsIcon('globe')}<span>Domaine</span></button>
           <button type="button" class="settings-tab" id="settings-tab-modules" data-settings-tab="modules" role="tab" aria-controls="settings-modules" aria-selected="false" tabindex="-1">${settingsIcon('folder-open')}<span>Sections</span></button>
           <button type="button" class="settings-tab" id="settings-tab-service" data-settings-tab="service" role="tab" aria-controls="settings-service" aria-selected="false" tabindex="-1">${settingsIcon('activity')}<span>État du service</span></button>
           <button type="button" class="settings-tab" id="settings-tab-about" data-settings-tab="about" role="tab" aria-controls="settings-about" aria-selected="false" tabindex="-1">${settingsIcon('info')}<span>À propos</span></button>
@@ -246,6 +248,7 @@ async function openSettings(initialTab = 'account') {
         <section class="settings-panel hidden" id="settings-access" data-settings-panel="access" role="tabpanel" aria-labelledby="settings-tab-access"></section>
         <section class="settings-panel hidden" id="settings-blocking" data-settings-panel="blocking" role="tabpanel" aria-labelledby="settings-tab-blocking"></section>
         <section class="settings-panel hidden" id="settings-journal" data-settings-panel="journal" role="tabpanel" aria-labelledby="settings-tab-journal"></section>
+        <section class="settings-panel hidden" id="settings-domain" data-settings-panel="domain" role="tabpanel" aria-labelledby="settings-tab-domain"></section>
         <section class="settings-panel hidden" id="settings-modules" data-settings-panel="modules" role="tabpanel" aria-labelledby="settings-tab-modules">${moduleManagerHTML()}</section>
 
         <section class="settings-panel hidden" id="settings-data" data-settings-panel="data" role="tabpanel" aria-labelledby="settings-tab-data">

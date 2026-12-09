@@ -20,7 +20,7 @@ function isScanSection(section) { return Object.hasOwn(SCAN_WORKSPACE_KINDS,sect
 
 const SECURITY_WORKSPACE_ACTIONS = ['agents', ...Object.keys(SCAN_WORKSPACE_KINDS), 'edr', 'remote'];
 function isSecurityWorkspace(section) { return section === 'security' || SECURITY_WORKSPACE_ACTIONS.includes(section); }
-const PRIMARY_WORKSPACE_SECTIONS = ['library', 'vault', 'tools', 'security', 'website', 'domain', 'marche', 'ecommerce'];
+const PRIMARY_WORKSPACE_SECTIONS = ['library', 'vault', 'tools', 'security', 'website', 'marche', 'ecommerce'];
 
 const workspaceModules = (() => {
   const installed = new Set(window.__BIBLIOTHEQUE_DESKTOP__?.modules ?? ['memo', 'tools', 'vault']);
@@ -5509,7 +5509,6 @@ function workspaceSectionIcon(section) {
   if (section === 'marche') return workspaceNavigationIcon('calculator');
   if (section === 'ecommerce') return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M3 4h2.5l2.2 10.2a1 1 0 0 0 1 .8h8.9a1 1 0 0 0 1-.8L20 8H6.2"/></svg>';
   if (section === 'website') return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.7 4 5.7 4 9s-1.4 6.3-4 9c-2.6-2.7-4-5.7-4-9s1.4-6.3 4-9Z"/></svg>';
-  if (section === 'domain') return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a9 9 0 1 0-9 9"/><path d="M2.5 11h17M11 2c2.4 2.5 3.6 5.5 3.6 9M11 2C8.6 4.5 7.4 7.5 7.4 11s1.2 6.5 3.6 9"/><path d="m15 19 2 2 4-4"/></svg>';
   if (section === 'vault') return settingsIcon('key-round');
   if (section === 'memo') return PROTOCOL_ICONS.reference;
   if (section === 'personal') return workspaceNavigationIcon('file-text');
@@ -5908,7 +5907,7 @@ const primaryWorkspaces = {
     mode: 'view'
   }
 };
-const primarySectionFor = section => isSecurityWorkspace(section) ? 'security' : section === 'website' || section === 'domain' || section === 'marche' || section === 'ecommerce' ? section : section === 'modules' ? 'modules' : section === 'vault' ? 'vault' : section === 'home' || LIBRARY_SECTIONS.includes(section) ? 'library' : 'tools';
+const primarySectionFor = section => isSecurityWorkspace(section) ? 'security' : section === 'website' || section === 'marche' || section === 'ecommerce' ? section : section === 'modules' ? 'modules' : section === 'vault' ? 'vault' : section === 'home' || LIBRARY_SECTIONS.includes(section) ? 'library' : 'tools';
 const availablePrimarySections = () => PRIMARY_WORKSPACE_SECTIONS.filter(section => workspaceModules.allows(section));
 
 function resetPrimaryWorkspaces() {
@@ -6018,7 +6017,7 @@ function restoreMemoWorkspace(itemId = null) {
 async function switchPrimaryWorkspace(section) {
   if (!workspaceModules.allows(section)) return false;
   const target = primarySectionFor(section);
-  if (target === 'security' || target === 'website' || target === 'domain' || target === 'marche' || target === 'ecommerce') return openSection(section);
+  if (target === 'security' || target === 'website' || target === 'marche' || target === 'ecommerce') return openSection(section);
   if (target === primarySectionFor(state.section) && $('#content').childElementCount && !$('#content .section-load-error')) {
     // A click back to the current tab cancels a pending switch before its DOM swap.
     if (sectionTransition.active) return sectionTransition.navigate(state.section, async () => {
@@ -6055,7 +6054,7 @@ document.addEventListener('keydown', event => {
 
 const topNavigation = (() => {
   let permissionSignature = null, resizeObserver = null, navigation;
-  const labels = {library:'M\u00e9mo', vault:'Coffre-fort', tools:'Outils', security:'S\u00e9curit\u00e9', website:'Site web', domain:'Domaine', marche:'Marché', ecommerce:'E-commerce'};
+  const labels = {library:'M\u00e9mo', vault:'Coffre-fort', tools:'Outils', security:'S\u00e9curit\u00e9', website:'Site web', marche:'Marché', ecommerce:'E-commerce'};
   const signature = () => availablePrimarySections().join(',');
   function positionIndicator() {
     const button = navigation.querySelector('.workspace-section-button.active');
@@ -7562,7 +7561,6 @@ async function renderWorkspace({preserveExplorer=false,isCurrent=()=>true}={}) {
   else if (state.section === 'website') await websiteWorkspace.render();
   else if (state.section === 'marche') await marcheWorkspace.render();
   else if (state.section === 'ecommerce') await ecommerceWorkspace.render();
-  else if (state.section === 'domain') await domainWorkspace.render();
   else if (state.section === 'tools') await renderNetworkTools();
   else if (state.section === 'protocol') await renderProtocolWorkspace();
   else if (state.section === 'library') await renderLibraryWorkspace({preserveExplorer,isCurrent:fresh});
@@ -12423,10 +12421,10 @@ function renderDomainTool() {
 /* js/views/dns-tools.js */
 'use strict';
 
-// Outils > Gérer mon domaine: the DNS zone at OVH, its DNSSEC and renewal, edited through the API (administrators).
-const dnsTool = {data: null, zone: '', editing: null, adding: false, filter: '', query: '', formType: 'TXT', busy: false, error: '', extras: null, propagation: null, audit: null};
+// Paramètres > Domaine: the DNS records of the zone at OVH, edited through the API (administrators).
+const dnsTool = {data: null, zone: '', editing: null, adding: false, filter: '', query: '', formType: 'TXT', busy: false, error: ''};
 const DNS_TYPES = ['A', 'AAAA', 'CNAME', 'MX', 'TXT', 'CAA', 'SRV', 'NS'];
-const OVH_TOKEN_URL = 'https://eu.api.ovh.com/createToken/?GET=/domain/*&POST=/domain/*&PUT=/domain/*&DELETE=/domain/*&GET=/email/domain/*&POST=/email/domain/*&DELETE=/email/domain/*';
+const OVH_TOKEN_URL = 'https://eu.api.ovh.com/createToken/?GET=/domain/*&POST=/domain/*&PUT=/domain/*&DELETE=/domain/*';
 
 async function loadDnsZone(zone = dnsTool.zone) {
   dnsTool.data = await WolfGuardCloud.agentRequest('domain/zone' + (zone ? '?zone=' + encodeURIComponent(zone) : ''));
@@ -12496,104 +12494,6 @@ function dnsFormHTML(data, editing) {
 }
 
 // One-click templates: which records to remove and add so the zone ends up right; shown before anything changes.
-const DNS_PAGES_IPS = ['185.199.108.153', '185.199.109.153', '185.199.110.153', '185.199.111.153'];
-const DNS_PRESETS = {
-  pages: {label: 'GitHub Pages', detail: 'Le site sur le domaine et sur www'},
-  mail: {label: 'E-mail OVH', detail: 'MX + SPF + DMARC'},
-  nospoof: {label: 'Bloquer l’usurpation', detail: 'Si le domaine n’envoie aucun mail'}
-};
-function dnsPresetPlan(preset, records, host = '') {
-  const record = (fieldType, subDomain, target) => ({fieldType, subDomain, target});
-  const plain = value => String(value).replace(/^"|"$/g, '');
-  const spf = row => row.fieldType === 'TXT' && !row.subDomain && /^v=spf1/i.test(plain(row.target));
-  const dmarc = row => row.fieldType === 'TXT' && row.subDomain === '_dmarc';
-  let wanted, replaced;
-  if (preset === 'pages') {
-    wanted = [...DNS_PAGES_IPS.map(ip => record('A', '', ip)), record('CNAME', 'www', host)];
-    replaced = row => (!row.subDomain && ['A', 'AAAA'].includes(row.fieldType)) || (row.subDomain === 'www' && ['A', 'AAAA', 'CNAME', 'TXT'].includes(row.fieldType));
-  } else if (preset === 'mail') {
-    wanted = [record('MX', '', '1 mx1.mail.ovh.net.'), record('MX', '', '5 mx2.mail.ovh.net.'), record('MX', '', '100 mx3.mail.ovh.net.'), record('TXT', '', 'v=spf1 include:mx.ovh.com -all'), record('TXT', '_dmarc', 'v=DMARC1; p=quarantine')];
-    replaced = row => (!row.subDomain && row.fieldType === 'MX') || spf(row) || dmarc(row);
-  } else {
-    wanted = [record('TXT', '', 'v=spf1 -all'), record('TXT', '_dmarc', 'v=DMARC1; p=reject')];
-    replaced = row => spf(row) || dmarc(row);
-  }
-  const same = (a, b) => a.fieldType === b.fieldType && a.subDomain === b.subDomain && plain(a.target) === plain(b.target);
-  return {remove: records.filter(row => replaced(row) && !wanted.some(item => same(item, row))), add: wanted.filter(item => !records.some(row => same(item, row)))};
-}
-
-async function applyDnsPreset(preset) {
-  const records = dnsTool.data.records;
-  let host = '';
-  if (preset === 'pages') {
-    const current = records.find(row => row.subDomain === 'www' && row.fieldType === 'CNAME' && /\.github\.io\.$/i.test(row.target));
-    host = current?.target || String(await appPrompt('Ton adresse GitHub Pages (compte.github.io) :', '', {title: 'GitHub Pages'}) || '').trim().toLowerCase().replace(/\.?$/, '.');
-    if (!/^[a-z0-9-]+\.github\.io\.$/.test(host)) { if (host !== '.') appNotify('Adresse attendue : compte.github.io', {kind: 'error'}); return; }
-  }
-  const plan = dnsPresetPlan(preset, records, host), line = row => row.fieldType + ' ' + (row.subDomain || '@') + ' → ' + row.target;
-  if (!plan.add.length && !plan.remove.length) { appNotify('La zone est déjà réglée ainsi.'); return; }
-  const text = [...plan.remove.map(row => 'Retirer ' + line(row)), ...plan.add.map(row => 'Ajouter ' + line(row))].join('\n');
-  if (!await appConfirm(text, {title: DNS_PRESETS[preset].label, confirmLabel: 'Appliquer', danger: !!plan.remove.length}) || dnsTool.busy) return;
-  dnsTool.busy = true;
-  try {
-    for (const row of plan.remove) await WolfGuardCloud.agentRequest('domain/record/delete', {zone: dnsTool.zone, id: row.id});
-    for (const row of plan.add) await WolfGuardCloud.agentRequest('domain/record/create', {zone: dnsTool.zone, ...row});
-    appNotify('Modèle appliqué. La modification se propage en quelques minutes.');
-  } catch (error) { appNotify(error.message + ' Le modèle n’est appliqué qu’en partie : l’historique permet de revenir en arrière.', {kind: 'error'}); }
-  finally { dnsTool.busy = false; await reloadDns(); }
-}
-
-// Public answers against the zone. Quotes, split TXT strings, case and the final dot do not count.
-function dnsPropagated(records, results, zone) {
-  const normal = (type, value) => {
-    let text = String(value).replace(/"\s+"/g, '').replace(/"/g, '').trim();
-    if ((type === 'CNAME' || type === 'MX') && !text.endsWith('.')) text += '.' + zone;
-    return type === 'TXT' ? text : text.toLowerCase().replace(/\.$/, '');
-  };
-  return results.map(item => {
-    const expected = records.filter(row => row.fieldType === item.type && row.subDomain === item.subDomain).map(row => normal(item.type, row.target));
-    const late = Object.keys(item.answers).filter(resolver => {
-      const got = (item.answers[resolver] || []).map(value => normal(item.type, value));
-      return !expected.every(value => got.includes(value));
-    });
-    return {name: item.type + ' ' + (item.subDomain || '@'), late};
-  });
-}
-
-function dnsStatusHTML(data) {
-  const days = data.expires ? Math.floor((Date.parse(data.expires) - Date.now()) / 86400000) : null;
-  const dnssecOn = data.dnssec === 'enabled', lock = dnsTool.extras?.lock, audit = dnsTool.audit, prop = dnsTool.propagation;
-  const late = prop?.filter(item => item.late.length) || [];
-  const item = (tone, label, value, button = '') => '<li class="dns-status-item is-' + tone + '"><span>' + label + '</span><strong>' + value + '</strong>' + button + '</li>';
-  const button = (id, label, on) => '<button type="button" class="dns-link-btn" id="' + id + '"' + (on === undefined ? '' : ' data-on="' + on + '"') + '>' + label + '</button>';
-  return '<ul class="dns-status">' +
-    item(data.autoRenew === false || (days != null && days < 60) ? 'warn' : 'ok', 'Renouvellement', data.expires ? new Date(data.expires).toLocaleDateString('fr-FR') + (data.autoRenew === true ? ' (auto)' : data.autoRenew === false ? ' (manuel)' : '') : 'inconnu') +
-    item(dnssecOn ? 'ok' : 'warn', 'DNSSEC', dnssecOn ? 'activé' : data.dnssec === 'disabled' ? 'désactivé' : esc(data.dnssec || 'inconnu'), button('dnsDnssec', dnssecOn ? 'Désactiver' : 'Activer', dnssecOn ? 0 : 1)) +
-    (lock === 'locked' || lock === 'unlocked' ? item(lock === 'locked' ? 'ok' : 'warn', 'Verrou de transfert', lock === 'locked' ? 'activé' : 'retiré', button('dnsLock', lock === 'locked' ? 'Retirer' : 'Activer', lock === 'locked' ? 0 : 1))
-      : lock ? item('neutral', 'Verrou de transfert', lock === 'unavailable' ? 'non proposé pour ce domaine' : 'en cours') : '') +
-    item(!prop ? 'neutral' : late.length ? 'warn' : 'ok', 'Propagation', !prop ? 'à vérifier' : late.length ? 'en attente : ' + esc(late.map(row => row.name).join(', ')) : prop.length + ' / ' + prop.length, button('dnsPropagation', 'Vérifier')) +
-    item(!audit ? 'neutral' : audit.grade <= 'B' ? 'ok' : 'warn', 'Audit', audit ? esc(audit.grade) + ' · ' + Number(audit.score) + ' / 100' : 'à lancer', button('dnsAudit', 'Lancer')) +
-    '</ul>';
-}
-
-function dnsSideHTML(data) {
-  const panel = (title, body) => '<section class="dns-side-panel"><h3>' + title + '</h3>' + body + '</section>';
-  const line = (title, detail, button) => '<li class="dns-side-row"><span><strong>' + title + '</strong>' + (detail ? '<small>' + detail + '</small>' : '') + '</span>' + button + '</li>';
-  const extras = dnsTool.extras, mail = extras?.mail;
-  const when = date => new Date(date).toLocaleString('fr-FR', {dateStyle: 'medium', timeStyle: 'short'});
-  const redirects = !extras ? skeletonHTML('Lecture…', 2)
-    : mail.error === 'rights' ? '<p class="dns-hint">La clé OVH n’a pas les droits e-mail. <a href="' + OVH_TOKEN_URL + '" target="_blank" rel="noopener noreferrer">Créer une nouvelle clé</a>, puis relancer WolfGuard-ovh.ps1.</p>'
-    : mail.error ? '<p class="dns-hint">' + (mail.error === 'none' ? 'Aucune offre e-mail sur ce domaine chez OVH.' : esc(mail.error)) + '</p>'
-    : '<ul class="dns-side-list">' + (mail.redirections.length ? mail.redirections.map(row => line(esc(row.from), '→ ' + esc(row.to), '<button type="button" class="settings-btn" data-dns-unredirect="' + esc(row.id) + '">Retirer</button>')).join('') : '<li class="dns-hint">Aucune redirection.</li>') + '</ul>' +
-      '<form id="dnsRedirect" class="dns-redirect-form" novalidate><label class="field">Adresse<span class="dns-at"><input name="from" maxlength="64" placeholder="contact" autocomplete="off" required><em>@' + esc(data.zone) + '</em></span></label>' +
-      '<label class="field">Vers<input name="to" type="email" maxlength="254" placeholder="ta boîte" required></label><button type="submit" class="settings-btn">Rediriger</button></form>';
-  return '<aside class="dns-side">' +
-    panel('Modèles en un clic', '<ul class="dns-side-list">' + Object.entries(DNS_PRESETS).map(([id, preset]) => line(preset.label, preset.detail, '<button type="button" class="settings-btn" data-dns-preset="' + id + '">Appliquer</button>')).join('') + '</ul>') +
-    panel('Redirections e-mail', redirects) +
-    panel('Historique de la zone', !extras ? skeletonHTML('Lecture…', 3) : extras.history?.length ? '<ul class="dns-side-list">' + extras.history.map((date, index) => line(esc(when(date)), index ? '' : 'Version actuelle', index ? '<button type="button" class="settings-btn" data-dns-restore="' + esc(date) + '">Restaurer</button>' : '')).join('') + '</ul>' : '<p class="dns-hint">Aucune version enregistrée.</p>') +
-    panel('Fichier de zone', '<div class="dns-file-actions"><button type="button" class="settings-btn" id="dnsExport">Télécharger</button><button type="button" class="settings-btn" id="dnsImportPick">Importer…</button><input type="file" id="dnsImport" accept=".txt,.zone,text/plain" hidden></div>') +
-    '</aside>';
-}
 
 function dnsZoneHTML(data) {
   const editing = data.records.find(record => record.id === dnsTool.editing);
@@ -12601,14 +12501,13 @@ function dnsZoneHTML(data) {
   const query = (dnsTool.query || '').toLowerCase(), filter = dnsTool.filter || '';
   const shown = data.records.filter(record => (!filter || record.fieldType === filter) && (!query || [record.subDomain, record.target, dnsPurpose(record)].join(' ').toLowerCase().includes(query)));
   return (data.zones.length > 1 ? '<label class="dns-zone-picker field">Domaine <select id="dnsZone">' + data.zones.map(zone => '<option' + (zone === data.zone ? ' selected' : '') + '>' + esc(zone) + '</option>').join('') + '</select></label>' : '') +
-    dnsStatusHTML(data) +
     (editing || dnsTool.adding ? dnsFormHTML(data, editing) : '') +
-    '<div class="dns-layout"><section class="dns-records-panel"><header class="dns-records-head"><h3>Zone DNS de ' + esc(data.zone) + '</h3>' +
+    '<section class="dns-records-panel"><header class="dns-records-head"><h3>Zone DNS de ' + esc(data.zone) + '</h3>' +
       '<input type="search" id="dnsSearch" class="dns-search" placeholder="Rechercher un nom ou une valeur" aria-label="Rechercher dans la zone" value="' + esc(dnsTool.query || '') + '">' +
       (editing || dnsTool.adding ? '' : '<button type="button" class="primary" id="dnsAdd">+ Ajouter</button>') + '</header>' +
       '<div class="dns-filters" role="group" aria-label="Filtrer par type">' + ['', ...types].map(type => '<button type="button" class="dns-filter-item' + (type === filter ? ' is-active' : '') + '" data-dns-filter="' + type + '" aria-pressed="' + (type === filter) + '">' +
         (type || 'Tous') + ' <span>' + (type ? data.records.filter(record => record.fieldType === type).length : data.records.length) + '</span></button>').join('') + '</div>' +
-      '<ul class="dns-records">' + (shown.length ? shown.map(dnsRecordRow).join('') : '<li class="dns-empty-row">Aucun enregistrement ne correspond.</li>') + '</ul></section>' + dnsSideHTML(data) + '</div>';
+      '<ul class="dns-records">' + (shown.length ? shown.map(dnsRecordRow).join('') : '<li class="dns-empty-row">Aucun enregistrement ne correspond.</li>') + '</ul></section>';
 }
 
 function dnsBodyHTML() {
@@ -12626,55 +12525,15 @@ async function dnsChange(path, value, done) {
     await WolfGuardCloud.agentRequest(path, {zone: dnsTool.zone, ...value});
     dnsTool.editing = null; dnsTool.adding = false;
     appNotify(done + ' La modification se propage en quelques minutes.');
-    await reloadDns();
+    await loadDnsZone();
   } catch (error) { appNotify(error.message, {kind: 'error'}); }
   finally { dnsTool.busy = false; paintDnsTool(); }
-}
-
-async function reloadDns() {
-  dnsTool.propagation = null;
-  try { await loadDnsZone(); } catch (error) { dnsTool.error = error.message; }
-  paintDnsTool();
-  loadDnsExtras();
-}
-
-function loadDnsExtras() {
-  const zone = dnsTool.zone;
-  if (!zone) return;
-  WolfGuardCloud.agentRequest('domain/extras?zone=' + encodeURIComponent(zone))
-    .catch(error => ({history: null, lock: null, mail: {error: error.message}}))
-    .then(extras => { if (zone === dnsTool.zone) { dnsTool.extras = extras; paintDnsTool(); } });
-}
-
-async function checkDnsPropagation() {
-  const sets = [...new Set(dnsTool.data.records.filter(row => ['A', 'AAAA', 'CNAME', 'MX', 'TXT'].includes(row.fieldType) && !row.subDomain.includes('*')).map(row => row.fieldType + ':' + row.subDomain))];
-  // shortcut: the first 12 names only (Worker request limit), page through them if a zone grows past that.
-  const {results} = await WolfGuardCloud.agentRequest('domain/propagation?zone=' + encodeURIComponent(dnsTool.zone) + '&q=' + encodeURIComponent(sets.slice(0, 12).join(',')));
-  dnsTool.propagation = dnsPropagated(dnsTool.data.records, results, dnsTool.zone);
-}
-
-async function exportDnsZone() {
-  const {zoneFile} = await WolfGuardCloud.agentRequest('domain/export?zone=' + encodeURIComponent(dnsTool.zone));
-  const link = document.createElement('a');
-  link.href = URL.createObjectURL(new Blob([zoneFile], {type: 'text/plain'}));
-  link.download = dnsTool.zone + '.zone.txt';
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
 }
 
 function paintDnsTool() {
   const host = $('#dnsBody');
   if (!host) return;
   host.innerHTML = dnsBodyHTML();
-  const redirect = $('#dnsRedirect');
-  if (redirect) redirect.onsubmit = event => { event.preventDefault(); dnsChange('domain/redirect/create', Object.fromEntries(new FormData(redirect)), 'Redirection créée.'); };
-  const file = $('#dnsImport');
-  if (file) file.onchange = async () => {
-    const chosen = file.files[0];
-    if (chosen && await appConfirm('Remplacer toute la zone de ' + dnsTool.zone + ' par « ' + chosen.name + ' » ? L’historique permet de revenir en arrière.', {title: 'Importer une zone', confirmLabel: 'Remplacer', danger: true}))
-      dnsChange('domain/import', {zoneFile: await chosen.text()}, 'Zone importée.');
-    file.value = '';
-  };
   const form = $('#dnsForm');
   if (form) form.onsubmit = event => {
     event.preventDefault();
@@ -12684,12 +12543,9 @@ function paintDnsTool() {
   };
 }
 
-function renderDnsTool() {
-  const allowed = typeof WolfGuardCloud !== 'undefined' && WolfGuardCloud.hasSession?.() && WolfGuardCloud.isAdmin?.();
-  $('#content').innerHTML = '<div class="toolbox-network-workspace"><div id="detailHost"><div class="network-tools-page">' +
-    '<header class="network-tool-heading"><span class="toolbox-page-symbol" aria-hidden="true">' + workspaceSectionIcon('domain') + '</span><div><h2>Gérer mon domaine</h2><p>Zone DNS, e-mails, sécurité et échéance du domaine chez OVH. Chaque modification est notée dans le journal.</p></div></header>' +
-    '<div id="dnsBody">' + (allowed ? '' : '<p class="network-error">Réservé aux administrateurs, avec l’espace en ligne.</p>') + '</div></div></div></div>';
-  if (!allowed) return;
+// Mounted in the Paramètres > Domaine panel.
+function renderDnsTool(panel) {
+  panel.innerHTML = '<header class="settings-panel-head"><div class="settings-heading">' + settingsIcon('globe') + '<h3>Domaine</h3></div></header><div id="dnsBody"></div>';
   const host = $('#dnsBody');
   host.onclick = async event => {
     const edit = event.target.closest('[data-dns-edit]'), remove = event.target.closest('[data-dns-delete]');
@@ -12704,45 +12560,6 @@ function renderDnsTool() {
       const record = dnsTool.data.records.find(row => row.id === Number(remove.dataset.dnsDelete));
       if (record && await appConfirm('Supprimer ' + record.fieldType + ' ' + (record.subDomain || '@') + ' → ' + record.target + ' ? Un mauvais choix peut couper le site ou les mails.', {title: 'Supprimer l’enregistrement', confirmLabel: 'Supprimer', danger: true}))
         dnsChange('domain/record/delete', {id: record.id}, 'Enregistrement supprimé.');
-      return;
-    }
-    const preset = event.target.closest('[data-dns-preset]');
-    if (preset) { applyDnsPreset(preset.dataset.dnsPreset); return; }
-    const unredirect = event.target.closest('[data-dns-unredirect]');
-    if (unredirect) {
-      if (await appConfirm('Retirer cette redirection e-mail ?', {title: 'Redirection', confirmLabel: 'Retirer', danger: true})) dnsChange('domain/redirect/delete', {id: unredirect.dataset.dnsUnredirect}, 'Redirection retirée.');
-      return;
-    }
-    const restore = event.target.closest('[data-dns-restore]');
-    if (restore) {
-      if (await appConfirm('Remettre la zone comme le ' + new Date(restore.dataset.dnsRestore).toLocaleString('fr-FR') + ' ? Les changements faits depuis seront perdus.', {title: 'Restaurer la zone', confirmLabel: 'Restaurer', danger: true}))
-        dnsChange('domain/restore', {date: restore.dataset.dnsRestore}, 'Zone restaurée.');
-      return;
-    }
-    const lock = event.target.closest('#dnsLock');
-    if (lock) {
-      const on = lock.dataset.on === '1';
-      if (on || await appConfirm('Retirer le verrou ? Le domaine pourra être transféré chez un autre hébergeur.', {title: 'Verrou de transfert', confirmLabel: 'Retirer', danger: true}))
-        dnsChange('domain/lock', {on}, on ? 'Verrou activé.' : 'Verrou retiré.');
-      return;
-    }
-    if (event.target.closest('#dnsImportPick')) { $('#dnsImport').click(); return; }
-    const task = event.target.closest('#dnsExport, #dnsPropagation, #dnsAudit');
-    if (task) {
-      task.disabled = true;
-      try {
-        if (task.id === 'dnsExport') await exportDnsZone();
-        else if (task.id === 'dnsPropagation') await checkDnsPropagation();
-        else dnsTool.audit = await WolfGuardCloud.agentRequest('domain-check?name=' + encodeURIComponent(dnsTool.zone));
-        paintDnsTool();
-      } catch (error) { task.disabled = false; appNotify(error.message, {kind: 'error'}); }
-      return;
-    }
-    const dnssec = event.target.closest('#dnsDnssec');
-    if (dnssec) {
-      const on = dnssec.dataset.on === '1';
-      if (on || await appConfirm('Désactiver DNSSEC ? Les réponses DNS ne seront plus signées.', {title: 'DNSSEC', confirmLabel: 'Désactiver', danger: true}))
-        dnsChange('domain/dnssec', {on}, on ? 'DNSSEC activé.' : 'DNSSEC désactivé.');
     }
   };
   host.oninput = event => {
@@ -12753,15 +12570,11 @@ function renderDnsTool() {
     }
     if (event.target.id === 'dnsType') { dnsTool.formType = event.target.value; $('#dnsHint').textContent = DNS_HINTS[event.target.value]; }
   };
-  host.onchange = event => { if (event.target.id === 'dnsZone') { Object.assign(dnsTool, {data: null, editing: null, extras: null, propagation: null, audit: null}); paintDnsTool(); loadDnsZone(event.target.value).then(loadDnsExtras, error => { dnsTool.error = error.message; }).finally(paintDnsTool); } };
+  host.onchange = event => { if (event.target.id === 'dnsZone') { Object.assign(dnsTool, {data: null, editing: null}); paintDnsTool(); loadDnsZone(event.target.value).catch(error => { dnsTool.error = error.message; }).finally(paintDnsTool); } };
   dnsTool.error = '';
   paintDnsTool();
-  if (dnsTool.data) { if (!dnsTool.extras) loadDnsExtras(); }
-  else loadDnsZone().then(loadDnsExtras, error => { dnsTool.error = error.message; }).finally(paintDnsTool);
+  if (!dnsTool.data) loadDnsZone().catch(error => { dnsTool.error = error.message; }).finally(paintDnsTool);
 }
-
-// Section Domaine: managing the domain itself (the audit stays in Outils).
-window.domainWorkspace = {render: async () => renderDnsTool()};
 
 // Used by "Vérifier un domaine": a TXT or CAA fix for a zone managed here is applied in one click.
 function dnsApplicableFix(fix) {
@@ -18101,6 +17914,7 @@ async function setSettingsTab(name, focus = false) {
   workspaceJournal.unmount();
   if(name==='data'){loadSettingsStorageUsage(dialog);loadSettingsWeight(dialog);}
   if(name==='service')loadSettingsHealth(dialog);
+  if (name === 'domain') renderDnsTool(dialog.querySelector('#settings-domain'));
   if (name === 'journal') workspaceJournal.mount(dialog.querySelector('#settings-journal'));
   if (name === 'access' || name === 'blocking') workspaceAccess.mount(dialog.querySelector('#settings-'+name),name);
   if (name === 'rights') workspaceRights.mount(dialog.querySelector('#settings-rights'));
@@ -18126,7 +17940,7 @@ async function openSettings(initialTab = 'account') {
   const filename = multipleDatabases ? 'Bases par section' : portableFileName || 'Bases par section';
   const admin=typeof WolfGuardCloud==='undefined'||WolfGuardCloud.isAdmin();
   const canUsers=admin||WolfGuardCloud.can?.('users.read'),canAccess=admin||WolfGuardCloud.can?.('access.read');
-  const tabName = ['account', 'data', 'interface', 'modules', 'users', 'rights', 'access', 'blocking', 'journal', 'service', 'about'].includes(initialTab)&&(initialTab==='users'?canUsers:['access','blocking'].includes(initialTab)?canAccess:initialTab==='journal'?admin:initialTab==='rights'?WolfGuardCloud.can('users.permissions'):true) ? initialTab : 'account';
+  const tabName = ['account', 'data', 'interface', 'modules', 'users', 'rights', 'access', 'blocking', 'journal', 'domain', 'service', 'about'].includes(initialTab)&&(initialTab==='users'?canUsers:['access','blocking'].includes(initialTab)?canAccess:['journal','domain'].includes(initialTab)?admin:initialTab==='rights'?WolfGuardCloud.can('users.permissions'):true) ? initialTab : 'account';
 
   modal('Paramètres', `
     <button type="button" class="settings-btn settings-btn-icon settings-close" id="closeSettingsBtn" title="Fermer les paramètres" aria-label="Fermer les paramètres">${settingsIcon('x')}</button>
@@ -18142,6 +17956,7 @@ async function openSettings(initialTab = 'account') {
           <button type="button" class="settings-tab" id="settings-tab-access" data-settings-tab="access" role="tab" aria-controls="settings-access" aria-selected="false" tabindex="-1" ${canAccess?'':'disabled aria-disabled="true" title="Réservé à l’administrateur"'}>${settingsIcon('plug')}<span>Connexions</span></button>
           <button type="button" class="settings-tab" id="settings-tab-blocking" data-settings-tab="blocking" role="tab" aria-controls="settings-blocking" aria-selected="false" tabindex="-1" ${canAccess?'':'disabled'}>${settingsIcon('shield-alert')}<span>Blocage</span></button>
           <button type="button" class="settings-tab" id="settings-tab-journal" data-settings-tab="journal" role="tab" aria-controls="settings-journal" aria-selected="false" tabindex="-1" ${admin?'':'disabled aria-disabled="true" title="Réservé à l’administrateur"'}>${settingsIcon('history')}<span>Journal</span></button>
+          <button type="button" class="settings-tab" id="settings-tab-domain" data-settings-tab="domain" role="tab" aria-controls="settings-domain" aria-selected="false" tabindex="-1" ${admin&&typeof WolfGuardCloud!=='undefined'&&WolfGuardCloud.hasSession?.()?'':'disabled aria-disabled="true" title="Réservé à l’administrateur, avec l’espace en ligne"'}>${settingsIcon('globe')}<span>Domaine</span></button>
           
           <button type="button" class="settings-tab" id="settings-tab-service" data-settings-tab="service" role="tab" aria-controls="settings-service" aria-selected="false" tabindex="-1">${settingsIcon('activity')}<span>État du service</span></button>
           <button type="button" class="settings-tab" id="settings-tab-about" data-settings-tab="about" role="tab" aria-controls="settings-about" aria-selected="false" tabindex="-1">${settingsIcon('info')}<span>À propos</span></button>
@@ -18199,6 +18014,7 @@ async function openSettings(initialTab = 'account') {
         <section class="settings-panel hidden" id="settings-access" data-settings-panel="access" role="tabpanel" aria-labelledby="settings-tab-access"></section>
         <section class="settings-panel hidden" id="settings-blocking" data-settings-panel="blocking" role="tabpanel" aria-labelledby="settings-tab-blocking"></section>
         <section class="settings-panel hidden" id="settings-journal" data-settings-panel="journal" role="tabpanel" aria-labelledby="settings-tab-journal"></section>
+        <section class="settings-panel hidden" id="settings-domain" data-settings-panel="domain" role="tabpanel" aria-labelledby="settings-tab-domain"></section>
 
 
         <section class="settings-panel hidden" id="settings-data" data-settings-panel="data" role="tabpanel" aria-labelledby="settings-tab-data">
