@@ -123,3 +123,4 @@
 .web-save-state.is-quiet:hover, .web-save-state.is-quiet:focus-within { animation: none; opacity: 1; }
 @keyframes wg-save-fade { to { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .web-save-state.is-quiet { animation-duration: .01s; } }
+.web-mfa-settings{margin:12px 0 0;padding:14px 16px}

@@ -211,6 +211,7 @@ async function openSettings(initialTab = 'account') {
             <div><dt>Coffre personnel</dt><dd>Isolé des autres comptes</dd></div>
           </dl>
 
+          <div class="settings-account-grid"><div>
           <h4 class="settings-group-title">Mon code personnel</h4><p class="settings-row-desc">Ce code déverrouille votre compte. Il est distinct du code Authenticator à six chiffres.</p>
           <div class="settings-row">
             ${settingsIcon('key-round')}
@@ -218,13 +219,13 @@ async function openSettings(initialTab = 'account') {
             <button type="button" class="settings-btn settings-control" id="changeCodeBtn">${settingsIcon('key-round')}Modifier</button>
           </div>
           <div id="changeCodeArea"></div>
-          <div id="accountAuthentication"></div>
           <h4 class="settings-group-title">Session</h4>
           <div class="settings-row">
             ${settingsIcon('shield-check')}
             <div class="settings-row-copy"><div class="settings-row-title">Session actuelle</div><div class="settings-row-desc">Verrouillage automatique après 4 heures sans activité</div></div>
             <button type="button" class="settings-btn settings-control" id="lockNowBtn">${settingsIcon('lock')}Verrouiller</button>
           </div>
+          </div><div id="accountAuthentication"></div></div>
         </section>
         <section class="settings-panel hidden" id="settings-service" data-settings-panel="service" role="tabpanel" aria-labelledby="settings-tab-service">
           <header class="settings-panel-head"><div class="settings-heading">${settingsIcon('activity')}<h3>État du service</h3></div></header>
