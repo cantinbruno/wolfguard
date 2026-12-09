@@ -1078,3 +1078,7 @@
 .dns-empty-row{padding:16px 8px;opacity:.7}
 @media (max-width:1200px){.dns-layout{grid-template-columns:1fr}}
 @media (max-width:900px){.dns-record-row{grid-template-columns:64px 1fr auto}.dns-ttl{display:none}.dns-value{grid-column:1/-1;order:1}}
+.github-repo-row{display:grid;grid-template-columns:minmax(160px,1.4fr) 130px 190px 110px auto;gap:12px;align-items:center;padding:8px 10px;border-radius:8px;background:color-mix(in srgb,currentColor 3%,transparent)}
+.github-repo-main{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.github-badge{padding:1px 8px;border-radius:999px;font-size:.75rem;background:color-mix(in srgb,currentColor 10%,transparent)}.github-meta{font-size:.85rem;opacity:.75}
+.github-run{font-weight:600}.github-run.is-ok{color:#4ade80}.github-run.is-bad{color:#f87171}.github-run.is-run{color:#fbbf24}
+@media (max-width:760px){.github-repo-row{grid-template-columns:1fr 1fr}.github-repo-main{grid-column:1/-1}}

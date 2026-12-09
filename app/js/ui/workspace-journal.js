@@ -6,7 +6,7 @@ const workspaceJournal=(()=>{
   const LABELS={
     'login':'Connexion','login-failed':'Code ou OTP incorrect','logout':'Déconnexion',
     'ip-blocked':'Adresse IP bloquée','ip-unblocked':'Adresse IP débloquée',
-    'session-revoked':'Session déconnectée','share-created':'Lien de partage créé','share-opened':'Lien de partage ouvert','website':'Site web','access-refused':'Accès refusé','remote-session':'Prise en main','emergency-stop':'Arrêt d’urgence','key-rotated':'Clé de l’espace changée','dns-change':'Zone DNS modifiée','recovery-key':'Clé BitLocker affichée','error':'Erreur du serveur','client-error':'Erreur dans un navigateur'
+    'session-revoked':'Session déconnectée','share-created':'Lien de partage créé','share-opened':'Lien de partage ouvert','website':'Site web','access-refused':'Accès refusé','remote-session':'Prise en main','emergency-stop':'Arrêt d’urgence','key-rotated':'Clé de l’espace changée','dns-change':'Zone DNS modifiée','github-change':'GitHub modifié','recovery-key':'Clé BitLocker affichée','error':'Erreur du serveur','client-error':'Erreur dans un navigateur'
   };
   const LEVELS={info:'Information',warning:'Avertissement',error:'Erreur'};
   let generation=0,controller=null,mountedRoot=null;

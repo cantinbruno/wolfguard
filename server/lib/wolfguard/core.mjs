@@ -49,6 +49,7 @@ import { handleServiceAPI, handleMarcheAPI } from './service.mjs';
 import { administrator } from './agent-access.mjs';
 import { domainCheck, domainName } from './domain-check.mjs';
 import { handleDomainZoneAPI } from './ovh.mjs';
+import { handleGithubAPI } from './github.mjs';
 import { d1ObjectStore } from './object-store.mjs';
 const encoder = new TextEncoder();
 const MAX_BYTES = 46 * 1024 * 1024,
@@ -1126,6 +1127,9 @@ export async function handleAPI(request, env, clock = Date.now) {
             if (error.ovh) fail(error.ovh === 403 ? 403 : 502, error.message);
             throw error;
           }
+        } else if (path.startsWith('/api/github/')) {
+          if (!administrator(session.user, now)) fail(403, 'La gestion de GitHub est réservée aux administrateurs.');
+          response = await handleGithubAPI(request, env, now, session, { fail, json, body: () => smallJSON(request, 1024) });
         } else if (path === '/api/domain-check' && request.method === 'GET') {
           const name = domainName(new URL(request.url).searchParams.get('name'));
           if (!name) fail(400, 'Nom de domaine invalide.');

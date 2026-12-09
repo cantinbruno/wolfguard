@@ -18,6 +18,7 @@ const KINDS = new Set([
   'emergency-stop',
   'key-rotated',
   'dns-change',
+  'github-change',
   'remote-session',
   'client-error',
   'error'

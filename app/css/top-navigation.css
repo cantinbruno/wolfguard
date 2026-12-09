@@ -436,6 +436,8 @@
 .workspace-section-button[data-section="marche"] {--button-accent: var(--workspace-marche)}
 .workspace-section-button[data-section="ecommerce"] {--button-accent: var(--workspace-ecommerce)}
 .workspace-section-button[data-section="domain"] {--button-accent: var(--workspace-domain)}
+.workspace-section-button[data-section="github"] {--button-accent: var(--workspace-github)}
+:root:has(#app[data-primary-section="github"]:not(.hidden)), #app[data-primary-section="github"] {--workspace-accent: var(--workspace-github); --ui-accent: var(--workspace-github); --ui-highlight: var(--workspace-github)}
 :root:has(#app[data-primary-section="domain"]:not(.hidden)), #app[data-primary-section="domain"] {--workspace-accent: var(--workspace-domain); --ui-accent: var(--workspace-domain); --ui-highlight: var(--workspace-domain)}
 :root:has(#app[data-primary-section="ecommerce"]:not(.hidden)), #app[data-primary-section="ecommerce"] {--workspace-accent: var(--workspace-ecommerce); --ui-accent: var(--workspace-ecommerce); --ui-highlight: var(--workspace-ecommerce)}
 :root:has(#app[data-primary-section="marche"]:not(.hidden)), #app[data-primary-section="marche"] {--workspace-accent: var(--workspace-marche); --ui-accent: var(--workspace-marche); --ui-highlight: var(--workspace-marche)}
