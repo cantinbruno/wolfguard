@@ -7514,21 +7514,30 @@ async function vaultEntriesHTML() {
     .map(x => `<div class="tree-row tree-item-row tree-vault-entry" role="button" tabindex="0" style="padding-left:26px" data-wg-click="openSection('vault','${esc(x.id)}')"><span class="tree-caret empty"></span><span class="tree-icon">${workspaceSectionIcon('vault')}</span><span class="tree-label" title="${esc(x.title || 'Sans titre')}">${esc(x.title || 'Sans titre')}</span></div>`);
   return rows.join('') || '<div class="tree-row tree-vault-empty" style="padding-left:26px"><span class="tree-caret empty"></span><span class="tree-label">Coffre vide</span></div>';
 }
-async function vaultFolderEntryHTML() {
-  if (!workspaceModules.allows('vault') || !workspaceModules.allows('library')) return '';
+// Two separate groups, Mémo and Coffre-fort (individual to each account), each one unfoldable; they never share content.
+// In the vault the Mémo group stays folded (its caret shows the folders); in Mémo the vault group lists its entries by title.
+let memoTreeOpen = true;
+async function toggleMemoTree() { memoTreeOpen = !memoTreeOpen; await renderWorkspace(); }
+async function treeGroupsHTML() {
+  const none = {grouped: false, memo: '', vault: ''};
+  if (!workspaceModules.allows('vault') || !workspaceModules.allows('library')) return none;
   const inVault = state.section === 'vault';
-  if (!inVault && state.section !== 'library') return '';
-  const row = (open) => `<div class="tree-row tree-vault-row${open ? ' is-open' : ''}" role="button" tabindex="0" data-open-vault ${open ? '' : `data-wg-click="openSection('vault')"`}>` +
-    (open ? '<span class="tree-caret"></span>' : `<button type="button" class="tree-caret${vaultTreeOpen ? ' open' : ''}" data-wg-click="event.stopPropagation();toggleVaultTree()" title="${vaultTreeOpen ? 'Replier' : 'Déplier'}" aria-label="${vaultTreeOpen ? 'Replier' : 'Déplier'} le coffre-fort" aria-expanded="${vaultTreeOpen}">${workspaceNavigationIcon('chevron-right')}</button>`) +
-    `<span class="tree-icon">${workspaceSectionIcon('vault')}</span><span class="tree-label">Coffre-fort</span>` +
-    `<span class="tree-vault-lock" aria-label="Verrouillé">${settingsIcon('lock')}</span></div>`;
-  if (!inVault) return row(false) + (vaultTreeOpen ? await vaultEntriesHTML() : '');
-  const folders = (await activeFolders()).filter(f => f.section === 'library' && !f.parentId).sort((a, b) => a.name.localeCompare(b.name));
-  const items = (await activeItems()).filter(x => LIBRARY_TYPES.includes(x.type));
-  const all = (await activeFolders()).filter(f => f.section === 'library'), counts = workspaceFolderCounts(all, items);
-  const back = (icon, label, count) => `<div class="tree-row tree-library-row" role="button" tabindex="0" data-wg-click="switchPrimaryWorkspace('library')"><span class="tree-caret"></span><span class="tree-icon">${icon}</span><span class="tree-label">${esc(label)}</span><span class="tree-folder-count">${count}</span></div>`;
-  return back(WORKSPACE_LAYOUT_ICONS.cards, 'Fiches', items.length) + folders.map(f => back(PROTOCOL_ICONS.folder, f.name, counts.get(f.id) || 0)).join('') + row(true);
+  if (!inVault && state.section !== 'library') return none;
+  const caret = (open, action, name) => `<button type="button" class="tree-caret${open ? ' open' : ''}" data-wg-click="event.stopPropagation();${action}()" title="${open ? 'Replier' : 'Déplier'}" aria-label="${open ? 'Replier' : 'Déplier'} ${name}" aria-expanded="${open}">${workspaceNavigationIcon('chevron-right')}</button>`;
+  const group = (kind, label, icon, open, here, action, toggle, extra = '') => `<div class="tree-row tree-group-row tree-${kind}-row${here ? ' is-open' : ''}" role="button" tabindex="0" data-open-${kind} ${action ? `data-wg-click="${action}"` : ''}>${caret(open, toggle, label)}<span class="tree-icon">${icon}</span><span class="tree-label">${label}</span>${extra}</div>`;
+  const lock = `<span class="tree-vault-tag" title="Chiffré, visible par toi seul">${settingsIcon('lock')}Individuel</span>`;
+  const memo = group('memo', 'Mémo', workspaceSectionIcon('library'), inVault ? memoPeek : memoTreeOpen, !inVault, inVault ? "switchPrimaryWorkspace('library')" : 'selectFolder(null)', inVault ? 'toggleMemoPeek' : 'toggleMemoTree');
+  if (!inVault) return {grouped: true, memo, vault: group('vault', 'Coffre-fort', workspaceSectionIcon('vault'), vaultTreeOpen, false, "openSection('vault')", 'toggleVaultTree', lock) + (vaultTreeOpen ? await vaultEntriesHTML() : '')};
+  let peek = '';
+  if (memoPeek) {
+    const folders = (await activeFolders()).filter(f => f.section === 'library' && !f.parentId).sort((a, b) => a.name.localeCompare(b.name));
+    const all = (await activeFolders()).filter(f => f.section === 'library'), counts = workspaceFolderCounts(all, (await activeItems()).filter(x => LIBRARY_TYPES.includes(x.type)));
+    peek = folders.map(f => `<div class="tree-row tree-library-row" role="button" tabindex="0" style="padding-left:26px" data-wg-click="switchPrimaryWorkspace('library')"><span class="tree-caret empty"></span><span class="tree-icon">${PROTOCOL_ICONS.folder}</span><span class="tree-label">${esc(f.name)}</span><span class="tree-folder-count">${counts.get(f.id) || 0}</span></div>`).join('');
+  }
+  return {grouped: true, memo: memo + peek, vault: group('vault', 'Coffre-fort', workspaceSectionIcon('vault'), true, true, '', 'toggleVaultTree', lock)};
 }
+let memoPeek = false;
+async function toggleMemoPeek() { memoPeek = !memoPeek; await renderWorkspace(); }
 
 async function renderUnifiedExplorer(detailHtml = '', isCurrent = () => true) {
   const {
@@ -7536,7 +7545,7 @@ async function renderUnifiedExplorer(detailHtml = '', isCurrent = () => true) {
     items
   } = await explorerData();
   if (!isCurrent()) return false;
-  const vaultEntry = await vaultFolderEntryHTML();
+  const groups = await treeGroupsHTML();
   if (!isCurrent()) return false;
   const sec = sectionName();
 
@@ -7558,14 +7567,14 @@ async function renderUnifiedExplorer(detailHtml = '', isCurrent = () => true) {
         </div>
 
         <div id="unifiedTree" class="explorer-tree" data-wg-contextmenu="navigationContextMenu(event)">
-          ${state.section==='vault'?vaultEntry:''}
+          ${groups.memo}${groups.grouped&&state.section==='vault'?groups.vault+'<div class="tree-group-body">':''}${groups.grouped&&state.section==='library'&&memoTreeOpen?'<div class="tree-group-body">':''}${groups.grouped&&state.section==='library'&&!memoTreeOpen?'<div class="tree-group-body" hidden>':''}
           <div class="tree-row tree-overview-row ${state.folder === workspaceRootFolder() && !state.item?'active':''}" data-wg-click="selectFolder(null)">
             <span class="tree-caret"></span>
             <span class="tree-icon">${WORKSPACE_LAYOUT_ICONS.cards}</span>
             <span class="tree-label">Tous</span><span class="tree-folder-count">${items.length}</span>
           </div>
           ${renderUnifiedTree(folders,desktopBridge.available?[]:items,workspaceRootFolder(),0,workspaceFolderCounts(folders,items))}
-          ${state.section==='vault'?'':vaultEntry}
+          ${groups.grouped?'</div>':''}${groups.grouped&&state.section==='library'?groups.vault:''}
           <p id="workspaceTreeEmpty" class="workspace-tree-empty" role="status" aria-live="polite" hidden>Aucun résultat.</p>
         </div>`}
       </section>

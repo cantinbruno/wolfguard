@@ -388,6 +388,10 @@
     gap: 6px !important;
   }
 
+  .topbar .top-actions {
+    width: 100% !important;
+  }
+
   .topbar .brand-logo {
     --brand-mark-size: 40px;
   }

@@ -6305,6 +6305,11 @@ body::after {
 .tree-vault-row .tree-label{color:inherit;font-weight:600}.tree-vault-lock{margin-left:auto;padding-right:8px;opacity:.7}
 .tree-vault-row.is-open{color:var(--ui-muted)}
 .tree-library-row{cursor:pointer}.tree-vault-row.is-open{color:var(--workspace-vault);cursor:default}
+.tree-group-row{cursor:pointer;font-weight:600}.tree-memo-row{color:var(--ui-text)}
+.tree-group-body{padding-left:10px;margin-bottom:6px}.tree-group-body[hidden]{display:none}
+.tree-vault-tag{margin-left:auto;padding:1px 7px;border-radius:999px;font-size:.6875rem;font-weight:600;color:var(--workspace-vault);background:color-mix(in srgb,var(--workspace-vault) 14%,transparent)}
+.tree-vault-tag+.tree-vault-lock{margin-left:6px}
+.tree-group-row .tree-label{white-space:nowrap}.tree-vault-tag{display:inline-flex;align-items:center;gap:4px}.tree-vault-tag svg{width:11px;height:11px}
 
 /* css/unlock-transition.css */
 .unlock-transition {
@@ -6871,6 +6876,10 @@ body::after {
     grid-template-rows: 44px 44px !important;
     padding: 10px 12px !important;
     gap: 6px !important;
+  }
+
+  .topbar .top-actions {
+    width: 100% !important;
   }
 
   .topbar .brand-logo {

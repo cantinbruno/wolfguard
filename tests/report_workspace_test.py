@@ -40,7 +40,7 @@ def run():
         expect(page.locator('#personalCodeForm')).to_have_count(0)
         page.locator('#settings-tab-rights').click();expect(page.locator('#wgRightsNewGroup')).to_be_visible()
         for width in [1440, 850, 390, 320]:
-            page.set_viewport_size({'width': width, 'height': 950})
+            page.set_viewport_size({'width': width, 'height': 950});page.wait_for_timeout(350)
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), width
         page.set_viewport_size({'width': 1440, 'height': 1000})
         page.locator('.settings-close').click()

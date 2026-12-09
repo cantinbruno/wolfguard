@@ -78,7 +78,7 @@ def run():
 
             # A memo is shared the same way: read-only text, and its HTML never runs on the public page.
             owner.get_by_role('button',name='Fermer',exact=True).click()
-            owner.locator('.tree-library-row >> nth=0').click();owner.wait_for_function('()=>!sectionTransition.active')
+            owner.locator('[data-open-memo] .tree-label').click();owner.wait_for_function('()=>!sectionTransition.active')
             owner.evaluate("""async()=>{const stamp=new Date().toISOString();await put('items',{id:'m-share',type:'memo',originalType:'memo',unifiedDocument:true,unifiedDocumentVersion:2,title:'Procédure partagée',description:'',content:'<h2>Étapes</h2><p>Redémarrer <b>le service</b> <img src=x onerror=alert(1)></p>',commandBlocks:[],tags:[],facets:libraryFacets(),attachments:[],folderId:null,createdAt:stamp,updatedAt:stamp});openItem('m-share')}""")
             owner.get_by_role('button',name='Partager avec un lien à usage unique').click()
             owner.locator('#shareCreate').click();expect(owner.locator('#shareLink')).to_be_visible(timeout=15000)
