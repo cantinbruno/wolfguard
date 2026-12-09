@@ -87,7 +87,7 @@ def run():
             expect(page.locator('.document-reader b,.document-reader strong')).to_have_count(1)
             page.evaluate("openById('secret')")
             expect(page.locator('#passMask')).to_be_visible();expect(page.locator('#showPassword')).to_have_attribute('aria-pressed','false')
-            expect(page.locator('.workspace-section-button[data-section=vault]')).to_have_count(1)
+            expect(page.locator('.workspace-section-button[data-section=library] [data-pick=vault]')).to_have_count(1)
             assert 'SECRET-943!' not in page.locator('body').inner_text()
             assert page.evaluate("workspaceModules.allowsItem({type:'vault'})")
             assert page.evaluate("async()=>JSON.parse(await decryptBlobWithKey((await get('items','secret')).vaultBlobEnc,state.vaultKey)).password")=='SECRET-943!'

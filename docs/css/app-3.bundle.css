@@ -6910,6 +6910,14 @@ body::after {
 :root:has(#app[data-primary-section="marche"]:not(.hidden)), #app[data-primary-section="marche"] {--workspace-accent: var(--workspace-marche); --ui-accent: var(--workspace-marche); --ui-highlight: var(--workspace-marche)}
 :root:has(#app[data-primary-section="website"]:not(.hidden)), #app[data-primary-section="website"] {--workspace-accent: var(--workspace-website); --ui-accent: var(--workspace-website); --ui-accent-hover: color-mix(in srgb, var(--workspace-website) 75%, white); --ui-accent-soft: color-mix(in srgb, var(--workspace-website) 15%, var(--ui-sidebar)); --ui-highlight: var(--workspace-website)}
 
+/* Mémo & Coffre-fort share one tab: two halves, the open one in its own accent (blue for Mémo, green for Coffre-fort). */
+.workspace-section-pair{display:inline-flex;align-items:center;gap:6px}
+.workspace-section-pair [data-pick]{padding:2px 8px;border-radius:999px;color:var(--ui-muted,#94a3b8);transition:color .2s,background .2s}
+.workspace-section-pair .pair-sep{opacity:.35}
+.workspace-section-pair [data-pick="library"].active{color:var(--workspace-library);background:color-mix(in srgb,var(--workspace-library) 18%,transparent)}
+.workspace-section-pair [data-pick="vault"].active{color:var(--workspace-vault);background:color-mix(in srgb,var(--workspace-vault) 18%,transparent)}
+@media (max-width:640px){.workspace-section-pair{gap:2px}.workspace-section-pair [data-pick]{padding:1px 4px}}
+
 /* css/item-actions.css */
 .item-action-button {
   display: inline-grid;

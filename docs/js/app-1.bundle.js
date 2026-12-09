@@ -6054,7 +6054,7 @@ document.addEventListener('keydown', event => {
 'use strict';
 
 const topNavigation = (() => {
-  let permissionSignature = null, resizeObserver = null, navigation;
+  let permissionSignature = null, resizeObserver = null, navigation, paired = false, pairLast = 'library';
   const labels = {library:'M\u00e9mo', vault:'Coffre-fort', tools:'Outils', security:'S\u00e9curit\u00e9', website:'Site web', projet:'Projet', marche:'Marché', ecommerce:'E-commerce'};
   const signature = () => availablePrimarySections().join(',');
   function positionIndicator() {
@@ -6071,10 +6071,14 @@ const topNavigation = (() => {
   function setActive(section) {
     if (!navigation) return;
     const active = primarySectionFor(section);
+    if (active === 'library' || active === 'vault') pairLast = active;
+    // Mémo and Coffre-fort share one tab: the page keeps the accent of the half that is open.
+    const tab = paired && active === 'vault' ? 'library' : active;
     navigation.dataset.activeSection = active;
     $('#app').dataset.primarySection = active;
+    for (const half of navigation.querySelectorAll('[data-pick]')) half.classList.toggle('active', half.dataset.pick === active);
     for (const button of navigation.querySelectorAll('[data-section]')) {
-      const selected = button.dataset.section === active;
+      const selected = button.dataset.section === tab;
       button.classList.toggle('active', selected);
       button.setAttribute('aria-pressed', String(selected));
     }
@@ -6089,7 +6093,9 @@ const topNavigation = (() => {
     permissionSignature = signature();
     $('#agentsBtn')?.remove();
     $('#securityNavigation')?.remove();
-    const sections = availablePrimarySections();
+    const all = availablePrimarySections();
+    paired = all.includes('library') && all.includes('vault');
+    const sections = paired ? all.filter(section => section !== 'vault') : all;
     navigation.classList.add('section-navigation');
     navigation.setAttribute('aria-label', 'Espaces de travail');
     const buttons = sections.map(section => {
@@ -6107,9 +6113,17 @@ const topNavigation = (() => {
       icon.innerHTML = workspaceSectionIcon(section === 'security' ? 'edr' : section);
       const label = document.createElement('span');
       label.className = 'workspace-section-label';
-      label.textContent = labels[section];
+      if (paired && section === 'library') {
+        label.classList.add('workspace-section-pair');
+        label.innerHTML = '<span data-pick="library">Mémo</span><span class="pair-sep" aria-hidden="true">|</span><span data-pick="vault">Coffre-fort</span>';
+      } else label.textContent = labels[section];
       button.append(icon, label);
-      button.onclick = () => switchPrimaryWorkspace(section).catch(console.error);
+      button.onclick = event => switchPrimaryWorkspace(paired && section === 'library' ? event.target.closest('[data-pick]')?.dataset.pick || pairLast : section).catch(console.error);
+      if (paired && section === 'library') button.onkeydown = event => {
+        if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+        event.preventDefault();
+        switchPrimaryWorkspace(event.key === 'ArrowLeft' ? 'library' : 'vault').catch(console.error);
+      };
       return button;
     });
     navigation.replaceChildren(...buttons);
