@@ -931,3 +931,6 @@
 #settings-data #settingsStorageUsage>p:last-child:not(:only-child){display:none}
 @media (max-height:940px){#settings-data .settings-weight-table>div:nth-child(n+5){display:none}#settings-data .settings-weight-row{font-size:.75rem}}
 #settings-data #settingsWeight .settings-row-desc{display:none}
+
+/* Nouvel utilisateur / modification: a small window over the page instead of a form pushed into the list. */
+#wgUserForm:not([hidden]){position:fixed;inset:0;margin:auto;width:min(480px,calc(100vw - 32px));height:fit-content;max-height:calc(100dvh - 32px);overflow:auto;z-index:60;box-shadow:0 0 0 100vmax rgba(3,8,16,.62),0 24px 60px rgba(0,0,0,.5)}

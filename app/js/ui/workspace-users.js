@@ -132,6 +132,7 @@ const workspaceUsers=(()=>{
       catch(error){if(live())find('#wgUserFormError').textContent=error.message;}
       finally{busy=false;if(live()){find('#wgUserSave').disabled=false;await refresh({reloadGroups:true});}}
     };
+    find('#wgUserForm').onkeydown=event=>{if(event.key==='Escape'){event.stopPropagation();find('#wgUserCancel').click();}};
     find('#wgUserCancel').onclick=()=>{find('#wgUserForm').reset();find('#wgUserForm').hidden=true;find('#wgUserForm').dataset.dirty='false';editing=null;};
     find('#wgUserAdd').onclick=async()=>{if(await canLeave()&&live())editor();};
     find('#wgUsersRefresh').onclick=()=>refresh({reloadGroups:true});
