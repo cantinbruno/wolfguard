@@ -240,7 +240,7 @@ async function filteredItems() {
 
 function sectionName() {
   return {
-    library: 'Mes fiches',
+    library: 'Mémo',
     tools: 'Outils',
     remote: 'Prise en main',
     vault: 'Coffre-fort',

@@ -500,7 +500,7 @@ window.WorkspaceSearch = class WorkspaceSearch {
     if (document.section === 'settings') return document.path === 'Commande' ? 'Commandes' : 'Paramètres';
     if (document.type === 'poste') return 'Postes';
     const primary = primarySectionFor(document.section);
-    return {library: 'Mes fiches', vault: 'Coffre-fort', tools: 'Outils', security: 'Sécurité'}[primary] || 'Autres';
+    return {library: 'Mémo', vault: 'Coffre-fort', tools: 'Outils', security: 'Sécurité'}[primary] || 'Autres';
   }
 
   highlight(text, terms) {
@@ -532,7 +532,7 @@ window.WorkspaceSearch = class WorkspaceSearch {
     const escape = this.options.escape;
     const scopes = {
       all: 'Tout',
-      library: 'Mes fiches',
+      library: 'Mémo',
       vault: 'Coffre-fort',
       tools: 'Outils',
       settings: 'Paramètres'

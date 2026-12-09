@@ -69,7 +69,7 @@ async function breadcrumbHTML(item) {
     const folders = (await readForDisplay('folders')).filter(folder => !isDeleted(folder) && !folder.consolidatedFolder);
     const section = sectionForItem(item);
     const sec = {
-      library: 'Mes fiches',
+      library: 'Mémo',
       vault: 'Coffre-fort',
       command: 'Commandes',
       memo: 'Mémo',

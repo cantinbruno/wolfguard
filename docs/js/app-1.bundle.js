@@ -4839,7 +4839,7 @@ async function breadcrumbHTML(item) {
     const folders = (await readForDisplay('folders')).filter(folder => !isDeleted(folder) && !folder.consolidatedFolder);
     const section = sectionForItem(item);
     const sec = {
-      library: 'Mes fiches',
+      library: 'Mémo',
       vault: 'Coffre-fort',
       command: 'Commandes',
       memo: 'Mémo',
@@ -6055,7 +6055,7 @@ document.addEventListener('keydown', event => {
 
 const topNavigation = (() => {
   let permissionSignature = null, resizeObserver = null, navigation, paired = false;
-  const labels = {library:'Fiches', vault:'Coffre-fort', tools:'Outils', security:'S\u00e9curit\u00e9', website:'Site web', projet:'Projet', marche:'Marché', ecommerce:'E-commerce'};
+  const labels = {library:'Mémo', vault:'Coffre-fort', tools:'Outils', security:'S\u00e9curit\u00e9', website:'Site web', projet:'Projet', marche:'Marché', ecommerce:'E-commerce'};
   const signature = () => availablePrimarySections().join(',');
   function positionIndicator() {
     const button = navigation.querySelector('.workspace-section-button.active');
@@ -6071,7 +6071,7 @@ const topNavigation = (() => {
   function setActive(section) {
     if (!navigation) return;
     const active = primarySectionFor(section);
-    // The Coffre-fort is a locked folder inside Fiches: it has no tab, Fiches stays lit and the page keeps the vault accent.
+    // The Coffre-fort is a locked folder inside Mémo: it has no tab, Mémo stays lit and the page keeps the vault accent.
     const tab = paired && active === 'vault' ? 'library' : active;
     navigation.dataset.activeSection = active;
     $('#app').dataset.primarySection = tab;
@@ -7277,7 +7277,7 @@ async function filteredItems() {
 
 function sectionName() {
   return {
-    library: 'Mes fiches',
+    library: 'Mémo',
     tools: 'Outils',
     remote: 'Prise en main',
     vault: 'Coffre-fort',
