@@ -6076,7 +6076,14 @@ const topNavigation = (() => {
     const tab = paired && active === 'vault' ? 'library' : active;
     navigation.dataset.activeSection = active;
     $('#app').dataset.primarySection = active;
-    for (const half of navigation.querySelectorAll('[data-pick]')) half.classList.toggle('active', half.dataset.pick === active);
+    const toggle = $('#memoVaultSwitch');
+    if (toggle) {
+      toggle.hidden = !(paired && (active === 'library' || active === 'vault'));
+      for (const item of toggle.querySelectorAll('[data-section]')) {
+        item.classList.toggle('active', item.dataset.section === active);
+        item.setAttribute('aria-selected', String(item.dataset.section === active));
+      }
+    }
     for (const button of navigation.querySelectorAll('[data-section]')) {
       const selected = button.dataset.section === tab;
       button.classList.toggle('active', selected);
@@ -6096,6 +6103,11 @@ const topNavigation = (() => {
     const all = availablePrimarySections();
     paired = all.includes('library') && all.includes('vault');
     const sections = paired ? all.filter(section => section !== 'vault') : all;
+    const toggle = $('#memoVaultSwitch');
+    if (toggle) for (const item of toggle.querySelectorAll('[data-section]')) {
+      if (!item.querySelector('svg')) item.insertAdjacentHTML('afterbegin', workspaceSectionIcon(item.dataset.section));
+      item.onclick = () => switchPrimaryWorkspace(item.dataset.section).catch(console.error);
+    }
     navigation.classList.add('section-navigation');
     navigation.setAttribute('aria-label', 'Espaces de travail');
     const buttons = sections.map(section => {
@@ -6113,17 +6125,9 @@ const topNavigation = (() => {
       icon.innerHTML = workspaceSectionIcon(section === 'security' ? 'edr' : section);
       const label = document.createElement('span');
       label.className = 'workspace-section-label';
-      if (paired && section === 'library') {
-        label.classList.add('workspace-section-pair');
-        label.innerHTML = '<span data-pick="library">Mémo</span><span class="pair-sep" aria-hidden="true">|</span><span data-pick="vault">Coffre-fort</span>';
-      } else label.textContent = labels[section];
+      label.textContent = paired && section === 'library' ? 'Mémo & Coffre-fort' : labels[section];
       button.append(icon, label);
-      button.onclick = event => switchPrimaryWorkspace(paired && section === 'library' ? event.target.closest('[data-pick]')?.dataset.pick || pairLast : section).catch(console.error);
-      if (paired && section === 'library') button.onkeydown = event => {
-        if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
-        event.preventDefault();
-        switchPrimaryWorkspace(event.key === 'ArrowLeft' ? 'library' : 'vault').catch(console.error);
-      };
+      button.onclick = () => switchPrimaryWorkspace(paired && section === 'library' ? pairLast : section).catch(console.error);
       return button;
     });
     navigation.replaceChildren(...buttons);

@@ -37,7 +37,7 @@ def run():
             api('users/initialize',{'username':'owner@example.test','code':CODE,'oldCode':'99887766','workspace':encrypted['workspace'],'version':1},setup['token'])
             owner.reload();ready(owner);owner.locator('#lock').focus();owner.keyboard.type(CODE)
             expect(owner.locator('#app')).to_be_visible(timeout=20000);owner.wait_for_function('()=>!document.querySelector("#app").inert')
-            owner.locator('.workspace-section-button[data-section=library] [data-pick=vault]').click();owner.wait_for_function('()=>!sectionTransition.active')
+            owner.locator('#memoVaultSwitch [data-section=vault]').click();owner.wait_for_function('()=>!sectionTransition.active')
             owner.get_by_role('button',name='Nouvel accès',exact=True).click();expect(owner.locator('#fTitle')).to_be_visible()
             owner.locator('#fTitle').fill('Serveur NAS');owner.locator('#fUser').fill('admin-nas');owner.locator('#fPass').fill(PASSWORD);owner.locator('#fNotes').fill('NOTE-NON-PARTAGEE')
             owner.locator('.vault-edit-footer .primary').click();expect(owner.locator('#passMask')).to_be_visible()
@@ -78,7 +78,7 @@ def run():
 
             # A memo is shared the same way: read-only text, and its HTML never runs on the public page.
             owner.get_by_role('button',name='Fermer',exact=True).click()
-            owner.locator('.workspace-section-button[data-section=library] [data-pick=library]').click();owner.wait_for_function('()=>!sectionTransition.active')
+            owner.locator('#memoVaultSwitch [data-section=library]').click();owner.wait_for_function('()=>!sectionTransition.active')
             owner.evaluate("""async()=>{const stamp=new Date().toISOString();await put('items',{id:'m-share',type:'memo',originalType:'memo',unifiedDocument:true,unifiedDocumentVersion:2,title:'Procédure partagée',description:'',content:'<h2>Étapes</h2><p>Redémarrer <b>le service</b> <img src=x onerror=alert(1)></p>',commandBlocks:[],tags:[],facets:libraryFacets(),attachments:[],folderId:null,createdAt:stamp,updatedAt:stamp});openItem('m-share')}""")
             owner.get_by_role('button',name='Partager avec un lien à usage unique').click()
             owner.locator('#shareCreate').click();expect(owner.locator('#shareLink')).to_be_visible(timeout=15000)

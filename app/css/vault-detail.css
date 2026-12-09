@@ -94,3 +94,6 @@
 .vault-copy-icon[data-state="done"] { color: #6fe0a6; }
 .vault-copy-icon[data-state="failed"] { color: #ff9aa4; }
 @media (hover: none) { .vault-copy-icon { opacity: .85; } }
+
+/* Rows keep their content height: a short window scrolls instead of squeezing rows over each other. */
+.vault-view .vault-view-body>*{flex-shrink:0}

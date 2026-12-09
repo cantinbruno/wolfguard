@@ -441,10 +441,12 @@
 :root:has(#app[data-primary-section="marche"]:not(.hidden)), #app[data-primary-section="marche"] {--workspace-accent: var(--workspace-marche); --ui-accent: var(--workspace-marche); --ui-highlight: var(--workspace-marche)}
 :root:has(#app[data-primary-section="website"]:not(.hidden)), #app[data-primary-section="website"] {--workspace-accent: var(--workspace-website); --ui-accent: var(--workspace-website); --ui-accent-hover: color-mix(in srgb, var(--workspace-website) 75%, white); --ui-accent-soft: color-mix(in srgb, var(--workspace-website) 15%, var(--ui-sidebar)); --ui-highlight: var(--workspace-website)}
 
-/* Mémo & Coffre-fort share one tab: two halves, the open one in its own accent (blue for Mémo, green for Coffre-fort). */
-.workspace-section-pair{display:inline-flex;align-items:center;gap:6px}
-.workspace-section-pair [data-pick]{padding:2px 8px;border-radius:999px;color:var(--ui-muted,#94a3b8);transition:color .2s,background .2s}
-.workspace-section-pair .pair-sep{opacity:.35}
-.workspace-section-pair [data-pick="library"].active{color:var(--workspace-library);background:color-mix(in srgb,var(--workspace-library) 18%,transparent)}
-.workspace-section-pair [data-pick="vault"].active{color:var(--workspace-vault);background:color-mix(in srgb,var(--workspace-vault) 18%,transparent)}
-@media (max-width:640px){.workspace-section-pair{gap:2px}.workspace-section-pair [data-pick]{padding:1px 4px}}
+/* Mémo & Coffre-fort share one tab: a switch under the tabs, each side with its own accent. */
+.memo-vault-switch{display:flex;gap:6px;padding:8px 20px 0;flex-shrink:0}
+.memo-vault-switch[hidden]{display:none}
+.memo-vault-switch button{display:inline-flex;align-items:center;gap:8px;min-height:36px;padding:0 16px;border:1px solid var(--ui-border);border-radius:999px;background:transparent;color:var(--ui-muted,#94a3b8);font:inherit;font-weight:600;cursor:pointer}
+.memo-vault-switch button svg{width:16px;height:16px}
+.memo-vault-switch button[data-section="library"].active{color:var(--workspace-library);border-color:var(--workspace-library);background:color-mix(in srgb,var(--workspace-library) 14%,transparent)}
+.memo-vault-switch button[data-section="vault"].active{color:var(--workspace-vault);border-color:var(--workspace-vault);background:color-mix(in srgb,var(--workspace-vault) 14%,transparent)}
+/* The switch row takes 44px: the fixed-height workspace gives it back. */
+#app:has(#memoVaultSwitch:not([hidden])) .workspace{height:calc(100vh - 114px - 44px)}

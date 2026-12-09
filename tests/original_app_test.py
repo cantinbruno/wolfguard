@@ -64,7 +64,7 @@ def run():
             assert page.evaluate("async()=>buildMemoCitationCleanup({items:await all('items')}).operations.length")==0
             assert not page.evaluate("async()=>!!(await get('items','tech-netsec-v3-report-stp-guard'))")
             assert page.locator('.workspace-section-button').count()==5
-            expect(page.locator('.workspace-section-button[data-section=library] [data-pick=vault]')).to_have_count(1)
+            expect(page.locator('#memoVaultSwitch [data-section=vault]')).to_have_count(1)
             assert page.locator('#richEditor').count()==0
             print('PASS: interface originale, navigation originale, bibliotheque complete fournie')
 

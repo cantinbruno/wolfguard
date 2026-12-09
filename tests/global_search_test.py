@@ -16,7 +16,7 @@ def run():
             browser=p.chromium.launch(headless=True);page=browser.new_page(viewport={'width':1440,'height':1000},reduced_motion='reduce')
             errors=[];page.on('pageerror',lambda error:errors.append(str(error)))
             page.goto(origin+'/');enter_code(page,CODE,creating=True);expect(page.locator('#app')).to_be_visible(timeout=20000);page.wait_for_function('()=>!document.querySelector("#app").inert')
-            page.locator('.workspace-section-button[data-section=library] [data-pick=vault]').click();page.wait_for_function('()=>!sectionTransition.active')
+            page.locator('#memoVaultSwitch [data-section=vault]').click();page.wait_for_function('()=>!sectionTransition.active')
             page.get_by_role('button',name='Nouvel accès',exact=True).click();page.locator('#fTitle').fill('Routeur du bureau');page.locator('#fPass').fill('SEARCH-SECRET-77');page.locator('.vault-edit-footer .primary').click();expect(page.locator('#passMask')).to_be_visible()
             page.evaluate('window.workspaceSearch.invalidate()')
             def search(text,scope='all'):
