@@ -6074,7 +6074,7 @@ const topNavigation = (() => {
     // The Coffre-fort is a locked folder inside Fiches: it has no tab, Fiches stays lit and the page keeps the vault accent.
     const tab = paired && active === 'vault' ? 'library' : active;
     navigation.dataset.activeSection = active;
-    $('#app').dataset.primarySection = active;
+    $('#app').dataset.primarySection = tab;
     for (const button of navigation.querySelectorAll('[data-section]')) {
       const selected = button.dataset.section === tab;
       button.classList.toggle('active', selected);
