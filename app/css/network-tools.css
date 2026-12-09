@@ -1078,3 +1078,11 @@
 .dns-empty-row{padding:16px 8px;opacity:.7}
 @media (max-width:1200px){.dns-layout{grid-template-columns:1fr}}
 @media (max-width:900px){.dns-record-row{grid-template-columns:64px 1fr auto}.dns-ttl{display:none}.dns-value{grid-column:1/-1;order:1}}
+
+.projet-add{display:grid;grid-template-columns:minmax(160px,1fr) minmax(160px,2fr) auto;gap:10px;margin-bottom:16px}
+.projet-idea-row{display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px;border-radius:8px;background:color-mix(in srgb,currentColor 3%,transparent);cursor:grab}
+.projet-idea-row.is-editing{cursor:default}.projet-rank{display:grid;place-items:center;width:32px;height:32px;border-radius:50%;font-weight:700;background:color-mix(in srgb,var(--workspace-projet,#ffd166) 20%,transparent);color:var(--workspace-projet,#ffd166)}
+.projet-text{display:flex;flex-direction:column;gap:2px;min-width:0}.projet-text small{opacity:.7;overflow-wrap:anywhere}.projet-actions{display:flex;gap:6px}
+.projet-edit{display:grid;gap:8px;grid-column:2/-1}
+@media (max-width:760px){.projet-add{grid-template-columns:1fr}}
+.projet-add input,.projet-edit input,.projet-edit textarea{min-height:40px;padding:8px 12px;border-radius:10px;border:1px solid var(--line,#334155);background:#0c1016;color:inherit;font:inherit}

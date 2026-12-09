@@ -20,7 +20,7 @@ function isScanSection(section) { return Object.hasOwn(SCAN_WORKSPACE_KINDS,sect
 
 const SECURITY_WORKSPACE_ACTIONS = ['agents', ...Object.keys(SCAN_WORKSPACE_KINDS), 'edr', 'remote'];
 function isSecurityWorkspace(section) { return section === 'security' || SECURITY_WORKSPACE_ACTIONS.includes(section); }
-const PRIMARY_WORKSPACE_SECTIONS = ['library', 'vault', 'tools', 'security', 'website', 'marche', 'ecommerce'];
+const PRIMARY_WORKSPACE_SECTIONS = ['library', 'vault', 'tools', 'security', 'website', 'projet', 'marche', 'ecommerce'];
 
 const workspaceModules = (() => {
   const installed = new Set(window.__BIBLIOTHEQUE_DESKTOP__?.modules ?? ['memo', 'tools', 'vault']);
@@ -5507,6 +5507,7 @@ function workspaceSectionIcon(section) {
   if (section === 'library') return workspaceNavigationIcon('file-text');
   if (section === 'tools') return workspaceNavigationIcon('calculator');
   if (section === 'marche') return workspaceNavigationIcon('calculator');
+  if (section === 'projet') return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.6 10.8c.7.6 1.1 1.4 1.1 2.2h5c0-.8.4-1.6 1.1-2.2A6 6 0 0 0 12 3Z"/></svg>';
   if (section === 'ecommerce') return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M3 4h2.5l2.2 10.2a1 1 0 0 0 1 .8h8.9a1 1 0 0 0 1-.8L20 8H6.2"/></svg>';
   if (section === 'website') return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.7 4 5.7 4 9s-1.4 6.3-4 9c-2.6-2.7-4-5.7-4-9s1.4-6.3 4-9Z"/></svg>';
   if (section === 'vault') return settingsIcon('key-round');
@@ -5907,7 +5908,7 @@ const primaryWorkspaces = {
     mode: 'view'
   }
 };
-const primarySectionFor = section => isSecurityWorkspace(section) ? 'security' : section === 'website' || section === 'marche' || section === 'ecommerce' ? section : section === 'modules' ? 'modules' : section === 'vault' ? 'vault' : section === 'home' || LIBRARY_SECTIONS.includes(section) ? 'library' : 'tools';
+const primarySectionFor = section => isSecurityWorkspace(section) ? 'security' : section === 'website' || section === 'projet' || section === 'marche' || section === 'ecommerce' ? section : section === 'modules' ? 'modules' : section === 'vault' ? 'vault' : section === 'home' || LIBRARY_SECTIONS.includes(section) ? 'library' : 'tools';
 const availablePrimarySections = () => PRIMARY_WORKSPACE_SECTIONS.filter(section => workspaceModules.allows(section));
 
 function resetPrimaryWorkspaces() {
@@ -6017,7 +6018,7 @@ function restoreMemoWorkspace(itemId = null) {
 async function switchPrimaryWorkspace(section) {
   if (!workspaceModules.allows(section)) return false;
   const target = primarySectionFor(section);
-  if (target === 'security' || target === 'website' || target === 'marche' || target === 'ecommerce') return openSection(section);
+  if (target === 'security' || target === 'website' || target === 'projet' || target === 'marche' || target === 'ecommerce') return openSection(section);
   if (target === primarySectionFor(state.section) && $('#content').childElementCount && !$('#content .section-load-error')) {
     // A click back to the current tab cancels a pending switch before its DOM swap.
     if (sectionTransition.active) return sectionTransition.navigate(state.section, async () => {
@@ -6054,7 +6055,7 @@ document.addEventListener('keydown', event => {
 
 const topNavigation = (() => {
   let permissionSignature = null, resizeObserver = null, navigation;
-  const labels = {library:'M\u00e9mo', vault:'Coffre-fort', tools:'Outils', security:'S\u00e9curit\u00e9', website:'Site web', marche:'Marché', ecommerce:'E-commerce'};
+  const labels = {library:'M\u00e9mo', vault:'Coffre-fort', tools:'Outils', security:'S\u00e9curit\u00e9', website:'Site web', projet:'Projet', marche:'Marché', ecommerce:'E-commerce'};
   const signature = () => availablePrimarySections().join(',');
   function positionIndicator() {
     const button = navigation.querySelector('.workspace-section-button.active');
@@ -7561,6 +7562,7 @@ async function renderWorkspace({preserveExplorer=false,isCurrent=()=>true}={}) {
   else if (state.section === 'website') await websiteWorkspace.render();
   else if (state.section === 'marche') await marcheWorkspace.render();
   else if (state.section === 'ecommerce') await ecommerceWorkspace.render();
+  else if (state.section === 'projet') await projetWorkspace.render();
   else if (state.section === 'tools') await renderNetworkTools();
   else if (state.section === 'protocol') await renderProtocolWorkspace();
   else if (state.section === 'library') await renderLibraryWorkspace({preserveExplorer,isCurrent:fresh});
@@ -12585,6 +12587,87 @@ function dnsApplicableFix(fix) {
   if (!zone) return null;
   return {zone, fieldType: parts[1] === 'TXT' ? 'TXT' : 'CAA', subDomain: host === zone ? '' : host.slice(0, -zone.length - 1), target: parts[3]};
 }
+
+;
+/* js/views/projet.js */
+'use strict';
+
+// Section Projet: for now one ranked list of ideas. The order of the list is the ranking (1 = best); it is kept in the workspace settings.
+window.projetWorkspace = (() => {
+  const KEY = 'projet.ideas';
+  const arrow = up => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + (up ? 'm6 15 6-6 6 6' : 'm6 9 6 6 6-6') + '"/></svg>';
+  let ideas = [], editing = null, dragged = null;
+
+  const save = () => setSetting(KEY, ideas);
+  const row = (idea, index) => editing === idea.id
+    ? '<li class="projet-idea-row is-editing" data-id="' + idea.id + '"><span class="projet-rank">' + (index + 1) + '</span><form class="projet-edit" data-edit="' + idea.id + '" novalidate>' +
+      '<input name="title" maxlength="120" required value="' + esc(idea.title) + '" aria-label="Idée"><textarea name="note" maxlength="1000" rows="2" aria-label="Détails">' + esc(idea.note || '') + '</textarea>' +
+      '<span class="projet-actions"><button type="submit" class="primary">Enregistrer</button><button type="button" class="settings-btn" data-cancel>Annuler</button></span></form></li>'
+    : '<li class="projet-idea-row" draggable="true" data-id="' + idea.id + '"><span class="projet-rank">' + (index + 1) + '</span>' +
+      '<span class="projet-text"><strong>' + esc(idea.title) + '</strong>' + (idea.note ? '<small>' + esc(idea.note) + '</small>' : '') + '</span>' +
+      '<span class="projet-actions"><button type="button" class="dns-icon-btn" data-move="-1" aria-label="Monter" title="Monter"' + (index ? '' : ' disabled') + '>' + arrow(true) + '</button>' +
+      '<button type="button" class="dns-icon-btn" data-move="1" aria-label="Descendre" title="Descendre"' + (index < ideas.length - 1 ? '' : ' disabled') + '>' + arrow(false) + '</button>' +
+      '<button type="button" class="dns-icon-btn" data-edit-btn aria-label="Modifier" title="Modifier">' + ITEM_ACTION_ICONS.edit + '</button>' +
+      '<button type="button" class="dns-icon-btn is-danger" data-delete aria-label="Supprimer" title="Supprimer">' + ITEM_ACTION_ICONS.delete + '</button></span></li>';
+
+  const paint = () => {
+    const list = $('#projetList');
+    if (list) list.innerHTML = ideas.length ? ideas.map(row).join('') : '<li class="dns-empty-row">Aucune idée pour le moment. Ajoute la première ci-dessus.</li>';
+  };
+  const move = (id, to) => {
+    const from = ideas.findIndex(idea => idea.id === id);
+    if (from < 0 || to < 0 || to >= ideas.length || from === to) return;
+    ideas.splice(to, 0, ...ideas.splice(from, 1));
+    save(); paint();
+  };
+
+  return {
+    async render() {
+      const stored = await setting(KEY, []);
+      ideas = Array.isArray(stored) ? stored : [];
+      editing = null;
+      $('#content').innerHTML = '<div class="toolbox-network-workspace"><div id="detailHost"><div class="network-tools-page">' +
+        '<header class="network-tool-heading"><span class="toolbox-page-symbol" aria-hidden="true">' + workspaceSectionIcon('projet') + '</span><div><h2>Projet</h2><p>Classe tes idées : la première de la liste est la meilleure. Monte, descends ou glisse-les pour changer le rang.</p></div></header>' +
+        '<form id="projetAdd" class="projet-add" novalidate><input name="title" maxlength="120" required placeholder="Nouvelle idée" aria-label="Nouvelle idée" autocomplete="off"><input name="note" maxlength="1000" placeholder="Détails (facultatif)" aria-label="Détails" autocomplete="off"><button type="submit" class="primary">+ Ajouter</button></form>' +
+        '<section class="dns-records-panel"><h3>Classement des idées</h3><ul id="projetList" class="dns-records"></ul></section></div></div></div>';
+      paint();
+      $('#projetAdd').onsubmit = event => {
+        event.preventDefault();
+        const form = event.target, title = form.title.value.trim();
+        if (!title) { form.title.focus(); return; }
+        ideas.push({id: crypto.randomUUID(), title, note: form.note.value.trim()});
+        save(); paint(); form.reset(); form.title.focus();
+      };
+      const list = $('#projetList');
+      list.onclick = async event => {
+        const li = event.target.closest('[data-id]');
+        if (!li) return;
+        const id = li.dataset.id, index = ideas.findIndex(idea => idea.id === id), move1 = event.target.closest('[data-move]');
+        if (move1) move(id, index + Number(move1.dataset.move));
+        else if (event.target.closest('[data-edit-btn]')) { editing = id; paint(); list.querySelector('[data-edit] input')?.focus(); }
+        else if (event.target.closest('[data-cancel]')) { editing = null; paint(); }
+        else if (event.target.closest('[data-delete]') && await appConfirm('Supprimer l’idée « ' + ideas[index].title + ' » ?', {title: 'Supprimer l’idée', confirmLabel: 'Supprimer', danger: true})) {
+          ideas = ideas.filter(idea => idea.id !== id); save(); paint();
+        }
+      };
+      list.onsubmit = event => {
+        event.preventDefault();
+        const idea = ideas.find(item => item.id === event.target.dataset.edit), title = event.target.title.value.trim();
+        if (!idea || !title) return;
+        Object.assign(idea, {title, note: event.target.note.value.trim()});
+        editing = null; save(); paint();
+      };
+      list.ondragstart = event => { dragged = event.target.closest('[data-id]')?.dataset.id || null; };
+      list.ondragover = event => { if (dragged) event.preventDefault(); };
+      list.ondrop = event => {
+        event.preventDefault();
+        const target = event.target.closest('[data-id]');
+        if (dragged && target) move(dragged, ideas.findIndex(idea => idea.id === target.dataset.id));
+        dragged = null;
+      };
+    }
+  };
+})();
 
 ;
 /* js/views/scan-console.js */

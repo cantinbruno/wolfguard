@@ -434,6 +434,8 @@
 
 .workspace-section-button[data-section="website"] {--button-accent: var(--workspace-website)}
 .workspace-section-button[data-section="marche"] {--button-accent: var(--workspace-marche)}
+.workspace-section-button[data-section="projet"] {--button-accent: var(--workspace-projet)}
+:root:has(#app[data-primary-section="projet"]:not(.hidden)), #app[data-primary-section="projet"] {--workspace-accent: var(--workspace-projet); --ui-accent: var(--workspace-projet); --ui-highlight: var(--workspace-projet)}
 .workspace-section-button[data-section="ecommerce"] {--button-accent: var(--workspace-ecommerce)}
 :root:has(#app[data-primary-section="ecommerce"]:not(.hidden)), #app[data-primary-section="ecommerce"] {--workspace-accent: var(--workspace-ecommerce); --ui-accent: var(--workspace-ecommerce); --ui-highlight: var(--workspace-ecommerce)}
 :root:has(#app[data-primary-section="marche"]:not(.hidden)), #app[data-primary-section="marche"] {--workspace-accent: var(--workspace-marche); --ui-accent: var(--workspace-marche); --ui-highlight: var(--workspace-marche)}
