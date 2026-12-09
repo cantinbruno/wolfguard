@@ -468,14 +468,24 @@ function restoreExplorerScroll() {
 
 // One tree for Fiches and Coffre-fort: the vault is a row of the folder list. Opened, it shows the Fiches folders above it
 // (a click leads back) and its own entries below it, so the two never feel like separate sections.
+let vaultTreeOpen = false;
+async function toggleVaultTree() { vaultTreeOpen = !vaultTreeOpen; await renderWorkspace(); }
+// Titles only (never secrets): each entry opens in the vault detail, the tree stays the same.
+async function vaultEntriesHTML() {
+  const root = workspaceRootFolder('vault'), visible = new Set([root, ...workspaceDisplayFolders(await activeFolders(), 'vault').map(f => f.id)]);
+  const rows = (await activeItems()).filter(x => x.type === 'vault' && (!root || visible.has(x.folderId))).sort((a, b) => (a.title || '').localeCompare(b.title || ''))
+    .map(x => `<div class="tree-row tree-item-row tree-vault-entry" role="button" tabindex="0" style="padding-left:26px" data-wg-click="openSection('vault','${esc(x.id)}')"><span class="tree-caret empty"></span><span class="tree-icon">${workspaceSectionIcon('vault')}</span><span class="tree-label" title="${esc(x.title || 'Sans titre')}">${esc(x.title || 'Sans titre')}</span></div>`);
+  return rows.join('') || '<div class="tree-row tree-vault-empty" style="padding-left:26px"><span class="tree-caret empty"></span><span class="tree-label">Coffre vide</span></div>';
+}
 async function vaultFolderEntryHTML() {
   if (!workspaceModules.allows('vault') || !workspaceModules.allows('library')) return '';
   const inVault = state.section === 'vault';
   if (!inVault && state.section !== 'library') return '';
-  const row = (open) => `<div class="tree-row tree-vault-row${open ? ' is-open' : ''}" role="button" tabindex="0" data-open-vault ${open ? '' : `data-wg-click="switchPrimaryWorkspace('vault')"`}>` +
-    `<span class="tree-caret"></span><span class="tree-icon">${workspaceSectionIcon('vault')}</span><span class="tree-label">Coffre-fort</span>` +
+  const row = (open) => `<div class="tree-row tree-vault-row${open ? ' is-open' : ''}" role="button" tabindex="0" data-open-vault ${open ? '' : `data-wg-click="openSection('vault')"`}>` +
+    (open ? '<span class="tree-caret"></span>' : `<button type="button" class="tree-caret${vaultTreeOpen ? ' open' : ''}" data-wg-click="event.stopPropagation();toggleVaultTree()" title="${vaultTreeOpen ? 'Replier' : 'Déplier'}" aria-label="${vaultTreeOpen ? 'Replier' : 'Déplier'} le coffre-fort" aria-expanded="${vaultTreeOpen}">${workspaceNavigationIcon('chevron-right')}</button>`) +
+    `<span class="tree-icon">${workspaceSectionIcon('vault')}</span><span class="tree-label">Coffre-fort</span>` +
     `<span class="tree-vault-lock" aria-label="Verrouillé">${settingsIcon('lock')}</span></div>`;
-  if (!inVault) return row(false);
+  if (!inVault) return row(false) + (vaultTreeOpen ? await vaultEntriesHTML() : '');
   const folders = (await activeFolders()).filter(f => f.section === 'library' && !f.parentId).sort((a, b) => a.name.localeCompare(b.name));
   const items = (await activeItems()).filter(x => LIBRARY_TYPES.includes(x.type));
   const all = (await activeFolders()).filter(f => f.section === 'library'), counts = workspaceFolderCounts(all, items);
