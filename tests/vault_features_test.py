@@ -31,7 +31,7 @@ def run():
                 route.fulfill(status=200,content_type='text/plain',body='0000000000000000000000000000000000A:1\r\n'+suffix+':4242\r\n')
             context.route('https://api.pwnedpasswords.com/**',breach)
             page.goto(origin+'/');enter_code(page,CODE,creating=True);expect(page.locator('#app')).to_be_visible(timeout=20000);page.wait_for_function('()=>!document.querySelector("#app").inert')
-            page.locator('#memoVaultSwitch [data-section=vault]').click();page.wait_for_function('()=>!sectionTransition.active');expect(page.locator('.catalog-vault h2')).to_have_text('Coffre-fort')
+            page.locator('[data-open-vault]:not(.is-open)').click();page.wait_for_function('()=>!sectionTransition.active');expect(page.locator('.catalog-vault h2')).to_have_text('Coffre-fort')
 
             # Live strength while typing, and an invalid TOTP secret keeps the draft open.
             create_access(page,'Premier',WEAK,'pas valide !')

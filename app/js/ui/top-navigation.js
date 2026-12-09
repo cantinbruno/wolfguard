@@ -1,7 +1,7 @@
 'use strict';
 
 const topNavigation = (() => {
-  let permissionSignature = null, resizeObserver = null, navigation, paired = false, pairLast = 'library';
+  let permissionSignature = null, resizeObserver = null, navigation, paired = false;
   const labels = {library:'M\u00e9mo', vault:'Coffre-fort', tools:'Outils', security:'S\u00e9curit\u00e9', website:'Site web', projet:'Projet', marche:'Marché', ecommerce:'E-commerce'};
   const signature = () => availablePrimarySections().join(',');
   function positionIndicator() {
@@ -18,19 +18,10 @@ const topNavigation = (() => {
   function setActive(section) {
     if (!navigation) return;
     const active = primarySectionFor(section);
-    if (active === 'library' || active === 'vault') pairLast = active;
-    // Mémo and Coffre-fort share one tab: the page keeps the accent of the half that is open.
+    // The Coffre-fort is a locked folder inside Mémo: it has no tab, Mémo stays lit and the page keeps the vault accent.
     const tab = paired && active === 'vault' ? 'library' : active;
     navigation.dataset.activeSection = active;
     $('#app').dataset.primarySection = active;
-    const toggle = $('#memoVaultSwitch');
-    if (toggle) {
-      toggle.hidden = !(paired && (active === 'library' || active === 'vault'));
-      for (const item of toggle.querySelectorAll('[data-section]')) {
-        item.classList.toggle('active', item.dataset.section === active);
-        item.setAttribute('aria-selected', String(item.dataset.section === active));
-      }
-    }
     for (const button of navigation.querySelectorAll('[data-section]')) {
       const selected = button.dataset.section === tab;
       button.classList.toggle('active', selected);
@@ -50,11 +41,6 @@ const topNavigation = (() => {
     const all = availablePrimarySections();
     paired = all.includes('library') && all.includes('vault');
     const sections = paired ? all.filter(section => section !== 'vault') : all;
-    const toggle = $('#memoVaultSwitch');
-    if (toggle) for (const item of toggle.querySelectorAll('[data-section]')) {
-      if (!item.querySelector('svg')) item.insertAdjacentHTML('afterbegin', workspaceSectionIcon(item.dataset.section));
-      item.onclick = () => switchPrimaryWorkspace(item.dataset.section).catch(console.error);
-    }
     navigation.classList.add('section-navigation');
     navigation.setAttribute('aria-label', 'Espaces de travail');
     const buttons = sections.map(section => {
@@ -72,9 +58,9 @@ const topNavigation = (() => {
       icon.innerHTML = workspaceSectionIcon(section === 'security' ? 'edr' : section);
       const label = document.createElement('span');
       label.className = 'workspace-section-label';
-      label.textContent = paired && section === 'library' ? 'Mémo & Coffre-fort' : labels[section];
+      label.textContent = labels[section];
       button.append(icon, label);
-      button.onclick = () => switchPrimaryWorkspace(paired && section === 'library' ? pairLast : section).catch(console.error);
+      button.onclick = () => switchPrimaryWorkspace(section).catch(console.error);
       return button;
     });
     navigation.replaceChildren(...buttons);

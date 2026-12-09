@@ -466,6 +466,17 @@ function restoreExplorerScroll() {
   if (tree) tree.scrollTop = explorerScrollTop;
 }
 
+// The Coffre-fort is a locked folder pinned at the top of Mémo (each account has its own); inside it, the same row leads back.
+function vaultFolderEntryHTML() {
+  if (!workspaceModules.allows('vault') || !workspaceModules.allows('library')) return '';
+  const inVault = state.section === 'vault';
+  if (!inVault && state.section !== 'library') return '';
+  const target = inVault ? 'library' : 'vault';
+  return `<button type="button" class="vault-folder-entry${inVault ? ' is-open' : ''}" data-open-vault data-wg-click="switchPrimaryWorkspace('${target}')">` +
+    `<span class="vault-folder-icon">${workspaceSectionIcon(target)}</span><span class="vault-folder-label">${inVault ? 'Retour au Mémo' : 'Coffre-fort'}</span>` +
+    (inVault ? '' : `<span class="vault-folder-lock" aria-label="Verrouillé">${settingsIcon('lock')}</span>`) + '</button>';
+}
+
 async function renderUnifiedExplorer(detailHtml = '', isCurrent = () => true) {
   const {
     folders,
@@ -492,6 +503,7 @@ async function renderUnifiedExplorer(detailHtml = '', isCurrent = () => true) {
         </div>
 
         <div id="unifiedTree" class="explorer-tree" data-wg-contextmenu="navigationContextMenu(event)">
+          ${vaultFolderEntryHTML()}
           <div class="tree-row tree-overview-row ${state.folder === workspaceRootFolder() && !state.item?'active':''}" data-wg-click="selectFolder(null)">
             <span class="tree-caret"></span>
             <span class="tree-icon">${WORKSPACE_LAYOUT_ICONS.cards}</span>
