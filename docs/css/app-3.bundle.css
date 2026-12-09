@@ -34,7 +34,6 @@
   --workspace-marche: #f0ab6a;
   --workspace-ecommerce: #6fd3c2;
   --workspace-domain: #7cc4ff;
-  --workspace-github: #9be37d;
   --bg: var(--ui-page);
   --panel: var(--ui-sidebar);
   --panel2: var(--ui-surface);
@@ -6839,8 +6838,6 @@ body::after {
 .workspace-section-button[data-section="marche"] {--button-accent: var(--workspace-marche)}
 .workspace-section-button[data-section="ecommerce"] {--button-accent: var(--workspace-ecommerce)}
 .workspace-section-button[data-section="domain"] {--button-accent: var(--workspace-domain)}
-.workspace-section-button[data-section="github"] {--button-accent: var(--workspace-github)}
-:root:has(#app[data-primary-section="github"]:not(.hidden)), #app[data-primary-section="github"] {--workspace-accent: var(--workspace-github); --ui-accent: var(--workspace-github); --ui-highlight: var(--workspace-github)}
 :root:has(#app[data-primary-section="domain"]:not(.hidden)), #app[data-primary-section="domain"] {--workspace-accent: var(--workspace-domain); --ui-accent: var(--workspace-domain); --ui-highlight: var(--workspace-domain)}
 :root:has(#app[data-primary-section="ecommerce"]:not(.hidden)), #app[data-primary-section="ecommerce"] {--workspace-accent: var(--workspace-ecommerce); --ui-accent: var(--workspace-ecommerce); --ui-highlight: var(--workspace-ecommerce)}
 :root:has(#app[data-primary-section="marche"]:not(.hidden)), #app[data-primary-section="marche"] {--workspace-accent: var(--workspace-marche); --ui-accent: var(--workspace-marche); --ui-highlight: var(--workspace-marche)}
@@ -8138,10 +8135,6 @@ body::after {
 .dns-empty-row{padding:16px 8px;opacity:.7}
 @media (max-width:1200px){.dns-layout{grid-template-columns:1fr}}
 @media (max-width:900px){.dns-record-row{grid-template-columns:64px 1fr auto}.dns-ttl{display:none}.dns-value{grid-column:1/-1;order:1}}
-.github-repo-row{display:grid;grid-template-columns:minmax(160px,1.4fr) 130px 190px 110px auto;gap:12px;align-items:center;padding:8px 10px;border-radius:8px;background:color-mix(in srgb,currentColor 3%,transparent)}
-.github-repo-main{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.github-badge{padding:1px 8px;border-radius:999px;font-size:.75rem;background:color-mix(in srgb,currentColor 10%,transparent)}.github-meta{font-size:.85rem;opacity:.75}
-.github-run{font-weight:600}.github-run.is-ok{color:#4ade80}.github-run.is-bad{color:#f87171}.github-run.is-run{color:#fbbf24}
-@media (max-width:760px){.github-repo-row{grid-template-columns:1fr 1fr}.github-repo-main{grid-column:1/-1}}
 
 /* css/section-catalogs.css */
 .content.explorer-content {

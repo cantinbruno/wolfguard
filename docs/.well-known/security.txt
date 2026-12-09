@@ -1,4 +1,4 @@
 Contact: https://github.com/cantinbruno/wolfguard/security/advisories/new
 Policy: https://github.com/cantinbruno/wolfguard/blob/main/SECURITY.md
 Preferred-Languages: fr, en
-Expires: 2027-12-09T00:00:00.000Z
+Expires: 2027-12-08T00:00:00.000Z

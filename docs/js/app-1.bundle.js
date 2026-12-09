@@ -20,7 +20,7 @@ function isScanSection(section) { return Object.hasOwn(SCAN_WORKSPACE_KINDS,sect
 
 const SECURITY_WORKSPACE_ACTIONS = ['agents', ...Object.keys(SCAN_WORKSPACE_KINDS), 'edr', 'remote'];
 function isSecurityWorkspace(section) { return section === 'security' || SECURITY_WORKSPACE_ACTIONS.includes(section); }
-const PRIMARY_WORKSPACE_SECTIONS = ['library', 'vault', 'tools', 'security', 'website', 'domain', 'github', 'marche', 'ecommerce'];
+const PRIMARY_WORKSPACE_SECTIONS = ['library', 'vault', 'tools', 'security', 'website', 'domain', 'marche', 'ecommerce'];
 
 const workspaceModules = (() => {
   const installed = new Set(window.__BIBLIOTHEQUE_DESKTOP__?.modules ?? ['memo', 'tools', 'vault']);
@@ -5509,7 +5509,6 @@ function workspaceSectionIcon(section) {
   if (section === 'marche') return workspaceNavigationIcon('calculator');
   if (section === 'ecommerce') return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M3 4h2.5l2.2 10.2a1 1 0 0 0 1 .8h8.9a1 1 0 0 0 1-.8L20 8H6.2"/></svg>';
   if (section === 'website') return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.7 4 5.7 4 9s-1.4 6.3-4 9c-2.6-2.7-4-5.7-4-9s1.4-6.3 4-9Z"/></svg>';
-  if (section === 'github') return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="2.2"/><circle cx="6" cy="18" r="2.2"/><circle cx="18" cy="8" r="2.2"/><path d="M6 8.2v7.6M18 10.2c0 4-6 3-11 6.2"/></svg>';
   if (section === 'domain') return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a9 9 0 1 0-9 9"/><path d="M2.5 11h17M11 2c2.4 2.5 3.6 5.5 3.6 9M11 2C8.6 4.5 7.4 7.5 7.4 11s1.2 6.5 3.6 9"/><path d="m15 19 2 2 4-4"/></svg>';
   if (section === 'vault') return settingsIcon('key-round');
   if (section === 'memo') return PROTOCOL_ICONS.reference;
@@ -5909,7 +5908,7 @@ const primaryWorkspaces = {
     mode: 'view'
   }
 };
-const primarySectionFor = section => isSecurityWorkspace(section) ? 'security' : section === 'website' || section === 'domain' || section === 'github' || section === 'marche' || section === 'ecommerce' ? section : section === 'modules' ? 'modules' : section === 'vault' ? 'vault' : section === 'home' || LIBRARY_SECTIONS.includes(section) ? 'library' : 'tools';
+const primarySectionFor = section => isSecurityWorkspace(section) ? 'security' : section === 'website' || section === 'domain' || section === 'marche' || section === 'ecommerce' ? section : section === 'modules' ? 'modules' : section === 'vault' ? 'vault' : section === 'home' || LIBRARY_SECTIONS.includes(section) ? 'library' : 'tools';
 const availablePrimarySections = () => PRIMARY_WORKSPACE_SECTIONS.filter(section => workspaceModules.allows(section));
 
 function resetPrimaryWorkspaces() {
@@ -6019,7 +6018,7 @@ function restoreMemoWorkspace(itemId = null) {
 async function switchPrimaryWorkspace(section) {
   if (!workspaceModules.allows(section)) return false;
   const target = primarySectionFor(section);
-  if (target === 'security' || target === 'website' || target === 'domain' || target === 'github' || target === 'marche' || target === 'ecommerce') return openSection(section);
+  if (target === 'security' || target === 'website' || target === 'domain' || target === 'marche' || target === 'ecommerce') return openSection(section);
   if (target === primarySectionFor(state.section) && $('#content').childElementCount && !$('#content .section-load-error')) {
     // A click back to the current tab cancels a pending switch before its DOM swap.
     if (sectionTransition.active) return sectionTransition.navigate(state.section, async () => {
@@ -6056,7 +6055,7 @@ document.addEventListener('keydown', event => {
 
 const topNavigation = (() => {
   let permissionSignature = null, resizeObserver = null, navigation;
-  const labels = {library:'M\u00e9mo', vault:'Coffre-fort', tools:'Outils', security:'S\u00e9curit\u00e9', website:'Site web', domain:'Domaine', github:'GitHub', marche:'Marché', ecommerce:'E-commerce'};
+  const labels = {library:'M\u00e9mo', vault:'Coffre-fort', tools:'Outils', security:'S\u00e9curit\u00e9', website:'Site web', domain:'Domaine', marche:'Marché', ecommerce:'E-commerce'};
   const signature = () => availablePrimarySections().join(',');
   function positionIndicator() {
     const button = navigation.querySelector('.workspace-section-button.active');
@@ -7564,7 +7563,6 @@ async function renderWorkspace({preserveExplorer=false,isCurrent=()=>true}={}) {
   else if (state.section === 'marche') await marcheWorkspace.render();
   else if (state.section === 'ecommerce') await ecommerceWorkspace.render();
   else if (state.section === 'domain') await domainWorkspace.render();
-  else if (state.section === 'github') await githubWorkspace.render();
   else if (state.section === 'tools') await renderNetworkTools();
   else if (state.section === 'protocol') await renderProtocolWorkspace();
   else if (state.section === 'library') await renderLibraryWorkspace({preserveExplorer,isCurrent:fresh});
@@ -12774,82 +12772,6 @@ function dnsApplicableFix(fix) {
   if (!zone) return null;
   return {zone, fieldType: parts[1] === 'TXT' ? 'TXT' : 'CAA', subDomain: host === zone ? '' : host.slice(0, -zone.length - 1), target: parts[3]};
 }
-
-;
-/* js/views/github-tools.js */
-'use strict';
-
-// Section GitHub: the owner's repositories, their open tickets and last workflow run (administrators, online).
-const githubTool = {data: null, error: '', busy: false};
-const GITHUB_TOKEN_URL = 'https://github.com/settings/personal-access-tokens/new';
-
-function githubRunState(run) {
-  if (!run) return ['', 'Aucune exécution'];
-  if (run.status !== 'completed') return ['is-run', 'En cours'];
-  return run.conclusion === 'success' ? ['is-ok', 'Réussi'] : run.conclusion === 'failure' ? ['is-bad', 'Échec'] : ['is-run', run.conclusion || 'Terminé'];
-}
-
-function githubRepoRow(repo) {
-  const [css, label] = githubRunState(repo.run);
-  return '<li class="github-repo-row"><div class="github-repo-main"><a href="' + esc(repo.url) + '" target="_blank" rel="noopener noreferrer"><strong>' + esc(repo.name) + '</strong></a>' +
-    '<span class="github-badge">' + (repo.private ? 'Privé' : 'Public') + '</span>' + (repo.archived ? '<span class="github-badge">Archivé</span>' : '') + (repo.pages ? '<span class="github-badge">Pages</span>' : '') + '</div>' +
-    '<span class="github-meta">Dernier envoi ' + (repo.pushedAt ? new Date(repo.pushedAt).toLocaleDateString('fr-FR') : '—') + '</span>' +
-    '<span class="github-meta">' + repo.openTickets + ' ticket(s) ou PR ouverts</span>' +
-    '<span class="github-run ' + css + '">' + (repo.run ? '<a href="' + esc(repo.run.url) + '" target="_blank" rel="noopener noreferrer">' + esc(label) + '</a>' : esc(label)) + '</span>' +
-    (css === 'is-bad' ? '<button type="button" class="settings-btn" data-github-rerun="' + esc(repo.name) + '" data-run="' + repo.run.id + '">Relancer</button>' : '<span></span>') + '</li>';
-}
-
-function githubBodyHTML() {
-  if (githubTool.error) return '<p class="network-error" role="alert">' + esc(githubTool.error) + '</p>';
-  if (!githubTool.data) return skeletonHTML('Lecture de GitHub…', 6);
-  const data = githubTool.data;
-  if (!data.configured) return '<section class="dns-setup-panel"><h3>Relier WolfGuard à GitHub</h3><ol>' +
-    '<li>Ouvre <a href="' + GITHUB_TOKEN_URL + '" target="_blank" rel="noopener noreferrer">la création d’un jeton GitHub</a> (fine-grained), durée au choix, accès « All repositories ».</li>' +
-    '<li>Droits : Metadata, Issues, Pull requests et Actions en lecture, Actions en écriture.</li>' +
-    '<li>Sur ton PC, lance <code>powershell -ExecutionPolicy Bypass -File C:\\Users\\Cantin\\Desktop\\WolfGuard-github.ps1</code> et colle le jeton.</li>' +
-    '<li>Reviens ici : tes dépôts s’affichent.</li></ol></section>';
-  const failed = data.repos.filter(repo => repo.run?.conclusion === 'failure').length;
-  return '<div class="dns-summary"><section class="dns-summary-card"><span>Compte</span><strong>' + esc(data.login) + '</strong></section>' +
-    '<section class="dns-summary-card"><span>Dépôts</span><strong>' + data.repos.length + '</strong></section>' +
-    '<section class="dns-summary-card"><span>Dernières exécutions en échec</span><strong class="' + (failed ? 'is-warn' : '') + '">' + failed + '</strong></section></div>' +
-    '<section class="dns-records-panel"><h3>Mes dépôts</h3><ul class="dns-records">' + data.repos.map(githubRepoRow).join('') + '</ul></section>';
-}
-
-async function githubLoad() {
-  githubTool.error = '';
-  try { githubTool.data = await WolfGuardCloud.agentRequest('github/overview'); }
-  catch (error) { githubTool.error = error.message; }
-  paintGithub();
-}
-
-function paintGithub() {
-  const host = $('#githubBody');
-  if (host) host.innerHTML = githubBodyHTML();
-}
-
-window.githubWorkspace = {
-  async render() {
-    const allowed = typeof WolfGuardCloud !== 'undefined' && WolfGuardCloud.hasSession?.() && WolfGuardCloud.isAdmin?.();
-    $('#content').innerHTML = '<div class="toolbox-network-workspace"><div id="detailHost"><div class="network-tools-page">' +
-      '<header class="network-tool-heading"><span class="toolbox-page-symbol" aria-hidden="true">' + workspaceSectionIcon('github') + '</span><div><h2>Gérer mon GitHub</h2><p>Tes dépôts, leurs tickets ouverts et la dernière exécution automatique. Chaque relance est notée dans le journal.</p></div></header>' +
-      '<div id="githubBody">' + (allowed ? '' : '<p class="network-error">Réservé aux administrateurs, avec l’espace en ligne.</p>') + '</div></div></div></div>';
-    if (!allowed) return;
-    $('#githubBody').onclick = async event => {
-      const button = event.target.closest('[data-github-rerun]');
-      if (!button || githubTool.busy) return;
-      if (!await appConfirm('Relancer les jobs en échec de ' + button.dataset.githubRerun + ' ?', {title: 'Relancer', confirmLabel: 'Relancer'})) return;
-      githubTool.busy = true;
-      try {
-        await WolfGuardCloud.agentRequest('github/rerun', {repo: button.dataset.githubRerun, id: Number(button.dataset.run)});
-        appNotify('Relance demandée.');
-        await githubLoad();
-      } catch (error) { appNotify(error.message, {kind: 'error'}); }
-      finally { githubTool.busy = false; }
-    };
-    paintGithub();
-    githubLoad();
-  }
-};
 
 ;
 /* js/views/scan-console.js */
@@ -18690,7 +18612,7 @@ const workspaceJournal=(()=>{
   const LABELS={
     'login':'Connexion','login-failed':'Code ou OTP incorrect','logout':'Déconnexion',
     'ip-blocked':'Adresse IP bloquée','ip-unblocked':'Adresse IP débloquée',
-    'session-revoked':'Session déconnectée','share-created':'Lien de partage créé','share-opened':'Lien de partage ouvert','website':'Site web','access-refused':'Accès refusé','remote-session':'Prise en main','emergency-stop':'Arrêt d’urgence','key-rotated':'Clé de l’espace changée','dns-change':'Zone DNS modifiée','github-change':'GitHub modifié','recovery-key':'Clé BitLocker affichée','error':'Erreur du serveur','client-error':'Erreur dans un navigateur'
+    'session-revoked':'Session déconnectée','share-created':'Lien de partage créé','share-opened':'Lien de partage ouvert','website':'Site web','access-refused':'Accès refusé','remote-session':'Prise en main','emergency-stop':'Arrêt d’urgence','key-rotated':'Clé de l’espace changée','dns-change':'Zone DNS modifiée','recovery-key':'Clé BitLocker affichée','error':'Erreur du serveur','client-error':'Erreur dans un navigateur'
   };
   const LEVELS={info:'Information',warning:'Avertissement',error:'Erreur'};
   let generation=0,controller=null,mountedRoot=null;
