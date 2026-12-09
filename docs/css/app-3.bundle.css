@@ -3722,6 +3722,17 @@ button {
 #settings-account .settings-row{padding:12px 0}
 #settings-account .settings-account-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 36px;align-items:start}
 @media (max-width:900px){#settings-account .settings-account-grid{grid-template-columns:minmax(0,1fr)}#settings-account .settings-about-facts{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* Interface: compact grid, everything fits the window without scrolling. */
+.settings-main:has(#settings-interface:not(.hidden)){padding:20px 30px}
+#settings-interface:not(.hidden){display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:36px;align-content:start}
+#settings-interface>.settings-panel-head{grid-column:1/-1;padding-bottom:12px}
+#settings-interface>.settings-group-title,#settings-interface>.settings-width-row,#settings-interface>.settings-row:last-child{grid-column:1/-1}
+#settings-interface .settings-group-title{margin-top:12px}
+#settings-interface .settings-row{padding:10px 0}
+#settings-interface .settings-width-row{grid-template-columns:28px minmax(120px,220px) minmax(0,1fr)}
+#settings-interface .settings-width-row .settings-range-control{grid-column:3}
+#settings-interface .settings-row-title{white-space:nowrap}
+@media (max-width:900px){#settings-interface:not(.hidden){grid-template-columns:minmax(0,1fr)}}
 
 /* css/workspace-access.css */
 .access-intro {margin:0 0 8px;line-height:1.6;color:var(--text)}
