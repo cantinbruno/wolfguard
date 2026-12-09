@@ -3733,6 +3733,18 @@ button {
 #settings-interface .settings-width-row .settings-range-control{grid-column:3}
 #settings-interface .settings-row-title{white-space:nowrap}
 @media (max-width:900px){#settings-interface:not(.hidden){grid-template-columns:minmax(0,1fr)}}
+/* Both panels use the whole window height: the rows share the free space instead of leaving it empty. */
+#settings-account:not(.hidden){display:grid;grid-template-rows:auto auto minmax(0,1fr);height:100%}
+#settings-account .settings-about-facts{padding-top:clamp(12px,3vh,32px);margin-bottom:0}
+#settings-account .settings-account-grid{align-items:stretch;min-height:0}
+#settings-account .settings-account-grid>div:first-child{display:flex;flex-direction:column;justify-content:space-evenly}
+#settings-account #accountAuthentication{display:flex;flex-direction:column;justify-content:center}
+#settings-account .web-mfa-settings{margin:0;padding:clamp(14px,3vh,32px) 22px}
+#settings-interface:not(.hidden){height:100%;grid-template-rows:auto auto minmax(0,1fr) auto minmax(0,1fr) minmax(0,1fr) auto minmax(0,1fr)}
+#settings-interface .settings-row{padding:0}
+#settings-account .settings-account-grid>div:first-child{justify-content:flex-start}
+#settings-account .settings-row{padding:clamp(12px,4.5vh,44px) 0}
+#settings-account .settings-group-title{margin-top:clamp(10px,3vh,32px)}
 
 /* css/workspace-access.css */
 .access-intro {margin:0 0 8px;line-height:1.6;color:var(--text)}
