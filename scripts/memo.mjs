@@ -20,7 +20,7 @@ const file = path.join(directory, 'assistant-session.dpapi');
 
 function dpapi(mode, input) {
   const op = mode === 'protect' ? 'Protect' : 'Unprotect';
-  const script = `$d=[Convert]::FromBase64String([Console]::In.ReadToEnd());[Convert]::ToBase64String([Security.Cryptography.ProtectedData]::${op}($d,$null,'CurrentUser'))`;
+  const script = `$ErrorActionPreference='Stop';Add-Type -AssemblyName System.Security;$d=[Convert]::FromBase64String([Console]::In.ReadToEnd().Trim());[Convert]::ToBase64String([Security.Cryptography.ProtectedData]::${op}($d,$null,'CurrentUser'))`;
   return Buffer.from(execFileSync('powershell.exe', ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', script], {input: Buffer.from(input).toString('base64'), encoding: 'utf8', windowsHide: true}).trim(), 'base64');
 }
 async function call(token, route, {method = 'GET', body, headers = {}} = {}) {
