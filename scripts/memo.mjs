@@ -49,7 +49,7 @@ async function logout() {
   await call(token, 'logout', {method: 'POST'}).catch(() => {});
   unlinkSync(file); console.log('Session fermée.');
 }
-async function workspace() {
+export async function workspace() {
   if (!existsSync(file)) throw new Error('Pas de session : lance `node scripts/memo.mjs login`.');
   const token = dpapi('unprotect', Buffer.from(readFileSync(file, 'utf8'), 'base64')).toString();
   const {data: me} = await call(token, 'me?workspace=1');
@@ -62,7 +62,7 @@ async function workspace() {
   return {token, material, read};
 }
 const isMemo = item => item?.type === 'memo' && !item.deletedAt;
-async function save({token, material}, before, after, opened, version) {
+export async function save({token, material}, before, after, opened, version) {
   const patch = diffWorkspace(before, after);
   if (!patch) return console.log('Rien à changer.');
   const body = JSON.stringify(await crypt.seal(patch, material.key, material.salt, opened.envelope.revision + 1));
