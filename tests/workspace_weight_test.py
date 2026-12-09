@@ -27,17 +27,17 @@ def run():
             page.screenshot(path=str(ROOT/'.cache/settings-data.png'),animations='disabled')
             weight=page.locator('#settingsWeight')
             expect(weight).to_contain_text('Ce qui pèse dans l’espace',timeout=10000)
-            expect(weight.locator('.settings-weight-row').first).to_be_visible()
+            expect(weight.locator('.data-stack')).to_be_visible()
             expect(weight).to_contain_text('Historique des versions')
-            expect(weight.locator('.settings-weight-table')).to_contain_text('Fiche lourde')
+            page.locator('.settings-data-more summary').click();details=page.locator('#settingsWeightTop');expect(details.locator('.settings-weight-table')).to_contain_text('Fiche lourde')
             assert page.evaluate("async()=>(await get('items','m-heavy')).history.length")==4
-            weight.locator('[data-weight-clear="m-heavy"]').click()
+            details.locator('[data-weight-clear="m-heavy"]').click()
             page.locator('.app-dialog-confirm,.app-dialog-submit').first.click()
             page.wait_for_function("async()=>(await get('items','m-heavy')).history.length===0",timeout=10000)
             item=page.evaluate("async()=>await get('items','m-heavy')")
             assert item['content']=='<p>actuelle</p>','current text untouched'
             assert page.evaluate("async()=>(await get('items','m-light')).content")=='<p>court</p>'
-            expect(weight.locator('[data-weight-clear="m-heavy"]')).to_have_count(0,timeout=10000)
+            expect(details.locator('[data-weight-clear="m-heavy"]')).to_have_count(0,timeout=10000)
             assert not errors,errors
             browser.close()
     finally:server.shutdown();server.server_close()
