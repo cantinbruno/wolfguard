@@ -6300,11 +6300,10 @@ body::after {
 .library-navigation #unifiedTree .tree-caret svg { width: 16px; height: 16px; }
 
 /* Coffre-fort: a locked folder pinned at the top of the Mémo tree (and a way back from inside it). */
-.vault-folder-entry{display:flex;align-items:center;gap:10px;width:100%;margin:0 0 8px;padding:10px 12px;border:1px solid color-mix(in srgb,var(--workspace-vault) 35%,transparent);border-radius:10px;background:color-mix(in srgb,var(--workspace-vault) 9%,transparent);color:var(--workspace-vault);font:inherit;font-weight:600;text-align:left;cursor:pointer}
-.vault-folder-entry:hover{background:color-mix(in srgb,var(--workspace-vault) 16%,transparent)}
-.vault-folder-entry.is-open{border-color:var(--ui-border);background:none;color:var(--ui-muted)}
-.vault-folder-icon svg,.vault-folder-lock svg{width:18px;height:18px;display:block}
-.vault-folder-label{flex:1;min-width:0}.vault-folder-lock{opacity:.75}
+.tree-vault-row{cursor:pointer;color:var(--workspace-vault)}
+.tree-vault-row .tree-icon svg,.tree-vault-lock svg{width:18px;height:18px;display:block}
+.tree-vault-row .tree-label{color:inherit;font-weight:600}.tree-vault-lock{margin-left:auto;padding-right:8px;opacity:.7}
+.tree-vault-row.is-open{color:var(--ui-muted)}
 
 /* css/unlock-transition.css */
 .unlock-transition {

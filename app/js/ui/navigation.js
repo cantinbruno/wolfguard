@@ -472,9 +472,9 @@ function vaultFolderEntryHTML() {
   const inVault = state.section === 'vault';
   if (!inVault && state.section !== 'library') return '';
   const target = inVault ? 'library' : 'vault';
-  return `<button type="button" class="vault-folder-entry${inVault ? ' is-open' : ''}" data-open-vault data-wg-click="switchPrimaryWorkspace('${target}')">` +
-    `<span class="vault-folder-icon">${workspaceSectionIcon(target)}</span><span class="vault-folder-label">${inVault ? 'Retour au Mémo' : 'Coffre-fort'}</span>` +
-    (inVault ? '' : `<span class="vault-folder-lock" aria-label="Verrouillé">${settingsIcon('lock')}</span>`) + '</button>';
+  return `<div class="tree-row tree-vault-row${inVault ? ' is-open' : ''}" role="button" tabindex="0" data-open-vault data-wg-click="switchPrimaryWorkspace('${target}')">` +
+    `<span class="tree-caret"></span><span class="tree-icon">${workspaceSectionIcon(target)}</span><span class="tree-label">${inVault ? 'Retour aux fiches' : 'Coffre-fort'}</span>` +
+    (inVault ? '' : `<span class="tree-vault-lock" aria-label="Verrouillé">${settingsIcon('lock')}</span>`) + '</div>';
 }
 
 async function renderUnifiedExplorer(detailHtml = '', isCurrent = () => true) {
@@ -503,13 +503,14 @@ async function renderUnifiedExplorer(detailHtml = '', isCurrent = () => true) {
         </div>
 
         <div id="unifiedTree" class="explorer-tree" data-wg-contextmenu="navigationContextMenu(event)">
-          ${vaultFolderEntryHTML()}
+          ${state.section==='vault'?vaultFolderEntryHTML():''}
           <div class="tree-row tree-overview-row ${state.folder === workspaceRootFolder() && !state.item?'active':''}" data-wg-click="selectFolder(null)">
             <span class="tree-caret"></span>
             <span class="tree-icon">${WORKSPACE_LAYOUT_ICONS.cards}</span>
             <span class="tree-label">Tous</span><span class="tree-folder-count">${items.length}</span>
           </div>
           ${renderUnifiedTree(folders,desktopBridge.available?[]:items,workspaceRootFolder(),0,workspaceFolderCounts(folders,items))}
+          ${state.section==='vault'?'':vaultFolderEntryHTML()}
           <p id="workspaceTreeEmpty" class="workspace-tree-empty" role="status" aria-live="polite" hidden>Aucun résultat.</p>
         </div>`}
       </section>
