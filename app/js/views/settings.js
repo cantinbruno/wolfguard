@@ -254,6 +254,7 @@ async function openSettings(initialTab = 'account') {
 
         <section class="settings-panel hidden" id="settings-data" data-settings-panel="data" role="tabpanel" aria-labelledby="settings-tab-data">
           <header class="settings-panel-head"><div class="settings-heading">${settingsIcon('database')}<h3>Données</h3></div><span class="settings-status settings-status-data">${n.toLocaleString('fr-FR')} élément${n===1?'':'s'}</span></header>
+          <div class="settings-data-cols"><div class="settings-data-col">
           <div class="settings-file">
             ${settingsIcon('database')}
             <div><strong>${esc(filename)}</strong><span class="settings-connection-state ${connectionClass}">${connectionLabel}</span></div>
@@ -265,13 +266,18 @@ async function openSettings(initialTab = 'account') {
             <div><dt>Dépôt complet</dt><dd id="wgRepositorySize">Chargement…</dd></div>
           </dl>
           <section id="settingsWeight" class="settings-weight" aria-live="polite"><p>Calcul de ce qui pèse dans l’espace…</p></section>
+          </div><div class="settings-data-col">
+          <section id="settingsWeightTop" class="settings-weight" aria-live="polite"></section>
           <section id="settingsStorageUsage" aria-live="polite"><p>Chargement de la répartition des espaces…</p></section>
+          </div></div>
+          <div class="settings-data-bottom">
           <section class="settings-transfer" aria-labelledby="settingsTransferTitle"><h4 id="settingsTransferTitle">Importer et exporter</h4><p>Transférez vos mémos et accès autorisés dans un fichier chiffré avec un code de transfert. L’import ajoute des copies et conserve les fiches existantes.</p><div class="actions"><button type="button" class="settings-btn" id="exportDataBtn">${settingsIcon('download')}Exporter</button><button type="button" class="settings-btn" id="importDataBtn">${settingsIcon('upload')}Importer</button><input type="file" id="importDataFile" accept=".json,application/json" hidden></div><p id="dataTransferStatus" role="status" aria-live="polite"></p></section>
           ${typeof WolfGuardStorage!=='undefined'&&WolfGuardStorage.clearCopies?'<section class="settings-transfer" aria-labelledby="settingsCopiesTitle"><h4 id="settingsCopiesTitle">Copies de secours de cet appareil</h4><p>Ce navigateur garde quelques anciennes copies chiffrées de l’espace (avant une migration ou une synchronisation). Elles sont effacées d’elles-mêmes après 30 jours ; efface-les maintenant si cet ordinateur est partagé.</p><div class="actions"><button type="button" class="settings-btn" id="clearLocalCopiesBtn">'+settingsIcon('trash-2')+'Effacer les copies de cet appareil</button></div><p id="clearLocalCopiesStatus" role="status" aria-live="polite"></p></section>':''}
           <div class="settings-file-actions">
             <button type="button" class="settings-btn primary" id="saveBaseBtn" ${connected?'':'disabled'} title="${connected?'Enregistrer dans le fichier connecté':'Écriture directe indisponible pour cette connexion'}">${settingsIcon('save')}Enregistrer</button>
             <button type="button" class="settings-btn" id="reloadBaseBtn">${settingsIcon('refresh-cw')}Recharger</button>
             <button type="button" class="settings-btn" id="changeBaseBtn">${settingsIcon('folder-open')}${desktopBridge.available?(multipleDatabases?'Afficher les dossiers':'Afficher le dossier'):'Changer de base'}</button>
+          </div>
           </div>
         </section>
         <section class="settings-panel hidden" id="settings-interface" data-settings-panel="interface" role="tabpanel" aria-labelledby="settings-tab-interface">
@@ -487,10 +493,11 @@ async function loadSettingsWeight(dialog){
   const bar=row=>'<div class="settings-weight-row"><span>'+esc(row.label)+(row.hint?' <small>('+esc(row.hint)+')</small>':'')+'</span><span class="settings-weight-bar"><i style="width:'+Math.max(2,Math.round(row.bytes/top*100))+'%"></i></span><b>'+esc(formatWeight(row.bytes))+'</b></div>';
   host.innerHTML='<h4 class="settings-group-title">Ce qui pèse dans l’espace : '+esc(formatWeight(weight.total))+'</h4>'
     +'<p class="settings-row-desc">Chaque enregistrement traite l’espace entier : plus il est léger, plus c’est rapide. Ce calcul est fait ici, dans ton navigateur ; rien n’est envoyé. Chaque fiche garde ses 10 dernières versions.</p>'
-    +'<div class="settings-weight-list">'+weight.categories.map(bar).join('')+'</div>'
-    +'<h4 class="settings-group-title">Les fiches les plus lourdes</h4>'
+    +'<div class="settings-weight-list">'+weight.categories.map(bar).join('')+'</div>';
+  const right=dialog.querySelector('#settingsWeightTop');
+  right.innerHTML='<h4 class="settings-group-title">Les fiches les plus lourdes</h4>'
     +'<div class="settings-weight-table" role="table"><div class="settings-weight-head" role="row"><span>Fiche</span><span>Taille</span><span>Historique</span><span>Images</span><span></span></div>'
-    +weight.top.map(row=>'<div role="row"><span title="'+esc(row.title)+'">'+esc(row.title)+'</span><b>'+esc(formatWeight(row.bytes))+'</b><span>'+(row.history?esc(formatWeight(row.history))+' · '+row.versions+' v.':'—')+'</span><span>'+(row.images?esc(formatWeight(row.images)):'—')+'</span><span>'+(row.history?'<button type="button" class="settings-btn" data-weight-clear="'+esc(row.id)+'">Vider l’historique</button>':'')+'</span></div>').join('')+'</div>'
+    +weight.top.slice(0,6).map(row=>'<div role="row"><span title="'+esc(row.title)+'">'+esc(row.title)+'</span><b>'+esc(formatWeight(row.bytes))+'</b><span>'+(row.history?esc(formatWeight(row.history))+' · '+row.versions+' v.':'—')+'</span><span>'+(row.images?esc(formatWeight(row.images)):'—')+'</span><span>'+(row.history?'<button type="button" class="settings-btn" data-weight-clear="'+esc(row.id)+'">Vider l’historique</button>':'')+'</span></div>').join('')+'</div>'
     +(weight.categories.find(row=>row.id==='history')?.bytes>0?'<div class="settings-file-actions"><button type="button" class="settings-btn" id="weightClearAll">Vider l’historique de toutes les fiches ('+esc(formatWeight(weight.categories.find(row=>row.id==='history').bytes))+')</button></div>':'');
   const clear=async ids=>{
     if(!await appConfirm('Les anciennes versions de '+(ids.length===1?'cette fiche':'ces '+ids.length+' fiches')+' seront supprimées définitivement. Le contenu actuel n’est pas modifié.',{title:'Vider l’historique ?',confirmLabel:'Vider',danger:true}))return;
@@ -503,10 +510,10 @@ async function loadSettingsWeight(dialog){
       else for(const record of records)await put('items',record);
       appNotify('Historique vidé ('+records.length+' fiche'+(records.length>1?'s':'')+').');
     }catch(error){appNotify('Historique non vidé : '+error.message,{kind:'warning'});}
-    host.innerHTML='<p>Calcul de ce qui pèse dans l’espace…</p>';loadSettingsWeight(dialog);
+    host.innerHTML='<p>Calcul de ce qui pèse dans l’espace…</p>';right.innerHTML='';loadSettingsWeight(dialog);
   };
-  host.querySelectorAll('[data-weight-clear]').forEach(button=>button.onclick=()=>clear([button.dataset.weightClear]));
-  host.querySelector('#weightClearAll')?.addEventListener('click',()=>clear(items.filter(item=>Array.isArray(item.history)&&item.history.length).map(item=>item.id)));
+  dialog.querySelectorAll('[data-weight-clear]').forEach(button=>button.onclick=()=>clear([button.dataset.weightClear]));
+  dialog.querySelector('#weightClearAll')?.addEventListener('click',()=>clear(items.filter(item=>Array.isArray(item.history)&&item.history.length).map(item=>item.id)));
 }
 
 async function loadSettingsStorageUsage(dialog){

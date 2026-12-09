@@ -900,3 +900,34 @@
 #settings-account .settings-account-grid>div:first-child{justify-content:flex-start}
 #settings-account .settings-row{padding:clamp(12px,4.5vh,44px) 0}
 #settings-account .settings-group-title{margin-top:clamp(10px,3vh,32px)}
+
+/* Données: two columns and a bottom row so the page fits the window without scrolling. */
+.settings-main:has(#settings-data:not(.hidden)){padding:18px 30px}
+#settings-data:not(.hidden){display:flex;flex-direction:column;height:100%}
+#settings-data>*{flex-shrink:0}
+#settings-data>.settings-panel-head{padding-bottom:10px}
+#settings-data .settings-data-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 24px;align-items:start}
+#settings-data .settings-data-col{min-width:0}
+#settings-data .settings-file{padding:8px 0;margin:0}
+#settings-data .settings-data-facts{margin-top:0;gap:8px}
+#settings-data .settings-data-facts>div{padding:8px 12px}
+#settings-data .settings-data-facts dd{font-size:1rem}
+#settings-data .settings-weight,#settings-data #settingsStorageUsage{margin:10px 0 0;padding:12px}
+#settings-data #settingsWeightTop:empty{display:none}
+#settings-data .settings-weight .settings-group-title{margin:0 0 4px}
+#settings-data .settings-weight-list{gap:4px;margin:6px 0 0}
+#settings-data .settings-weight-table{margin-bottom:0}
+#settings-data .settings-weight-table>div{grid-template-columns:minmax(0,2fr) 60px 100px 0 auto;padding:4px 0}
+#settings-data .settings-weight-table>div>span:nth-child(4){display:none}
+#settings-data .settings-data-bottom{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:10px;align-items:stretch}
+#settings-data .settings-data-bottom>.settings-transfer{margin:0;padding:12px}
+#settings-data .settings-data-bottom .settings-transfer p{margin:6px 0 8px;font-size:.78rem;line-height:1.45}
+#settings-data .settings-data-bottom .settings-file-actions{margin:0;padding:12px;border:1px solid var(--ui-border);border-radius:10px;background:var(--ui-sidebar);display:flex;flex-wrap:wrap;gap:8px;align-content:center}
+#settings-data .settings-storage-list{margin:8px 0}
+@media (max-height:940px){#settings-data .settings-weight-left .settings-row-desc,#settings-data .settings-data-bottom .settings-transfer p,#settings-data #settingsStorageUsage>p.settings-row-desc:not(:only-child){display:none}}
+@media (max-width:900px){#settings-data .settings-data-cols,#settings-data .settings-data-bottom{grid-template-columns:minmax(0,1fr)}}
+#settings-data .settings-storage-list>div{padding:6px 12px}
+#settings-data .settings-storage-list>div>span{display:flex;gap:10px;align-items:baseline;min-width:0}
+#settings-data #settingsStorageUsage>p:last-child:not(:only-child){display:none}
+@media (max-height:940px){#settings-data .settings-weight-table>div:nth-child(n+5){display:none}#settings-data .settings-weight-row{font-size:.75rem}}
+#settings-data #settingsWeight .settings-row-desc{display:none}
