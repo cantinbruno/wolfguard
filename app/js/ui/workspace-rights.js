@@ -70,7 +70,7 @@ const workspaceRights = (() => {
     };
 
     const rows = () => [
-      ...catalog.sections.filter(([id]) => !SECURITY.includes(id)).map(([id, name]) => ({ id, name, fleet: false })),
+      ...catalog.sections.filter(([id]) => !SECURITY.includes(id)).map(([id, name]) => ({ id, name: id === 'library' ? 'Bibliothèque' : name, fleet: false })),
       ...fleet.groups.map(section => ({ id: section.id, name: section.name || 'Sans section', fleet: true, count: Object.values(fleet.assignments).filter(id => id === section.id).length }))
     ];
     const levelOf = row => selected === 'owner' ? 'write' : (row.fleet ? draft.groupLevels?.[row.id] : draft.sections?.[row.id]) ?? 'deny';

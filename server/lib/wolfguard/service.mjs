@@ -2,6 +2,7 @@
 // the free Cloudflare quotas. The quotas come from Cloudflare's analytics with a read-only token (CF_ANALYTICS_TOKEN
 // secret, CF_ACCOUNT_ID variable); without them the page explains how to add the token. Cached 5 minutes per isolate.
 import { administrator } from './agent-access.mjs';
+import { can } from './permissions.mjs';
 
 const LIMITS = { requests: 100000, rowsWritten: 100000, rowsRead: 5000000, databaseBytes: 500 * 1024 * 1024 };
 let usageCache = null;
@@ -52,7 +53,7 @@ export async function quotaSaving(env, now) {
 // Last summary of the marche measurement, written from the measuring PC (marche/report.py --publish).
 export async function handleMarcheAPI(request, env, now, session, { fail, json }) {
   if (request.method !== 'GET') fail(404, 'Adresse inconnue.');
-  if (session.user?.role !== 'admin') fail(403, 'Réservé au propriétaire.');
+  if (!can(session.user, 'marche.read', now)) fail(403, 'Ton compte ne dispose pas du droit « marche.read ».');
   const row = await env.DB.prepare('SELECT data FROM marche_summary WHERE id=1').first();
   return json({ summary: row ? JSON.parse(row.data) : null });
 }

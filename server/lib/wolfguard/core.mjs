@@ -47,6 +47,7 @@ import { handleShareAPI } from './share.mjs';
 import { handleSiteHit, handleWebsiteAPI } from './website.mjs';
 import { handleServiceAPI, handleMarcheAPI } from './service.mjs';
 import { administrator } from './agent-access.mjs';
+import { can } from './permissions.mjs';
 import { domainCheck, domainName } from './domain-check.mjs';
 import { handleDomainZoneAPI } from './ovh.mjs';
 import { d1ObjectStore } from './object-store.mjs';
@@ -1119,7 +1120,7 @@ export async function handleAPI(request, env, clock = Date.now) {
           });
           response = json({ ok: true });
         } else if (path.startsWith('/api/domain/')) {
-          if (!administrator(session.user, now)) fail(403, 'La gestion du domaine est réservée aux administrateurs.');
+          if (!can(session.user, request.method === 'GET' ? 'domain.read' : 'domain.edit', now)) fail(403, 'La gestion du domaine est réservée aux comptes autorisés.');
           try {
             response = await handleDomainZoneAPI(request, env, now, session, { fail, json, body: () => smallJSON(request, path === '/api/domain/import' ? 65536 : 4096) });
           } catch (error) {
