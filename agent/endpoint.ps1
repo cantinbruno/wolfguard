@@ -382,6 +382,23 @@ try{
 try{$report.systemMonitor.services=@(Get-CimInstance Win32_Service -Property Name,State).Count}catch{$report.systemMonitor.limitations+='Inventaire des services indisponible.'}
 try{$report.systemMonitor.connections=@(Get-NetTCPConnection -State Established -ErrorAction Stop).Count}catch{$report.systemMonitor.limitations+='Inventaire des connexions indisponible.'}
 try{$report.systemMonitor.startupEntries=@(Get-CimInstance Win32_StartupCommand).Count}catch{$report.systemMonitor.limitations+='Inventaire du démarrage indisponible.'}
+# A new service is routine (games, drivers of known publishers): only a risky one is worth an alert.
+# Known vulnerable drivers (used to take over Windows), a missing or unsigned file, or a file in a user folder.
+$vulnerableDrivers='rtcore64','rtcore32','gdrv','dbutil_2_3','iqvw64e','asrdrv10x','asrdrv','cpuz141','cpuz_x64','winring0x64','winring0','mhyprot2','hwrwdrv','capcom','asio3','phymemx64','kprocesshacker'
+function Get-ServiceRisk($row){
+  try{
+    $image=[string]$row.Properties[1].Value
+    $path=if($image -match '^\s*"([^"]+)"'){$Matches[1]}elseif($image -match '^\s*(.+?\.(?:sys|exe))(\s|$)'){$Matches[1]}else{$image.Trim()}
+    $path=[Environment]::ExpandEnvironmentVariables(($path -replace '^\\\?\?\\','' -replace '^\\SystemRoot',$env:SystemRoot -replace '^system32',($env:SystemRoot+'\system32')))
+    $name=[IO.Path]::GetFileNameWithoutExtension($path).ToLower()
+    if($name -in $vulnerableDrivers){return @{title='Pilote vulnérable installé';why='Le pilote '+$name+' est connu pour permettre de prendre le contrôle de Windows.';severity='high'}}
+    if(-not (Test-Path -LiteralPath $path -PathType Leaf)){return @{title='Service suspect installé';why='Son fichier est introuvable : '+$path;severity='medium'}}
+    $signature=Get-AuthenticodeSignature -LiteralPath $path -ErrorAction Stop
+    if($signature.Status -ne 'Valid'){return @{title='Service suspect installé';why='Fichier non signé ou signature invalide ('+$signature.Status+') : '+$path;severity='medium'}}
+    if($path -match '\\(Users|Temp)\\'){return @{title='Service suspect installé';why='Fichier signé mais placé dans un dossier utilisateur : '+$path;severity='medium'}}
+    return $null
+  }catch{return @{title='Service installé, non vérifié';why='La vérification du fichier a échoué.';severity='medium'}}
+}
 # Only relevant alerts: failed logons are grouped by source and reported once, when a network source keeps failing (see below).
 $failures=@()
 foreach($log in @(@{Name='System';Ids=@(7045,7040,104)},@{Name='Security';Ids=@(1102,4720,4732,4625)})){
@@ -395,8 +412,10 @@ foreach($log in @(@{Name='System';Ids=@(7045,7040,104)},@{Name='Security';Ids=@(
       $title=switch($row.Id){7045{'Nouveau service système installé'}7040{'Mode de démarrage du service modifié'}104{'Journal système effacé'}1102{'Journal de sécurité effacé'}4720{'Compte utilisateur créé'}4732{if([string]$row.Properties[4].Value -eq 'S-1-5-32-544'){'Nouvel administrateur local'}else{'Membre ajouté à un groupe local'}}4625{'Échec de connexion au système'}default{'Événement système'}}
       # 7040 (start type changed) is routine (updates, installers): not a security event.
       if($row.Id -eq 7040){continue}
+      $risk=$null;if($row.Id -eq 7045){$risk=Get-ServiceRisk $row;if(-not $risk){continue}}
+      if($risk){$title=$risk.title}
       $important=$row.Id -in @(104,1102,4625,7045,4720,4732)
-      $report.events+=@{id='wolfguard-log:'+$log.Name+':'+$row.RecordId+':'+$row.TimeCreated.ToUniversalTime().ToString('o');occurredAt=$row.TimeCreated.ToUniversalTime().ToString('o');provider='WolfGuard · journal '+$log.Name;title=$title;resource='';detail=([string]$row.Message).Substring(0,[Math]::Min(1600,([string]$row.Message).Length));status=if($important){'alert'}else{'info'};severity=if($title -eq 'Nouvel administrateur local'){'high'}elseif($important){'medium'}else{'info'}}
+      $report.events+=@{id='wolfguard-log:'+$log.Name+':'+$row.RecordId+':'+$row.TimeCreated.ToUniversalTime().ToString('o');occurredAt=$row.TimeCreated.ToUniversalTime().ToString('o');provider='WolfGuard · journal '+$log.Name;title=$title;resource='';detail=(if($risk){$risk.why+' '}else{''})+([string]$row.Message).Substring(0,[Math]::Min(1500,([string]$row.Message).Length));status=if($important){'alert'}else{'info'};severity=if($risk){$risk.severity}elseif($title -eq 'Nouvel administrateur local'){'high'}elseif($important){'medium'}else{'info'}}
     }
   }catch{$report.systemMonitor.limitations+='Journal '+$log.Name+' inaccessible avec les droits du compte de service.'}
 }
