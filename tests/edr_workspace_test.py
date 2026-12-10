@@ -71,15 +71,15 @@ def run():
             assert page.evaluate('async()=>await openSection("chatbot")') is False
             expect(page.locator('#agentDetailsPanel')).to_be_visible()
             page.locator('#agentDetailsClose').click()
-            palette={'library':'#9edcff','scan-passive':'#8fd5ff','scan-active':'#d1b5ff','scan-map':'#79ead0','scan-vulnerability':'#ff9b9b','tools':'#ffaddb','remote':'#9eafff','vault':'#91edbd','edr':'#f3dc78'}
-            assert len(set(palette.values()))==len(palette)
+            palette={'library':'#91edbd','scan-passive':'#8fd5ff','scan-active':'#d1b5ff','scan-map':'#79ead0','scan-vulnerability':'#ff9b9b','tools':'#ffaddb','remote':'#9eafff','vault':'#91edbd','edr':'#f3dc78'}
+            assert len(set(palette.values()))==len(palette)-1  # Mémo and Coffre-fort share one green
             # Return through all sections after EDR: no previous accent may leak.
             for section in ['edr',*palette]:
                 if section.startswith('scan-') or section in ['remote','edr']:open_security(page)
                 open_security_tool(page,section);page.wait_for_function('()=>!sectionTransition.active')
                 primary='security' if section.startswith('scan-') or section in ['edr','remote'] else section
                 expected='#f3dc78' if primary=='security' else palette[section]
-                colours=page.evaluate("""section=>({app:getComputedStyle(document.querySelector('#app')).getPropertyValue('--workspace-accent').trim(),root:getComputedStyle(document.documentElement).getPropertyValue('--ui-accent').trim(),tab:getComputedStyle(document.querySelector('[data-section="'+section+'"]')).getPropertyValue('--button-accent').trim(),content:getComputedStyle(document.querySelector('#content')).getPropertyValue('--ui-accent').trim(),classes:[...document.querySelector('#content').classList].filter(name=>name.startsWith('section-accent-'))})""",primary)
+                colours=page.evaluate("""section=>({app:getComputedStyle(document.querySelector('#app')).getPropertyValue('--workspace-accent').trim(),root:getComputedStyle(document.documentElement).getPropertyValue('--ui-accent').trim(),tab:getComputedStyle(document.querySelector('[data-section="'+(section==='vault'?'library':section)+'"]')).getPropertyValue('--button-accent').trim(),content:getComputedStyle(document.querySelector('#content')).getPropertyValue('--ui-accent').trim(),classes:[...document.querySelector('#content').classList].filter(name=>name.startsWith('section-accent-'))})""",primary)
                 assert all(colours[key]==expected for key in ['app','root','tab','content']),(section,colours)
                 assert len(colours['classes'])==1,(section,colours)
                 page.screenshot(path=str(ROOT/'.cache'/(section+'-desktop.png')))
