@@ -66,8 +66,8 @@ if($Operation -eq 'fix'){
       'firewall-on'{Get-NetFirewallProfile|ForEach-Object{Set-NetFirewallProfile -Name $_.Name -Enabled True};$message='Pare-feu activé.'}
       'cfa-on'{Set-MpPreference -EnableControlledFolderAccess Enabled -ErrorAction Stop;$message='Dossiers protégés activés : seuls les logiciels reconnus peuvent modifier Documents, Images et Bureau.'}
       # USB storage driver: 4 = not loaded (keys and disks refused, keyboards and mice unaffected), 3 = loaded on demand.
-      'usb-block'{Set-ItemProperty -Path 'HKLM:SYSTEMCurrentControlSetServicesUSBSTOR' -Name Start -Value 4 -ErrorAction Stop;$message='Clés et disques USB bloqués pour les prochains branchements.'}
-      'usb-allow'{Set-ItemProperty -Path 'HKLM:SYSTEMCurrentControlSetServicesUSBSTOR' -Name Start -Value 3 -ErrorAction Stop;$message='Clés et disques USB de nouveau autorisés.'}
+      'usb-block'{Set-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Services\USBSTOR' -Name Start -Value 4 -ErrorAction Stop;$message='Clés et disques USB bloqués pour les prochains branchements.'}
+      'usb-allow'{Set-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Services\USBSTOR' -Name Start -Value 3 -ErrorAction Stop;$message='Clés et disques USB de nouveau autorisés.'}
       'bitlocker'{
         # Resumes a suspended protection, else turns BitLocker on (TPM + recovery key). The agent then sends the key to the poste record.
         $drive=$env:SystemDrive;$volume=Get-BitLockerVolume -MountPoint $drive
@@ -316,7 +316,7 @@ if($Deep){try{$tpm=Get-CimInstance -Namespace 'root\cimv2\security\microsofttpm'
 if($Deep){try{$volume=Get-BitLockerVolume -MountPoint $env:SystemDrive -ErrorAction Stop;$posture.diskEncryption=if([string]$volume.ProtectionStatus -in @('On','1')){'yes'}else{'no'}}catch{}}
 if($Deep){try{$guest=Get-Guest;if($guest){$posture.guestEnabled=if($guest.Enabled){'yes'}else{'no'}}}catch{}}
 if($Deep){try{$posture.smb1Enabled=if((Get-SmbServerConfiguration -ErrorAction Stop).EnableSMB1Protocol){'yes'}else{'no'}}catch{}}
-try{$posture.usbStorageBlocked=if((Get-ItemProperty 'HKLM:SYSTEMCurrentControlSetServicesUSBSTOR' -Name Start -ErrorAction Stop).Start -eq 4){'yes'}else{'no'}}catch{}
+try{$posture.usbStorageBlocked=if((Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\USBSTOR' -Name Start -ErrorAction Stop).Start -eq 4){'yes'}else{'no'}}catch{}
 try{$posture.listeningPorts=@(Get-NetTCPConnection -State Listen -ErrorAction Stop).Count}catch{}
 if($Deep){try{$posture.localAdmins=@(Get-LocalGroupMember -SID 'S-1-5-32-544' -ErrorAction Stop).Count}catch{}}
 try{
