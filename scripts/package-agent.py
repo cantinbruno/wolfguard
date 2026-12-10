@@ -44,6 +44,7 @@ POSIX_FILES['agent/Uninstaller.sh']='agent/Uninstaller.sh'
 POSIX_FILES.update({'Start-Agent.sh':'agent/Start-Agent.sh','Start-Agent.command':'agent/Start-Agent.command','LIRE-MOI.txt':'agent/LIRE-MOI-POSIX.txt'})
 
 FILES['agent/endpoint.ps1']='agent/endpoint.ps1'
+FILES['agent/vulnerable-drivers.json']='agent/vulnerable-drivers.json'
 FILES['server/lib/wolfguard/endpoint-spec.mjs']='server/lib/wolfguard/endpoint-spec.mjs'
 POSIX_FILES['server/lib/wolfguard/endpoint-spec.mjs']='server/lib/wolfguard/endpoint-spec.mjs'
 
