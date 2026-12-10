@@ -163,6 +163,24 @@ test('Windows captures the whole virtual desktop and maps every corner including
   }
 });
 
+test('Windows gives the screen layout in the pixels of the shrunk image, so the viewer keeps its one-screen-at-a-time switch',async()=>{
+  const monitors=[[-1920,0,0,1080],[0,0,1920,1080]],bounds={76:-1920,77:0,78:3840,79:1080};
+  const ffi={view:()=>Buffer.alloc(8),load:()=>({func(signature){
+    if(signature.includes('GetSystemMetrics'))return dimension=>bounds[dimension];
+    if(signature.includes('MonitorFromPoint'))return point=>Number(BigInt.asIntN(32,point&0xffffffffn))<0?1:2;
+    if(signature.includes('GetMonitorInfoW'))return (handle,info)=>{monitors[handle-1].forEach((value,index)=>info.writeInt32LE(value,4+index*4));info.writeUInt32LE(handle===2?1:0,36);return true;};
+    if(signature.includes('CreateDIBSection'))return (_screen,_info,_flags,out)=>{out[0]=1;return 1;};
+    return ()=>1;
+  }})};
+  // the image encoder shrinks 3840x1080 down to 1600x450
+  const adapter=await windowsDesktop({ffi,encoderFactory:async()=>({encode(){return {width:1600,height:450,jpeg:'/9j/AA=='};},close(){}})});
+  try{
+    const result=await adapter.capture();
+    assert.deepEqual(result.screens,[{x:800,y:0,w:800,h:450},{x:0,y:0,w:800,h:450}],'primary first, in the pixels of the 1600x450 image');
+    assert.equal(desktopFrame(result).screens.length,2,'the server keeps the layout');
+  }finally{await adapter.close();}
+});
+
 test('Windows bounds very large multi-monitor bitmaps and keeps pointer coordinates in the original desktop',async()=>{
   for(const [width,height] of [[20000,2160],[8000,8000]]){
     const left=-3840,top=-2160,s=virtualWindows({76:left,77:top,78:width,79:height}),adapter=await s.adapter();
