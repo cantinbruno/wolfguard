@@ -26,7 +26,7 @@ const workspaceAccess=(()=>{
     if(!blocking){
       find('#wgAccessConnectionsTitle').closest('section').insertAdjacentHTML('beforebegin','<section class="access-section emergency-panel"><header class="access-section-heading"><h4>En cas d’incident</h4></header>'
         +'<div class="emergency-row"><div><strong>Arrêt d’urgence</strong><p id="wgEmergencyState" class="access-help">Lecture…</p></div><button type="button" class="settings-btn access-danger" id="wgEmergencyToggle" disabled>Tout arrêter</button></div>'
-        +'<div class="emergency-row"><div><strong>Changer la clé de l’espace</strong><p class="access-help">Rechiffre toutes les données et les copies des 7 derniers jours avec une clé neuve, puis déconnecte tout le monde. Les sauvegardes faites avant restent lisibles avec leur propre clé.</p></div><button type="button" class="settings-btn access-danger" id="wgRotateKey">Changer la clé</button></div>'
+        +'<div class="emergency-row"><div><strong>Changer la clé de l’espace</strong><p class="access-help">Rechiffre les données et les copies des 7 derniers jours avec une clé neuve, puis déconnecte tout le monde.</p></div><button type="button" class="settings-btn access-danger" id="wgRotateKey">Changer la clé</button></div>'
         +'<details class="emergency-steps"><summary>Procédure « j’ai été piraté »</summary><ol>'
         +'<li><strong>Tout arrêter</strong> avec le bouton ci-dessus : prise en main, terminal et fichiers sont coupés sur tous les postes.</li>'
         +'<li>Dans la liste ci-dessous, <strong>déconnecter</strong> chaque session que tu ne reconnais pas et <strong>bloquer son IP</strong>.</li>'
