@@ -478,8 +478,8 @@ async function vaultEntriesHTML() {
   return rows.join('') || '<div class="tree-row tree-vault-empty" style="padding-left:26px"><span class="tree-caret empty"></span><span class="tree-label">Coffre vide</span></div>';
 }
 // Two separate groups, Mémo and Coffre-fort (individual to each account), each one unfoldable; they never share content.
-// In the vault the Mémo group stays folded (its caret shows the folders); in Mémo the vault group lists its entries by title.
-let memoTreeOpen = false;
+// In the vault the Mémo group shows its folders (its caret folds them); in Mémo the vault group lists its entries by title.
+let memoTreeOpen = true;
 async function toggleMemoTree() { memoTreeOpen = !memoTreeOpen; await renderWorkspace(); }
 async function enterVault() { await openSection('vault'); }
 async function enterMemo(folderId = null) { if (state.section === 'library') await selectFolder(folderId); else { await openSection('library'); if (folderId) await selectFolder(folderId); } }
