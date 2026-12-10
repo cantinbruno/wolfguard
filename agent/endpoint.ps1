@@ -385,24 +385,14 @@ try{$report.systemMonitor.startupEntries=@(Get-CimInstance Win32_StartupCommand)
 # A new service is routine (games, drivers of known publishers): only a risky one is worth an alert.
 # Known vulnerable drivers (used to take over Windows), a missing or unsigned file, or a file in a user folder.
 $vulnerableDrivers='rtcore64','rtcore32','gdrv','dbutil_2_3','iqvw64e','asrdrv10x','asrdrv','cpuz141','cpuz_x64','winring0x64','winring0','mhyprot2','hwrwdrv','capcom','asio3','phymemx64','kprocesshacker'
-# Exact SHA-256 list of known vulnerable or malicious drivers (LOLDrivers, refreshed by scripts/update-vulnerable-drivers.mjs).
-$vulnerableHashes=New-Object 'System.Collections.Generic.HashSet[string]'
-try{foreach($hash in (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'vulnerable-drivers.json') -Raw -Encoding UTF8|ConvertFrom-Json).sha256){[void]$vulnerableHashes.Add([string]$hash)}}catch{}
-function Get-ImageFile([string]$image){
-  $path=if($image -match '^\s*"([^"]+)"'){$Matches[1]}elseif($image -match '^\s*(.+?\.(?:sys|exe))(\s|$)'){$Matches[1]}else{$image.Trim()}
-  [Environment]::ExpandEnvironmentVariables(($path -replace '^\\\?\?\\','' -replace '^\\SystemRoot',$env:SystemRoot -replace '^system32',($env:SystemRoot+'\system32')))
-}
-function Test-VulnerableFile([string]$path){
-  try{return $vulnerableHashes.Contains((Get-FileHash -LiteralPath $path -Algorithm SHA256 -ErrorAction Stop).Hash.ToLower())}catch{return $false}
-}
 function Get-ServiceRisk($row){
   try{
-    $path=Get-ImageFile ([string]$row.Properties[1].Value)
+    $image=[string]$row.Properties[1].Value
+    $path=if($image -match '^\s*"([^"]+)"'){$Matches[1]}elseif($image -match '^\s*(.+?\.(?:sys|exe))(\s|$)'){$Matches[1]}else{$image.Trim()}
+    $path=[Environment]::ExpandEnvironmentVariables(($path -replace '^\\\?\?\\','' -replace '^\\SystemRoot',$env:SystemRoot -replace '^system32',($env:SystemRoot+'\system32')))
     $name=[IO.Path]::GetFileNameWithoutExtension($path).ToLower()
     if($name -in $vulnerableDrivers){return @{title='Pilote vulnérable installé';why='Le pilote '+$name+' est connu pour permettre de prendre le contrôle de Windows.';severity='high'}}
     if(-not (Test-Path -LiteralPath $path -PathType Leaf)){return @{title='Service suspect installé';why='Son fichier est introuvable : '+$path;severity='medium'}}
-    # Vulnerable drivers are usually validly signed: the list is checked before the signature.
-    if(Test-VulnerableFile $path){return @{title='Pilote vulnérable installé';why='Ce fichier figure dans la base LOLDrivers des pilotes vulnérables ou malveillants : '+$path;severity='high'}}
     $signature=Get-AuthenticodeSignature -LiteralPath $path -ErrorAction Stop
     if($signature.Status -ne 'Valid'){return @{title='Service suspect installé';why='Fichier non signé ou signature invalide ('+$signature.Status+') : '+$path;severity='medium'}}
     if($path -match '\\(Users|Temp)\\'){return @{title='Service suspect installé';why='Fichier signé mais placé dans un dossier utilisateur : '+$path;severity='medium'}}
@@ -411,15 +401,6 @@ function Get-ServiceRisk($row){
 }
 # Only relevant alerts: failed logons are grouped by source and reported once, when a network source keeps failing (see below).
 $failures=@()
-# Deep pass: drivers already running are checked against the same list (a vulnerable driver can have been there for months).
-if($Deep -and $vulnerableHashes.Count){try{
-  foreach($driver in @(Get-CimInstance Win32_SystemDriver -Filter "State='Running'" -ErrorAction Stop)){
-    $file=Get-ImageFile ([string]$driver.PathName)
-    if($file -and (Test-Path -LiteralPath $file -PathType Leaf) -and (Test-VulnerableFile $file)){
-      $report.events+=@{id='wolfguard-vulndriver:'+$driver.Name+':'+(Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLower();occurredAt=(Get-Date).ToUniversalTime().ToString('o');provider='WolfGuard · pilotes';title='Pilote vulnérable présent';resource=[string]$driver.Name;detail='Le pilote '+$driver.Name+' ('+$file+') figure dans la base LOLDrivers des pilotes vulnérables ou malveillants : un programme malveillant peut s’en servir pour prendre le contrôle de Windows. Le supprimer ou le mettre à jour.';status='alert';severity='high'}
-    }
-  }
-}catch{$report.systemMonitor.limitations+='Contrôle des pilotes indisponible.'}}
 foreach($log in @(@{Name='System';Ids=@(7045,7040,104)},@{Name='Security';Ids=@(1102,4720,4732,4625)})){
   try{
     $logErrors=@()
