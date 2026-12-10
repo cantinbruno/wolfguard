@@ -118,14 +118,15 @@ async function windowsFirewall(addresses, { run, signal }) {
     throw error;
   }
 }
-export async function applyWebFilter(filter, { platform = process.platform, run, signal, protectedHosts = [], hostsFile = hostsPath(platform), uid = process.getuid?.() } = {}) {
+export async function applyWebFilter(filter, { platform = process.platform, run, signal, protectedHosts = [], extraAddresses = [], hostsFile = hostsPath(platform), uid = process.getuid?.() } = {}) {
   const policy = webFilterPolicy(filter);
   const active = policy.enabled === true;
   const allow = policy.allow || [],
     domains = active
       ? policy.domains.map(webFilterDomain).filter(domain => domain && !isProtectedDomain(domain, protectedHosts) && !allow.some(item => domain === item || domain.endsWith('.' + item)))
       : [];
-  const addresses = active ? policy.addresses.map(webFilterAddress).filter(Boolean) : [];
+  // extraAddresses: ranges from a public list downloaded by the agent, on top of the signed policy (which has its own size limit).
+  const addresses = active ? [...new Set([...policy.addresses, ...extraAddresses.slice(0, 5000)].map(webFilterAddress).filter(Boolean))] : [];
   if (platform !== 'win32' && uid !== 0 && !process.env.WOLFGUARD_WEBFILTER_TEST)
     return { ok: false, code: 'ADMIN_REQUIRED', message: 'Le filtrage web nécessite le composant de protection avec les droits administrateur.' };
   const problems = [];

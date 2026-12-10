@@ -212,11 +212,11 @@ if($Operation -eq 'software'){
 if($Operation -eq 'webfilter'){
   try{
     if(-not $admin){throw 'ADMIN_REQUIRED'}
-    $inputText=[Console]::In.ReadToEnd();if($inputText.Length -gt 60000){throw 'INVALID_POLICY'}
+    $inputText=[Console]::In.ReadToEnd();if($inputText.Length -gt 200000){throw 'INVALID_POLICY'}
     $data=$inputText|ConvertFrom-Json
     $group='WolfGuard Web Filter'
     Get-NetFirewallRule -Group $group -ErrorAction SilentlyContinue|Remove-NetFirewallRule
-    $list=@($data.addresses|Where-Object{[string]$_ -match '^[0-9a-f:./]+$'}|Select-Object -First 500)
+    $list=@($data.addresses|Where-Object{[string]$_ -match '^[0-9a-f:./]+$'}|Select-Object -First 5500)
     for($i=0;$i -lt $list.Count;$i+=100){
       $chunk=@($list[$i..([math]::Min($i+99,$list.Count-1))])
       New-NetFirewallRule -DisplayName ('WolfGuard Web Filter '+([int]($i/100)+1)) -Group $group -Direction Outbound -Action Block -RemoteAddress $chunk -Profile Any|Out-Null

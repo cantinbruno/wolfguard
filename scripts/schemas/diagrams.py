@@ -43,10 +43,10 @@ def architecture():
     node(c, 1050, 720, 500, 420, 'server', 'Worker wolfguard-api', ['routes /api/*'], 'amber', ['Connexion', 'Comptes', 'Groupes de droit', 'Sessions', 'Coffre et partages', 'Postes', 'Prise en main', 'Scans · CERT-FR', 'Journal', 'Site web', 'Marché', 'État du service'], 2)
     node(c, 1050, 1230, 500, 290, 'base', 'Base D1 (wolfguard-db)', ['500 Mo gratuits'], 'amber', ['users · sessions', 'vault · objects', 'endpoint_*', 'scan_* · remote_*', 'app_logs · site_*', 'marche_summary'], 2)
     node(c, 740, 1300, 240, 170, 'server', 'Worker marché', ['1 relevé / minute', 'aucun ordre'], 'amber')
-    node(c, 2130, 720, 390, 610, 'screen', 'Postes (agent)', ['Windows · Linux · macOS'], 'green', ['Pare-feu et Defender', 'Anti-ransomware : règles, leurres, dossiers', 'Antivirus ClamAV', 'Filtre DNS et catégories', 'Clés USB bloquables', 'Quarantaine', 'Inventaire · clés BitLocker', 'Écran · terminal · fichiers', 'Maintenance : services, MAJ (tous OS)', 'Mise à jour automatique'])
+    node(c, 2130, 720, 390, 610, 'screen', 'Postes (agent)', ['Windows · Linux · macOS'], 'green', ['Pare-feu et Defender', 'Anti-ransomware : règles, leurres, dossiers', 'Antivirus ClamAV', 'Filtre DNS, catégories et IP dangereuses', 'Clés USB bloquables', 'Quarantaine', 'Inventaire · clés BitLocker', 'Écran · terminal · fichiers', 'Maintenance : services, MAJ (tous OS)', 'Mise à jour automatique'])
     node(c, 725, 1725, 270, 120, 'globe', 'Plateformes crypto', ['prix publics'], 'gray')
     node(c, 1515, 1725, 370, 120, 'globe', 'CERT-FR · Spamhaus · OVH', ['alertes, listes, zone DNS'], 'gray')
-    node(c, 2190, 1725, 270, 120, 'globe', 'URLhaus', ['sites dangereux'], 'gray')
+    node(c, 2190, 1725, 270, 120, 'globe', 'URLhaus · DROP', ['sites et IP dangereux'], 'gray')
 
     c.arrow([(470, 340), (790, 340)], '', 'violet', dashed=True)
     c.tag(610, 340, ['git push', 'HTTPS 443'], 'violet')

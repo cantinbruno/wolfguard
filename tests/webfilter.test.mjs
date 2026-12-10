@@ -123,3 +123,24 @@ test('site categories are opt-in, unknown names are dropped and hosts-format lis
   assert.deepEqual(parseThreatList('# StevenBlack\n0.0.0.0 0.0.0.0\n127.0.0.1 localhost\n0.0.0.0 casino.example # note\n'), ['casino.example']);
   assert.deepEqual(Object.keys(CATEGORY_LIST_URLS), ['adult', 'gambling', 'social']);
 });
+
+test('a downloaded IP list goes to the firewall on top of the policy, beyond the policy size limit, without private ranges', async () => {
+  const { parseAddressList } = await import('../agent/dns-system.mjs');
+  const list = parseAddressList(['{"cidr":"1.10.16.0/20","sblid":"SBL1"}', '{"cidr":"10.0.0.0/8"}', '{"cidr":"192.168.0.0/16"}', 'pas du json', '{"type":"metadata","records":2}'].join('\n'));
+  assert.deepEqual(list, ['1.10.16.0/20'], 'private ranges, metadata and garbage lines are ignored');
+  const many = Array.from({ length: 700 }, (_, i) => `198.${18 + (i >> 8)}.${i & 255}.0/24`);
+  const directory = await mkdtemp(path.join(tmpdir(), 'wg-ip-'));
+  const hostsFile = path.join(directory, 'hosts');
+  await writeFile(hostsFile, '127.0.0.1 localhost\n');
+  const calls = [];
+  process.env.WOLFGUARD_WEBFILTER_TEST = '1';
+  try {
+    const result = await applyWebFilter({ enabled: true, domains: [], addresses: ['203.0.113.0/24'] }, { platform: 'linux', run: async (file, args, options) => (calls.push({ file, args, input: options?.input }), ''), hostsFile, uid: 1000, extraAddresses: many });
+    assert.equal(result.ok, true, result.message);
+    assert.match(result.message, /701 adresse/);
+    const off = await applyWebFilter({ enabled: false, domains: [], addresses: [] }, { platform: 'linux', run: async () => '', hostsFile, uid: 1000, extraAddresses: many });
+    assert.match(off.message, /désactivé/);
+  } finally {
+    delete process.env.WOLFGUARD_WEBFILTER_TEST;
+  }
+});

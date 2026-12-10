@@ -296,12 +296,13 @@ export async function runEndpointProtection(client,{signal,wakeHandler=null,base
       if(webfilter&&!pending){
         // With the DNS filter active the domains are blocked (and logged) there; the hosts file only takes over when it is not running.
         const effective=dnsActive?{...policy.webFilter,domains:[]}:policy.webFilter;
-        const digest=webFilterDigest(effective)+(dnsActive?':dns':'');
+        const extraAddresses=dns&&policy.webFilter?.enabled!==false&&policy.webFilter?.threats!==false?await dns.addresses?.({signal}).catch(()=>[])??[]:[];
+        const digest=webFilterDigest(effective)+(dnsActive?':dns':'')+':ip'+extraAddresses.length;
         if(digest!==webFilterDone||Date.now()-webFilterAt>6*3600000){
           webFilterAt=Date.now();
           try{
             const origin=new URL(client.origin||'https://localhost').hostname.toLowerCase();
-            const result=await webfilter(effective,{run:fixedProcess,signal,protectedHosts:[origin,'wolfguard.wavetools.fr','github.com','githubusercontent.com']});
+            const result=await webfilter(effective,{run:fixedProcess,signal,extraAddresses,protectedHosts:[origin,'wolfguard.wavetools.fr','github.com','githubusercontent.com']});
             hostsCode=result.ok?'':result.code||'FAILED';
             if(result.ok||result.code==='ADMIN_REQUIRED')webFilterDone=digest;
             if(result.ok)webFilterNote='';

@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DnsFilter } from './dns-filter.mjs';
 import { isProtectedDomain } from './webfilter.mjs';
-import { webFilterDomain } from '../server/lib/wolfguard/endpoint-spec.mjs';
+import { webFilterAddress, webFilterDomain } from '../server/lib/wolfguard/endpoint-spec.mjs';
 
 // System side of the local DNS filter. Windows and macOS point the poste's DNS to 127.0.0.1 and keep the original servers
 // behind it (a stopped agent never cuts name resolution); Linux redirects outbound port-53 traffic of other users to the
@@ -183,6 +183,9 @@ export function createSystemDns({ platform = process.platform, run, stateFile, s
 export const THREAT_LIST_URL = 'https://malware-filter.gitlab.io/malware-filter/urlhaus-filter-domains.txt';
 // Known phishing domains (OpenPhish, IPThreat and PhishTank, filtered by the same project).
 export const PHISHING_LIST_URL = 'https://malware-filter.gitlab.io/malware-filter/phishing-filter-domains.txt';
+// Dangerous IP ranges (Spamhaus DROP: hijacked networks and criminal hosting, built to be dropped by a firewall).
+// Blocked at the firewall, which also stops a malware that reaches an address without any domain name.
+export const ADDRESS_LIST_URL = 'https://www.spamhaus.org/drop/drop_v4.json';
 // Category lists in hosts format (StevenBlack alternates, free). Downloaded only by postes whose policy asks for them.
 export const CATEGORY_LIST_URLS = {
   adult: 'https://raw.githubusercontent.com/StevenBlack/hosts/master/alternates/porn-only/hosts',
@@ -201,18 +204,32 @@ export function parseThreatList(text) {
   }
   return [...domains];
 }
-export function createThreatList({ file, url = THREAT_LIST_URL, fetcher = fetch, now = () => Date.now(), maxBytes = 5_000_000 } = {}) {
+export function parseAddressList(text) {
+  const addresses = new Set();
+  for (const line of String(text).split('\n')) {
+    let cidr = '';
+    try {
+      cidr = JSON.parse(line).cidr;
+    } catch {}
+    const address = webFilterAddress(cidr);
+    // A public list must never cut the local network, whatever it contains.
+    if (address && !/^(10[.]|192[.]168[.]|172[.](1[6-9]|2\d|3[01])[.]|169[.]254[.]|100[.](6[4-9]|[789]\d|1[01]\d|12[0-7])[.])/.test(address)) addresses.add(address);
+    if (addresses.size >= 5000) break;
+  }
+  return [...addresses];
+}
+export function createThreatList({ file, url = THREAT_LIST_URL, fetcher = fetch, now = () => Date.now(), maxBytes = 5_000_000, parse = parseThreatList } = {}) {
   let domains = null,
     next = 0;
   const threats = async function threats({ signal } = {}) {
-    if (domains === null) domains = file ? parseThreatList(await readFile(file, 'utf8').catch(() => '')) : [];
+    if (domains === null) domains = file ? parse(await readFile(file, 'utf8').catch(() => '')) : [];
     if (now() < next) return domains;
     try {
       const limit = AbortSignal.timeout(20000);
       const response = await fetcher(url, { signal: signal ? AbortSignal.any([signal, limit]) : limit, redirect: 'error' });
       if (!response.ok) throw new Error('HTTP ' + response.status);
       const body = await response.text();
-      const fresh = body.length <= maxBytes ? parseThreatList(body) : [];
+      const fresh = body.length <= maxBytes ? parse(body) : [];
       if (!fresh.length) throw new Error('empty or oversized list');
       domains = fresh;
       threats.updatedAt = now();
@@ -233,6 +250,7 @@ export const isAllowed = (domain, allow) => allow.some(item => domain === item |
 export class DnsFilterController {
   constructor({ platform = process.platform, run, stateFile, system = createSystemDns({ platform, run, stateFile }), filter = new DnsFilter(), now = () => Date.now(), refreshMs = 5 * 60000, threats = stateFile ? createThreatList({ file: stateFile + '.threats' }) : async () => [], phishing = stateFile ? createThreatList({ file: stateFile + '.phishing', url: PHISHING_LIST_URL }) : async () => [] } = {}) {
     Object.assign(this, { platform, system, filter, now, refreshMs, threats, phishing, stateFile });
+    this.addresses = stateFile ? createThreatList({ file: stateFile + '.addresses', url: ADDRESS_LIST_URL, parse: parseAddressList }) : async () => [];
     this.categoryLists = {};
     this.counts = { domains: 0, threats: 0, phishing: 0, addresses: 0, listAt: 0 };
     this.running = false;
