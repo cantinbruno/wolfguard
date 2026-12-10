@@ -16,3 +16,4 @@
 .arb-note{color:var(--ui-muted);margin:0}
 .arb-detail{margin-top:12px}.arb-detail summary{cursor:pointer;padding:12px 0 0;font-weight:600}.arb-scroll{overflow-x:auto}
 @media (max-width:720px){.arb-layout{grid-template-columns:1fr}.marche-workspace{padding:14px}}
+.content.explorer-content:has(>.marche-workspace,>.ecommerce-workspace){overflow:auto}
