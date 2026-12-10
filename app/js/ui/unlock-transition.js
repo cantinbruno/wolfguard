@@ -2,11 +2,6 @@
 
 const unlockTransition = (() => {
   let current = null;
-  const GROW_DURATION = 720;
-  const BURST_DURATION = 1720;
-  const BURST_DELAY_STEP = 34;
-  const CURTAIN_DELAY = 780;
-  const CURTAIN_DURATION = 980;
   const reveal = (destination = 'app') => {
     $('#connectionGate').classList.add('hidden');
     $('#lock').classList.toggle('hidden', destination !== 'lock');
@@ -14,7 +9,7 @@ const unlockTransition = (() => {
     if (destination === 'lock') $('#startupSplash')?.remove();
   };
   const clean = run => {
-    run.animations.forEach(animation => animation.cancel());
+    run.timeline?.kill();
     run.overlay.remove();
     if (current === run) {
       current = null;
@@ -22,72 +17,68 @@ const unlockTransition = (() => {
       run.target.removeAttribute('aria-hidden');
     }
   };
-  const animate = (run, element, frames, options) => {
-    const animation = element.animate(frames, {
-      fill: 'both',
-      ...options
-    });
-    run.animations.push(animation);
-    // Cancellation is expected when the application locks during a transition.
-    animation.finished.catch(() => {});
-    return animation;
+  const NS = 'http://www.w3.org/2000/svg';
+  // Outline of the wolf (same shapes as images/logo-loup.svg), drawn stroke by stroke in neon.
+  const WOLF = ['M7 4 23 13Q32 9 41 13L57 4 53 27 61 38 52 37 55 45 43 48 38 57 32 62 26 57 21 48 9 45 12 37 3 38 11 27Z', 'm11 10 11 8-8 9Z', 'm53 10-11 8 8 9Z', 'M14 27 23 20 28 31 23 43 17 41 20 36 10 35Z', 'm50 27-9-7-5 11 5 12 6-2-3-5 10-1Z', 'm23 20 9-4 9 4-9 16Z', 'm16 28 11 3-2 4-7-2Z', 'm48 28-11 3 2 4 7-2Z', 'm28 34-4 13 8 11 8-11-4-13-4 5Z', 'm26 45 6-2 6 2-2 5h-8Z', 'M32 50v5m-5-1 5 2 5-2'];
+  const make = (tag, className, parent) => {
+    const node = document.createElement(tag);
+    node.className = className;
+    parent.appendChild(node);
+    return node;
   };
-  const fragments = (run, stage, source, scale) => {
-    const grid = 6,
-      points = [];
-    for (let y = 0; y <= grid; y++) {
-      points[y] = [];
-      for (let x = 0; x <= grid; x++) points[y][x] = [
-        x / grid * 100 + (x > 0 && x < grid ? Math.sin(x * 17 + y * 29) * 3 : 0),
-        y / grid * 100 + (y > 0 && y < grid ? Math.cos(x * 23 + y * 13) * 3 : 0)
-      ];
-    }
-    const animations = [];
-    for (let y = 0; y < grid; y++)
-      for (let x = 0; x < grid; x++) {
-        const a = points[y][x],
-          b = points[y][x + 1],
-          c = points[y + 1][x],
-          d = points[y + 1][x + 1];
-        for (const triangle of (x + y) % 2 ? [
-            [a, b, c],
-            [b, d, c]
-          ] : [
-            [a, b, d],
-            [a, d, c]
-          ]) {
-          const fragment = document.createElement('span');
-          fragment.className = 'unlock-fragment';
-          fragment.style.backgroundImage = 'url(' + JSON.stringify(source) + ')';
-          fragment.style.clipPath = 'polygon(' + triangle.map(point => point.join('% ') + '%').join(',') + ')';
-          const cx = triangle.reduce((sum, point) => sum + point[0], 0) / 3,
-            cy = triangle.reduce((sum, point) => sum + point[1], 0) / 3;
-          fragment.style.transformOrigin = cx + '% ' + cy + '%';
-          stage.appendChild(fragment);
-          const index = animations.length,
-            angle = Math.atan2(cy - 50, cx - 50) + (Math.sin(index * 7) * .22);
-          const distance = (Math.min(innerWidth, innerHeight) * (.25 + index % 5 * .025) + 30) / scale;
-          const dx = Math.cos(angle) * distance,
-            dy = Math.sin(angle) * distance + 30 / scale;
-          const rotation = (index % 2 ? 1 : -1) * (45 + index % 7 * 19);
-          animations.push(animate(run, fragment, [{
-            transform: 'translate(0,0) rotate(0deg) scale(1)',
-            opacity: 1
-          }, {
-            transform: `translate(${dx*.35}px,${dy*.3}px) rotate(${rotation*.3}deg) scale(.94)`,
-            opacity: 1,
-            offset: .32
-          }, {
-            transform: `translate(${dx}px,${dy}px) rotate(${rotation}deg) scale(.45)`,
-            opacity: 0
-          }], {
-            duration: BURST_DURATION + index % 5 * 72,
-            delay: index % 4 * BURST_DELAY_STEP,
-            easing: 'cubic-bezier(.14,.65,.3,1)'
-          }));
-        }
-      }
-    return animations;
+  const outline = () => {
+    const svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 64 64');
+    svg.setAttribute('class', 'unlock-outline');
+    const paths = WOLF.map(d => {
+      const path = document.createElementNS(NS, 'path');
+      path.setAttribute('d', d);
+      svg.appendChild(path);
+      return path;
+    });
+    return {svg, paths};
+  };
+  // The whole show is one GSAP timeline (about 5 s): neon drawing, shock waves, sparks, then the doors open on the app.
+  const build = (run, {size, height, dx, dy, scale}) => {
+    const {overlay, stage, image, doors, beam, grid, rings, sparks, svg, paths} = run.parts;
+    const gsap = window.gsap, tl = gsap.timeline({defaults: {ease: 'power2.out'}, onComplete: () => run.done?.()});
+    const wide = Math.hypot(innerWidth, innerHeight), glow = (blur, alpha) => `drop-shadow(0 0 ${blur}px rgba(34,211,238,${alpha})) drop-shadow(0 0 ${blur * 2.2}px rgba(122,160,255,${alpha}))`;
+    gsap.set(stage, {x: dx, y: dy, scale: 1, transformOrigin: '50% 50%'});
+    gsap.set(image, {opacity: 0});
+    gsap.set(paths, {drawSVG: '0%'});
+    gsap.set(svg, {filter: glow(3, .8)});
+    gsap.set(rings, {xPercent: -50, yPercent: -50, scale: .15, opacity: 0});
+    gsap.set(beam, {xPercent: -50, scaleX: .02, scaleY: 0, opacity: 0});
+    gsap.set(sparks, {xPercent: -50, yPercent: -50, opacity: 0});
+    gsap.set(grid, {'--r': '0%', opacity: 0});
+    // 0 - 1.5 s: the logo flies to the centre while its outline is drawn in neon.
+    tl.to(stage, {x: 0, y: 0, scale, duration: 1.1, ease: 'power3.inOut'}, 0)
+      .to(grid, {opacity: .9, duration: .8}, .2)
+      .to(paths, {drawSVG: '100%', duration: 1.3, stagger: .07, ease: 'power1.inOut'}, .15)
+      .to(svg, {filter: glow(9, 1), duration: 1.2}, .2)
+    // 1.5 - 3.2 s: the fur fills in, the wolf pulses and sends shock waves that light the grid.
+      .to(image, {opacity: 1, duration: .6, ease: 'sine.inOut'}, 1.5)
+      .to(paths, {opacity: 0, duration: .5}, 1.9)
+      .fromTo(stage, {rotation: 0}, {scale: scale * 1.14, duration: .28, ease: 'power2.out', yoyo: true, repeat: 1}, 2.05)
+      .to(svg, {filter: glow(18, 1), duration: .3, yoyo: true, repeat: 1}, 2.05)
+      .to(rings, {scale: wide / 240 * 1.1, duration: 1.5, stagger: .22, ease: 'power2.out', keyframes: {opacity: [0, .9, 0]}}, 2.05)
+      .to(grid, {'--r': '140%', duration: 1.7, ease: 'power2.out'}, 2.05)
+    // 3.2 - 3.9 s: the logo bursts into sparks.
+      .to(stage, {scale: scale * 1.5, opacity: 0, filter: 'blur(6px)', duration: .7, ease: 'power3.in'}, 3.1)
+      .set(sparks, {opacity: 1, x: 0, y: 0, scale: 1}, 3.1)
+      .to(sparks, {
+        x: i => Math.cos(i * 2.399) * wide * (.22 + (i % 7) * .07),
+        y: i => Math.sin(i * 2.399) * wide * (.22 + (i % 7) * .07),
+        scale: i => .4 + (i % 4) * .5, opacity: 0, duration: 1.2, stagger: .008, ease: 'power3.out'
+      }, 3.1)
+    // 3.7 - 5 s: a beam of light cuts the screen and the two doors slide away.
+      .to(beam, {scaleY: 1, opacity: 1, scaleX: 1, duration: .45, ease: 'power3.out'}, 3.55)
+      .to(doors[0], {xPercent: -101, duration: 1.2, ease: 'power3.inOut'}, 3.8)
+      .to(doors[1], {xPercent: 101, duration: 1.2, ease: 'power3.inOut'}, 3.8)
+      .to(beam, {scaleX: 28, opacity: 0, duration: 1.1, ease: 'power2.in'}, 3.95)
+      .to(grid, {opacity: 0, duration: .6}, 4)
+      .set(overlay, {pointerEvents: 'none'}, 4.2);
+    return tl;
   };
   return {
     get active() {
@@ -97,36 +88,43 @@ const unlockTransition = (() => {
       if (!current) return;
       const run = current;
       run.cancelled = true;
+      run.done?.();
       clean(run);
     },
     async play(options = {}) {
       this.cancel();
       const destination = options.destination === 'lock' ? 'lock' : 'app';
-      if (!Element.prototype.animate) {
+      const calm = matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.dataset.uiMotion === 'reduced';
+      if (calm || !window.gsap || !Element.prototype.animate) {
         reveal(destination);
         return true
       }
+      const gsap = window.gsap;
+      if (window.DrawSVGPlugin && !gsap.plugins.drawSVG) gsap.registerPlugin(window.DrawSVGPlugin);
       const logo = (destination === 'lock' ? $('#startupSplash .wolf-logo') : null) || $('#lock .wolf-logo');
       const overlay = document.createElement('div');
       overlay.id = 'unlockTransition';
       overlay.className = 'unlock-transition';
-      overlay.dataset.phase = 'prepare';
       overlay.setAttribute('aria-hidden', 'true');
-      const curtain = document.createElement('div');
-      curtain.className = 'unlock-curtain';
-      const stage = document.createElement('div');
-      stage.className = 'unlock-logo-stage';
-      const image = document.createElement('img');
+      // The doors are the bottom layer: they hide the app until the beam splits them, the show plays above them.
+      const doors = ['unlock-door-left', 'unlock-door-right'].map(name => make('div', 'unlock-door ' + name, overlay));
+      const grid = make('div', 'unlock-grid', overlay);
+      const rings = [0, 1, 2, 3].map(() => make('div', 'unlock-ring', overlay));
+      const stage = make('div', 'unlock-logo-stage', overlay);
+      const image = make('img', 'unlock-logo-image', stage);
       image.src = logo?.currentSrc || logo?.src || 'images/logo-loup.svg';
       image.alt = '';
-      image.className = 'unlock-logo-image';
-      stage.appendChild(image);
-      overlay.append(curtain, stage);
+      const {svg, paths} = outline();
+      stage.appendChild(svg);
+      const sparks = Array.from({length: 48}, () => make('i', 'unlock-spark', overlay));
+      const beam = make('div', 'unlock-beam', overlay);
       const run = {
         overlay,
         target: $(destination === 'lock' ? '#lock' : '#app'),
-        animations: [],
-        cancelled: false
+        timeline: null,
+        done: null,
+        cancelled: false,
+        parts: {overlay, stage, image, doors, beam, grid, rings, sparks, svg, paths}
       };
       current = run;
       try {
@@ -143,8 +141,7 @@ const unlockTransition = (() => {
           left: `calc(50% - ${size/2}px)`,
           top: `calc(50% - ${height/2}px)`,
           width: size + 'px',
-          height: height + 'px',
-          transform: `translate(${dx}px,${dy}px)`
+          height: height + 'px'
         });
         document.body.appendChild(overlay);
         run.target.inert = true;
@@ -152,31 +149,10 @@ const unlockTransition = (() => {
         reveal(destination);
         await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
         if (run.cancelled) return false;
-        // Preserve WolfGuard's original intro on the web as well as on Windows.
-        overlay.dataset.phase = 'grow';
         const scale = Math.min(330, innerWidth * .66, innerHeight * .48) / size;
-        await animate(run, stage, [{
-          transform: `translate(${dx}px,${dy}px) scale(1)`
-        }, {
-          transform: `translate(0,0) scale(${scale})`
-        }], {
-          duration: GROW_DURATION,
-          easing: 'cubic-bezier(.2,.75,.25,1)'
-        }).finished;
-        if (run.cancelled) return false;
-        overlay.dataset.phase = 'burst';
-        const pieces = fragments(run, stage, image.src, scale);
-        image.remove();
-        pieces.push(animate(run, curtain, [{
-          opacity: 1
-        }, {
-          opacity: 0
-        }], {
-          delay: CURTAIN_DELAY,
-          duration: CURTAIN_DURATION,
-          easing: 'ease-out'
-        }));
-        await Promise.all(pieces.map(animation => animation.finished));
+        const finished = new Promise(resolve => { run.done = resolve; });
+        run.timeline = build(run, {size, height, dx, dy, scale});
+        await finished;
         return !run.cancelled;
       } catch (error) {
         if (!run.cancelled) {

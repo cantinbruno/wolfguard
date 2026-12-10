@@ -6331,21 +6331,39 @@ body::after {
   isolation: isolate
 }
 
-.unlock-curtain {
+/* A faint grid that the shock waves light up from the centre. */
+.unlock-grid {
+  --r: 0%;
   position: absolute;
   inset: 0;
-  background: var(--ui-page)
+  opacity: 0;
+  background-image: linear-gradient(rgba(34, 211, 238, .24) 1px, transparent 1px), linear-gradient(90deg, rgba(34, 211, 238, .24) 1px, transparent 1px);
+  background-size: 48px 48px;
+  -webkit-mask-image: radial-gradient(circle at 50% 50%, #000 var(--r), transparent calc(var(--r) + 28%));
+  mask-image: radial-gradient(circle at 50% 50%, #000 var(--r), transparent calc(var(--r) + 28%))
+}
+
+.unlock-ring {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 240px;
+  height: 240px;
+  border-radius: 50%;
+  border: 2px solid #22d3ee;
+  box-shadow: 0 0 24px #22d3ee, inset 0 0 24px rgba(122, 160, 255, .55);
+  opacity: 0;
+  will-change: transform, opacity
 }
 
 .unlock-logo-stage {
   position: absolute;
-  transform-origin: center;
   pointer-events: none;
-  will-change: transform
+  will-change: transform, filter, opacity
 }
 
 .unlock-logo-image,
-.unlock-fragment {
+.unlock-outline {
   position: absolute;
   inset: 0;
   display: block;
@@ -6357,11 +6375,59 @@ body::after {
   object-fit: contain
 }
 
-.unlock-fragment {
-  background-size: 100% 100%;
-  background-position: center;
-  background-repeat: no-repeat;
+.unlock-outline {
+  overflow: visible;
+  fill: none;
+  stroke: #67e8f9;
+  stroke-width: .7;
+  stroke-linecap: round;
+  stroke-linejoin: round
+}
+
+.unlock-spark {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #cffafe;
+  box-shadow: 0 0 10px 2px #22d3ee, 0 0 22px 4px rgba(122, 160, 255, .7);
+  opacity: 0;
   will-change: transform, opacity
+}
+
+.unlock-beam {
+  position: absolute;
+  left: 50%;
+  top: -10%;
+  width: 3px;
+  height: 120%;
+  background: linear-gradient(#0000, #e0f7ff 18%, #fff 50%, #e0f7ff 82%, #0000);
+  box-shadow: 0 0 28px 8px #22d3ee, 0 0 90px 24px rgba(122, 160, 255, .8);
+  opacity: 0;
+  transform-origin: center;
+  will-change: transform, opacity
+}
+
+/* Two doors cover the screen until the beam splits them open. */
+.unlock-door {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 50.2%;
+  background: var(--ui-page);
+  will-change: transform
+}
+
+.unlock-door-left {
+  left: 0;
+  box-shadow: 1px 0 0 rgba(34, 211, 238, .35)
+}
+
+.unlock-door-right {
+  right: 0;
+  box-shadow: -1px 0 0 rgba(34, 211, 238, .35)
 }
 
 #lock[aria-busy="true"] .key {
