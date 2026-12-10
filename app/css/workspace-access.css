@@ -49,3 +49,6 @@
 .journal-row[data-level=error]{border-left-color:#f1b4bf}
 .journal-row[data-level=error] strong{color:#f1b4bf}
 @media(max-width:620px){.journal-row{grid-template-columns:4.5rem minmax(0,1fr);row-gap:2px}.journal-row span{grid-column:1/-1}}
+.access-intro{margin:0 0 4px;font-size:.875rem;line-height:1.4}.access-permissions,.access-help{margin:4px 0 8px;line-height:1.4}
+.reputation-section #wgReputationInfo{margin:2px 0;font-size:.8125rem}.reputation-section .access-help{margin:2px 0 6px}
+.reputation-search{margin:8px 0;gap:4px}.reputation-search input{padding:6px 10px}.reputation-row{padding:6px 12px}.reputation-pagination{margin:8px 0}
