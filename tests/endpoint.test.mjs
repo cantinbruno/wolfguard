@@ -80,7 +80,8 @@ test('health never reports a missing, stale or partially observable protection a
 });
 test('native collection uses fixed commands and preserves confirmed dispositions without running host actions',async()=>{
   const calls=[],now=Date.now();const native=snapshot(now,{events:[{id:'native-id',occurredAt:new Date(now).toISOString(),status:'blocked',title:'Native block'}]});
-  const win=await collectEndpoint({platform:'win32',run:async(file,args)=>{calls.push([file,args]);return JSON.stringify(native);}});assert.equal(win.events[0].status,'blocked');assert.match(win.events[0].id,/^[a-f0-9]{64}$/);assert.equal(calls[0][0],'powershell.exe');
+  // a stub antivirus: the real one would read this PC's state and replant the decoy files in its real Documents folder
+  const win=await collectEndpoint({platform:'win32',antivirus:{events:new Map(),snapshot:async()=>null},run:async(file,args)=>{calls.push([file,args]);return JSON.stringify(native);}});assert.equal(win.events[0].status,'blocked');assert.match(win.events[0].id,/^[a-f0-9]{64}$/);assert.equal(calls[0][0],'powershell.exe');
   await assert.rejects(executeEndpointAction('rm -rf /',{},{run:()=>assert.fail('No execution')}));
   const missing=()=>{throw new Error('Unavailable');};
   const linux=await collectPosixEndpoint({platform:'linux',run:missing,read:missing,metadata:missing});assert.equal(endpointHealth(endpointSnapshot(linux)),'unknown');assert.ok(linux.warnings.length);
