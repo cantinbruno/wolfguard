@@ -239,7 +239,7 @@ export class AntivirusManager{
     if(!this.decoys||this.platform!=='win32'||!this.enabled||!this.monitorAllowed||this.loadFailed||this.decoyBusy||!existsSync(path.join(this.home,'Documents')))return;
     this.decoyBusy=true;
     try{
-      for(const file of await checkDecoys({folder:this.decoyFolder(),listFile:path.join(this.directory,'decoys.json')})){
+      for(const file of await checkDecoys({folder:this.decoyFolder(),listFile:path.join(this.directory,'decoys.json'),now:this.clock(),confirmMs:this.decoyConfirmMs})){
         const at=this.clock(),id=createHash('sha256').update('wolfguard-decoy:'+file+':'+at).digest('hex');
         this.events.set(id,{id,occurredAt:at,provider,title:'Possible rançongiciel : fichier leurre modifié',detail:'Un fichier piège que personne n’ouvre a été modifié, renommé ou supprimé. Débrancher le poste du réseau et vérifier ses documents.',resource:file,status:'alert',severity:'critical'});
         while(this.events.size>100)this.events.delete(this.events.keys().next().value);

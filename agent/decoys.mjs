@@ -15,25 +15,31 @@ async function save(listFile,list){
 // Returns the decoys found changed or missing since the last check, and keeps every decoy in place.
 // The new fingerprints are saved as "pending" before the files are rewritten: if the agent stops in between
 // (an update restarts it), the next check recognises its own unfinished planting instead of raising an alert.
-export async function checkDecoys({folder,listFile}){
+// A change is reported only when it is still there at a later check (confirmMs apart): an agent stopped halfway through
+// an update leaves files and list out of step for a moment, and that must never read as ransomware.
+export async function checkDecoys({folder,listFile,now=Date.now(),confirmMs=10000}){
   let known={};
   try{known=JSON.parse(await readFile(listFile,'utf8'));}catch{}
-  const pending=known.pending||{};
+  const pending=known.pending||{},suspect=known.suspect||{};
   await mkdir(folder,{recursive:true});
-  const changed=[],next={},plan={};
+  const changed=[],next={},plan={},doubt={};
   for(const name of DECOY_NAMES){
     const file=path.join(folder,name);
     let current=null;
     try{current=digest(await readFile(file));}catch{}
     if(known[name]&&(current===known[name]||current===pending[name])){next[name]=current;continue;}
-    if(known[name]){changed.push(file);next[name]=known[name];}
+    if(known[name]){
+      next[name]=known[name];
+      if(!suspect[name]||now-suspect[name]<confirmMs){doubt[name]=suspect[name]||now;continue;}
+      changed.push(file);
+    }
     plan[name]=randomBytes(4096);
   }
   const names=Object.keys(plan);
   if(names.length){
-    await save(listFile,{...next,pending:Object.fromEntries(names.map(name=>[name,digest(plan[name])]))});
+    await save(listFile,{...next,suspect:doubt,pending:Object.fromEntries(names.map(name=>[name,digest(plan[name])]))});
     for(const name of names){await writeFile(path.join(folder,name),plan[name]);next[name]=digest(plan[name]);}
   }
-  await save(listFile,next);
+  await save(listFile,Object.keys(doubt).length?{...next,suspect:doubt}:next);
   return changed;
 }

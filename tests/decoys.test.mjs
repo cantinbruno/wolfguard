@@ -13,8 +13,10 @@ test('decoys are planted quietly, then any rewrite, rename or deletion is report
     assert.deepEqual((await readdir(folder)).sort(),[...DECOY_NAMES].sort());
     assert.deepEqual(await checkDecoys({folder,listFile}),[],'unchanged decoys raise nothing');
     await writeFile(path.join(folder,DECOY_NAMES[0]),'chiffré');await rm(path.join(folder,DECOY_NAMES[1]));
-    assert.deepEqual(await checkDecoys({folder,listFile}),[path.join(folder,DECOY_NAMES[0]),path.join(folder,DECOY_NAMES[1])]);
-    assert.deepEqual(await checkDecoys({folder,listFile}),[],'planted again after the alert');
+    assert.deepEqual(await checkDecoys({folder,listFile,now:1000}),[],'first sighting: nothing yet');
+    assert.deepEqual(await checkDecoys({folder,listFile,now:1500}),[],'too soon to confirm');
+    assert.deepEqual(await checkDecoys({folder,listFile,now:20000}),[path.join(folder,DECOY_NAMES[0]),path.join(folder,DECOY_NAMES[1])],'still changed later: reported');
+    assert.deepEqual(await checkDecoys({folder,listFile,now:40000}),[],'planted again after the alert');
   }finally{await rm(dir,{recursive:true,force:true});}
 });
 
@@ -25,7 +27,7 @@ test('the antivirus raises a critical event and wakes the report when a decoy ch
     await mkdir(path.join(home,'Documents'));
     const manager=new AntivirusManager({decoys:true,platform:'win32',home,directory:path.join(home,'av'),scope:[home],engine:{},store:{},run:async()=>''});
     await mkdir(path.join(home,'av'));manager.enabled=true;let woken=0;manager.wake=()=>woken++;
-    await manager.checkDecoys();await writeFile(path.join(manager.decoyFolder(),DECOY_NAMES[2]),'x');await manager.checkDecoys();
+    manager.decoyConfirmMs=0;await manager.checkDecoys();await writeFile(path.join(manager.decoyFolder(),DECOY_NAMES[2]),'x');await manager.checkDecoys();assert.equal(manager.events.size,0,'first sighting is silent');await manager.checkDecoys();
     const events=[...manager.events.values()];
     assert.equal(events.length,1);assert.equal(events[0].severity,'critical');assert.match(events[0].resource,/0-Photos-famille\.jpg$/);assert.equal(woken,1);
     assert.equal(new AntivirusManager({platform:'win32',home,directory:path.join(home,'av2')}).decoys,false,'only the real agent plants decoys');
@@ -41,6 +43,22 @@ test('an agent stopped between replanting the decoys and saving their list raise
     await writeFile(listFile,JSON.stringify({...saved,pending:{[DECOY_NAMES[0]]:createHash('sha256').update(fresh).digest('hex')}}));await writeFile(file,fresh);
     assert.deepEqual(await checkDecoys({folder,listFile}),[],'its own unfinished planting is not an attack');
     await writeFile(file,'chiffré');
-    assert.deepEqual(await checkDecoys({folder,listFile}),[file],'a real rewrite is still reported');
+    await checkDecoys({folder,listFile,now:1000});
+    assert.deepEqual(await checkDecoys({folder,listFile,now:20000}),[file],'a real rewrite is still reported');
+  }finally{await rm(dir,{recursive:true,force:true});}
+});
+
+test('a change that fixes itself between two checks is never reported',async()=>{
+  const dir=await mkdtemp(path.join(tmpdir(),'wg-decoys-')),folder=path.join(dir,'Documents','WolfGuard - ne pas modifier'),listFile=path.join(dir,'decoys.json');
+  try{
+    await checkDecoys({folder,listFile});
+    const saved=JSON.parse(await readFile(listFile,'utf8')),file=path.join(folder,DECOY_NAMES[1]),original=await readFile(file);
+    await writeFile(file,randomBytes(4096)); // files and list out of step, e.g. an agent stopped halfway through an update
+    assert.deepEqual(await checkDecoys({folder,listFile,now:1000}),[]);
+    await writeFile(file,original); // back in step before the next check
+    assert.deepEqual(await checkDecoys({folder,listFile,now:60000}),[]);
+    assert.deepEqual(await checkDecoys({folder,listFile,now:120000}),[],'the doubt was cleared, a later identical state raises nothing');
+    assert.equal(JSON.parse(await readFile(listFile,'utf8')).suspect,undefined);
+    assert.equal(saved[DECOY_NAMES[1]],JSON.parse(await readFile(listFile,'utf8'))[DECOY_NAMES[1]]);
   }finally{await rm(dir,{recursive:true,force:true});}
 });
