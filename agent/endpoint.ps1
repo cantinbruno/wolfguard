@@ -416,7 +416,7 @@ if($Deep -and $vulnerableHashes.Count){try{
   foreach($driver in @(Get-CimInstance Win32_SystemDriver -Filter "State='Running'" -ErrorAction Stop)){
     $file=Get-ImageFile ([string]$driver.PathName)
     if($file -and (Test-Path -LiteralPath $file -PathType Leaf) -and (Test-VulnerableFile $file)){
-      $report.events+=@{id='wolfguard-vulndriver:'+$driver.Name+':'+(Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLower();occurredAt=(Get-Date).ToUniversalTime().ToString('o');provider='WolfGuard · pilotes';title='Pilote vulnérable présent';resource=[string]$driver.Name;detail='Le pilote '+$driver.Name+' ('+$file+') figure dans la base LOLDrivers des pilotes vulnérables ou malveillants : un programme malveillant peut s’en servir pour prendre le contrôle de Windows. Le supprimer ou le mettre à jour.';status='alert';severity='high'}
+      $report.events+=@{id='wolfguard-vulndriver:'+$driver.Name+':'+(Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLower();occurredAt=(Get-Date).ToUniversalTime().ToString('o');provider='WolfGuard · pilotes';title='Pilote vulnérable présent';resource=[string]$driver.Name;detail='Le pilote '+$driver.Name+' ('+$file+') figure dans la base LOLDrivers des pilotes vulnérables ou malveillants : un programme malveillant peut l''utiliser pour prendre le contrôle de Windows. Le supprimer ou le mettre à jour.';status='alert';severity='high'}
     }
   }
 }catch{$report.systemMonitor.limitations+='Contrôle des pilotes indisponible.'}}
