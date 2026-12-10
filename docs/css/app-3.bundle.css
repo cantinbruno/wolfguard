@@ -21,7 +21,7 @@
   --ui-danger: #ff6b7a;
   --ui-warning: #f2c14e;
   --ui-code: #0a1421;
-  --workspace-library: #9edcff;
+  --workspace-library: #91edbd;
   --workspace-tools: #ffaddb;
   --workspace-vault: #91edbd;
   --workspace-passive: #8fd5ff;
@@ -5921,7 +5921,7 @@ body::after {
 
 /* css/library-navigation.css */
 .library-workspace {
-  --section-accent: var(--memo)
+  --section-accent: var(--workspace-library)
 }
 
 .section-accent-vault .library-workspace {

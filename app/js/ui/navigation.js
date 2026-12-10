@@ -40,7 +40,7 @@ async function openSection(section, itemId = null, options = {}) {
     $('#content').style.padding = '';
     $('#content').style.overflow = '';
     $('#content').classList.remove('vault-content', 'protocol-content', ...[...$('#content').classList].filter(name => name.startsWith('section-accent-')));
-    $('#content').classList.add('explorer-content', 'section-accent-' + (isSecurityWorkspace(section) ? 'security' : section));
+    $('#content').classList.add('explorer-content', 'section-accent-' + (isSecurityWorkspace(section) ? 'security' : section === 'vault' ? 'library' : section));
     if (!isScanSection(section)) $('#content').classList.remove('scan-content', 'section-accent-scan');
     topNavigation.setActive(section);
     if (section === 'library' && restoreMemoWorkspace(itemId)) return true;
@@ -479,10 +479,10 @@ async function vaultEntriesHTML() {
 }
 // Two separate groups, Mémo and Coffre-fort (individual to each account), each one unfoldable; they never share content.
 // In the vault the Mémo group stays folded (its caret shows the folders); in Mémo the vault group lists its entries by title.
-let memoTreeOpen = true;
+let memoTreeOpen = false;
 async function toggleMemoTree() { memoTreeOpen = !memoTreeOpen; await renderWorkspace(); }
-async function enterVault() { vaultTreeOpen = true; await openSection('vault'); }
-async function enterMemo(folderId = null) { memoTreeOpen = true; if (state.section === 'library') await selectFolder(folderId); else { await openSection('library'); if (folderId) await selectFolder(folderId); } }
+async function enterVault() { await openSection('vault'); }
+async function enterMemo(folderId = null) { if (state.section === 'library') await selectFolder(folderId); else { await openSection('library'); if (folderId) await selectFolder(folderId); } }
 async function treeGroupsHTML() {
   const none = {grouped: false, memo: '', vault: '', memoOpen: true, vaultOpen: true};
   if (!workspaceModules.allows('vault') || !workspaceModules.allows('library')) return none;
@@ -532,11 +532,11 @@ async function renderUnifiedExplorer(detailHtml = '', isCurrent = () => true) {
 
         <div id="unifiedTree" class="explorer-tree" data-wg-contextmenu="navigationContextMenu(event)">
           ${groups.memo}${groups.grouped&&state.section==='vault'?groups.vault:''}${groups.grouped?`<div class="tree-group-body"${(state.section==='vault'?groups.vaultOpen:groups.memoOpen)?'':' hidden'}>`:''}
-          <div class="tree-row tree-overview-row ${state.folder === workspaceRootFolder() && !state.item?'active':''}" data-wg-click="selectFolder(null)">
+          ${groups.grouped?'':`<div class="tree-row tree-overview-row ${state.folder === workspaceRootFolder() && !state.item?'active':''}" data-wg-click="selectFolder(null)">
             <span class="tree-caret"></span>
             <span class="tree-icon">${WORKSPACE_LAYOUT_ICONS.cards}</span>
             <span class="tree-label">Tous</span><span class="tree-folder-count">${items.length}</span>
-          </div>
+          </div>`}
           ${renderUnifiedTree(folders,desktopBridge.available?[]:items,workspaceRootFolder(),0,workspaceFolderCounts(folders,items))}
           ${groups.grouped?'</div>':''}${groups.grouped&&state.section==='library'?groups.vault:''}
           <p id="workspaceTreeEmpty" class="workspace-tree-empty" role="status" aria-live="polite" hidden>Aucun résultat.</p>

@@ -12,6 +12,8 @@ def run():
           await put('items',{id:'report-search-synonym',type:'memo',title:'Firewall réseau',content:'Documentation synthétique du pare-feu',folderId:null,tags:[]});
           await openSection('library');await selectFolder('report-memo-child');
         }""")
+        group=page.locator('[data-open-memo] .tree-caret')
+        if group.get_attribute('aria-expanded')=='false':group.click()
         parent=page.locator('[data-tree-folder="report-memo-parent"] .tree-caret')
         if parent.get_attribute('aria-expanded')=='false':parent.click()
         page.locator('[data-tree-folder="report-memo-child"]').click(button='right')

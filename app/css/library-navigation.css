@@ -1,5 +1,5 @@
 .library-workspace {
-  --section-accent: var(--memo)
+  --section-accent: var(--workspace-library)
 }
 
 .section-accent-vault .library-workspace {
