@@ -7536,7 +7536,9 @@ async function treeGroupsHTML() {
   let peek = '';
   if (memoTreeOpen) {
     const all = (await activeFolders()).filter(f => f.section === 'library'), counts = workspaceFolderCounts(all, (await activeItems()).filter(x => LIBRARY_TYPES.includes(x.type)));
-    peek = all.filter(f => !f.parentId).sort((a, b) => a.name.localeCompare(b.name)).map(f => `<div class="tree-row tree-library-row" role="button" tabindex="0" style="padding-left:26px" data-wg-click="enterMemo('${esc(f.id)}')"><span class="tree-caret empty"></span><span class="tree-icon">${PROTOCOL_ICONS.folder}</span><span class="tree-label">${esc(f.name)}</span><span class="tree-folder-count">${counts.get(f.id) || 0}</span></div>`).join('');
+    // Every level is listed (indented), so sub-folders are visible without leaving the vault.
+    const rows = (parent, depth) => all.filter(f => (f.parentId || null) === parent).sort((a, b) => a.name.localeCompare(b.name)).map(f => `<div class="tree-row tree-library-row" role="button" tabindex="0" style="padding-left:${26 + depth * 18}px" data-wg-click="enterMemo('${esc(f.id)}')"><span class="tree-caret empty"></span><span class="tree-icon">${PROTOCOL_ICONS.folder}</span><span class="tree-label">${esc(f.name)}</span><span class="tree-folder-count">${counts.get(f.id) || 0}</span></div>` + rows(f.id, depth + 1)).join('');
+    peek = rows(null, 0);
   }
   return {grouped: true, memo: memo + peek, vault, memoOpen: true, vaultOpen: vaultTreeOpen};
 }
