@@ -8240,6 +8240,7 @@ body::after {
 .projet-edit{display:grid;gap:8px;grid-column:2/-1}
 @media (max-width:760px){.projet-add{grid-template-columns:1fr}}
 .projet-add input,.projet-edit input,.projet-edit textarea{min-height:40px;padding:8px 12px;border-radius:10px;border:1px solid var(--line,#334155);background:#0c1016;color:inherit;font:inherit}
+.dns-records-panel{padding:0;border:0;background:none;border-radius:0}
 
 /* css/section-catalogs.css */
 .content.explorer-content {
