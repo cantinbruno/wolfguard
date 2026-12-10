@@ -3849,6 +3849,7 @@ button {
 .access-intro{margin:0 0 4px;font-size:.875rem;line-height:1.4}.access-permissions,.access-help{margin:4px 0 8px;line-height:1.4}
 .reputation-section #wgReputationInfo{margin:2px 0;font-size:.8125rem}.reputation-section .access-help{margin:2px 0 6px}
 .reputation-search{margin:8px 0;gap:4px}.reputation-search input{padding:6px 10px}.reputation-row{padding:6px 12px}.reputation-pagination{margin:8px 0}
+.access-intro,.access-permissions{display:none}
 
 /* css/users.css */
 .web-username-row input {display:block;width:100%;box-sizing:border-box;margin-top:6px;padding:10px 12px;border:1px solid #405b77;border-radius:8px;background:#101e2e;color:#edf2f7;font:inherit;font-size:.875rem}
