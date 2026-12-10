@@ -359,3 +359,4 @@
 .emergency-panel .emergency-row strong{font-size:.8125rem}.emergency-panel .emergency-row p{font-size:.6875rem;line-height:1.35}
 .emergency-panel .emergency-steps{margin:0}.emergency-panel .emergency-steps summary{font-size:.75rem;font-weight:500;color:var(--ui-muted,#94a3b8)}
 @media(max-width:900px){.emergency-panel{grid-template-columns:1fr}}
+.emergency-panel,.emergency-panel[class]{border:0;padding:8px 0}
