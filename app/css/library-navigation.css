@@ -388,3 +388,5 @@
 .tree-vault-tag{margin-left:auto;padding:1px 7px;border-radius:999px;font-size:.6875rem;font-weight:600;color:var(--workspace-vault);background:color-mix(in srgb,var(--workspace-vault) 14%,transparent)}
 .tree-vault-tag+.tree-vault-lock{margin-left:6px}
 .tree-group-row .tree-label{white-space:nowrap}.tree-vault-tag{display:inline-flex;align-items:center;gap:4px}.tree-vault-tag svg{width:11px;height:11px}
+/* Mémo and Coffre-fort are one workspace: the vault keeps the colours of Mémo. */
+.unified-workspace{--workspace-vault:var(--workspace-library);--vault:var(--workspace-library)}

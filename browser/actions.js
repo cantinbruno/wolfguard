@@ -24,7 +24,7 @@
     folderMenu: id => folderMenu(id), itemDragStart: (event, id) => itemDragStart(event, id),
     openItem: id => openItem(id), itemContextMenu: (event, id) => itemContextMenu(event, id),
     rootDragOver: event => rootDragOver(event), dropOnRoot: event => dropOnRoot(event),
-    navigationContextMenu: event => navigationContextMenu(event), openSection: (section, id) => openSection(section, id), toggleVaultTree: () => toggleVaultTree(), toggleMemoTree: () => toggleMemoTree(), toggleMemoPeek: () => toggleMemoPeek(), switchPrimaryWorkspace: section => switchPrimaryWorkspace(section)
+    navigationContextMenu: event => navigationContextMenu(event), openSection: (section, id) => openSection(section, id), toggleVaultTree: () => toggleVaultTree(), toggleMemoTree: () => toggleMemoTree(), enterVault: () => enterVault(), enterMemo: id => enterMemo(id), switchPrimaryWorkspace: section => switchPrimaryWorkspace(section)
   };
   const events = ['click','change','mousedown','pointerdown','focus','dragstart','dragend','dragover','dragenter','dragleave','drop','contextmenu'];
   // User-authored HTML cannot carry application commands, including forged ones.
