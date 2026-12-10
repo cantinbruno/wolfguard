@@ -1,6 +1,7 @@
 'use strict';
 
 async function openSection(section, itemId = null, options = {}) {
+  if (state.section === 'library' || state.section === 'vault') saveExplorerScroll(); // switching Mémo/Coffre-fort keeps the tree where it was
   const portReference = section === 'protocol';
   if (portReference) section = 'library';
   if (LIBRARY_SECTIONS.includes(section)) section = 'library';
