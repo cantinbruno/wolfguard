@@ -1,0 +1,2 @@
+app/vendor/gsap-*.min.js -whitespace
+docs/vendor/gsap-*.min.js -whitespace
