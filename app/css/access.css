@@ -352,3 +352,10 @@
 .emergency-steps li .settings-btn{margin-right:6px;padding:2px 8px}
 
 .journal-integrity{margin:6px 0;font-size:.8rem;color:var(--ui-muted)}.journal-integrity[data-ok=false]{color:#f08a8a;font-weight:600}
+.emergency-panel{display:grid;grid-template-columns:1fr 1fr;gap:4px 28px;padding:8px 14px;border-color:#b4232344}
+.emergency-panel>.access-section-heading,.emergency-panel>.emergency-steps{grid-column:1/-1}
+.emergency-panel .emergency-row{align-items:center;gap:12px;padding:2px 0;flex-wrap:nowrap}
+.emergency-panel .emergency-row .settings-btn{flex:none;padding:5px 12px;font-size:.75rem;min-width:110px}
+.emergency-panel .emergency-row strong{font-size:.8125rem}.emergency-panel .emergency-row p{font-size:.6875rem;line-height:1.35}
+.emergency-panel .emergency-steps{margin:0}.emergency-panel .emergency-steps summary{font-size:.75rem;font-weight:500;color:var(--ui-muted,#94a3b8)}
+@media(max-width:900px){.emergency-panel{grid-template-columns:1fr}}
