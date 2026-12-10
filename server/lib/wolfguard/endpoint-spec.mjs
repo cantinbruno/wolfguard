@@ -396,7 +396,7 @@ export function endpointHealth(snapshot, fresh = true, now = Date.now()) {
     av?.quarantine?.some(row => row.status === 'detected') ||
     (av?.installed &&
       av.enabled &&
-      (av.state === 'error' || !av.signatureAt || now - av.signatureAt > 2 * 86400000 || av.errors > 0))
+      (av.state === 'error' || !av.signatureAt || now - av.signatureAt > 2 * 86400000))
   )
     return 'attention';
   if (

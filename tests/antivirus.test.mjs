@@ -118,6 +118,7 @@ test('telemetry and commands are bounded, backward compatible and never describe
   assert.equal(antivirusSnapshot(null),null);assert.throws(()=>antivirusSnapshot({version:1,capable:true,state:'protected'}));
   const own=antivirusSnapshot({version:1,capable:true,state:'ready',installed:true,enabled:true,signatureAt:Date.now(),coverage:'preventive',quarantine:[]});assert.equal(own.coverage,'reactive');
   const snapshot={supported:true,activeThreats:0,antivirus:'enabled',realtime:'enabled',firewall:'enabled',signatures:'enabled',wolfguardAntivirus:{...own,state:'error'}};assert.equal(endpointHealth(snapshot),'attention');
+  assert.equal(endpointHealth({...snapshot,wolfguardAntivirus:{...own,errors:18}}),'protected'); // unreadable files alone do not flag the machine
   const events=Array.from({length:100},(_,i)=>({id:String(i),detail:'\u{1f916}'.repeat(1800),title:'large event'}));const report=boundedEndpointReport({events:[],wolfguardAntivirus:own},events,0);assert.ok(Buffer.byteLength(JSON.stringify(report))<240001);assert.ok(report.events.length<100);assert.equal(events.length,100);
 });
 test('long antivirus work keeps reporting; cancellation stops only that command and preserves native policy',async()=>{
