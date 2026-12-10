@@ -50,7 +50,8 @@ function workspaceSectionIcon(section) {
 
 function workspaceNavigationHeadingHTML(section, count) {
   const protocol = section === 'protocol',
-    title = protocol ? 'Ports & protocoles' : sectionName();
+    paired = section === 'library' || section === 'vault',
+    title = protocol ? 'Ports & protocoles' : paired ? 'Bibliothèque' : sectionName();
   const unit = {
     library: 'fiches',
     vault: 'acc\u00e8s',
@@ -62,7 +63,7 @@ function workspaceNavigationHeadingHTML(section, count) {
     tools: 'module'
   } [section];
   return `<div class="workspace-navigation-heading${protocol?' protocol-navigation-heading':''}">
-    <span class="workspace-navigation-symbol${protocol?' protocol-heading-symbol':''}" aria-hidden="true">${workspaceSectionIcon(section)}</span>
+    <span class="workspace-navigation-symbol${protocol?' protocol-heading-symbol':''}" aria-hidden="true">${workspaceSectionIcon(paired ? 'library' : section)}</span>
     <div><h2>${esc(title)}</h2><p id="${protocol?'protocolCount':'workspaceNavigationCount'}" role="status" aria-live="polite">${count} ${unit}</p></div>
   </div>`;
 }

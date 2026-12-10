@@ -5519,7 +5519,8 @@ function workspaceSectionIcon(section) {
 
 function workspaceNavigationHeadingHTML(section, count) {
   const protocol = section === 'protocol',
-    title = protocol ? 'Ports & protocoles' : sectionName();
+    paired = section === 'library' || section === 'vault',
+    title = protocol ? 'Ports & protocoles' : paired ? 'Bibliothèque' : sectionName();
   const unit = {
     library: 'fiches',
     vault: 'acc\u00e8s',
@@ -5531,7 +5532,7 @@ function workspaceNavigationHeadingHTML(section, count) {
     tools: 'module'
   } [section];
   return `<div class="workspace-navigation-heading${protocol?' protocol-navigation-heading':''}">
-    <span class="workspace-navigation-symbol${protocol?' protocol-heading-symbol':''}" aria-hidden="true">${workspaceSectionIcon(section)}</span>
+    <span class="workspace-navigation-symbol${protocol?' protocol-heading-symbol':''}" aria-hidden="true">${workspaceSectionIcon(paired ? 'library' : section)}</span>
     <div><h2>${esc(title)}</h2><p id="${protocol?'protocolCount':'workspaceNavigationCount'}" role="status" aria-live="polite">${count} ${unit}</p></div>
   </div>`;
 }
@@ -6055,7 +6056,7 @@ document.addEventListener('keydown', event => {
 
 const topNavigation = (() => {
   let permissionSignature = null, resizeObserver = null, navigation, paired = false;
-  const labels = {library:'Mémo', vault:'Coffre-fort', tools:'Outils', security:'S\u00e9curit\u00e9', website:'Site web', projet:'Projet', marche:'Marché', ecommerce:'E-commerce'};
+  const labels = {library:'Bibliothèque', vault:'Coffre-fort', tools:'Outils', security:'S\u00e9curit\u00e9', website:'Site web', projet:'Projet', marche:'Marché', ecommerce:'E-commerce'};
   const signature = () => availablePrimarySections().join(',');
   function positionIndicator() {
     const button = navigation.querySelector('.workspace-section-button.active');
@@ -6071,7 +6072,7 @@ const topNavigation = (() => {
   function setActive(section) {
     if (!navigation) return;
     const active = primarySectionFor(section);
-    // The Coffre-fort is a locked folder inside Mémo: it has no tab, Mémo stays lit and the page keeps the vault accent.
+    // The Coffre-fort is a locked folder inside Bibliothèque: it has no tab, Bibliothèque stays lit and the page keeps the vault accent.
     const tab = paired && active === 'vault' ? 'library' : active;
     navigation.dataset.activeSection = active;
     $('#app').dataset.primarySection = tab;
