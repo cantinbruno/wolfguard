@@ -1,4 +1,5 @@
 import {execFile} from 'node:child_process';
+import os from 'node:os';
 import {readFile,writeFile,open,lstat,realpath,rename,unlink,rm} from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -12,6 +13,7 @@ export function antivirusProcess(file,args,{input='',signal,timeout=120000,maxBy
     const child=execFile(file,args,{windowsHide:true,cwd:path.dirname(file),env,encoding:'utf8',timeout,maxBuffer:maxBytes,signal},(error,stdout,stderr)=>{
       if(error){error.stdout=stdout;error.stderr=stderr;reject(error);}else resolve(stdout);
     });child.stdin.on('error',()=>{});child.stdin.end(input);
+    if(/(clamscan|freshclam)(\.exe)?$/i.test(file))try{os.setPriority(child.pid,os.constants.priority.PRIORITY_BELOW_NORMAL);}catch{} // the engine yields to games and the user's programs
   });
 }
 export async function downloadEngine(target,{fetcher=fetch,signal,onProgress=()=>{}}={}){
