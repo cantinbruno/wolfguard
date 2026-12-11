@@ -41,6 +41,16 @@ def run():
             page.locator('#workspaceBack').click();expect(page.locator('#workspaceLocalSearch')).to_be_visible();page.locator('#workspaceLocalSearch').fill(password);expect(page.locator('#workspaceCatalogItems article')).to_have_count(0)
             page.locator('#workspaceLocalSearch').fill('Portail');expect(page.locator('#workspaceCatalogItems article')).to_have_count(1);assert password not in page.locator('body').inner_text()
             page.locator('.workspace-item-title').click();expect(page.locator('#passMask')).to_be_visible()
+            # The left bar keeps its shape whatever is clicked: both groups are drawn the same way from either section.
+            shape="()=>[...document.querySelectorAll('#unifiedTree .tree-row')].map(r=>[r.querySelector('.tree-label')?.textContent.trim(),r.style.paddingLeft,!!r.querySelector('.tree-caret.empty'),r.querySelector('.tree-folder-count')?.textContent||'',!!r.querySelector('.tree-actions')])"
+            in_vault=page.evaluate(shape);assert any(row[0]=='Portail interne' for row in in_vault) and any(row[0]=='Services internes' for row in in_vault),in_vault
+            # The folder menu of the other group opens in place, for its own section.
+            jeux=page.locator('#unifiedTree .tree-folder-row',has_text='Jeux').first;jeux.hover();jeux.locator('.tree-actions button').click();expect(page.locator('#folderRename')).to_have_value('Jeux');page.locator('#modalRoot .secondary',has_text='Fermer').click();expect(page.locator('#modalRoot')).to_be_empty()
+            page.locator('.workspace-section-button[data-section=library]').click();page.wait_for_function('()=>!sectionTransition.active');expect(page.locator('.catalog-vault')).to_have_count(0)
+            in_memo=page.evaluate(shape);assert in_memo==in_vault,[row for row in zip(in_memo,in_vault) if row[0]!=row[1]][:3]
+            # A vault entry listed in the Mémo tree opens in the vault (same bar, no reset).
+            page.locator('#unifiedTree .tree-folder-row',has_text='Services internes').locator('.tree-caret').click()
+            page.locator('#unifiedTree .tree-item-row',has_text='Portail interne').click();page.wait_for_function('()=>!sectionTransition.active');expect(page.locator('#passMask')).to_be_visible()
             for width in [1440,390,320]:
                 page.set_viewport_size({'width':width,'height':1000 if width==1440 else 844})
                 page.screenshot(path=str(ROOT/f'.cache/vault-detail-{width}.png'),animations='disabled')

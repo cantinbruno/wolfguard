@@ -120,6 +120,7 @@ function restoreMemoWorkspace(itemId = null) {
       node.scrollLeft = left
     }
   });
+  refreshUnifiedTree(); // what changed elsewhere (the vault, a synchronisation) shows in the kept tree
   syncMemoDraftIndicator();
   return true;
 }

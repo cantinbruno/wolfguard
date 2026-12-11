@@ -141,8 +141,8 @@ async function deleteItem(id) {
   await renderWorkspace();
 }
 /* FOLDERS */
-async function newFolder(parentOverride = undefined) {
-  const folders = await foldersForSection(state.section);
+async function newFolder(parentOverride = undefined, section = state.section) {
+  const folders = await foldersForSection(section);
   const initialParent = parentOverride !== undefined ? parentOverride : (state.folder && !String(state.folder).startsWith('@') ? state.folder : null);
   modal('Nouveau dossier', `
     <div class="field"><label>Nom</label><input id="folderName"></div>
@@ -155,9 +155,9 @@ async function newFolder(parentOverride = undefined) {
     if (!n) return;
     await put('folders', {
       id: uid(),
-      section: state.section,
+      section,
       name: n,
-      parentId: $('#folderParent').value || (state.section==='vault'?window.WolfGuardAccess?.personalVaultHome()?.id:null) || null
+      parentId: $('#folderParent').value || (section==='vault'?window.WolfGuardAccess?.personalVaultHome()?.id:null) || null
     });
     closeModal();
     await renderWorkspace();
@@ -167,7 +167,8 @@ async function folderMenu(id) {
   if(typeof WolfGuardPermissions!=='undefined'&&WolfGuardPermissions.isVaultHome(id)){appNotify('Ce dossier personnel est géré automatiquement.');return;}
   const f = await get('folders', id);
   if (!f) return;
-  const folders = await foldersForSection(state.section);
+  const section = f.section || state.section; // the menu also opens from the other group of the tree
+  const folders = await foldersForSection(section);
   const descendants = [];
   for (const candidate of folders) {
     if (candidate.id !== id && await isFolderDescendant(candidate.id, id)) descendants.push(candidate.id);
@@ -193,7 +194,7 @@ async function folderMenu(id) {
   };
   $('#sub').onclick = () => {
     closeModal();
-    newFolder(id)
+    newFolder(id, section)
   };
   $('#df').onclick = async () => {
     if (!await appConfirm('Supprimer définitivement ce dossier et tout son contenu ?', {title: 'Supprimer ce dossier ?', confirmLabel: 'Supprimer', danger: true})) return;

@@ -978,6 +978,7 @@ function restoreMemoWorkspace(itemId = null) {
       node.scrollLeft = left
     }
   });
+  refreshUnifiedTree(); // what changed elsewhere (the vault, a synchronisation) shows in the kept tree
   syncMemoDraftIndicator();
   return true;
 }
@@ -2290,7 +2291,7 @@ async function explorerData(section = state.section) {
   };
 }
 
-// view = {pick, plain}: the Mémo folders shown from the vault use the same rows (carets, counts) but lead to Mémo and take no drag, menu or actions.
+// view = {pick, pickItem, plain}: the other group of the tree uses the same rows (carets, counts, actions) but a click leads to its own section, and it takes no drag-and-drop.
 function renderUnifiedTree(folders, items, parentId = null, depth = 0, counts = workspaceFolderCounts(folders, items), view = {}) {
   const childFolders = folders.filter(f => (f.parentId || null) === (parentId || null));
   const childItems = items.filter(i => (i.folderId || null) === (parentId || null));
@@ -2322,7 +2323,7 @@ function renderUnifiedTree(folders, items, parentId = null, depth = 0, counts = 
         <span class="tree-icon">${collapsed?PROTOCOL_ICONS.folder:workspaceNavigationIcon('folder-open')}</span>
         <span class="tree-label" title="${esc(f.name)}">${esc(f.name)}</span>
         <span class="tree-folder-count" title="${counts.get(f.id)||0} élément(s)">${counts.get(f.id)||0}</span>
-        ${view.plain?`<span class="tree-actions" style="visibility:hidden" inert>${workspaceNavigationIcon('ellipsis')}</span>`:`<span class="tree-actions"><button type="button" title="Actions du dossier" aria-label="Actions du dossier ${esc(f.name)}" data-wg-click="event.stopPropagation();folderMenu('${f.id}')">${workspaceNavigationIcon('ellipsis')}</button></span>`}
+        <span class="tree-actions"><button type="button" title="Actions du dossier" aria-label="Actions du dossier ${esc(f.name)}" data-wg-click="event.stopPropagation();folderMenu('${f.id}')">${workspaceNavigationIcon('ellipsis')}</button></span>
       </div>
       <div class="tree-children ${collapsed?'collapsed':''}" data-folder-id="${esc(f.id)}">
         ${renderUnifiedTree(folders,items,f.id,depth+1,counts,view)}
@@ -2512,6 +2513,29 @@ async function treeGroupsHTML() {
   return {grouped: true, memo: memo + peek, vault, memoOpen: true, vaultOpen: vaultTreeOpen};
 }
 
+// The rows of the tree (both groups). Also used to refresh the tree of a Mémo workspace that was kept aside while another section was open.
+function unifiedTreeBodyHTML(groups, folders, items) {
+  return `${groups.memo}${groups.grouped&&state.section==='vault'?groups.vault:''}${groups.grouped?`<div class="tree-group-body"${(state.section==='vault'?groups.vaultOpen:groups.memoOpen)?'':' hidden'}>`:''}
+  ${groups.grouped&&state.section==='vault'?vaultAllRowHTML(state.folder===workspaceRootFolder()&&!state.item,items.length,'selectFolder(null)'):''}
+  ${groups.grouped?'':`<div class="tree-row tree-overview-row ${state.folder === workspaceRootFolder() && !state.item?'active':''}" data-wg-click="selectFolder(null)">
+    <span class="tree-caret"></span>
+    <span class="tree-icon">${WORKSPACE_LAYOUT_ICONS.cards}</span>
+    <span class="tree-label">Tous</span><span class="tree-folder-count">${items.length}</span>
+  </div>`}
+  ${renderUnifiedTree(folders,desktopBridge.available?[]:items,workspaceRootFolder(),0,workspaceFolderCounts(folders,items))}
+  ${groups.grouped?'</div>':''}${groups.grouped&&state.section==='library'?groups.vault:''}`;
+}
+async function refreshUnifiedTree() {
+  const tree = document.querySelector('#unifiedTree');
+  if (!tree || !['library', 'vault'].includes(state.section)) return;
+  const section = state.section, [{folders, items}, groups] = await Promise.all([explorerData(), treeGroupsHTML()]);
+  if (!tree.isConnected || state.section !== section) return;
+  const top = tree.scrollTop;
+  for (const node of [...tree.children]) if (node.id !== 'workspaceTreeEmpty') node.remove();
+  tree.insertAdjacentHTML('afterbegin', unifiedTreeBodyHTML(groups, folders, items));
+  tree.scrollTop = top;
+}
+
 async function renderUnifiedExplorer(detailHtml = '', isCurrent = () => true) {
   const {
     folders,
@@ -2540,15 +2564,7 @@ async function renderUnifiedExplorer(detailHtml = '', isCurrent = () => true) {
         </div>
 
         <div id="unifiedTree" class="explorer-tree" data-wg-contextmenu="navigationContextMenu(event)">
-          ${groups.memo}${groups.grouped&&state.section==='vault'?groups.vault:''}${groups.grouped?`<div class="tree-group-body"${(state.section==='vault'?groups.vaultOpen:groups.memoOpen)?'':' hidden'}>`:''}
-          ${groups.grouped&&state.section==='vault'?vaultAllRowHTML(state.folder===workspaceRootFolder()&&!state.item,items.length,'selectFolder(null)'):''}
-          ${groups.grouped?'':`<div class="tree-row tree-overview-row ${state.folder === workspaceRootFolder() && !state.item?'active':''}" data-wg-click="selectFolder(null)">
-            <span class="tree-caret"></span>
-            <span class="tree-icon">${WORKSPACE_LAYOUT_ICONS.cards}</span>
-            <span class="tree-label">Tous</span><span class="tree-folder-count">${items.length}</span>
-          </div>`}
-          ${renderUnifiedTree(folders,desktopBridge.available?[]:items,workspaceRootFolder(),0,workspaceFolderCounts(folders,items))}
-          ${groups.grouped?'</div>':''}${groups.grouped&&state.section==='library'?groups.vault:''}
+          ${unifiedTreeBodyHTML(groups,folders,items)}
           <p id="workspaceTreeEmpty" class="workspace-tree-empty" role="status" aria-live="polite" hidden>Aucun résultat.</p>
         </div>`}
       </section>
@@ -3356,8 +3372,8 @@ async function deleteItem(id) {
   await renderWorkspace();
 }
 /* FOLDERS */
-async function newFolder(parentOverride = undefined) {
-  const folders = await foldersForSection(state.section);
+async function newFolder(parentOverride = undefined, section = state.section) {
+  const folders = await foldersForSection(section);
   const initialParent = parentOverride !== undefined ? parentOverride : (state.folder && !String(state.folder).startsWith('@') ? state.folder : null);
   modal('Nouveau dossier', `
     <div class="field"><label>Nom</label><input id="folderName"></div>
@@ -3370,9 +3386,9 @@ async function newFolder(parentOverride = undefined) {
     if (!n) return;
     await put('folders', {
       id: uid(),
-      section: state.section,
+      section,
       name: n,
-      parentId: $('#folderParent').value || (state.section==='vault'?window.WolfGuardAccess?.personalVaultHome()?.id:null) || null
+      parentId: $('#folderParent').value || (section==='vault'?window.WolfGuardAccess?.personalVaultHome()?.id:null) || null
     });
     closeModal();
     await renderWorkspace();
@@ -3382,7 +3398,8 @@ async function folderMenu(id) {
   if(typeof WolfGuardPermissions!=='undefined'&&WolfGuardPermissions.isVaultHome(id)){appNotify('Ce dossier personnel est géré automatiquement.');return;}
   const f = await get('folders', id);
   if (!f) return;
-  const folders = await foldersForSection(state.section);
+  const section = f.section || state.section; // the menu also opens from the other group of the tree
+  const folders = await foldersForSection(section);
   const descendants = [];
   for (const candidate of folders) {
     if (candidate.id !== id && await isFolderDescendant(candidate.id, id)) descendants.push(candidate.id);
@@ -3408,7 +3425,7 @@ async function folderMenu(id) {
   };
   $('#sub').onclick = () => {
     closeModal();
-    newFolder(id)
+    newFolder(id, section)
   };
   $('#df').onclick = async () => {
     if (!await appConfirm('Supprimer définitivement ce dossier et tout son contenu ?', {title: 'Supprimer ce dossier ?', confirmLabel: 'Supprimer', danger: true})) return;
