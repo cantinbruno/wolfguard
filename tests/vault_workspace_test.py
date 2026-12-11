@@ -49,7 +49,11 @@ def run():
             page.locator('.workspace-section-button[data-section=library]').click();page.wait_for_function('()=>!sectionTransition.active');expect(page.locator('.catalog-vault')).to_have_count(0)
             in_memo=page.evaluate(shape);assert in_memo==in_vault,[row for row in zip(in_memo,in_vault) if row[0]!=row[1]][:3]
             # A vault entry listed in the Mémo tree opens in the vault (same bar, no reset).
+            svc=page.locator('#unifiedTree .tree-folder-row',has_text='Services internes').first;svc.hover();svc.locator('.tree-actions button').click();expect(page.locator('#folderRename')).to_have_value('Services internes');page.locator('#modalRoot .secondary',has_text='Fermer').click();expect(page.locator('#modalRoot')).to_be_empty()
             page.locator('#unifiedTree .tree-folder-row',has_text='Services internes').locator('.tree-caret').click()
+            page.locator('#unifiedTree .tree-item-row',has_text='Portail interne').click();page.wait_for_function('()=>!sectionTransition.active');expect(page.locator('#passMask')).to_be_visible()
+            # Back in the vault view, a Mémo card of the other group opens in Mémo.
+            page.evaluate("document.querySelector('#unifiedTree [data-wg-click^=openMemoItem]').click()");page.wait_for_function('()=>!sectionTransition.active&&state.section==="library"&&!!state.item')
             page.locator('#unifiedTree .tree-item-row',has_text='Portail interne').click();page.wait_for_function('()=>!sectionTransition.active');expect(page.locator('#passMask')).to_be_visible()
             for width in [1440,390,320]:
                 page.set_viewport_size({'width':width,'height':1000 if width==1440 else 844})
