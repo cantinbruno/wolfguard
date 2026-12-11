@@ -37,7 +37,7 @@ def run():
             api('users/initialize',{'username':'owner@example.test','code':CODE,'oldCode':'99887766','workspace':encrypted['workspace'],'version':1},setup['token'])
             owner.reload();ready(owner);owner.locator('#lock').focus();owner.keyboard.type(CODE)
             expect(owner.locator('#app')).to_be_visible(timeout=20000);owner.wait_for_function('()=>!document.querySelector("#app").inert')
-            owner.locator('[data-open-vault]:not(.is-open)').click();owner.locator('.tree-vault-all').click();owner.wait_for_function('()=>!sectionTransition.active')
+            owner.locator('[data-open-vault]:not(.is-open)').click();owner.evaluate('enterVault()');owner.wait_for_function('()=>!sectionTransition.active')
             owner.get_by_role('button',name='Nouvel accès',exact=True).click();expect(owner.locator('#fTitle')).to_be_visible()
             owner.locator('#fTitle').fill('Serveur NAS');owner.locator('#fUser').fill('admin-nas');owner.locator('#fPass').fill(PASSWORD);owner.locator('#fNotes').fill('NOTE-NON-PARTAGEE')
             owner.locator('.vault-edit-footer .primary').click();expect(owner.locator('#passMask')).to_be_visible()

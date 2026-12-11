@@ -474,10 +474,9 @@ let vaultTreeOpen = false;
 async function toggleVaultTree() { saveExplorerScroll(); vaultTreeOpen = !vaultTreeOpen; await renderWorkspace(); }
 // The vault branch is drawn with the same rows in both sections, so the left navigation never changes shape: titles only
 // (never secrets), folders and entries like the Mémo tree, and a first row that opens the whole vault.
-const vaultAllRowHTML = (active, count, action) => `<div class="tree-row tree-vault-all${active ? ' active' : ''}" role="button" tabindex="0" style="padding-left:8px" data-wg-click="${action}"><span class="tree-caret empty"></span><span class="tree-icon">${WORKSPACE_LAYOUT_ICONS.cards}</span><span class="tree-label">Tout le coffre-fort</span><span class="tree-folder-count">${count}</span></div>`;
 async function vaultBranchHTML() {
   const {folders, items} = await explorerData('vault');
-  return `<div class="tree-group-body">${vaultAllRowHTML(false, items.length, 'enterVault()')}${renderUnifiedTree(folders, items, workspaceRootFolder('vault'), 0, workspaceFolderCounts(folders, items), {plain: true, pick: 'enterVaultFolder', pickItem: 'openVaultEntry'})}</div>`;
+  return `<div class="tree-group-body">${renderUnifiedTree(folders, items, workspaceRootFolder('vault'), 0, workspaceFolderCounts(folders, items), {plain: true, pick: 'enterVaultFolder', pickItem: 'openVaultEntry'})}</div>`;
 }
 async function enterVaultFolder(id) { if (state.section !== 'vault') await openSection('vault'); await selectFolder(id); }
 async function openVaultEntry(id) { await openSection('vault', id); }
@@ -512,7 +511,6 @@ async function treeGroupsHTML() {
 // The rows of the tree (both groups). Also used to refresh the tree of a Mémo workspace that was kept aside while another section was open.
 function unifiedTreeBodyHTML(groups, folders, items) {
   return `${groups.memo}${groups.grouped&&state.section==='vault'?groups.vault:''}${groups.grouped?`<div class="tree-group-body"${(state.section==='vault'?groups.vaultOpen:groups.memoOpen)?'':' hidden'}>`:''}
-  ${groups.grouped&&state.section==='vault'?vaultAllRowHTML(state.folder===workspaceRootFolder()&&!state.item,items.length,'selectFolder(null)'):''}
   ${groups.grouped?'':`<div class="tree-row tree-overview-row ${state.folder === workspaceRootFolder() && !state.item?'active':''}" data-wg-click="selectFolder(null)">
     <span class="tree-caret"></span>
     <span class="tree-icon">${WORKSPACE_LAYOUT_ICONS.cards}</span>
