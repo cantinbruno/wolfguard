@@ -382,7 +382,7 @@
 .tree-vault-row .tree-icon svg,.tree-vault-lock svg{width:18px;height:18px;display:block}
 .tree-vault-row .tree-label{color:inherit;font-weight:600}.tree-vault-lock{margin-left:auto;padding-right:8px;opacity:.7}
 .tree-vault-row.is-open{color:var(--ui-muted)}
-.tree-library-row{cursor:pointer}.tree-vault-row.is-open{color:var(--workspace-vault);cursor:default}
+.tree-library-row{cursor:pointer}.tree-vault-row.is-open{color:var(--workspace-vault)}
 .tree-group-row{cursor:pointer;font-weight:600}.tree-memo-row{color:var(--ui-text)}
 .tree-group-body{padding-left:10px;margin-bottom:6px}.tree-group-body[hidden]{display:none}
 .tree-vault-tag{margin-left:auto;padding:1px 7px;border-radius:999px;font-size:.6875rem;font-weight:600;color:var(--workspace-vault);background:color-mix(in srgb,var(--workspace-vault) 14%,transparent)}

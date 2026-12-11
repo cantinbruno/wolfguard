@@ -25,7 +25,7 @@ def run():
             # The application fills exactly the window on every main screen: the page itself never
             # grows with its content (inner panes scroll) and never ends before the bottom of the window.
             for section in ['library','vault','tools','security']:
-                (page.locator('[data-open-vault]').first if section=='vault' else page.locator(f'.workspace-section-button[data-section={section}]')).click();page.wait_for_function('()=>!sectionTransition.active');page.wait_for_timeout(300)
+                (page.locator('[data-open-vault]').first if section=='vault' else page.locator(f'.workspace-section-button[data-section={section}]')).click();(page.locator('.tree-vault-all').click() if section=='vault' else None);page.wait_for_function('()=>!sectionTransition.active');page.wait_for_timeout(300)
                 sizes=page.evaluate("({page:document.documentElement.scrollHeight,app:document.querySelector('#app').getBoundingClientRect().height,window:innerHeight})")
                 assert sizes['page']<=sizes['window']+1 and abs(sizes['app']-sizes['window'])<=1,(section,sizes)
             # The setting offers both new ambiances and saves the choice.

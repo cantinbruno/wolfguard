@@ -18,7 +18,8 @@ def run():
             page=context.new_page();errors=[];page.on('pageerror',lambda error:errors.append(str(error)))
             page.goto(origin+'/');enter_code(page,CODE,creating=True);expect(page.locator('#app')).to_be_visible(timeout=20000);page.wait_for_function('()=>!document.querySelector("#app").inert')
             vault=page.locator('[data-open-vault]:not(.is-open)');expect(vault).to_contain_text('Coffre-fort');assert page.locator('.workspace-section-button').count()==5
-            vault.click();page.wait_for_function('()=>!sectionTransition.active');expect(page.locator('.catalog-vault h2')).to_have_text('Coffre-fort')
+            vault.click();expect(page.locator('.tree-vault-all')).to_be_visible();expect(page.locator('.catalog-vault')).to_have_count(0) # unfolding stays in place, like a Mémo folder
+            page.locator('.tree-vault-all').click();page.wait_for_function('()=>!sectionTransition.active');expect(page.locator('.catalog-vault h2')).to_have_text('Coffre-fort')
             page.get_by_role('button',name='Nouveau dossier',exact=True).click();page.locator('#folderName').fill('Services internes');page.locator('#saveFolder').click();expect(page.locator('#modalRoot')).to_be_empty()
             page.get_by_role('button',name='Nouvel accès',exact=True).click();expect(page.locator('#fTitle')).to_be_visible()
             page.get_by_role('button',name='Générer',exact=False).click();expect(page.locator('#pgOut')).to_be_visible();generated=page.locator('#pgOut').inner_text();assert len(generated)==24

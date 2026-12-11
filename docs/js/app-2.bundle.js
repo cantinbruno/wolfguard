@@ -2473,18 +2473,20 @@ function restoreExplorerScroll() {
 // One tree for Fiches and Coffre-fort: the vault is a row of the folder list. Opened, it shows the Fiches folders above it
 // (a click leads back) and its own entries below it, so the two never feel like separate sections.
 let vaultTreeOpen = false;
-async function toggleVaultTree() { vaultTreeOpen = !vaultTreeOpen; await renderWorkspace(); }
+async function toggleVaultTree() { saveExplorerScroll(); vaultTreeOpen = !vaultTreeOpen; await renderWorkspace(); }
 // Titles only (never secrets): each entry opens in the vault detail, the tree stays the same.
 async function vaultEntriesHTML() {
   const root = workspaceRootFolder('vault'), visible = new Set([root, ...workspaceDisplayFolders(await activeFolders(), 'vault').map(f => f.id)]);
   const rows = (await activeItems()).filter(x => x.type === 'vault' && (!root || visible.has(x.folderId))).sort((a, b) => (a.title || '').localeCompare(b.title || ''))
     .map(x => `<div class="tree-row tree-item-row tree-vault-entry" role="button" tabindex="0" style="padding-left:26px" data-wg-click="openSection('vault','${esc(x.id)}')"><span class="tree-caret empty"></span><span class="tree-icon">${workspaceSectionIcon('vault')}</span><span class="tree-label" title="${esc(x.title || 'Sans titre')}">${esc(x.title || 'Sans titre')}</span></div>`);
-  return rows.join('') || '<div class="tree-row tree-vault-empty" style="padding-left:26px"><span class="tree-caret empty"></span><span class="tree-label">Coffre vide</span></div>';
+  // First row, like "Tous" elsewhere: opens the whole vault (to add an entry, for instance).
+  const all = `<div class="tree-row tree-vault-all" role="button" tabindex="0" style="padding-left:26px" data-wg-click="enterVault()"><span class="tree-caret empty"></span><span class="tree-icon">${WORKSPACE_LAYOUT_ICONS.cards}</span><span class="tree-label">Tout le coffre-fort</span><span class="tree-folder-count">${rows.length}</span></div>`;
+  return all + rows.join('');
 }
 // Two separate groups, Mémo and Coffre-fort (individual to each account), each one unfoldable; they never share content.
 // In the vault the Mémo group shows its folders (its caret folds them); in Mémo the vault group lists its entries by title.
 let memoTreeOpen = true;
-async function toggleMemoTree() { memoTreeOpen = !memoTreeOpen; await renderWorkspace(); }
+async function toggleMemoTree() { saveExplorerScroll(); memoTreeOpen = !memoTreeOpen; await renderWorkspace(); }
 async function enterVault() { await openSection('vault'); }
 async function enterMemo(folderId = null) { if (state.section === 'library') await selectFolder(folderId); else { await openSection('library'); if (folderId) await selectFolder(folderId); } }
 async function treeGroupsHTML() {
@@ -2496,7 +2498,8 @@ async function treeGroupsHTML() {
   const group = (kind, label, icon, open, here, action, toggle, extra = '') => `<div class="tree-row tree-group-row tree-${kind}-row${here ? ' is-open' : ''}" role="button" tabindex="0" data-open-${kind} data-wg-click="${action}">${caret(open, toggle, label)}<span class="tree-icon">${icon}</span><span class="tree-label">${label}</span>${extra}</div>`;
   const tag = `<span class="tree-vault-tag" title="Chiffré, visible par toi seul">${settingsIcon('lock')}Individuel</span>`;
   const memo = group('memo', 'Mémo', workspaceSectionIcon('library'), memoTreeOpen, !inVault, 'enterMemo()', 'toggleMemoTree');
-  const vault = group('vault', 'Coffre-fort', workspaceSectionIcon('vault'), vaultTreeOpen, inVault, 'enterVault()', 'toggleVaultTree', tag);
+  // The row unfolds in place like a Mémo folder (no jump, same tree); only an entry opens the vault.
+  const vault = group('vault', 'Coffre-fort', workspaceSectionIcon('vault'), vaultTreeOpen, inVault, 'toggleVaultTree()', 'toggleVaultTree', tag);
   // The group of the section you are in shows its whole tree; the other one is a short list that leads there.
   if (!inVault) return {grouped: true, memo, vault: vault + (vaultTreeOpen ? await vaultEntriesHTML() : ''), memoOpen: memoTreeOpen, vaultOpen: true};
   let peek = '';
