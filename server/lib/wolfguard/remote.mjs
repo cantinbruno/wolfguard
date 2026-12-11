@@ -170,16 +170,19 @@ export async function handleRemoteAPI(request, env, now, h) {
     const have = Number(data.have),
       object = row.status === 'active' && !(Number.isSafeInteger(have) && have === row.frame_revision) ? await env.BUCKET.get(key(row.id)) : null;
     // The poste's clipboard, asked for from the toolbar, is handed over once.
+    // An object replaced while it is read (a new frame arrives) fails as incomplete: it is simply read at the next poll.
+    const readOnce = o => (o ? o.text().catch(() => null) : null);
     const stored = row.status === 'active' ? await env.BUCKET.get(clipboardKey(row.id)) : null,
-      copied = stored ? await stored.text() : null;
+      copied = await readOnce(stored);
     if (copied) await env.BUCKET.delete(clipboardKey(row.id));
     // The agent's answer for the direct link, handed over once too.
     const answered = row.status === 'active' ? await env.BUCKET.get(rtcKey(row.id)) : null,
-      rtc = answered ? await answered.text() : null;
+      rtc = await readOnce(answered);
     if (rtc) await env.BUCKET.delete(rtcKey(row.id));
+    const frameText = await readOnce(object);
     return json({
       ...(await describe(row)),
-      frame: object ? await open(await object.text(), row.id + ':remote-frame') : null,
+      frame: frameText ? await open(frameText, row.id + ':remote-frame') : null,
       ...(copied ? { clipboard: await open(copied, row.id + ':remote-clipboard') } : {}),
       ...(rtc ? { rtc: await open(rtc, row.id + ':remote-rtc') } : {})
     });
