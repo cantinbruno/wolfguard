@@ -287,7 +287,8 @@ async function explorerData() {
   };
 }
 
-function renderUnifiedTree(folders, items, parentId = null, depth = 0, counts = workspaceFolderCounts(folders, items)) {
+// view = {pick, plain}: the Mémo folders shown from the vault use the same rows (carets, counts) but lead to Mémo and take no drag, menu or actions.
+function renderUnifiedTree(folders, items, parentId = null, depth = 0, counts = workspaceFolderCounts(folders, items), view = {}) {
   const childFolders = folders.filter(f => (f.parentId || null) === (parentId || null));
   const childItems = items.filter(i => (i.folderId || null) === (parentId || null));
 
@@ -300,28 +301,28 @@ function renderUnifiedTree(folders, items, parentId = null, depth = 0, counts = 
     const collapsed = !expandedFolders.has(f.id);
 
     out += `
-      <div class="tree-row tree-folder-row ${state.folder===f.id && !state.item?'active':''}"
+      <div class="tree-row tree-folder-row ${!view.plain && state.folder===f.id && !state.item?'active':''}"
            data-tree-folder="${esc(f.id)}"
            style="padding-left:${8+depth*10}px"
-           draggable="true"
+           ${view.plain?'':`draggable="true"
            data-wg-dragstart="folderDragStart(event,'${f.id}')"
            data-wg-dragend="dragEnd(event)"
            data-wg-dragover="folderDragOver(event,'${f.id}')"
            data-wg-dragenter="folderDragOver(event,'${f.id}')"
            data-wg-dragleave="dragLeave(event)"
            data-wg-drop="dropOnFolder(event,'${f.id}')"
-           data-wg-click="selectFolder('${f.id}')"
-           data-wg-contextmenu="folderContextMenu(event,'${f.id}')">
+           data-wg-contextmenu="folderContextMenu(event,'${f.id}')"`}
+           data-wg-click="${view.pick||'selectFolder'}('${f.id}')">
         <button type="button" class="tree-caret ${hasChildren?'':'empty'}"
               data-wg-click="event.stopPropagation();toggleFolderCollapse('${f.id}')"
               title="${collapsed?'Déplier':'Replier'}" aria-label="${collapsed?'Déplier':'Replier'} ${esc(f.name)}" aria-expanded="${!collapsed}" ${hasChildren?'':'disabled tabindex="-1"'}>${workspaceNavigationIcon('chevron-right')}</button>
         <span class="tree-icon">${collapsed?PROTOCOL_ICONS.folder:workspaceNavigationIcon('folder-open')}</span>
         <span class="tree-label" title="${esc(f.name)}">${esc(f.name)}</span>
         <span class="tree-folder-count" title="${counts.get(f.id)||0} élément(s)">${counts.get(f.id)||0}</span>
-        <span class="tree-actions"><button type="button" title="Actions du dossier" aria-label="Actions du dossier ${esc(f.name)}" data-wg-click="event.stopPropagation();folderMenu('${f.id}')">${workspaceNavigationIcon('ellipsis')}</button></span>
+        ${view.plain?'':`<span class="tree-actions"><button type="button" title="Actions du dossier" aria-label="Actions du dossier ${esc(f.name)}" data-wg-click="event.stopPropagation();folderMenu('${f.id}')">${workspaceNavigationIcon('ellipsis')}</button></span>`}
       </div>
       <div class="tree-children ${collapsed?'collapsed':''}" data-folder-id="${esc(f.id)}">
-        ${renderUnifiedTree(folders,items,f.id,depth+1,counts)}
+        ${renderUnifiedTree(folders,items,f.id,depth+1,counts,view)}
       </div>
     `;
   }
@@ -502,9 +503,8 @@ async function treeGroupsHTML() {
   let peek = '';
   if (memoTreeOpen) {
     const all = (await activeFolders()).filter(f => f.section === 'library'), counts = workspaceFolderCounts(all, (await activeItems()).filter(x => LIBRARY_TYPES.includes(x.type)));
-    // Every level is listed (indented), so sub-folders are visible without leaving the vault.
-    const rows = (parent, depth) => all.filter(f => (f.parentId || null) === parent).sort((a, b) => a.name.localeCompare(b.name)).map(f => `<div class="tree-row tree-library-row" role="button" tabindex="0" style="padding-left:${26 + depth * 18}px" data-wg-click="enterMemo('${esc(f.id)}')"><span class="tree-caret empty"></span><span class="tree-icon">${PROTOCOL_ICONS.folder}</span><span class="tree-label">${esc(f.name)}</span><span class="tree-folder-count">${counts.get(f.id) || 0}</span></div>` + rows(f.id, depth + 1)).join('');
-    peek = rows(null, 0);
+    // The same rows as in Mémo (unfold caret, counts); a click leads to the folder in Mémo.
+    peek = renderUnifiedTree(all.sort((a, b) => a.name.localeCompare(b.name)), [], null, 0, counts, {plain: true, pick: 'enterMemo'});
   }
   return {grouped: true, memo: memo + peek, vault, memoOpen: true, vaultOpen: vaultTreeOpen};
 }
