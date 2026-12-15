@@ -73,7 +73,7 @@ const agentsWorkspace = (() => {
       const age = Date.now() - endpoint.collectedAt;
       const fresh = agent.online && age >= -300000 && age < AGENT_REPORT_FRESH_MS && (!endpoint.receivedAt || Date.now() - endpoint.receivedAt < AGENT_REPORT_FRESH_MS);
       const labels = {protected:'Protégé', attention:'À protéger', unknown:'À confirmer', unsupported:'Non intégrée'};
-      return {health:fresh && labels[endpoint.health] ? endpoint.health : 'unknown', label:endpoint.protectionOff ? 'Désactivée' : fresh ? labels[endpoint.health] || labels.unknown : 'État non confirmé', alerts:Number.isSafeInteger(endpoint.alerts) && endpoint.alerts >= 0 ? endpoint.alerts : null, snapshot:fresh ? endpoint.snapshot : null, collectedAt:endpoint.collectedAt};
+      return {health:fresh && labels[endpoint.health] ? endpoint.health : 'unknown', label:endpoint.protectionOff ? 'Désactivée' : fresh ? labels[endpoint.health] || labels.unknown : 'État non confirmé', alerts:Number.isSafeInteger(endpoint.alerts) && endpoint.alerts >= 0 ? endpoint.alerts : null, snapshot:fresh ? endpoint.snapshot : null, last:endpoint.snapshot||null, collectedAt:endpoint.collectedAt};
     }
     function protectionHTML(agent) {
       const status = protection(agent), unavailable = reason(actions.find(action => action.id === 'edr'), agent);
@@ -964,10 +964,10 @@ const agentsWorkspace = (() => {
           <div class="agent-record-sidebar-info"><span class="agents-eyebrow">ACCÈS AU POSTE</span><p>${esc(groups.name(groups.groupOf(agent.id)))} · accès défini par les groupes d’utilisateurs</p></div>
         </aside>
         <div class="agent-record-content">
-          ${stale||!agent.online?'<p class="agent-record-notice">'+(stale?'Le service est indisponible. Les états restent à confirmer.':'Poste hors ligne. Les protections actuelles ne sont pas confirmées.')+'</p>':''}
+          ${stale||!agent.online?'<p class="agent-record-notice">'+(stale?'Le service est indisponible. Les états restent à confirmer.':'Poste hors ligne. Les protections actuelles ne sont pas confirmées.'+(status.last?' Les informations affichées datent du dernier relevé'+(status.collectedAt?' ('+timestamp(status.collectedAt)+')':'')+'.':''))+'</p>':''}
           <section ${panel('overview')}>
             <div class="agent-summary-line agent-overview-line"><span class="agent-chip" data-tone="${stale?'neutral':agent.online?'good':'bad'}">${connected}</span><span class="agent-chip">${esc(workspaceAgents.platformName(agent.platform))}</span><span class="agent-chip">${esc(groups.name(groups.groupOf(agent.id)))}</span>${agent.version?'<span class="agent-chip">Agent '+esc(agent.version.slice(0,8))+'</span>':''}<span class="agent-summary-meta">Dernier contact ${esc(timestamp(agent.lastSeen))}</span></div>
-            ${infoCards(agent,snapshot,endpoint,fields)}
+            ${infoCards(agent,snapshot||status.last,endpoint,fields)}
             ${(snapshot?.warnings||[]).map(message=>'<p class="agent-record-notice">'+esc(message)+'</p>').join('')}
           </section>
           <section ${panel(mergedProtection?'protection':'compliance')}>${complianceHTML(compliance,agent,snapshot,edrAllowed,`<div class="agent-summary agent-summary-figures"><div class="agent-summary-kpis"><div class="agent-record-counters">
