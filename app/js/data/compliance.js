@@ -93,6 +93,7 @@ function evaluateCompliance(snapshot, now = Date.now(), context = {}) {
     const value = posture?.[field];
     if (value === 'unknown' || !posture) return add(id, group, label, weight, 'unknown', 'Non remonté par ce poste.', 'L’agent doit avoir des droits suffisants ou être mis à jour.');
     add(id, group, label, weight, value === good ? 'pass' : bad, value === good ? passText : failText, value === good ? '' : advice, fix);
+    if (bad === 'pass' && value !== good && fix) checks.at(-1).fix = fix; // compliant either way, the block stays one click away
   };
   yes('diskEncryption', 'system', 'Chiffrement du disque', 3, 'diskEncryption', {good: 'yes', passText: 'Le disque système est chiffré.', failText: 'Le disque système n’est pas chiffré.', advice: 'Active BitLocker, FileVault ou LUKS.', fix: {action: 'fix-bitlocker', label: 'Activer BitLocker', needs: 'remediation', warning: 'Le chiffrement démarre. La clé de récupération est enregistrée dans la fiche du poste.'}});
   yes('secureBoot', 'system', 'Démarrage sécurisé', 2, 'secureBoot', {good: 'yes', passText: 'Secure Boot est actif.', failText: 'Secure Boot est désactivé.', advice: 'Active Secure Boot dans le firmware.', bad: 'warn'});
