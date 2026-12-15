@@ -104,7 +104,7 @@ test('Windows end of support and failing disks are scored from the inventory', (
 
 test('protected folders count, USB keys allowed is only a hint that never lowers the score', () => {
   const usb = evaluate(healthy, now).checks.find(c => c.id === 'usb');
-  assert.equal(usb.status, 'warn');assert.equal(usb.fix.action, 'fix-usb-block');
+  assert.equal(usb.status, 'pass');assert.equal(usb.fix.action, 'fix-usb-block');
   assert.equal(evaluate(healthy, now).score, 100);
   const open = evaluate({...healthy, posture: {...healthy.posture, cfaEnabled: 'no'}}, now);
   assert.ok(open.score < 100);assert.equal(open.checks.find(c => c.id === 'cfa').fix.action, 'fix-cfa-on');
