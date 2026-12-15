@@ -38,7 +38,7 @@ def architecture():
     node(c, 90, 220, 380, 280, 'code', 'PC de développement', ['construit et publie'], 'slate', ['build-web · tests', 'wrangler deploy', 'clé de signature agents'])
     node(c, 90, 720, 380, 485, 'screen', 'Navigateur', ['chiffre sur l’appareil'], 'blue', ['Bibliothèque : Mémo et Coffre-fort (bout en bout)', 'Outils', 'Sécurité', 'Site web · Projet', 'Marché', 'E-commerce', 'Paramètres'])
     node(c, 90, 1280, 380, 160, 'screen', 'Téléphone', ['Authenticator'], 'blue')
-    node(c, 790, 220, 420, 280, 'code', 'Dépôt public', ['branche main'], 'violet', ['app · browser · server', 'agent · marche', 'tests et analyse sécurité'])
+    node(c, 790, 220, 420, 280, 'code', 'Dépôt public', ['branche main'], 'violet', ['app · browser · server', 'agent', 'tests et analyse sécurité'])
     node(c, 1400, 220, 420, 280, 'globe', 'GitHub Pages', ['wolfguard.wavetools.fr'], 'violet', ['site (docs/)', 'agents Windows · Linux · Mac', 'empreintes et signatures'])
     node(c, 1050, 720, 500, 420, 'server', 'Worker wolfguard-api', ['routes /api/*'], 'amber', ['Connexion', 'Comptes', 'Groupes de droit', 'Sessions', 'Coffre et partages', 'Postes', 'Prise en main', 'Scans · CERT-FR', 'Journal', 'Site web', 'Marché', 'État du service'], 2)
     node(c, 1050, 1230, 500, 290, 'base', 'Base D1 (wolfguard-db)', ['500 Mo gratuits'], 'amber', ['users · sessions', 'vault · objects', 'endpoint_*', 'scan_* · remote_*', 'app_logs · site_*', 'marche_summary'], 2)

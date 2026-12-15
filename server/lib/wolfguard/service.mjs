@@ -50,13 +50,6 @@ export async function quotaSaving(env, now) {
   return !!usage.configured && !usage.error && (usage.requests >= LIMITS.requests * 0.8 || usage.rowsWritten >= LIMITS.rowsWritten * 0.8);
 }
 
-// Last summary of the marche measurement, written from the measuring PC (marche/report.py --publish).
-export async function handleMarcheAPI(request, env, now, session, { fail, json }) {
-  if (request.method !== 'GET') fail(404, 'Adresse inconnue.');
-  if (!can(session.user, 'marche.read', now)) fail(403, 'Ton compte ne dispose pas du droit « marche.read ».');
-  const row = await env.DB.prepare('SELECT data FROM marche_summary WHERE id=1').first();
-  return json({ summary: row ? JSON.parse(row.data) : null });
-}
 export async function handleServiceAPI(request, env, now, session, { fail, json }) {
   if (request.method !== 'GET') fail(404, 'Adresse inconnue.');
   if (!administrator(session.user, now)) fail(403, 'Réservé aux administrateurs.');

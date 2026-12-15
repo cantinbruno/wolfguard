@@ -20,7 +20,7 @@ function isScanSection(section) { return Object.hasOwn(SCAN_WORKSPACE_KINDS,sect
 
 const SECURITY_WORKSPACE_ACTIONS = ['agents', ...Object.keys(SCAN_WORKSPACE_KINDS), 'edr', 'remote'];
 function isSecurityWorkspace(section) { return section === 'security' || SECURITY_WORKSPACE_ACTIONS.includes(section); }
-const PRIMARY_WORKSPACE_SECTIONS = ['library', 'vault', 'tools', 'security', 'website', 'projet', 'marche', 'ecommerce'];
+const PRIMARY_WORKSPACE_SECTIONS = ['library', 'vault', 'tools', 'security', 'website', 'projet', 'ecommerce'];
 
 const workspaceModules = (() => {
   const installed = new Set(window.__BIBLIOTHEQUE_DESKTOP__?.modules ?? ['memo', 'tools', 'vault']);
@@ -5507,7 +5507,6 @@ function workspaceSectionIcon(section) {
   if (['scan', 'scan-passive', 'scan-active'].includes(section)) return '<svg class="lucide" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3v9l6.4-6.4M5.6 5.6a9 9 0 0 1 12.8 12.8"/><circle cx="8" cy="15" r="1"/><circle cx="15" cy="16" r="1"/></svg>';
   if (section === 'library') return workspaceNavigationIcon('file-text');
   if (section === 'tools') return workspaceNavigationIcon('calculator');
-  if (section === 'marche') return workspaceNavigationIcon('calculator');
   if (section === 'projet') return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.6 10.8c.7.6 1.1 1.4 1.1 2.2h5c0-.8.4-1.6 1.1-2.2A6 6 0 0 0 12 3Z"/></svg>';
   if (section === 'ecommerce') return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M3 4h2.5l2.2 10.2a1 1 0 0 0 1 .8h8.9a1 1 0 0 0 1-.8L20 8H6.2"/></svg>';
   if (section === 'website') return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.7 4 5.7 4 9s-1.4 6.3-4 9c-2.6-2.7-4-5.7-4-9s1.4-6.3 4-9Z"/></svg>';
@@ -5910,7 +5909,7 @@ const primaryWorkspaces = {
     mode: 'view'
   }
 };
-const primarySectionFor = section => isSecurityWorkspace(section) ? 'security' : section === 'website' || section === 'projet' || section === 'marche' || section === 'ecommerce' ? section : section === 'modules' ? 'modules' : section === 'vault' ? 'vault' : section === 'home' || LIBRARY_SECTIONS.includes(section) ? 'library' : 'tools';
+const primarySectionFor = section => isSecurityWorkspace(section) ? 'security' : section === 'website' || section === 'projet' || section === 'ecommerce' ? section : section === 'modules' ? 'modules' : section === 'vault' ? 'vault' : section === 'home' || LIBRARY_SECTIONS.includes(section) ? 'library' : 'tools';
 const availablePrimarySections = () => PRIMARY_WORKSPACE_SECTIONS.filter(section => workspaceModules.allows(section));
 
 function resetPrimaryWorkspaces() {
@@ -6021,7 +6020,7 @@ function restoreMemoWorkspace(itemId = null) {
 async function switchPrimaryWorkspace(section) {
   if (!workspaceModules.allows(section)) return false;
   const target = primarySectionFor(section);
-  if (target === 'security' || target === 'website' || target === 'projet' || target === 'marche' || target === 'ecommerce') return openSection(section);
+  if (target === 'security' || target === 'website' || target === 'projet' || target === 'ecommerce') return openSection(section);
   if (target === primarySectionFor(state.section) && $('#content').childElementCount && !$('#content .section-load-error')) {
     // A click back to the current tab cancels a pending switch before its DOM swap.
     if (sectionTransition.active) return sectionTransition.navigate(state.section, async () => {
@@ -6058,7 +6057,7 @@ document.addEventListener('keydown', event => {
 
 const topNavigation = (() => {
   let permissionSignature = null, resizeObserver = null, navigation, paired = false;
-  const labels = {library:'Bibliothèque', vault:'Coffre-fort', tools:'Outils', security:'S\u00e9curit\u00e9', website:'Site web', projet:'Projet', marche:'Marché', ecommerce:'E-commerce'};
+  const labels = {library:'Bibliothèque', vault:'Coffre-fort', tools:'Outils', security:'S\u00e9curit\u00e9', website:'Site web', projet:'Projet', ecommerce:'E-commerce'};
   const signature = () => availablePrimarySections().join(',');
   function positionIndicator() {
     const button = navigation.querySelector('.workspace-section-button.active');
@@ -7628,7 +7627,6 @@ async function renderWorkspace({preserveExplorer=false,isCurrent=()=>true}={}) {
   if (state.section === 'modules') renderModulesWorkspace();
   else if (isSecurityWorkspace(state.section)) await agentsWorkspace.render();
   else if (state.section === 'website') await websiteWorkspace.render();
-  else if (state.section === 'marche') await marcheWorkspace.render();
   else if (state.section === 'ecommerce') await ecommerceWorkspace.render();
   else if (state.section === 'projet') await projetWorkspace.render();
   else if (state.section === 'tools') await renderNetworkTools();
@@ -17702,54 +17700,6 @@ document.addEventListener('keydown', event => {
     setToolboxNavigation(false);
   }
 });
-
-;
-/* js/views/marche.js */
-'use strict';
-
-// Where the measurement stands before any real money: read-only, filled by marche/report.py --publish.
-window.marcheWorkspace = (() => {
-  const EPISODES = 20, DAYS = 3;
-  const VENUE_NAMES = {kraken: 'Kraken', coinbase: 'Coinbase', bitstamp: 'Bitstamp', bitvavo: 'Bitvavo', okx: 'OKX', bybit_eu: 'Bybit EU'};
-  function routeName(route) {
-    const [kind, first, second] = route.split(' ');
-    if (kind === 'triangle') return VENUE_NAMES[first] + ' : ' + second.split('>').join(' → ');
-    const [buy, sell] = second.split('>');
-    return first + ' : acheter sur ' + VENUE_NAMES[buy] + ', vendre sur ' + VENUE_NAMES[sell];
-  }
-  const percent = value => (value > 0 ? '+' : '') + value.toLocaleString('fr-FR', {minimumFractionDigits: 2, maximumFractionDigits: 2}) + ' %';
-  function detailHTML(daily = []) {
-    if (!daily.length) return '<section class="arb-panel arb-detail"><h2>Meilleurs écarts</h2><p class="arb-note">Le détail apparaîtra au prochain relevé.</p></section>';
-    return '<section class="arb-panel arb-detail"><h2>Meilleurs écarts</h2><p class="arb-note">Le meilleur moment de chaque trajet. « Après frais » négatif : le trajet fait perdre de l’argent. Pour 1 000 €, 1 % vaut 10 €.</p>' +
-      daily.map((day, i) => '<details' + (i ? '' : ' open') + '><summary>' + esc(new Date(day.day + 'T12:00:00').toLocaleDateString('fr-FR', {weekday: 'long', day: 'numeric', month: 'long'})) + '</summary><div class="arb-scroll"><table><thead><tr><th>Trajet</th><th>Avant frais</th><th>Frais</th><th>Après frais</th><th>Gains vus</th></tr></thead><tbody>' +
-        day.routes.map(row => '<tr><td>' + esc(routeName(row.route)) + '</td><td>' + percent(row.gross) + '</td><td>' + percent(row.net - row.gross) + '</td><td data-tone="' + (row.net > 0 ? 'ok' : 'no') + '">' + percent(row.net) + '</td><td>' + Number(row.times) + '</td></tr>').join('') +
-        '</tbody></table></div></details>').join('') + '</section>';
-  }
-  function html(data) {
-    if (!data) return '<p class="arb-note">Aucune mesure reçue pour l’instant. La mesure dans le cloud en envoie une par minute.</p>';
-    const days = Math.min(data.days, DAYS), found = data.routes.length;
-    const steps = [['Mesure', days + ' jour(s) sur ' + DAYS], ['Moteur de simulation', 'si un gain se répète'], ['Simulation 30 jours', 'résultat net positif'], ['Ton autorisation', 'manuelle, explicite']];
-    const rows = [['3 jours de mesure', days + ' / ' + DAYS, days >= DAYS ? 'ok' : 'wait'],
-      ['Même trajet positif ' + EPISODES + ' fois par jour, sur ' + DAYS + ' jours', found ? data.routes.join(', ') : 'aucun trajet', found ? 'ok' : 'no'],
-      ['Frais vérifiés à la source', data.verified + ' sur ' + data.venues, data.verified === data.venues ? 'ok' : 'wait']];
-    const title = found ? 'La règle est remplie : moteur à construire' : data.days < DAYS ? 'Étape 1 : mesure en cours' : 'Aucun gain répété : rien à construire';
-    return '<div class="arb-layout"><section class="arb-panel"><h3>Avant tout argent réel</h3><ol>' + steps.map(([name, note], i) => '<li' + (i ? '' : ' aria-current="step"') + '><strong>' + name + '</strong><span>' + note + '</span></li>').join('') +
-      '</ol></section><section class="arb-panel"><h2>' + title + '</h2><p class="arb-note">Le moteur n’est pas construit tant que la règle n’est pas remplie.</p><table><thead><tr><th>Condition</th><th>Où on en est</th></tr></thead><tbody>' +
-      rows.map(([name, value, tone]) => '<tr><td>' + name + '</td><td data-tone="' + tone + '">' + esc(value) + '</td></tr>').join('') +
-      '</tbody></table><p class="arb-note">' + data.rounds.toLocaleString('fr-FR') + ' relevés · dernier envoi le ' + esc(new Date(data.at).toLocaleString('fr-FR', {dateStyle: 'short', timeStyle: 'short'})) + '</p></section></div>' + detailHTML(data.daily);
-  }
-  async function render() {
-    $('#content').innerHTML = '<div class="marche-workspace"><header class="arb-head"><h1>Marché</h1><span>Simulation · aucun argent engagé</span></header><div id="marcheBody" aria-busy="true"></div></div>';
-    const host = $('#marcheBody');
-    let body;
-    try { body = html((await WolfGuardCloud.agentRequest('marche')).summary); }
-    catch (error) { body = '<p class="arb-note" role="alert">' + esc(error.message) + '</p>'; }
-    if (!host.isConnected) return;
-    host.removeAttribute('aria-busy');
-    host.innerHTML = body;
-  }
-  return {render};
-})();
 
 ;
 /* js/views/ecommerce.js */
