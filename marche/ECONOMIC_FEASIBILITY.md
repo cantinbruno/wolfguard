@@ -2,7 +2,7 @@
 
 ## Verdict provisoire (décembre 2026)
 
-**Aux frais d'entrée supposés, l'marché interplateforme simple n'a rien rapporté dans la mesure ci-dessous.** Aucune des 27 000 comparaisons n'était positive après frais. Ne pas engager d'argent réel.
+**Aux frais d'entrée supposés, le marché interplateforme simple n'a rien rapporté dans la mesure ci-dessous.** Aucune des 27 000 comparaisons n'était positive après frais. Ne pas engager d'argent réel.
 
 ## Mesure
 
@@ -60,3 +60,13 @@ La mesure en continu se fait désormais dans le cloud (`cloud/worker.mjs`, un re
 
 Construire le moteur seulement si, aux frais de `fees.json`, une même route est positive dans au moins 20 épisodes distincts par jour, sur au moins 3 jours. Des observations à moins d'une minute comptent pour un seul épisode.
 Avant toute conclusion positive : vérifier les frais de la route retenue dans son propre compte, et compter le rééquilibrage et la latence, absents de la mesure.
+
+## Conclusion de la mesure en continu (5 au 12 décembre 2026)
+
+**Règle non remplie : aucun moteur à construire, aucun argent réel à engager.**
+
+- 11 303 relevés, 6 plateformes, interplateforme et triangulaire.
+- Aucun trajet n'a été positif au moins 20 fois par jour pendant 3 jours. Le meilleur (USDC, achat Bybit EU, vente OKX) a dépassé 20 épisodes un seul jour (70 le 5 décembre), puis s'est refermé.
+- Du 8 au 12 décembre, tous les trajets sont négatifs après frais, vers -0,2 à -0,3 %.
+- Limites : frais vérifiés pour 1 plateforme sur 6, Bitvavo non mesuré, ni latence ni rééquilibrage comptés (résultat optimiste).
+- Le Worker de mesure a été supprimé le 15 décembre ; les résultats restent dans la table `marche_summary`.
