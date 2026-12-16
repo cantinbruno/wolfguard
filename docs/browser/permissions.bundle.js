@@ -22,6 +22,7 @@ const PERMISSION_SECTIONS = [
   ['data', 'Données des espaces'],
   ['website', 'Site web'],
   ['projet', 'Projet'],
+  ['marche', 'Marché'],
   ['ecommerce', 'E-commerce'],
   ['domain', 'Domaine']
 ];
@@ -58,6 +59,7 @@ const GROUP_ACTIONS = {
   data: ['read'],
   website: ['read', 'edit', 'publish'],
   projet: ['read', 'edit'],
+  marche: ['read'],
   ecommerce: ['read'],
   domain: ['read', 'edit']
 };
@@ -227,9 +229,9 @@ function normalizePolicy(input) {
   if (!input || input.version !== 2 || typeof input.admin !== 'boolean') throw new Error('Liste de droits invalide.');
   const sections = {};
   for (const section of SECTION_IDS) {
-    // The storage, website, projet, ecommerce and domain sections were added after v2 shipped. Existing encrypted
+    // The storage, website, projet, marche, ecommerce and domain sections were added after v2 shipped. Existing encrypted
     // policies must still load, with these new permissions denied by default.
-    const level = ['data', 'website', 'projet', 'ecommerce', 'domain'].includes(section) && !own(input.sections || {}, section) ? 'deny' : input.sections?.[section];
+    const level = ['data', 'website', 'projet', 'marche', 'ecommerce', 'domain'].includes(section) && !own(input.sections || {}, section) ? 'deny' : input.sections?.[section];
     if (!['read', 'write', 'deny'].includes(level)) throw new Error('Niveau de section invalide : ' + section);
     sections[section] = level;
   }

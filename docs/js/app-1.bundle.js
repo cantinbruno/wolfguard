@@ -20,7 +20,7 @@ function isScanSection(section) { return Object.hasOwn(SCAN_WORKSPACE_KINDS,sect
 
 const SECURITY_WORKSPACE_ACTIONS = ['agents', ...Object.keys(SCAN_WORKSPACE_KINDS), 'edr', 'remote'];
 function isSecurityWorkspace(section) { return section === 'security' || SECURITY_WORKSPACE_ACTIONS.includes(section); }
-const PRIMARY_WORKSPACE_SECTIONS = ['library', 'vault', 'tools', 'security', 'website', 'projet', 'ecommerce'];
+const PRIMARY_WORKSPACE_SECTIONS = ['library', 'vault', 'tools', 'security', 'website', 'projet', 'marche', 'ecommerce'];
 
 const workspaceModules = (() => {
   const installed = new Set(window.__BIBLIOTHEQUE_DESKTOP__?.modules ?? ['memo', 'tools', 'vault']);
@@ -5507,6 +5507,7 @@ function workspaceSectionIcon(section) {
   if (['scan', 'scan-passive', 'scan-active'].includes(section)) return '<svg class="lucide" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3v9l6.4-6.4M5.6 5.6a9 9 0 0 1 12.8 12.8"/><circle cx="8" cy="15" r="1"/><circle cx="15" cy="16" r="1"/></svg>';
   if (section === 'library') return workspaceNavigationIcon('file-text');
   if (section === 'tools') return workspaceNavigationIcon('calculator');
+  if (section === 'marche') return workspaceNavigationIcon('calculator');
   if (section === 'projet') return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.6 10.8c.7.6 1.1 1.4 1.1 2.2h5c0-.8.4-1.6 1.1-2.2A6 6 0 0 0 12 3Z"/></svg>';
   if (section === 'ecommerce') return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M3 4h2.5l2.2 10.2a1 1 0 0 0 1 .8h8.9a1 1 0 0 0 1-.8L20 8H6.2"/></svg>';
   if (section === 'website') return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.7 4 5.7 4 9s-1.4 6.3-4 9c-2.6-2.7-4-5.7-4-9s1.4-6.3 4-9Z"/></svg>';
@@ -5909,7 +5910,7 @@ const primaryWorkspaces = {
     mode: 'view'
   }
 };
-const primarySectionFor = section => isSecurityWorkspace(section) ? 'security' : section === 'website' || section === 'projet' || section === 'ecommerce' ? section : section === 'modules' ? 'modules' : section === 'vault' ? 'vault' : section === 'home' || LIBRARY_SECTIONS.includes(section) ? 'library' : 'tools';
+const primarySectionFor = section => isSecurityWorkspace(section) ? 'security' : section === 'website' || section === 'projet' || section === 'marche' || section === 'ecommerce' ? section : section === 'modules' ? 'modules' : section === 'vault' ? 'vault' : section === 'home' || LIBRARY_SECTIONS.includes(section) ? 'library' : 'tools';
 const availablePrimarySections = () => PRIMARY_WORKSPACE_SECTIONS.filter(section => workspaceModules.allows(section));
 
 function resetPrimaryWorkspaces() {
@@ -6020,7 +6021,7 @@ function restoreMemoWorkspace(itemId = null) {
 async function switchPrimaryWorkspace(section) {
   if (!workspaceModules.allows(section)) return false;
   const target = primarySectionFor(section);
-  if (target === 'security' || target === 'website' || target === 'projet' || target === 'ecommerce') return openSection(section);
+  if (target === 'security' || target === 'website' || target === 'projet' || target === 'marche' || target === 'ecommerce') return openSection(section);
   if (target === primarySectionFor(state.section) && $('#content').childElementCount && !$('#content .section-load-error')) {
     // A click back to the current tab cancels a pending switch before its DOM swap.
     if (sectionTransition.active) return sectionTransition.navigate(state.section, async () => {
@@ -6057,7 +6058,7 @@ document.addEventListener('keydown', event => {
 
 const topNavigation = (() => {
   let permissionSignature = null, resizeObserver = null, navigation, paired = false;
-  const labels = {library:'Bibliothèque', vault:'Coffre-fort', tools:'Outils', security:'S\u00e9curit\u00e9', website:'Site web', projet:'Projet', ecommerce:'E-commerce'};
+  const labels = {library:'Bibliothèque', vault:'Coffre-fort', tools:'Outils', security:'S\u00e9curit\u00e9', website:'Site web', projet:'Projet', marche:'Marché', ecommerce:'E-commerce'};
   const signature = () => availablePrimarySections().join(',');
   function positionIndicator() {
     const button = navigation.querySelector('.workspace-section-button.active');
@@ -7627,6 +7628,7 @@ async function renderWorkspace({preserveExplorer=false,isCurrent=()=>true}={}) {
   if (state.section === 'modules') renderModulesWorkspace();
   else if (isSecurityWorkspace(state.section)) await agentsWorkspace.render();
   else if (state.section === 'website') await websiteWorkspace.render();
+  else if (state.section === 'marche') await marcheWorkspace.render();
   else if (state.section === 'ecommerce') await ecommerceWorkspace.render();
   else if (state.section === 'projet') await projetWorkspace.render();
   else if (state.section === 'tools') await renderNetworkTools();
@@ -17700,6 +17702,36 @@ document.addEventListener('keydown', event => {
     setToolboxNavigation(false);
   }
 });
+
+;
+/* js/data/marche-results.js */
+'use strict';
+// Written by marche/backtest.py.
+window.marcheResults = {"fee": 0.008, "markets": [{"name": "Bitcoin", "until": "2026-12-15", "periods": [{"label": "2018 à 2022", "rows": [{"rule": "Acheter et ne rien toucher", "final": 1311, "drop": 80, "orders": 2}, {"rule": "Au-dessus de la moyenne 50 jours", "final": 2807, "drop": 63, "orders": 98}, {"rule": "Au-dessus de la moyenne 200 jours", "final": 1164, "drop": 64, "orders": 48}, {"rule": "Moyenne 20 jours au-dessus de la 100", "final": 2509, "drop": 64, "orders": 20}]}, {"label": "2023 à aujourd’hui", "rows": [{"rule": "Acheter et ne rien toucher", "final": 2624, "drop": 62, "orders": 2}, {"rule": "Au-dessus de la moyenne 50 jours", "final": 2148, "drop": 44, "orders": 90}, {"rule": "Au-dessus de la moyenne 200 jours", "final": 1923, "drop": 43, "orders": 36}, {"rule": "Moyenne 20 jours au-dessus de la 100", "final": 1527, "drop": 49, "orders": 22}]}]}, {"name": "Ether", "until": "2026-12-15", "periods": [{"label": "2018 à 2022", "rows": [{"rule": "Acheter et ne rien toucher", "final": 1766, "drop": 94, "orders": 2}, {"rule": "Au-dessus de la moyenne 50 jours", "final": 4352, "drop": 69, "orders": 96}, {"rule": "Au-dessus de la moyenne 200 jours", "final": 3916, "drop": 75, "orders": 32}, {"rule": "Moyenne 20 jours au-dessus de la 100", "final": 4188, "drop": 71, "orders": 18}]}, {"label": "2023 à aujourd’hui", "rows": [{"rule": "Acheter et ne rien toucher", "final": 1131, "drop": 70, "orders": 2}, {"rule": "Au-dessus de la moyenne 50 jours", "final": 1944, "drop": 54, "orders": 82}, {"rule": "Au-dessus de la moyenne 200 jours", "final": 1610, "drop": 40, "orders": 20}, {"rule": "Moyenne 20 jours au-dessus de la 100", "final": 2383, "drop": 44, "orders": 18}]}]}]};
+
+;
+/* js/views/marche.js */
+'use strict';
+
+// Simulation only: simple fixed rules tested on past prices by marche/backtest.py.
+window.marcheWorkspace = (() => {
+  const euro = value => value.toLocaleString('fr-FR') + ' €';
+  function marketHTML(market) {
+    return market.periods.map(period => {
+      const hold = period.rows[0].final;
+      return '<section class="arb-panel arb-detail"><h2>' + esc(market.name + ' · ' + period.label) + '</h2><div class="arb-scroll"><table><thead><tr><th>Règle</th><th>1 000 € deviennent</th><th>Pire baisse</th><th>Ordres</th></tr></thead><tbody>' +
+        period.rows.map((row, i) => '<tr><td>' + esc(row.rule) + '</td><td' + (i ? ' data-tone="' + (row.final > hold ? 'ok' : 'no') + '"' : '') + '>' + euro(row.final) + '</td><td>-' + Number(row.drop) + ' %</td><td>' + Number(row.orders) + '</td></tr>').join('') +
+        '</tbody></table></div></section>';
+    }).join('');
+  }
+  async function render() {
+    const data = window.marcheResults;
+    $('#content').innerHTML = '<div class="marche-workspace"><header class="arb-head"><h1>Marché</h1><span>Simulation · aucun argent engagé</span></header>' +
+      '<p class="arb-note">Vert : la règle a fait mieux que d’acheter et ne rien toucher. Rouge : moins bien. Frais de ' + (data.fee * 100).toLocaleString('fr-FR') + ' % par ordre comptés, impôts non comptés. Prix jusqu’au ' + esc(new Date(data.markets[0].until + 'T12:00:00').toLocaleDateString('fr-FR')) + '. Le passé ne dit pas ce qui arrivera.</p>' +
+      data.markets.map(marketHTML).join('') + '</div>';
+  }
+  return {render};
+})();
 
 ;
 /* js/views/ecommerce.js */
