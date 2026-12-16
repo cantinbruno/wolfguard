@@ -2,22 +2,26 @@
 export const START = '2026-12-16', DAYS = 50, FEE = 0.008, CAPITAL = 1000;
 const ASSETS = [['Bitcoin', 'btceur'], ['Ether', 'etheur']];
 
-const above = closes => closes.length >= DAYS && closes.at(-1) > closes.slice(-DAYS).reduce((sum, c) => sum + c, 0) / DAYS;
+const average = closes => closes.slice(-DAYS).reduce((sum, c) => sum + c, 0) / DAYS;
+const above = closes => closes.length >= DAYS && closes.at(-1) > average(closes);
 
 // prices: [[day, close]] of finished days. The signal of one close applies to the following day, as in backtest.py.
 // Recomputed from the start date each time: a missed run changes nothing.
 export function paper(prices) {
   const closes = prices.map(p => p[1]);
-  let money = CAPITAL, hold = CAPITAL, held = false, orders = 0, days = 0;
+  let money = CAPITAL, hold = CAPITAL, held = false, days = 0;
+  const trades = [];
   for (let i = 1; i < prices.length; i++) {
     if (prices[i][0] < START) continue;
     const want = above(closes.slice(0, i));
-    if (want !== held) { money *= 1 - FEE; held = want; orders++; }
+    // An order is made at the close that gave the signal.
+    if (want !== held) { money *= 1 - FEE; held = want; trades.push({ day: prices[i - 1][0], buy: want, price: closes[i - 1] }); }
     if (held) money *= closes[i] / closes[i - 1];
     if (!days++) hold *= 1 - FEE;
     hold *= closes[i] / closes[i - 1];
   }
-  return { value: Math.round(money), hold: Math.round(hold), orders, days, invested: above(closes) };
+  return { value: Math.round(money), hold: Math.round(hold), orders: trades.length, days, invested: above(closes),
+    price: closes.at(-1), average: closes.length >= DAYS ? average(closes) : null, trades: trades.slice(-20) };
 }
 
 async function history(pair) {
