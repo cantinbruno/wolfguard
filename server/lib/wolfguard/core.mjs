@@ -45,7 +45,7 @@ import { retainRecentLogs } from './retention.mjs';
 import { logEvent, listEvents, verifyJournal } from './journal.mjs';
 import { handleShareAPI } from './share.mjs';
 import { handleSiteHit, handleWebsiteAPI } from './website.mjs';
-import { handleServiceAPI } from './service.mjs';
+import { handleServiceAPI, handleMarcheAPI } from './service.mjs';
 import { administrator } from './agent-access.mjs';
 import { can } from './permissions.mjs';
 import { domainCheck, domainName } from './domain-check.mjs';
@@ -1079,6 +1079,7 @@ export async function handleAPI(request, env, clock = Date.now) {
           });
         else if (path === '/api/website/stats' || path === '/api/website/origins' || path === '/api/website/log')
           response = await handleWebsiteAPI(request, env, now, session, { fail, json, body: () => smallJSON(request, 2048) });
+        else if (path === '/api/marche') response = await handleMarcheAPI(request, env, now, session, { fail, json });
         else if (path === '/api/service/usage') response = await handleServiceAPI(request, env, now, session, { fail, json });
         else if (path === '/api/access' || path.startsWith('/api/access/'))
           response = await handleAccessAPI(request, env, now, session, { fail, json, body: () => smallJSON(request) });
