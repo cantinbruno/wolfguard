@@ -1281,7 +1281,12 @@ const agentsWorkspace = (() => {
     find('#agentToolClose').onclick = closeTool;
     const closeRecord=async()=>{if(await protectionControls.beforeLeave()&&live())dismissDetails(true);};
     find('#agentDetailsClose').onclick = closeRecord;
-    find('#agentDetailsRefresh').onclick = async()=>{await refresh();await protectionControls.refresh();};
+    find('#agentDetailsRefresh').onclick = async()=>{
+      // Say that it ran: with an offline poste nothing else changes on screen.
+      const label=find('#agentDetailsRefresh span');label.textContent='Actualisation…';
+      try{await refresh();await protectionControls.refresh();}
+      finally{label.textContent=stale?'Échec, réessayer':'Actualisé à '+new Date().toLocaleTimeString('fr-FR');setTimeout(()=>{label.textContent='Actualiser';},4000);}
+    };
     find('#agentDetailsPanel').addEventListener('input', event => { if (event.target.matches?.('[data-software-search]')) { softwareView.query = event.target.value; paintSoftware(); } }, {signal});
     find('#agentDetailsPanel').addEventListener('cancel', event => { event.preventDefault(); closeRecord(); }, {signal});
     find('#agentDetailsPanel').addEventListener('keydown', event => event.stopPropagation(), {signal});
