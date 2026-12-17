@@ -27,7 +27,9 @@ export function paper(prices, start = START) {
     history.push([prices[i][0], Math.round(money), Math.round(hold)]);
   }
   return { fees: Math.round(fees * 100) / 100, coins, value: Math.round(money), hold: Math.round(hold), orders: trades.length, days, invested: above(closes),
-    price: closes.at(-1), average: closes.length >= DAYS ? average(closes) : null, trades: trades.slice(-20), history };
+    price: closes.at(-1), average: closes.length >= DAYS ? average(closes) : null, trades: trades.slice(-20), history,
+    // Last 90 days of price against its average: why the rule is in or out.
+    curve: prices.map(([day, close], i) => i < DAYS - 1 ? null : [day, close, Math.round(average(closes.slice(0, i + 1)) * 100) / 100]).filter(Boolean).slice(-90) };
 }
 
 async function history(pair) {

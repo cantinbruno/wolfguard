@@ -27,14 +27,6 @@ window.marcheWorkspace = (() => {
       '<div class="arb-figures"><div class="arb-figure"><span>Ton compte</span><strong>' + euro(total) + '</strong><small>' + (total >= start ? '+' : '') + euro(total - start) + ' sur ' + euro(start) + '</small></div></div>' +
       chartHTML(totals(month.assets)) + accountHTML(month.assets) + tradesHTML(month.assets) + '</section>';
   }
-  // Why the rule is in or out, and the level that would flip it.
-  function signalsHTML(assets) {
-    return assets.filter(row => row.average).map(row => {
-      const gap = (row.price / row.average - 1) * 100;
-      return '<p class="arb-note"><strong>' + esc(row.name) + '</strong> : ' + price(row.price) + ' à la clôture du ' + esc(date(row.until)) + ', moyenne 50 jours ' + price(row.average) + ' (' + (gap > 0 ? '+' : '') + gap.toLocaleString('fr-FR', {maximumFractionDigits: 1}) + ' %). ' +
-        (row.invested ? 'La règle vend si une clôture passe sous la moyenne.' : 'La règle achète si une clôture passe au-dessus de la moyenne.') + '</p>';
-    }).join('');
-  }
   function tradesHTML(assets) {
     const trades = assets.flatMap(row => (row.trades || []).map(trade => ({...trade, name: row.name}))).sort((a, b) => b.day.localeCompare(a.day));
     if (!trades.length) return '<p class="arb-note">Aucun ordre pour l’instant.</p>';
@@ -51,11 +43,25 @@ window.marcheWorkspace = (() => {
     }
     return [...days].filter(([, sum]) => sum[2] === assets.length).sort(([a], [b]) => a.localeCompare(b));
   }
+  function linesHTML(points, label) {
+    const all = points.flatMap(([, sum]) => [sum[0], sum[1]]), low = Math.min(...all), span = Math.max(...all) - low || 1;
+    const line = k => points.map(([, sum], i) => (i * 600 / (points.length - 1)).toFixed(1) + ',' + (150 - (sum[k] - low) / span * 140).toFixed(1)).join(' ');
+    return '<svg class="arb-chart" viewBox="0 0 600 160" preserveAspectRatio="none" role="img" aria-label="' + esc(label) + '"><polyline class="arb-hold" points="' + line(1) + '"/><polyline class="arb-rule" points="' + line(0) + '"/></svg>';
+  }
+  function todayHTML(assets) {
+    const rows = assets.filter(row => row.average && row.curve?.length > 1);
+    if (!rows.length) return '';
+    return '<section class="arb-panel arb-detail"><h2>Aujourd’hui</h2><div class="arb-today">' + rows.map(row => {
+      const move = Math.abs(row.average / row.price - 1) * 100, percent = move.toLocaleString('fr-FR', {maximumFractionDigits: 1}) + ' %';
+      return '<div class="arb-figure"><span>' + esc(row.name) + ' · ' + price(row.price) + '</span><strong>' + (row.invested ? 'Investi' : 'En attente') + '</strong><small>' +
+        (row.invested ? 'Vente si le prix baisse d’environ ' + percent : 'Achat si le prix monte d’environ ' + percent) + '</small>' +
+        linesHTML(row.curve.map(([day, close, mean]) => [day, [close, mean]]), 'Prix de ' + row.name + ' et sa moyenne 50 jours') + '</div>';
+    }).join('') + '</div><p class="arb-note"><span class="arb-key arb-rule"></span>Prix <span class="arb-key arb-hold"></span>Moyenne 50 jours · ' + rows[0].curve.length + ' derniers jours</p></section>';
+  }
   function chartHTML(points) {
     if (points.length < 2) return '<p class="arb-note">La courbe apparaîtra après deux jours complets.</p>';
     const all = points.flatMap(([, sum]) => [sum[0], sum[1]]), low = Math.min(...all), span = Math.max(...all) - low || 1;
-    const line = k => points.map(([, sum], i) => (i * 600 / (points.length - 1)).toFixed(1) + ',' + (150 - (sum[k] - low) / span * 140).toFixed(1)).join(' ');
-    return '<svg class="arb-chart" viewBox="0 0 600 160" preserveAspectRatio="none" role="img" aria-label="Évolution de la règle et de l’achat conservé"><polyline class="arb-hold" points="' + line(1) + '"/><polyline class="arb-rule" points="' + line(0) + '"/></svg>' +
+    return linesHTML(points, 'Évolution de la règle et de l’achat conservé') +
       '<p class="arb-note"><span class="arb-key arb-rule"></span>La règle <span class="arb-key arb-hold"></span>Sans rien toucher · de ' + euro(low) + ' à ' + euro(low + span) + '</p>';
   }
   function summaryHTML(data) {
@@ -68,11 +74,11 @@ window.marcheWorkspace = (() => {
       '<progress class="arb-progress" max="' + JUDGED + '" value="' + Math.min(days, JUDGED) + '">' + days + ' / ' + JUDGED + '</progress>' + chartHTML(totals(data.assets));
   }
   function liveHTML(data) {
-    const title = monthHTML(data?.month) + '<section class="arb-panel arb-detail"><h2>En direct, argent fictif</h2><p class="arb-note">Règle fixée le 16 décembre 2026, à ne plus changer : investi quand le prix est au-dessus de sa moyenne 50 jours. Départ à 1 000 € par monnaie, à juger dans 1 mois.</p>';
+    const title = todayHTML(data?.assets || []) + monthHTML(data?.month) + '<section class="arb-panel arb-detail"><h2>En direct, argent fictif</h2><p class="arb-note">Règle fixée le 16 décembre 2026, à ne plus changer : investi quand le prix est au-dessus de sa moyenne 50 jours. Départ à 1 000 € par monnaie, à juger dans 1 mois.</p>';
     if (!data) return title + '<p class="arb-note">Premier calcul dans l’heure.</p></section>';
     return title + summaryHTML(data) + '<div class="arb-scroll"><table><thead><tr><th>Monnaie</th><th>Aujourd’hui</th><th>La règle</th><th>Sans rien toucher</th><th>Ordres</th><th>Jours</th></tr></thead><tbody>' +
       data.assets.map(row => '<tr><td>' + esc(row.name) + '</td><td>' + (row.invested ? 'Investi' : 'En euros') + '</td><td' + (row.days ? ' data-tone="' + (row.value >= row.hold ? 'ok' : 'no') + '"' : '') + '>' + euro(row.value) + '</td><td>' + euro(row.hold) + '</td><td>' + Number(row.orders) + '</td><td>' + Number(row.days) + '</td></tr>').join('') +
-      '</tbody></table></div>' + signalsHTML(data.assets) + tradesHTML(data.assets) + '<p class="arb-note">Dernier calcul le ' + esc(new Date(data.at).toLocaleString('fr-FR', {dateStyle: 'short', timeStyle: 'short'})) + '</p></section>';
+      '</tbody></table></div>' + tradesHTML(data.assets) + '<p class="arb-note">Dernier calcul le ' + esc(new Date(data.at).toLocaleString('fr-FR', {dateStyle: 'short', timeStyle: 'short'})) + '</p></section>';
   }
   async function render() {
     const data = window.marcheResults;
