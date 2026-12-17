@@ -17730,6 +17730,20 @@ window.marcheWorkspace = (() => {
   }
   const price = value => value.toLocaleString('fr-FR', {maximumFractionDigits: 0}) + ' €';
   const date = day => new Date(day + 'T12:00:00').toLocaleDateString('fr-FR');
+  const cents = value => value === undefined ? '-' : value.toLocaleString('fr-FR', {minimumFractionDigits: 2, maximumFractionDigits: 2}) + ' €';
+  // The account as a platform would show it: what is held, what it is worth, what it cost.
+  function accountHTML(assets) {
+    return '<div class="arb-scroll"><table><thead><tr><th>Monnaie</th><th>En portefeuille</th><th>Valeur</th><th>Gain ou perte</th><th>Frais payés</th></tr></thead><tbody>' +
+      assets.map(row => '<tr><td>' + esc(row.name) + '</td><td>' + (row.coins ? row.coins.toLocaleString('fr-FR', {maximumFractionDigits: 6}) + ' ' + esc(row.name) : 'Euros') + '</td><td>' + euro(row.value) + '</td><td data-tone="' + (row.value >= 1000 ? 'ok' : 'no') + '">' + (row.value >= 1000 ? '+' : '') + euro(row.value - 1000) + '</td><td>' + cents(row.fees) + '</td></tr>').join('') +
+      '</tbody></table></div>';
+  }
+  function monthHTML(month) {
+    if (!month) return '';
+    const total = month.assets.reduce((sum, row) => sum + row.value, 0), start = 1000 * month.assets.length;
+    return '<section class="arb-panel arb-detail"><h2>Le mois écoulé, comme en vrai</h2><p class="arb-note">Si tu avais mis 1 000 € par monnaie le ' + esc(date(month.start)) + ' et suivi la règle avec les vrais prix et les frais. C’est du passé rejoué : aucun argent n’a bougé.</p>' +
+      '<div class="arb-figures"><div class="arb-figure"><span>Ton compte</span><strong>' + euro(total) + '</strong><small>' + (total >= start ? '+' : '') + euro(total - start) + ' sur ' + euro(start) + '</small></div></div>' +
+      chartHTML(totals(month.assets)) + accountHTML(month.assets) + tradesHTML(month.assets) + '</section>';
+  }
   // Why the rule is in or out, and the level that would flip it.
   function signalsHTML(assets) {
     return assets.filter(row => row.average).map(row => {
@@ -17741,10 +17755,10 @@ window.marcheWorkspace = (() => {
   function tradesHTML(assets) {
     const trades = assets.flatMap(row => (row.trades || []).map(trade => ({...trade, name: row.name}))).sort((a, b) => b.day.localeCompare(a.day));
     if (!trades.length) return '<p class="arb-note">Aucun ordre pour l’instant.</p>';
-    return '<div class="arb-scroll"><table><thead><tr><th>Date</th><th>Monnaie</th><th>Ordre fictif</th><th>Prix</th></tr></thead><tbody>' +
-      trades.map(trade => '<tr><td>' + esc(date(trade.day)) + '</td><td>' + esc(trade.name) + '</td><td>' + (trade.buy ? 'Achat' : 'Vente') + '</td><td>' + price(trade.price) + '</td></tr>').join('') + '</tbody></table></div>';
+    return '<div class="arb-scroll"><table><thead><tr><th>Date</th><th>Monnaie</th><th>Ordre fictif</th><th>Prix</th><th>Montant</th><th>Frais</th></tr></thead><tbody>' +
+      trades.map(trade => '<tr><td>' + esc(date(trade.day)) + '</td><td>' + esc(trade.name) + '</td><td>' + (trade.buy ? 'Achat' : 'Vente') + '</td><td>' + price(trade.price) + '</td><td>' + cents(trade.amount) + '</td><td>' + cents(trade.fee) + '</td></tr>').join('') + '</tbody></table></div>';
   }
-  const JUDGED = 90;
+  const JUDGED = 30;
   // Both accounts added up, day by day.
   function totals(assets) {
     const days = new Map();
@@ -17771,7 +17785,7 @@ window.marcheWorkspace = (() => {
       '<progress class="arb-progress" max="' + JUDGED + '" value="' + Math.min(days, JUDGED) + '">' + days + ' / ' + JUDGED + '</progress>' + chartHTML(totals(data.assets));
   }
   function liveHTML(data) {
-    const title = '<section class="arb-panel arb-detail"><h2>En direct, argent fictif</h2><p class="arb-note">Règle fixée le 16 décembre 2026, à ne plus changer : investi quand le prix est au-dessus de sa moyenne 50 jours. Départ à 1 000 € par monnaie, à juger dans 3 mois.</p>';
+    const title = monthHTML(data?.month) + '<section class="arb-panel arb-detail"><h2>En direct, argent fictif</h2><p class="arb-note">Règle fixée le 16 décembre 2026, à ne plus changer : investi quand le prix est au-dessus de sa moyenne 50 jours. Départ à 1 000 € par monnaie, à juger dans 1 mois.</p>';
     if (!data) return title + '<p class="arb-note">Premier calcul dans l’heure.</p></section>';
     return title + summaryHTML(data) + '<div class="arb-scroll"><table><thead><tr><th>Monnaie</th><th>Aujourd’hui</th><th>La règle</th><th>Sans rien toucher</th><th>Ordres</th><th>Jours</th></tr></thead><tbody>' +
       data.assets.map(row => '<tr><td>' + esc(row.name) + '</td><td>' + (row.invested ? 'Investi' : 'En euros') + '</td><td' + (row.days ? ' data-tone="' + (row.value >= row.hold ? 'ok' : 'no') + '"' : '') + '>' + euro(row.value) + '</td><td>' + euro(row.hold) + '</td><td>' + Number(row.orders) + '</td><td>' + Number(row.days) + '</td></tr>').join('') +

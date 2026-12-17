@@ -14,8 +14,9 @@ test('paper trading follows yesterday’s signal and counts fees', () => {
   assert.equal(result.value, Math.round(1000 * (1 - FEE) * 0.5));
   assert.deepEqual([result.orders, result.days, result.invested], [1, 2, false]);
   assert.deepEqual(result.history.at(-1), [day(1), result.value, result.hold]);
-  assert.deepEqual(result.trades, [{ day: day(0), buy: true, price: 200 }]);
-  assert.deepEqual(paper(past), { value: 1000, hold: 1000, orders: 0, days: 0, invested: false, price: 100, average: 100, trades: [], history: [] });
+  assert.deepEqual(result.trades, [{ day: day(0), buy: true, price: 200, amount: 1000, fee: 8 }]);
+  assert.deepEqual([result.fees, result.coins], [8, 4.96]);
+  assert.deepEqual(paper(past), { fees: 0, coins: 0, value: 1000, hold: 1000, orders: 0, days: 0, invested: false, price: 100, average: 100, trades: [], history: [] });
 });
 
 test('the paper account is read with the Marché right only', async () => {
