@@ -286,14 +286,6 @@ function buildAOE4Civilizations(snapshot, stamp = new Date().toISOString()) {
 // Troop sheet added once to the existing Malian memo, after the owner's text. Castle Age, no forge upgrades, no siege
 // (figures: data.aoe4world.com, December 2026).
 const MALIAN_TROOPS_SETTING = 'aoe4-malians-troops';
-const MALIAN_FARIMBA = [
-  'Mine à ciel ouvert sur un or sûr, maisons autour, le reste aux moutons.',
-  'Passage II à 400 nourriture / 200 or : Carrière de Mansa.',
-  'Féodal : donsos contre les chevaliers, javeliniers contre les archers, puis les ranchs.',
-  'Passage III à 1 200 nourriture / 600 or : Garnison Farimba, à l’abri.',
-  'Premier enrôlement gratuit : javeliniers du Mansa contre les archers, musofadi du Mansa contre les unités lourdes, ou guerriers nés libres.',
-  'Produire cette unité avec donsos et sofas ; enrôler la deuxième quand l’économie suit (environ 100 nourriture / 250 or).'
-];
 const MALIAN_TROOPS = [
   ['Guerrier né libre (Farimba)','80 nourr. / 35 or','175','9 (+4 contre tireurs)','0 / 5','1,38','Archers et tireurs'],
   ['Javelinier du Mansa (Farimba)','80 nourr. / 40 or','80','10 (+8 contre tireurs), portée 6, poison','0 / 4','1,31','Archers'],
@@ -306,7 +298,6 @@ const MALIAN_TROOPS = [
 ];
 // Sheets added with the English names are renamed in place.
 const MALIAN_FRENCH = [
-  ['Javelineers contre les archers, Mansa Musofadi contre les unités lourdes, ou Freeborn.', 'javeliniers du Mansa contre les archers, musofadi du Mansa contre les unités lourdes, ou guerriers nés libres.'],
   ['Guerrier Freeborn (Farimba)', 'Guerrier né libre (Farimba)'],
   ['Mansa Javelineer (Farimba)', 'Javelinier du Mansa (Farimba)'],
   ['Mansa Musofadi (Farimba)', 'Guerrière musofadi du Mansa (Farimba)'],
@@ -314,10 +305,11 @@ const MALIAN_FRENCH = [
 ];
 function buildAOE4MalianTroops({items = [], settings = []}, stamp = new Date().toISOString()) {
   const version = Number(settings.find(row => row.key === MALIAN_TROOPS_SETTING)?.value) || 0;
-  if (version >= 2) return {operations:[]};
-  const done = {action:'put',store:'settings',record:{key:MALIAN_TROOPS_SETTING,value:2}};
-  if (version === 1) return {operations:[...items.filter(item => !item.deletedAt && !item.deleted && typeof item.content === 'string').flatMap(item => {
-    const content = item.content.includes('Troupes (âge des châteaux)') ? MALIAN_FRENCH.reduce((text, [from, to]) => text.replaceAll(from, to), item.content) : item.content;
+  if (version >= 3) return {operations:[]};
+  const done = {action:'put',store:'settings',record:{key:MALIAN_TROOPS_SETTING,value:3}};
+  // A sheet already added: French names, and the step list that repeated the memo's own build order goes.
+  if (version > 0) return {operations:[...items.filter(item => !item.deletedAt && !item.deleted && typeof item.content === 'string').flatMap(item => {
+    const content = item.content.includes('Troupes (âge des châteaux)') ? MALIAN_FRENCH.reduce((text, [from, to]) => text.replaceAll(from, to), item.content).replace(/<h2[^>]*>Jouer Farimba<\/h2>\s*<ol[\s\S]*?<\/ol>/g, '') : item.content;
     return content === item.content ? [] : [{action:'put',store:'items',record:{...item,content,updatedAt:stamp}}];
   }), done]};
   // The generated guide, and any memo of the owner's about Mali.
@@ -325,7 +317,7 @@ function buildAOE4MalianTroops({items = [], settings = []}, stamp = new Date().t
     (item.aoe4CivilizationId === 'malians' || /\b(mali|malien|maliens|malians|farimba)\b/.test(aoe4Name(item.title))));
   if (!memos.length) return {operations:[]};
   const cells = row => row.map(value => '<td>' + value + '</td>').join('');
-  const table = '<h2>Jouer Farimba</h2><ol>' + MALIAN_FARIMBA.map(step => '<li>' + step + '</li>').join('') + '</ol><h2>Troupes (âge des châteaux)</h2><table><thead><tr>' + ['Unité','Coût','PV','Attaque','Armure mêlée / distance','Vitesse','Contre'].map(name => '<th>' + name + '</th>').join('') +
+  const table = '<h2>Troupes (âge des châteaux)</h2><table><thead><tr>' + ['Unité','Coût','PV','Attaque','Armure mêlée / distance','Vitesse','Contre'].map(name => '<th>' + name + '</th>').join('') +
     '</tr></thead><tbody>' + MALIAN_TROOPS.map(row => '<tr>' + cells(row) + '</tr>').join('') + '</tbody></table>';
   return {operations:[
     ...memos.map(memo => ({action:'put',store:'items',record:{...memo,content:(memo.content || '') + table,updatedAt:stamp}})),
