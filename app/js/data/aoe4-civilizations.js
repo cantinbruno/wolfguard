@@ -331,9 +331,20 @@ const MALIAN_MATCHUPS = [
   ['Daimyos Sengoku', 58, 'Prendre l’avantage d’or et attaquer avant leurs améliorations.', 'Selon le clan : javeliniers contre Oda, donsos contre Takeda, Musofadi contre Hojo.', 'Repérer le clan choisi avant de produire.'],
   ['Maliens (miroir)', 50, 'Course à l’or : attaquer ses mines et protéger les siennes.', 'Javeliniers contre ses donsos et javeliniers, sofas sur ses ranchs.', 'Ses vaches sont une cible facile ; les siennes aussi.']
 ];
+const MALIAN_TECHS = [
+  ['Enrôler les javeliniers du Mansa','Garnison Farimba','III','Premier choix gratuit, ensuite 100 nourr. / 250 or','Plus rapides, dégâts de poison'],
+  ['Enrôler les musofadi du Mansa','Garnison Farimba','III','Premier choix gratuit, ensuite 100 nourr. / 250 or','Plus de points de vie et d’armure'],
+  ['Enrôler les guerriers nés libres','Garnison Farimba','III','Premier choix gratuit, ensuite 100 nourr. / 250 or','Infanterie résistante aux tirs'],
+  ['Connaissance du terrain','Caserne','II','75 nourr. / 200 or','Les musofadi se soignent en attaquant après le camouflage'],
+  ['Flèches empoisonnées','Stand de tir','III','175 nourr. / 500 or','Archers : +3 dégâts sur 6 secondes'],
+  ['Armures importées','Écurie','III','175 nourr. / 500 or','Sofas : +2 d’armure'],
+  ['Commandement du farima','Écurie','IV','250 nourr. / 500 or','Les sofas accélèrent l’infanterie proche de 15 %'],
+  ['Entraînement de précision','Forge','IV','150 bois / 350 or','Dégâts à distance : donsos +6, archers +2, javeliniers +3'],
+  ['Réparations au banco','Centre-ville','II','75 bois / 100 or','Bâtiments réparés 50 % plus vite']
+];
 function buildAOE4MalianTroops({items = [], settings = []}, stamp = new Date().toISOString()) {
   const version = Number(settings.find(row => row.key === MALIAN_TROOPS_SETTING)?.value) || 0;
-  if (version >= 5) return {operations:[]};
+  if (version >= 6) return {operations:[]};
   const alive = items.filter(item => !item.deletedAt && !item.deleted && typeof (item.content ?? '') === 'string');
   const heading = 'Troupes (âge des châteaux)';
   // First time: the generated guide and the owner's memos about Mali. Later: whatever already holds the sheet.
@@ -345,11 +356,12 @@ function buildAOE4MalianTroops({items = [], settings = []}, stamp = new Date().t
   const troops = table(heading, ['Unité','Coût','PV','Attaque','Armure mêlée / distance','Vitesse','Contre'], MALIAN_TROOPS);
   const matchups = table('Matchups', ['Adversaire','Victoires Maliens','Niveau','Début','Armée à faire','À surveiller'],
     MALIAN_MATCHUPS.map(([name, rate, ...how]) => [name, rate + ' %', rate < 45 ? 'Difficile' : rate > 51 ? 'Favorable' : 'Équilibré', ...how]));
+  const techs = table('Technologies (Farimba et maliennes)', ['Technologie','Bâtiment','Âge','Coût','Effet'], MALIAN_TECHS);
   // A sheet already added: French names, and the step list that repeated the memo's own build order goes.
   const clean = text => MALIAN_FRENCH.reduce((out, [from, to]) => out.replaceAll(from, to), text).replace(/<h2[^>]*>Jouer Farimba<\/h2>\s*<ol[\s\S]*?<\/ol>/g, '')
-    .replace(/<h2[^>]*>Matchups<\/h2>\s*<table[\s\S]*?<\/table>/g, '');
+    .replace(/<h2[^>]*>(?:Matchups|Technologies \(Farimba et maliennes\))<\/h2>\s*<table[\s\S]*?<\/table>/g, '');
   return {operations:[
-    ...memos.map(memo => ({action:'put',store:'items',record:{...memo,content:(version ? clean(memo.content) : (memo.content || '') + troops) + matchups,updatedAt:stamp}})),
-    {action:'put',store:'settings',record:{key:MALIAN_TROOPS_SETTING,value:5}}
+    ...memos.map(memo => ({action:'put',store:'items',record:{...memo,content:(version ? clean(memo.content) : (memo.content || '') + troops) + matchups + techs,updatedAt:stamp}})),
+    {action:'put',store:'settings',record:{key:MALIAN_TROOPS_SETTING,value:6}}
   ]};
 }
