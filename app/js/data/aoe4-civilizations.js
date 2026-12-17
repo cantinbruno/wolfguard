@@ -303,24 +303,52 @@ const MALIAN_FRENCH = [
   ['Mansa Musofadi (Farimba)', 'Guerrière musofadi du Mansa (Farimba)'],
   ['>Musofadi<', '>Guerrière musofadi<']
 ];
+// Ranked 1v1 win rates from aoe4world.com, December 2026; the advice is a starting point, not a measured result.
+const MALIAN_MATCHUPS = [
+  ['Vikings', 34, 'Infanterie agressive : javeliniers et donsos derrière des avant-postes, puis Musofadi contre l’infanterie lourde.'],
+  ['Écossais', 39, 'Tenir avec donsos et javeliniers, protéger les mines, ne pas sortir sans avoir vu leur armée.'],
+  ['Dynastie macédonienne', 39, 'Infanterie lourde : Musofadi du Mansa protégées des tireurs par des javeliniers.'],
+  ['Héritage de Zhu Xi', 39, 'Harceler tôt avant que leur économie domine ; javeliniers contre les arbalètes, sofas sur le siège.'],
+  ['Templiers', 43, 'Chevaliers et unités lourdes : donsos devant, Musofadi du Mansa au château.'],
+  ['Dynastie Tughlaq', 44, 'Garder des donsos pour les éléphants et la cavalerie, ne pas engager en terrain étroit.'],
+  ['Sultanat de Delhi', 44, 'Contester les sites sacrés tôt ; javeliniers et donsos, puis sofas.'],
+  ['Mongols', 45, 'Avant-postes aux mines, donsos contre les cavaliers, garder l’armée groupée.'],
+  ['Chinois', 45, 'Attaquer au féodal avant le deuxième centre-ville ; javeliniers contre les arbalètes, sofas sur le siège.'],
+  ['Ordre du Dragon', 47, 'Unités chères et solides : Musofadi en nombre, combattre avec l’avantage du nombre.'],
+  ['Ottomans', 47, 'Punir les écoles militaires mal placées ; donsos contre les sipahis, sofas sur le siège.'],
+  ['Dynastie Jin', 47, 'Cavalerie et tireurs : donsos et javeliniers ensemble, repérer avant de produire.'],
+  ['Byzantins', 48, 'Frapper avant que la défense s’installe ; adapter aux mercenaires repérés.'],
+  ['Japonais', 48, 'Samouraïs lourds : Musofadi du Mansa et tir ; éviter les petits combats sous leurs défenses.'],
+  ['Dynastie abbasside', 48, 'Donsos contre les chameaux et la cavalerie, javeliniers contre les archers, presser le deuxième centre-ville.'],
+  ['Français', 48, 'Donsos et avant-postes aux mines contre les chevaliers précoces, puis Musofadi.'],
+  ['Anglais', 50, 'Javeliniers contre les arcs longs ; sofas pour surprendre les archers et le siège.'],
+  ['Jeanne d’Arc', 52, 'Donsos contre sa cavalerie, attaquer Jeanne quand elle est isolée.'],
+  ['Saint-Empire romain germanique', 52, 'Hommes d’armes précoces : Musofadi et javeliniers, raids sur les bâtiments exposés.'],
+  ['Maison de Lancastre', 52, 'Javeliniers contre les tireurs, sofas sur leurs fermes avant qu’elles rapportent.'],
+  ['Rus', 53, 'Donsos contre les chevaliers, contester la chasse, prendre la carte avec les sofas.'],
+  ['Ayyoubides', 54, 'Donsos contre les chameaux, javeliniers contre les archers, presser tôt.'],
+  ['Horde d’or', 57, 'Armée nombreuse et mobile : donsos groupés, avant-postes, ne pas se disperser.'],
+  ['Daimyos Sengoku', 58, 'Utiliser l’avantage d’or : sofas et Musofadi, attaquer avant leurs améliorations.'],
+  ['Maliens (miroir)', 50, 'Course à l’or : attaquer ses mines et protéger les siennes ; javeliniers contre ses donsos, sofas sur ses ranchs.']
+];
 function buildAOE4MalianTroops({items = [], settings = []}, stamp = new Date().toISOString()) {
   const version = Number(settings.find(row => row.key === MALIAN_TROOPS_SETTING)?.value) || 0;
-  if (version >= 3) return {operations:[]};
-  const done = {action:'put',store:'settings',record:{key:MALIAN_TROOPS_SETTING,value:3}};
-  // A sheet already added: French names, and the step list that repeated the memo's own build order goes.
-  if (version > 0) return {operations:[...items.filter(item => !item.deletedAt && !item.deleted && typeof item.content === 'string').flatMap(item => {
-    const content = item.content.includes('Troupes (âge des châteaux)') ? MALIAN_FRENCH.reduce((text, [from, to]) => text.replaceAll(from, to), item.content).replace(/<h2[^>]*>Jouer Farimba<\/h2>\s*<ol[\s\S]*?<\/ol>/g, '') : item.content;
-    return content === item.content ? [] : [{action:'put',store:'items',record:{...item,content,updatedAt:stamp}}];
-  }), done]};
-  // The generated guide, and any memo of the owner's about Mali.
-  const memos = items.filter(item => !item.deletedAt && !item.deleted && ['memo','protocol','procedure'].includes(item.type) &&
+  if (version >= 4) return {operations:[]};
+  const alive = items.filter(item => !item.deletedAt && !item.deleted && typeof (item.content ?? '') === 'string');
+  const heading = 'Troupes (âge des châteaux)';
+  // First time: the generated guide and the owner's memos about Mali. Later: whatever already holds the sheet.
+  const memos = alive.filter(item => version ? item.content?.includes(heading) : ['memo','protocol','procedure'].includes(item.type) &&
     (item.aoe4CivilizationId === 'malians' || /\b(mali|malien|maliens|malians|farimba)\b/.test(aoe4Name(item.title))));
-  if (!memos.length) return {operations:[]};
-  const cells = row => row.map(value => '<td>' + value + '</td>').join('');
-  const table = '<h2>Troupes (âge des châteaux)</h2><table><thead><tr>' + ['Unité','Coût','PV','Attaque','Armure mêlée / distance','Vitesse','Contre'].map(name => '<th>' + name + '</th>').join('') +
-    '</tr></thead><tbody>' + MALIAN_TROOPS.map(row => '<tr>' + cells(row) + '</tr>').join('') + '</tbody></table>';
+  if (!version && !memos.length) return {operations:[]};
+  const table = (title, names, rows) => '<h2>' + title + '</h2><table><thead><tr>' + names.map(name => '<th>' + name + '</th>').join('') +
+    '</tr></thead><tbody>' + rows.map(row => '<tr>' + row.map(value => '<td>' + value + '</td>').join('') + '</tr>').join('') + '</tbody></table>';
+  const troops = table(heading, ['Unité','Coût','PV','Attaque','Armure mêlée / distance','Vitesse','Contre'], MALIAN_TROOPS);
+  const matchups = table('Matchups', ['Adversaire','Victoires Maliens','Niveau','Quoi faire'],
+    MALIAN_MATCHUPS.map(([name, rate, advice]) => [name, rate + ' %', rate < 45 ? 'Difficile' : rate > 51 ? 'Favorable' : 'Équilibré', advice]));
+  // A sheet already added: French names, and the step list that repeated the memo's own build order goes.
+  const clean = text => MALIAN_FRENCH.reduce((out, [from, to]) => out.replaceAll(from, to), text).replace(/<h2[^>]*>Jouer Farimba<\/h2>\s*<ol[\s\S]*?<\/ol>/g, '');
   return {operations:[
-    ...memos.map(memo => ({action:'put',store:'items',record:{...memo,content:(memo.content || '') + table,updatedAt:stamp}})),
-    done
+    ...memos.map(memo => ({action:'put',store:'items',record:{...memo,content:(version ? clean(memo.content) : (memo.content || '') + troops) + matchups,updatedAt:stamp}})),
+    {action:'put',store:'settings',record:{key:MALIAN_TROOPS_SETTING,value:4}}
   ]};
 }
