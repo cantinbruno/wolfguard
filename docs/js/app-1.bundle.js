@@ -4718,7 +4718,7 @@ async function ensureUnifiedLibrary() {
     }
     // The Age of Empires guides (60 KB) are loaded only for a workspace that has not received them yet.
     const aoe4Done=Number(normalized.settings?.find(row=>row.key==='aoe4-civilizations-guide-version')?.value)>=1;
-    const troopsDone=Number(normalized.settings?.find(row=>row.key==='aoe4-malians-troops')?.value)>=4;
+    const troopsDone=Number(normalized.settings?.find(row=>row.key==='aoe4-malians-troops')?.value)>=5;
     if((!aoe4Done||!troopsDone)&&typeof buildAOE4Civilizations!=='function')await loadAppScript('js/data/aoe4-civilizations.js');
     const aoe4=aoe4Done?{operations:[]}:buildAOE4Civilizations(normalized),templates=buildMemoTemplates(normalized);
     // The troop sheet sees the guides added just above, so a new workspace receives both at once.
@@ -16155,7 +16155,7 @@ const agentsWorkspace = (() => {
 const appScriptRevision = new URL(document.currentScript?.src || location.href).searchParams.get('wg') || '';
 const appScriptLoads = new Map();
 // Filled by the build with the SHA-384 of every file loaded on demand: the browser refuses a file that differs.
-const appScriptIntegrity = {"js/views/website.js":"sha384-gKVyHBiLQGrOZJRC72fm6uSqzTrbiQDG2y4tjGGlAugwz2/S0WFSIVEhd0DBJlwX","js/data/aoe4-civilizations.js":"sha384-uLwI/UudofnNPb8q3fGdCf1OloAkjlaAYx83UPaksB+nHYpr6ccXp3ywEnJ7qK9G","vendor/hash-wasm-4.12.0-md5.min.js":"sha384-jn7ABecBE192vLooQu4ESl94lGm9VZq8dPxZCl0zlaqx/hxcLKhfEW9mpy8G4j1s","vendor/hash-wasm-4.12.0-sha1.min.js":"sha384-sjYIO4kzgsgPCRLx+UkW0gDaXDBAEDPhwequJyreYGCdgGvIIHMk+cSQjVkhauMc","vendor/hash-wasm-4.12.0-sha256.min.js":"sha384-Wgjx+8tLxXJSOx0qsuYHWUruquWEGSmkfn24UY1UGLJpwzCAMKZ3kbRI89jpYIVm","vendor/hash-wasm-4.12.0-sha384.min.js":"sha384-JHuNIlLKalxbeggacbO/uNYfaZsp9waYHDn3DOhIZ9QtiEgg8pZcFoRAskf+H3JF","vendor/hash-wasm-4.12.0-sha512.min.js":"sha384-+wVluXb6shQ1JDZWaQ+1XjXfYY4cr9Xc7apPl6+OivKfZLo/6gZ+23C5zRTDXhXQ"};
+const appScriptIntegrity = {"js/views/website.js":"sha384-gKVyHBiLQGrOZJRC72fm6uSqzTrbiQDG2y4tjGGlAugwz2/S0WFSIVEhd0DBJlwX","js/data/aoe4-civilizations.js":"sha384-4ySM1V4iDbB2kfZUiW/AxJht8z0Ap3OCrhEavSj7/WiloqirIrhh+pD+az956feW","vendor/hash-wasm-4.12.0-md5.min.js":"sha384-jn7ABecBE192vLooQu4ESl94lGm9VZq8dPxZCl0zlaqx/hxcLKhfEW9mpy8G4j1s","vendor/hash-wasm-4.12.0-sha1.min.js":"sha384-sjYIO4kzgsgPCRLx+UkW0gDaXDBAEDPhwequJyreYGCdgGvIIHMk+cSQjVkhauMc","vendor/hash-wasm-4.12.0-sha256.min.js":"sha384-Wgjx+8tLxXJSOx0qsuYHWUruquWEGSmkfn24UY1UGLJpwzCAMKZ3kbRI89jpYIVm","vendor/hash-wasm-4.12.0-sha384.min.js":"sha384-JHuNIlLKalxbeggacbO/uNYfaZsp9waYHDn3DOhIZ9QtiEgg8pZcFoRAskf+H3JF","vendor/hash-wasm-4.12.0-sha512.min.js":"sha384-+wVluXb6shQ1JDZWaQ+1XjXfYY4cr9Xc7apPl6+OivKfZLo/6gZ+23C5zRTDXhXQ"};
 function loadAppScript(path) {
   if (!appScriptLoads.has(path))
     appScriptLoads.set(path, new Promise((resolve, reject) => {
