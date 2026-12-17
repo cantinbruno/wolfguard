@@ -19865,6 +19865,13 @@ html:has(.agents-tool-panel[open]) {overflow: hidden}
 .agent-quarantine-day{margin:10px 0 2px}
 @media(max-width:640px){.agent-quarantine-file{grid-template-columns:minmax(0,1fr) auto}.agent-quarantine-file-heading>.agent-protection-state{grid-column:1;grid-row:auto}.agent-quarantine-file h4,.agent-quarantine-file>p{grid-column:1/-1}.agent-quarantine-file-heading>time{grid-column:2;grid-row:1}.agent-quarantine-file .agent-protection-actions{grid-column:1/-1;grid-row:auto;justify-self:stretch}}
 
+/* Hash and links on one quiet line; disabled actions must look disabled. */
+.agent-quarantine-file>p.agent-quarantine-hash{display:flex;align-items:center;gap:6px;margin-top:2px;color:var(--ui-muted)}
+.agent-quarantine-hash a{padding:1px 8px;border:1px solid var(--ui-border);border-radius:999px;color:var(--ui-muted);text-decoration:none;line-height:1.5}
+.agent-quarantine-hash a:is(:hover,:focus-visible){color:var(--ui-text);border-color:currentColor}
+.agent-quarantine-file .agent-protection-actions .settings-btn:disabled{opacity:.4;cursor:not-allowed}
+.agent-quarantine-blocked{margin:0;font-size:.8rem;color:var(--ui-muted)}
+
 /* css/users-management.css */
 /* One account workspace: directory, identity and permissions. */
 .users-manager{--users-accent:#adc8e8;min-width:0}
