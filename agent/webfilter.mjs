@@ -147,7 +147,7 @@ export async function applyWebFilter(filter, { platform = process.platform, run,
   } catch (error) {
     if (signal?.aborted) throw error;
     if (error?.code === 'ADMIN_REQUIRED') return { ok: false, code: 'ADMIN_REQUIRED', message: 'Le filtrage web nécessite les droits administrateur.' };
-    problems.push('pare-feu (adresses IP)');
+    problems.push('pare-feu (adresses IP' + (error?.message ? ' : ' + String(error.message).replace(/\s+/g, ' ').slice(0, 160) : '') + ')');
   }
   if (problems.length) return { ok: false, code: 'WEBFILTER_FAILED', message: 'Filtrage web partiellement appliqué : ' + problems.join(', ') + ' non confirmé.' };
   return {

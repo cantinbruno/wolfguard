@@ -222,7 +222,7 @@ if($Operation -eq 'webfilter'){
       New-NetFirewallRule -DisplayName ('WolfGuard Web Filter '+([int]($i/100)+1)) -Group $group -Direction Outbound -Action Block -RemoteAddress $chunk -Profile Any|Out-Null
     }
     @{ok=$true;count=$list.Count}|ConvertTo-Json -Compress
-  }catch{@{ok=$false;code=if($_.Exception.Message -eq 'ADMIN_REQUIRED'){'ADMIN_REQUIRED'}else{'WEBFILTER_FAILED'};message='Le blocage des adresses IP a echoue sur ce poste.'}|ConvertTo-Json -Compress}
+  }catch{@{ok=$false;code=if($_.Exception.Message -eq 'ADMIN_REQUIRED'){'ADMIN_REQUIRED'}else{'WEBFILTER_FAILED'};message=('Le blocage des adresses IP a echoue : '+([string]$_.Exception.Message -replace '\s+',' '))}|ConvertTo-Json -Compress}
   exit
 }
 # Local DNS filter: the poste asks WolfGuard first (127.0.0.1 / ::1) and keeps its own servers behind it, so a stopped

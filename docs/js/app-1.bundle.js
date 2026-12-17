@@ -14242,7 +14242,7 @@ const remoteDesktopWorkspace=(()=>{
       text('#wgRemoteLastStep',terminalMode()?'Terminal ouvert':filesMode()?'Fichiers affichés':'Bureau affiché');
       root.querySelectorAll('.remote-steps li').forEach((step,index)=>{step.dataset.state=index<stage?'done':index===stage?'now':'';const mark=index<stage?'✓':String(index+1),time=index===stage?seconds+' s':'';if(step.firstChild.textContent!==mark)step.firstChild.textContent=mark;if(step.lastChild.textContent!==time)step.lastChild.textContent=time;});
       find('.remote-wait-note').dataset.late=String(late);
-      text('.remote-wait-note',late?'Toujours pas de réponse. Vérifie que le poste est allumé et que l’agent tourne.'+(agent?.lastSeen?' Dernier contact enregistré à '+new Date(agent.lastSeen).toLocaleTimeString('fr-FR')+'.':''):stage===1?'D’habitude le poste répond en moins de 30 secondes.':'');
+      text('.remote-wait-note',late?(agent?.lastSeen&&Date.now()-agent.lastSeen<5*60000?'Le poste est connecté (dernier contact à '+new Date(agent.lastSeen).toLocaleTimeString('fr-FR')+'). Il lit la demande à son prochain contact, qui peut prendre quelques minutes.':'Toujours pas de réponse. Vérifie que le poste est allumé et que l’agent tourne.'+(agent?.lastSeen?' Dernier contact enregistré à '+new Date(agent.lastSeen).toLocaleTimeString('fr-FR')+'.':'')):stage===1?'D’habitude le poste répond en moins de 30 secondes.':'');
     }
     function phase(value){root.dataset.phase=value;find('#wgRemoteSession').hidden=!session;find('.remote-explanation').hidden=!!session;find('#wgRemoteConnect').hidden=!!session;find('#wgRemoteSessionState').textContent=({requested:'En attente du poste',preparing:'En attente de l’accord',active:terminalMode()?'Terminal connecté':'Session active',connecting:'Réception du bureau'})[value]||'';find('#wgRemoteTitle').textContent=agent?.name||'';find('#wgRemoteSubtitle').textContent=(agent?workspaceAgents.platformName(agent.platform)+' · ':'')+(terminalMode()?'Terminal distant':filesMode()?'Fichiers':'Bureau distant');if(!session)stage=0;waiting();modeLayout();}
     function enableInput(value){for(const id of ['wgRemoteControl','wgRemoteFullscreen','wgRemoteScale','wgRemoteQuality','wgRemoteKeys','wgRemoteClipboard'])find('#'+id).disabled=!value;drawFilesEnabled(value);}
@@ -14506,7 +14506,7 @@ window.WolfGuardAgentProtection=(()=>{
         +'<fieldset class="agent-webfilter-categories"><legend>Catégories bloquées sur tous les postes</legend>'+Object.entries(WF_CATEGORIES).map(([name,label])=>'<label><input type="checkbox" data-wf-category="'+name+'" '+((filter.categories||[]).includes(name)?'checked ':'')+off+'> '+label+'</label>').join('')+'</fieldset></section>';
     }
     // Public lists downloaded by each poste (StevenBlack): nothing is blocked by category unless ticked here.
-    const WF_CATEGORIES={adult:'Sites pour adultes',gambling:'Jeux d’argent',social:'Réseaux sociaux'};
+    const WF_CATEGORIES={adult:'Sites pour adultes',gambling:'Jeux d’argent',social:'Réseaux sociaux',fakenews:'Fausses informations',drugs:'Drogues',piracy:'Piratage',torrent:'Torrents',crypto:'Cryptomonnaies',scam:'Arnaques',tiktok:'TikTok'};
     async function toggleCategory(name,on){
       const current=model.endpoint?.policy?.webFilter?.categories||[],categories=on?[...new Set([...current,name])]:current.filter(item=>item!==name);
       await saveCommon({categories},(on?'Bloquer la catégorie « ':'Ne plus bloquer la catégorie « ')+WF_CATEGORIES[name]+' » sur tous les postes ?');
@@ -14758,8 +14758,8 @@ window.WolfGuardAgentMaintenance=(()=>{
       if(!can('edr.manage',agent)){host.innerHTML='<p class="muted">Réservé aux comptes qui gèrent la protection de ce poste.</p>';return;}
       if(!agent.capabilities?.includes('endpoint-tools-v1')){host.innerHTML='<p class="muted">Mets à jour l’agent de ce poste pour utiliser la maintenance à distance.</p>';return;}
       const windows=agent.platform==='win32',posix=!windows&&agent.capabilities?.includes('endpoint-tools-posix-v1');
-      let html='<div class="agent-maint-buttons">'+READ.filter(([action])=>windows||action==='tool-diagnose'||posix&&action!=='tool-events:Application').map(([action,label])=>button(action,label)).join('')+'</div>';
-      if(windows)html+='<div class="agent-maint-buttons">'+button('windows-update','Installer les mises à jour Windows')+button('winget-install:?','Installer un logiciel…')+button('winget-uninstall:?','Désinstaller un logiciel…')+'</div>';
+      let html='<p class="agent-maint-group">Consulter</p><div class="agent-maint-buttons">'+READ.filter(([action])=>windows||action==='tool-diagnose'||posix&&action!=='tool-events:Application').map(([action,label])=>button(action,label)).join('')+'</div>';
+      if(windows)html+='<p class="agent-maint-group">Agir</p><div class="agent-maint-buttons">'+button('windows-update','Installer les mises à jour Windows')+button('winget-install:?','Installer un logiciel…')+button('winget-uninstall:?','Désinstaller un logiciel…')+'</div>';
       if(job)html+='<p class="agent-maint-status" role="status" data-state="'+esc(job.status)+'">'+esc(job.message)+'</p>';
       if(list){
         const label=(READ.find(([action])=>action===list.action)||[,'Résultat'])[1];

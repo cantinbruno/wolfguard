@@ -20,7 +20,7 @@ test('decoys are planted quietly, then any rewrite, rename or deletion is report
   }finally{await rm(dir,{recursive:true,force:true});}
 });
 
-test('the antivirus raises a critical event and wakes the report when a decoy changes',async()=>{
+test('the antivirus raises a critical event only when several decoys change, and wakes the report',async()=>{
   const {AntivirusManager}=await import('../agent/antivirus.mjs');const {mkdir}=await import('node:fs/promises');
   const home=await mkdtemp(path.join(tmpdir(),'wg-home-'));
   try{
@@ -28,8 +28,12 @@ test('the antivirus raises a critical event and wakes the report when a decoy ch
     const manager=new AntivirusManager({decoys:true,platform:'win32',home,directory:path.join(home,'av'),scope:[home],engine:{},store:{},run:async()=>''});
     await mkdir(path.join(home,'av'));manager.enabled=true;let woken=0;manager.wake=()=>woken++;
     manager.decoyConfirmMs=0;await manager.checkDecoys();await writeFile(path.join(manager.decoyFolder(),DECOY_NAMES[2]),'x');await manager.checkDecoys();assert.equal(manager.events.size,0,'first sighting is silent');await manager.checkDecoys();
+    const lone=[...manager.events.values()];
+    assert.equal(lone.length,1);assert.equal(lone[0].status,'info','one lone decoy is only noted');assert.match(lone[0].resource,/0-Photos-famille\.jpg$/);
+    manager.events.clear();
+    await writeFile(path.join(manager.decoyFolder(),DECOY_NAMES[0]),'x');await writeFile(path.join(manager.decoyFolder(),DECOY_NAMES[1]),'x');await manager.checkDecoys();await manager.checkDecoys();
     const events=[...manager.events.values()];
-    assert.equal(events.length,1);assert.equal(events[0].severity,'critical');assert.match(events[0].resource,/0-Photos-famille\.jpg$/);assert.equal(woken,1);
+    assert.equal(events.length,2);assert.ok(events.every(event=>event.severity==='critical'&&event.status==='alert'),'two decoys at once is an attack');assert.ok(woken>=1);
     assert.equal(new AntivirusManager({platform:'win32',home,directory:path.join(home,'av2')}).decoys,false,'only the real agent plants decoys');
   }finally{await rm(home,{recursive:true,force:true});}
 });

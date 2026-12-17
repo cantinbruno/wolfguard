@@ -214,7 +214,7 @@ export function independentWindowsProtection(snapshot, now = Date.now()) {
 export const WEB_FILTER_MAX = 500;
 export const DEFAULT_WEB_FILTER = Object.freeze({ enabled: true, dns: true, threats: true, phishing: true, domains: [], addresses: [], allow: [], categories: [] });
 // Optional site categories, blocked with public lists the agent downloads itself (off unless chosen).
-export const WEB_CATEGORIES = ['adult', 'gambling', 'social'];
+export const WEB_CATEGORIES = ['adult', 'gambling', 'social', 'fakenews', 'drugs', 'piracy', 'torrent', 'crypto', 'scam', 'tiktok'];
 export function webFilterDomain(value) {
   let host = String(value ?? '').trim().toLowerCase();
   host = host.replace(/^[a-z][a-z0-9+.-]*:[/][/]/, '').split(/[/?#]/)[0];

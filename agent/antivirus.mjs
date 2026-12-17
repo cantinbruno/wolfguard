@@ -239,9 +239,13 @@ export class AntivirusManager{
     if(!this.decoys||this.platform!=='win32'||!this.enabled||!this.monitorAllowed||this.loadFailed||this.decoyBusy||!existsSync(path.join(this.home,'Documents')))return;
     this.decoyBusy=true;
     try{
-      for(const file of await checkDecoys({folder:this.decoyFolder(),listFile:path.join(this.directory,'decoys.json'),now:this.clock(),confirmMs:this.decoyConfirmMs})){
+      const changed=await checkDecoys({folder:this.decoyFolder(),listFile:path.join(this.directory,'decoys.json'),now:this.clock(),confirmMs:this.decoyConfirmMs});
+      // shortcut: one lone decoy is only noted, ransomware that stops after one file goes unnoticed; alert from two.
+      const attack=changed.length>=2;
+      for(const file of changed){
         const at=this.clock(),id=createHash('sha256').update('wolfguard-decoy:'+file+':'+at).digest('hex');
-        this.events.set(id,{id,occurredAt:at,provider,title:'Possible rançongiciel : fichier leurre modifié',detail:'Un fichier piège que personne n’ouvre a été modifié, renommé ou supprimé. Débrancher le poste du réseau et vérifier ses documents.',resource:file,status:'alert',severity:'critical'});
+        this.events.set(id,attack?{id,occurredAt:at,provider,title:'Possible rançongiciel : fichiers leurres modifiés',detail:'Plusieurs fichiers pièges que personne n’ouvre ont été modifiés, renommés ou supprimés. Débrancher le poste du réseau et vérifier ses documents.',resource:file,status:'alert',severity:'critical'}
+          :{id,occurredAt:at,provider,title:'Un fichier leurre a changé',detail:'Un seul fichier piège a été modifié, sans autre signe. Il a été replacé. Aucune action nécessaire.',resource:file,status:'info',severity:'low'});
         while(this.events.size>100)this.events.delete(this.events.keys().next().value);
         this.wake?.();
       }

@@ -56,7 +56,7 @@ window.WolfGuardAgentProtection=(()=>{
         +'<fieldset class="agent-webfilter-categories"><legend>Catégories bloquées sur tous les postes</legend>'+Object.entries(WF_CATEGORIES).map(([name,label])=>'<label><input type="checkbox" data-wf-category="'+name+'" '+((filter.categories||[]).includes(name)?'checked ':'')+off+'> '+label+'</label>').join('')+'</fieldset></section>';
     }
     // Public lists downloaded by each poste (StevenBlack): nothing is blocked by category unless ticked here.
-    const WF_CATEGORIES={adult:'Sites pour adultes',gambling:'Jeux d’argent',social:'Réseaux sociaux'};
+    const WF_CATEGORIES={adult:'Sites pour adultes',gambling:'Jeux d’argent',social:'Réseaux sociaux',fakenews:'Fausses informations',drugs:'Drogues',piracy:'Piratage',torrent:'Torrents',crypto:'Cryptomonnaies',scam:'Arnaques',tiktok:'TikTok'};
     async function toggleCategory(name,on){
       const current=model.endpoint?.policy?.webFilter?.categories||[],categories=on?[...new Set([...current,name])]:current.filter(item=>item!==name);
       await saveCommon({categories},(on?'Bloquer la catégorie « ':'Ne plus bloquer la catégorie « ')+WF_CATEGORIES[name]+' » sur tous les postes ?');

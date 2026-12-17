@@ -186,11 +186,18 @@ export const PHISHING_LIST_URL = 'https://malware-filter.gitlab.io/malware-filte
 // Dangerous IP ranges (Spamhaus DROP: hijacked networks and criminal hosting, built to be dropped by a firewall).
 // Blocked at the firewall, which also stops a malware that reaches an address without any domain name.
 export const ADDRESS_LIST_URL = 'https://www.spamhaus.org/drop/drop_v4.json';
-// Category lists in hosts format (StevenBlack alternates, free). Downloaded only by postes whose policy asks for them.
+// Category lists, hosts or plain domains (StevenBlack alternates and The Block List Project, free). Downloaded only by postes whose policy asks for them.
 export const CATEGORY_LIST_URLS = {
   adult: 'https://raw.githubusercontent.com/StevenBlack/hosts/master/alternates/porn-only/hosts',
   gambling: 'https://raw.githubusercontent.com/StevenBlack/hosts/master/alternates/gambling-only/hosts',
-  social: 'https://raw.githubusercontent.com/StevenBlack/hosts/master/alternates/social-only/hosts'
+  social: 'https://raw.githubusercontent.com/StevenBlack/hosts/master/alternates/social-only/hosts',
+  fakenews: 'https://raw.githubusercontent.com/StevenBlack/hosts/master/alternates/fakenews-only/hosts',
+  drugs: 'https://blocklistproject.github.io/Lists/alt-version/drugs-nl.txt',
+  piracy: 'https://blocklistproject.github.io/Lists/alt-version/piracy-nl.txt',
+  torrent: 'https://blocklistproject.github.io/Lists/alt-version/torrent-nl.txt',
+  crypto: 'https://blocklistproject.github.io/Lists/alt-version/crypto-nl.txt',
+  scam: 'https://blocklistproject.github.io/Lists/alt-version/scam-nl.txt',
+  tiktok: 'https://blocklistproject.github.io/Lists/alt-version/tiktok-nl.txt'
 };
 export function parseThreatList(text) {
   const domains = new Set();

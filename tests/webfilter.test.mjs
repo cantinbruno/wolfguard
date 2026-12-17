@@ -121,7 +121,7 @@ test('site categories are opt-in, unknown names are dropped and hosts-format lis
   assert.deepEqual(policy.webFilter.categories, ['adult', 'gambling']);
   const { parseThreatList, CATEGORY_LIST_URLS } = await import('../agent/dns-system.mjs');
   assert.deepEqual(parseThreatList('# StevenBlack\n0.0.0.0 0.0.0.0\n127.0.0.1 localhost\n0.0.0.0 casino.example # note\n'), ['casino.example']);
-  assert.deepEqual(Object.keys(CATEGORY_LIST_URLS), ['adult', 'gambling', 'social']);
+  assert.deepEqual(Object.keys(CATEGORY_LIST_URLS), ['adult', 'gambling', 'social', 'fakenews', 'drugs', 'piracy', 'torrent', 'crypto', 'scam', 'tiktok']);
 });
 
 test('a downloaded IP list goes to the firewall on top of the policy, beyond the policy size limit, without private ranges', async () => {

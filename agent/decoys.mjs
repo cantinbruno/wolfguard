@@ -9,7 +9,12 @@ const digest=data=>createHash('sha256').update(data).digest('hex');
 
 async function save(listFile,list){
   const temporary=listFile+'.'+randomBytes(4).toString('hex');
-  await writeFile(temporary,JSON.stringify(list),{mode:0o600});await rename(temporary,listFile);
+  await writeFile(temporary,JSON.stringify(list),{mode:0o600});
+  // Windows lets an indexer or an antivirus hold a file for a moment: EPERM/EBUSY on the rename is retried, not fatal.
+  for(let attempt=0;;attempt++){
+    try{await rename(temporary,listFile);return;}
+    catch(error){if(attempt>=6||!['EPERM','EBUSY','EACCES'].includes(error.code))throw error;await new Promise(resolve=>setTimeout(resolve,40*(attempt+1)));}
+  }
 }
 
 // Returns the decoys found changed or missing since the last check, and keeps every decoy in place.
