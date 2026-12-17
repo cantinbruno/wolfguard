@@ -57,7 +57,7 @@ const AOE4_GUIDES = [
   {
     id:'malians',name:'Maliens',aliases:['Mali','Malians'],pack:'Anniversary Edition',style:'Or passif · bétail',build:'Mine à ciel ouvert, défense puis garnison Farimba',
     identity:'Or passif des mines entourées de maisons ; bétail pour la nourriture ; unités spécialisées, dont guerrières musofadi et lanceurs de javelot.',
-    steps:[['Départ','Poser une mine à ciel ouvert sur un gisement d’or sûr et les maisons autour de son influence. Le reste aux moutons ; produire des villageois.'],['Âge sombre','Compléter l’or du passage en tenant compte du revenu passif. Envoyer les nouveaux à la nourriture et garder 3–4 au bois pour les maisons et dépôts.'],['Passage II','À 400 nourriture / 200 or, construire la Carrière de Mansa. Choisir la génération d’or pour soutenir l’ouverture bétail.'],['Féodal','Poser une caserne et/ou un stand selon la reconnaissance. Donsos contre les chevaliers, javeliniers contre les archers ; ne pas investir tout l’or en vaches.'],['Bétail','Construire les ranchs et les remplir progressivement. Acheter une vache quand les besoins de défense et de villageois sont couverts ; développer une seconde mine sûre.'],['Passage III','Avec une défense suffisante, réunir 1 200 nourriture / 600 or et poser la Garnison Farimba près des casernes, à l’abri. Le premier enrôlement est gratuit (10 s) : Mansa Javelineers (plus rapides, poison) contre les archers, Mansa Musofadi contre les unités lourdes, guerriers Freeborn en troisième option.'],['Économie active','Produire l’unité enrôlée dans la garnison et les casernes, avec des donsos contre la cavalerie et des sofas pour sortir. Exploiter le bétail vivant, prendre la carte, puis enrôler la deuxième unité quand l’économie suit (100 nourriture / 250 or, 30 s).']],
+    steps:[['Départ','Poser une mine à ciel ouvert sur un gisement d’or sûr et les maisons autour de son influence. Le reste aux moutons ; produire des villageois.'],['Âge sombre','Compléter l’or du passage en tenant compte du revenu passif. Envoyer les nouveaux à la nourriture et garder 3–4 au bois pour les maisons et dépôts.'],['Passage II','À 400 nourriture / 200 or, construire la Carrière de Mansa. Choisir la génération d’or pour soutenir l’ouverture bétail.'],['Féodal','Poser une caserne et/ou un stand selon la reconnaissance. Donsos contre les chevaliers, javeliniers contre les archers ; ne pas investir tout l’or en vaches.'],['Bétail','Construire les ranchs et les remplir progressivement. Acheter une vache quand les besoins de défense et de villageois sont couverts ; développer une seconde mine sûre.'],['Passage III','Avec une défense suffisante, réunir 1 200 nourriture / 600 or et poser la Garnison Farimba près des casernes, à l’abri. Le premier enrôlement est gratuit (10 s) : javeliniers du Mansa (plus rapides, poison) contre les archers, musofadi du Mansa contre les unités lourdes, guerriers nés libres en troisième option.'],['Économie active','Produire l’unité enrôlée dans la garnison et les casernes, avec des donsos contre la cavalerie et des sofas pour sortir. Exploiter le bétail vivant, prendre la carte, puis enrôler la deuxième unité quand l’économie suit (100 nourriture / 250 or, 30 s).']],
     army:'Donsos + javeliniers pour tenir ; puis l’unité Farimba choisie selon l’adversaire, avec sofas pour la mobilité. Musofadi contre les unités lourdes avec une protection contre les tireurs.',
     adapt:'Si l’ennemi attaque les mines, défendre avec des unités et des avant-postes plutôt que multiplier les ranchs. Contre un château rapide, préparer les dégâts antiblindage.',
     avoid:'Passer château sans armée ; enrôler la deuxième unité avant d’avoir de quoi la produire ; tout investir dans les vaches sans armée ; placer les maisons hors influence ; abattre le bétail destiné à alimenter l’enclos.'
@@ -291,21 +291,35 @@ const MALIAN_FARIMBA = [
   'Passage II à 400 nourriture / 200 or : Carrière de Mansa.',
   'Féodal : donsos contre les chevaliers, javeliniers contre les archers, puis les ranchs.',
   'Passage III à 1 200 nourriture / 600 or : Garnison Farimba, à l’abri.',
-  'Premier enrôlement gratuit : Javelineers contre les archers, Mansa Musofadi contre les unités lourdes, ou Freeborn.',
+  'Premier enrôlement gratuit : javeliniers du Mansa contre les archers, musofadi du Mansa contre les unités lourdes, ou guerriers nés libres.',
   'Produire cette unité avec donsos et sofas ; enrôler la deuxième quand l’économie suit (environ 100 nourriture / 250 or).'
 ];
 const MALIAN_TROOPS = [
-  ['Guerrier Freeborn (Farimba)','80 nourr. / 35 or','175','9 (+4 contre tireurs)','0 / 5','1,38','Archers et tireurs'],
-  ['Mansa Javelineer (Farimba)','80 nourr. / 40 or','80','10 (+8 contre tireurs), portée 6, poison','0 / 4','1,31','Archers'],
-  ['Mansa Musofadi (Farimba)','45 nourr. / 30 or','125','10 (+15 contre lourds)','5 / 0','1,38','Chevaliers, hommes d’armes'],
+  ['Guerrier né libre (Farimba)','80 nourr. / 35 or','175','9 (+4 contre tireurs)','0 / 5','1,38','Archers et tireurs'],
+  ['Javelinier du Mansa (Farimba)','80 nourr. / 40 or','80','10 (+8 contre tireurs), portée 6, poison','0 / 4','1,31','Archers'],
+  ['Guerrière musofadi du Mansa (Farimba)','45 nourr. / 30 or','125','10 (+15 contre lourds)','5 / 0','1,38','Chevaliers, hommes d’armes'],
   ['Donso','60 nourr. / 30 bois','120','9 (+23 contre cavalerie), lance à distance','1 / 0','1,25','Cavalerie'],
   ['Sofa','120 nourr. / 60 or','195','20 (+3 contre infanterie)','3 / 3','1,73','Cavalerie de choc'],
   ['Archer','30 nourr. / 50 bois','80','7 (+7 contre infanterie légère), portée 5','0 / 0','1,25','Lanciers'],
   ['Lanceur de javelot','80 nourr. / 40 or','80','10 (+8 contre tireurs), portée 6','0 / 4','1,25','Archers'],
-  ['Musofadi','45 nourr. / 30 or','115','9 (+15 contre lourds)','0 / 0','1,38','Unités lourdes']
+  ['Guerrière musofadi','45 nourr. / 30 or','115','9 (+15 contre lourds)','0 / 0','1,38','Unités lourdes']
+];
+// Sheets added with the English names are renamed in place.
+const MALIAN_FRENCH = [
+  ['Javelineers contre les archers, Mansa Musofadi contre les unités lourdes, ou Freeborn.', 'javeliniers du Mansa contre les archers, musofadi du Mansa contre les unités lourdes, ou guerriers nés libres.'],
+  ['Guerrier Freeborn (Farimba)', 'Guerrier né libre (Farimba)'],
+  ['Mansa Javelineer (Farimba)', 'Javelinier du Mansa (Farimba)'],
+  ['Mansa Musofadi (Farimba)', 'Guerrière musofadi du Mansa (Farimba)'],
+  ['>Musofadi<', '>Guerrière musofadi<']
 ];
 function buildAOE4MalianTroops({items = [], settings = []}, stamp = new Date().toISOString()) {
-  if (settings.some(row => row.key === MALIAN_TROOPS_SETTING)) return {operations:[]};
+  const version = Number(settings.find(row => row.key === MALIAN_TROOPS_SETTING)?.value) || 0;
+  if (version >= 2) return {operations:[]};
+  const done = {action:'put',store:'settings',record:{key:MALIAN_TROOPS_SETTING,value:2}};
+  if (version === 1) return {operations:[...items.filter(item => !item.deletedAt && !item.deleted && typeof item.content === 'string').flatMap(item => {
+    const content = item.content.includes('Troupes (âge des châteaux)') ? MALIAN_FRENCH.reduce((text, [from, to]) => text.replaceAll(from, to), item.content) : item.content;
+    return content === item.content ? [] : [{action:'put',store:'items',record:{...item,content,updatedAt:stamp}}];
+  }), done]};
   // The generated guide, and any memo of the owner's about Mali.
   const memos = items.filter(item => !item.deletedAt && !item.deleted && ['memo','protocol','procedure'].includes(item.type) &&
     (item.aoe4CivilizationId === 'malians' || /\b(mali|malien|maliens|malians|farimba)\b/.test(aoe4Name(item.title))));
@@ -315,6 +329,6 @@ function buildAOE4MalianTroops({items = [], settings = []}, stamp = new Date().t
     '</tr></thead><tbody>' + MALIAN_TROOPS.map(row => '<tr>' + cells(row) + '</tr>').join('') + '</tbody></table>';
   return {operations:[
     ...memos.map(memo => ({action:'put',store:'items',record:{...memo,content:(memo.content || '') + table,updatedAt:stamp}})),
-    {action:'put',store:'settings',record:{key:MALIAN_TROOPS_SETTING,value:1}}
+    done
   ]};
 }

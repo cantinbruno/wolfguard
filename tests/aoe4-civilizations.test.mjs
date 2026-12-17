@@ -76,3 +76,10 @@ test('the Malian troop sheet is added once, after the existing memo text',()=>{
   assert.deepEqual(build({items:[memo],settings:[setting.record]}).operations,[]);
   assert.deepEqual(build({items:[],settings:[]}).operations,[]);
 });
+
+test('a sheet added with English names is renamed once, the rest of the memo stays',()=>{
+  const items=[{id:'m',content:'<p>Mes Mansa</p><h2>Troupes (âge des châteaux)</h2><td>Guerrier Freeborn (Farimba)</td><td>Musofadi</td>'},{id:'n',content:'<td>Musofadi</td>'}];
+  const ops=JSON.parse(JSON.stringify(context.buildAOE4MalianTroops({items,settings:[{key:'aoe4-malians-troops',value:1}]},'x'))).operations;
+  assert.equal(ops.length,2);assert.equal(ops[1].record.value,2);
+  assert.equal(ops[0].record.content,'<p>Mes Mansa</p><h2>Troupes (âge des châteaux)</h2><td>Guerrier né libre (Farimba)</td><td>Guerrière musofadi</td>');
+});
