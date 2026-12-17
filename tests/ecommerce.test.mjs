@@ -5,7 +5,7 @@ import vm from 'node:vm';
 
 const context = vm.createContext({window: {}, localStorage: {}, crypto});
 vm.runInContext(readFileSync(new URL('../app/js/views/ecommerce.js', import.meta.url), 'utf8'), context);
-const {compute, daily, toCsv, fromCsv, DEFAULTS} = context.window.ecommerceWorkspace;
+const {compute, daily, toCsv, fromCsv, fromStripe, DEFAULTS} = context.window.ecommerceWorkspace;
 const bare = {...DEFAULTS, cotis: 0};
 const product = (extra = {}) => ({cost: 10, price: 30, orders: 0, refunds: 0, ads: 0, ...extra});
 
@@ -47,4 +47,21 @@ test('days add up, the curve is cumulative, and the CSV round-trips', () => {
   assert.equal(back.name, p.name);
   assert.deepEqual(JSON.parse(JSON.stringify(back.days)), p.days);
   assert.throws(() => fromCsv('nom;prix\nx;1'), /export E-commerce/);
+});
+
+const plain = value => JSON.parse(JSON.stringify(value));
+test('a Stripe payments export adds orders and refunds to the product named in the description, once', () => {
+  const csv = 'id,Description,Created (UTC),Amount,Amount Refunded,Status\n'
+    + 'ch_1,Lampe Lune,2026-12-10 09:00:00,29.90,0.00,Paid\nch_2,Lampe Lune,2026-12-10 11:00:00,29.90,29.90,Paid\n'
+    + 'ch_3,Lampe Lune,2026-12-11 08:00:00,29.90,0.00,Failed\nch_4,Autre chose,2026-12-11 08:00:00,10.00,0.00,Paid\n';
+  const products = [{id: 'a', name: 'Lampe Lune', cost: 8, price: 29.9, days: {}}];
+  const first = fromStripe(csv, products);
+  assert.deepEqual(plain(first.products[0].days), {'2026-12-10': [2, 1, 0]});
+  assert.deepEqual([first.orders, first.refunds, first.unmatched, first.skipped], [2, 1, 1, 1]);
+  assert.deepEqual(plain(products[0].days), {}, 'the products given are not changed');
+  const again = fromStripe(csv, first.products);
+  assert.deepEqual(plain(again.products[0].days), {'2026-12-10': [2, 1, 0]}, 'reading the file twice counts nothing twice');
+  assert.throws(() => fromStripe('a,b\n1,2', products), /Stripe/);
+  const french = fromStripe('id;Description;Créé (UTC);Montant;Montant remboursé;Statut\nch_9;Lampe Lune;2026-12-12 10:00;29,90;0,00;Payé', products);
+  assert.deepEqual(plain(french.products[0].days), {'2026-12-12': [1, 0, 0]});
 });

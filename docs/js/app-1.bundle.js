@@ -17912,6 +17912,46 @@ window.ecommerceWorkspace = (() => {
     return [...byName.values()];
   }
 
+  // Stripe "Payments" export (English or French headers, comma or semicolon). A paid line adds one order on its day for the
+  // product whose name appears in the description; an amount refunded adds one refund. Lines already read are skipped.
+  // shortcut: ids seen are kept per product, so re-reading a Stripe file after restoring a CSV backup counts it twice.
+  function parseTable(text) {
+    const first = text.replace(/^\uFEFF/, '').split(/\r?\n/, 1)[0], delimiter = (first.match(/;/g) || []).length > (first.match(/,/g) || []).length ? ';' : ',';
+    const rows = [];
+    let row = [], cell = '', quoted = false;
+    for (let i = 0, body = text.replace(/^\uFEFF/, ''); i < body.length; i++) {
+      const c = body[i];
+      if (quoted) { if (c === '"' && body[i + 1] === '"') { cell += '"'; i++; } else if (c === '"') quoted = false; else cell += c; }
+      else if (c === '"') quoted = true;
+      else if (c === delimiter) { row.push(cell); cell = ''; }
+      else if (c === '\n' || c === '\r') { if (c === '\r' && body[i + 1] === '\n') i++; row.push(cell); cell = ''; if (row.some(Boolean)) rows.push(row); row = []; }
+      else cell += c;
+    }
+    row.push(cell); if (row.some(Boolean)) rows.push(row);
+    return rows;
+  }
+  function fromStripe(text, products) {
+    const [head = [], ...lines] = parseTable(text), name = value => value.trim().toLowerCase();
+    const col = (...names) => head.findIndex(title => names.includes(name(title)));
+    const at = {id: col('id'), what: col('description'), date: col('created (utc)', 'created date (utc)', 'créé (utc)', 'date de création (utc)'),
+      amount: col('amount', 'montant'), back: col('amount refunded', 'montant remboursé'), status: col('status', 'statut')};
+    if (Object.values(at).includes(-1)) throw new Error('Ce fichier ne ressemble pas à l’export « Paiements » de Stripe (colonnes id, description, date, montant, remboursé, statut).');
+    const money = value => num(String(value ?? '').replace(/\s/g, '').replace(/,(\d{1,2})$/, '.$1'));
+    const next = products.map(p => ({...p, days: {...p.days}, seen: [...(p.seen || [])]})), result = {products: next, orders: 0, refunds: 0, unmatched: 0, skipped: 0};
+    for (const line of lines) {
+      if (!['paid', 'payé', 'succeeded', 'réussi'].includes(name(line[at.status] || ''))) { result.skipped++; continue; }
+      const what = name(line[at.what] || ''), p = next.filter(item => what.includes(name(item.name))).sort((a, b) => b.name.length - a.name.length)[0], date = String(line[at.date] || '').slice(0, 10);
+      if (!p || !/^\d{4}-\d{2}-\d{2}$/.test(date)) { result.unmatched++; continue; }
+      const id = line[at.id];
+      if (!id || p.seen.includes(id)) { result.skipped++; continue; }
+      const day = (p.days[date] ||= [0, 0, 0]);
+      day[0]++; result.orders++;
+      if (money(line[at.back]) > 0) { day[1]++; result.refunds++; }
+      p.seen.push(id); p.seen = p.seen.slice(-5000);
+    }
+    return result;
+  }
+
   async function render() {
     state = await load();
     const fees = state.fees, rows = state.products.map(p => ({p, c: compute(p, fees)}));
@@ -17929,7 +17969,7 @@ window.ecommerceWorkspace = (() => {
       + '<td data-tone="' + (c.profit >= 0 ? 'good' : 'bad') + '"><strong>' + euro(c.profit) + '</strong></td><td><span class="ecom-verdict" data-tone="' + c.verdict[0] + '">' + esc(c.verdict[1]) + '</span></td>'
       + '<td><button type="button" data-act="delete" aria-label="Supprimer ' + esc(p.name) + '">Supprimer</button></td></tr>';
     const field = (key, label) => '<label>' + label + '<input name="' + key + '" inputmode="decimal" value="' + String(fees[key]).replace('.', ',') + '" size="5"></label>';
-    $('#content').innerHTML = '<div class="ecommerce-workspace"><header class="ecom-head"><h1>E-commerce</h1><div class="ecom-actions"><button type="button" data-ecom-export>Exporter (CSV)</button><button type="button" data-ecom-import>Importer</button><input type="file" accept=".csv,text/csv" data-ecom-file hidden></div></header>'
+    $('#content').innerHTML = '<div class="ecommerce-workspace"><header class="ecom-head"><h1>E-commerce</h1><div class="ecom-actions"><button type="button" data-ecom-export>Exporter (CSV)</button><button type="button" data-ecom-import>Importer</button><input type="file" accept=".csv,text/csv" data-ecom-file hidden><button type="button" data-ecom-stripe>Importer les ventes Stripe</button><input type="file" accept=".csv,text/csv" data-ecom-stripe-file hidden></div></header>'
       + '<section class="ecom-cards">' + tile(euro(total), 'Bénéfice réel, après frais et cotisations', total >= 0 ? 'good' : 'bad') + tile(euro(sum('ads')), 'Publicité dépensée') + tile(String(orders), 'Commandes') + tile(orders ? Math.round(refunds / orders * 100) + ' %' : '—', 'Remboursées', orders >= 5 && refunds / orders > REFUND_STOP ? 'bad' : '') + '</section>'
       + (total <= -fees.lossLimit ? '<p class="ecom-alert" role="alert">Tu as atteint ta limite de perte (' + euro(fees.lossLimit) + '). Arrête de dépenser tant que tu n’as pas compris pourquoi ça ne vend pas.</p>' : '')
       + '<section class="ecom-panel"><h2>Bénéfice cumulé</h2>' + curve(daily(state.products, fees)) + '</section>'
@@ -17966,6 +18006,17 @@ window.ecommerceWorkspace = (() => {
         state.products = imported; await save(); render();
       } catch (error) { appNotify(error.message || 'Fichier illisible.', {kind: 'error'}); }
     };
+    const stripeFile = host.querySelector('[data-ecom-stripe-file]');
+    host.querySelector('[data-ecom-stripe]').onclick = () => stripeFile.click();
+    stripeFile.onchange = async () => {
+      try {
+        const result = fromStripe(await stripeFile.files[0].text(), state.products);
+        state.products = result.products; await save();
+        appNotify(result.orders + ' vente(s) ajoutée(s), ' + result.refunds + ' remboursement(s)' + (result.unmatched ? ', ' + result.unmatched + ' ligne(s) sans produit du même nom' : '') + '.', {kind: result.orders ? 'success' : 'info'});
+        render();
+      } catch (error) { appNotify(error.message || 'Fichier illisible.', {kind: 'error'}); }
+      stripeFile.value = '';
+    };
     host.onclick = async event => {
       const button = event.target.closest('[data-act]'), p = state.products.find(item => item.id === button?.closest('tr[data-id]')?.dataset.id);
       if (!p) return;
@@ -17979,7 +18030,7 @@ window.ecommerceWorkspace = (() => {
       await save(); render();
     };
   }
-  return {render, compute, daily, toCsv, fromCsv, DEFAULTS};
+  return {render, compute, daily, toCsv, fromCsv, fromStripe, DEFAULTS};
 })();
 
 ;

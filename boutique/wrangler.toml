@@ -1,0 +1,6 @@
+# Free plan, static files only. Build first (node build.mjs), then: npx wrangler@latest deploy. Remove: npx wrangler@latest delete.
+name = "wolfguard-boutique"
+compatibility_date = "2026-11-01"
+
+[assets]
+directory = "./dist"
