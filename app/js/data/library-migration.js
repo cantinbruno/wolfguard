@@ -159,7 +159,7 @@ async function ensureUnifiedLibrary() {
     }
     // The Age of Empires guides (60 KB) are loaded only for a workspace that has not received them yet.
     const aoe4Done=Number(normalized.settings?.find(row=>row.key==='aoe4-civilizations-guide-version')?.value)>=1;
-    const troopsDone=Number(normalized.settings?.find(row=>row.key==='aoe4-malians-troops')?.value)>=7;
+    const troopsDone=Number(normalized.settings?.find(row=>row.key==='aoe4-malians-troops')?.value)>=8;
     if((!aoe4Done||!troopsDone)&&typeof buildAOE4Civilizations!=='function')await loadAppScript('js/data/aoe4-civilizations.js');
     const aoe4=aoe4Done?{operations:[]}:buildAOE4Civilizations(normalized),templates=buildMemoTemplates(normalized);
     // The troop sheet sees the guides added just above, so a new workspace receives both at once.

@@ -314,9 +314,17 @@ const MALIAN_TECHS = [
   ['Entraînement de précision','Forge','IV','150 bois / 350 or','Dégâts à distance : donsos +6, archers +2, javeliniers +3'],
   ['Réparations au banco','Centre-ville','II','75 bois / 100 or','Bâtiments réparés 50 % plus vite']
 ];
+// Blank lines left at the end of a cell, or a forced row height, leave a large gap in the table.
+function aoe4TightCells(html) {
+  const blank = '(?:\\s|&nbsp;|<br[^>]*>|<(p|div|span)\\b[^>]*>(?:\\s|&nbsp;|<br[^>]*>)*</\\1>)';
+  const trailing = new RegExp(blank + '+(?=(?:</(?:p|div|span)>)*</t[dh]>)', 'g');
+  let out = html.replace(/<(?:tr|td|th)\b[^>]*>/g, tag => tag.replace(/\sheight="[^"]*"/, '').replace(/(?<![-\w])height:\s*[^;"]+;?\s*/g, ''));
+  for (let before = ''; before !== out;) { before = out; out = out.replace(trailing, ''); }
+  return out;
+}
 function buildAOE4MalianTroops({items = [], settings = []}, stamp = new Date().toISOString()) {
   const version = Number(settings.find(row => row.key === MALIAN_TROOPS_SETTING)?.value) || 0;
-  if (version >= 7) return {operations:[]};
+  if (version >= 8) return {operations:[]};
   const alive = items.filter(item => !item.deletedAt && !item.deleted && typeof (item.content ?? '') === 'string');
   const heading = 'Troupes (âge des châteaux)';
   // First time: the generated guide and the owner's memos about Mali. Later: whatever already holds the sheet.
@@ -328,10 +336,10 @@ function buildAOE4MalianTroops({items = [], settings = []}, stamp = new Date().t
   const troops = table(heading, ['Unité','Coût','PV','Attaque','Armure mêlée / distance','Vitesse','Contre'], MALIAN_TROOPS);
   const techs = table('Technologies (Farimba et maliennes)', ['Technologie','Bâtiment','Âge','Coût','Effet'], MALIAN_TECHS);
   // A sheet already added: French names, and the step list that repeated the memo's own build order goes.
-  const clean = text => MALIAN_FRENCH.reduce((out, [from, to]) => out.replaceAll(from, to), text).replace(/<h2[^>]*>Jouer Farimba<\/h2>\s*<ol[\s\S]*?<\/ol>/g, '')
-    .replace(/<h2[^>]*>(?:Matchups|Technologies \(Farimba et maliennes\))<\/h2>\s*<table[\s\S]*?<\/table>/g, '');
+  const clean = text => aoe4TightCells(MALIAN_FRENCH.reduce((out, [from, to]) => out.replaceAll(from, to), text).replace(/<h2[^>]*>Jouer Farimba<\/h2>\s*<ol[\s\S]*?<\/ol>/g, '')
+    .replace(/<h2[^>]*>(?:Matchups|Technologies \(Farimba et maliennes\))<\/h2>\s*<table[\s\S]*?<\/table>/g, ''));
   return {operations:[
     ...memos.map(memo => ({action:'put',store:'items',record:{...memo,content:(version ? clean(memo.content) : (memo.content || '') + troops) + techs,updatedAt:stamp}})),
-    {action:'put',store:'settings',record:{key:MALIAN_TROOPS_SETTING,value:7}}
+    {action:'put',store:'settings',record:{key:MALIAN_TROOPS_SETTING,value:8}}
   ]};
 }

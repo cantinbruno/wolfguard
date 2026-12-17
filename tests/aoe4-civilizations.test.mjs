@@ -80,7 +80,12 @@ test('the Malian troop sheet is added once, after the existing memo text',()=>{
 test('a sheet added with English names is renamed once, the rest of the memo stays',()=>{
   const items=[{id:'m',content:'<p>Mes Mansa</p><h2>Jouer Farimba</h2><ol><li>x</li></ol><h2>Troupes (âge des châteaux)</h2><td>Guerrier Freeborn (Farimba)</td><td>Musofadi</td><h2>Matchups</h2><table><tr><td>x</td></tr></table>'},{id:'n',content:'<td>Musofadi</td>'}];
   const ops=JSON.parse(JSON.stringify(context.buildAOE4MalianTroops({items,settings:[{key:'aoe4-malians-troops',value:1}]},'x'))).operations;
-  assert.equal(ops.length,2);assert.equal(ops[1].record.value,7);
+  assert.equal(ops.length,2);assert.equal(ops[1].record.value,8);
   assert.ok(ops[0].record.content.startsWith('<p>Mes Mansa</p><h2>Troupes (âge des châteaux)</h2><td>Guerrier né libre (Farimba)</td><td>Guerrière musofadi</td><h2>Technologies'));
   assert.ok(!ops[0].record.content.includes('Matchups'));
+});
+
+test('blank lines and forced heights leave the table cells, the text stays',()=>{
+  const messy='<tr style="height: 90px;"><td height="90">A<br>B<br><br></td><td style="line-height: 2"><p>C</p><p><br></p><div><br>&nbsp;</div></td></tr>';
+  assert.equal(context.aoe4TightCells(messy),'<tr style=""><td>A<br>B</td><td style="line-height: 2"><p>C</p></td></tr>');
 });
