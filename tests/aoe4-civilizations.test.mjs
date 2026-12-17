@@ -67,3 +67,12 @@ test('folder cycles fail before writes and guide text cannot inject markup',()=>
   const guide={name:'<img src=x>',style:'A & B',pack:'"test"',id:'test',identity:'<script>bad</script>',build:'Test',steps:[['<b>','&']],army:'x',adapt:'x',avoid:'x'};
   const html=context.aoe4GuideHTML(guide);assert.ok(!html.includes('<img'));assert.ok(!html.includes('<script>'));assert.ok(html.includes('&lt;img'));assert.ok(html.includes('A &amp; B'));
 });
+
+test('the Malian troop sheet is added once, after the existing memo text',()=>{
+  const memo={id:'m',type:'memo',title:'Fiche Malien',content:'<p>Mes notes</p>'};
+  const build=snapshot=>JSON.parse(JSON.stringify(context.buildAOE4MalianTroops(snapshot,'2026-12-17T00:00:00Z')));
+  const [item,setting]=build({items:[memo],settings:[]}).operations;
+  assert.ok(item.record.content.startsWith('<p>Mes notes</p><h2>Jouer Farimba'));assert.ok(!/Mangonneau|Springald/.test(item.record.content));
+  assert.deepEqual(build({items:[memo],settings:[setting.record]}).operations,[]);
+  assert.deepEqual(build({items:[],settings:[]}).operations,[]);
+});

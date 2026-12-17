@@ -27,10 +27,36 @@ window.marcheWorkspace = (() => {
     return '<div class="arb-scroll"><table><thead><tr><th>Date</th><th>Monnaie</th><th>Ordre fictif</th><th>Prix</th></tr></thead><tbody>' +
       trades.map(trade => '<tr><td>' + esc(date(trade.day)) + '</td><td>' + esc(trade.name) + '</td><td>' + (trade.buy ? 'Achat' : 'Vente') + '</td><td>' + price(trade.price) + '</td></tr>').join('') + '</tbody></table></div>';
   }
+  const JUDGED = 90;
+  // Both accounts added up, day by day.
+  function totals(assets) {
+    const days = new Map();
+    for (const row of assets) for (const [day, value, hold] of row.history || []) {
+      const sum = days.get(day) || [0, 0, 0];
+      days.set(day, [sum[0] + value, sum[1] + hold, sum[2] + 1]);
+    }
+    return [...days].filter(([, sum]) => sum[2] === assets.length).sort(([a], [b]) => a.localeCompare(b));
+  }
+  function chartHTML(points) {
+    if (points.length < 2) return '<p class="arb-note">La courbe apparaîtra après deux jours complets.</p>';
+    const all = points.flatMap(([, sum]) => [sum[0], sum[1]]), low = Math.min(...all), span = Math.max(...all) - low || 1;
+    const line = k => points.map(([, sum], i) => (i * 600 / (points.length - 1)).toFixed(1) + ',' + (150 - (sum[k] - low) / span * 140).toFixed(1)).join(' ');
+    return '<svg class="arb-chart" viewBox="0 0 600 160" preserveAspectRatio="none" role="img" aria-label="Évolution de la règle et de l’achat conservé"><polyline class="arb-hold" points="' + line(1) + '"/><polyline class="arb-rule" points="' + line(0) + '"/></svg>' +
+      '<p class="arb-note"><span class="arb-key arb-rule"></span>La règle <span class="arb-key arb-hold"></span>Sans rien toucher · de ' + euro(low) + ' à ' + euro(low + span) + '</p>';
+  }
+  function summaryHTML(data) {
+    const start = 1000 * data.assets.length, rule = data.assets.reduce((sum, row) => sum + row.value, 0), hold = data.assets.reduce((sum, row) => sum + row.hold, 0);
+    const days = Math.min(...data.assets.map(row => row.days));
+    const figure = (label, value, note) => '<div class="arb-figure"><span>' + label + '</span><strong>' + value + '</strong><small>' + note + '</small></div>';
+    const change = value => (value >= start ? '+' : '') + euro(value - start);
+    return '<div class="arb-figures">' + figure('La règle', euro(rule), change(rule) + ' depuis le départ') + figure('Sans rien toucher', euro(hold), change(hold) + ' depuis le départ') +
+      figure('Test', 'Jour ' + days + ' / ' + JUDGED, days < JUDGED ? 'Trop tôt pour juger' : rule > hold ? 'La règle fait mieux' : 'La règle ne fait pas mieux') + '</div>' +
+      '<progress class="arb-progress" max="' + JUDGED + '" value="' + Math.min(days, JUDGED) + '">' + days + ' / ' + JUDGED + '</progress>' + chartHTML(totals(data.assets));
+  }
   function liveHTML(data) {
     const title = '<section class="arb-panel arb-detail"><h2>En direct, argent fictif</h2><p class="arb-note">Règle fixée le 16 décembre 2026, à ne plus changer : investi quand le prix est au-dessus de sa moyenne 50 jours. Départ à 1 000 € par monnaie, à juger dans 3 mois.</p>';
     if (!data) return title + '<p class="arb-note">Premier calcul dans l’heure.</p></section>';
-    return title + '<div class="arb-scroll"><table><thead><tr><th>Monnaie</th><th>Aujourd’hui</th><th>La règle</th><th>Sans rien toucher</th><th>Ordres</th><th>Jours</th></tr></thead><tbody>' +
+    return title + summaryHTML(data) + '<div class="arb-scroll"><table><thead><tr><th>Monnaie</th><th>Aujourd’hui</th><th>La règle</th><th>Sans rien toucher</th><th>Ordres</th><th>Jours</th></tr></thead><tbody>' +
       data.assets.map(row => '<tr><td>' + esc(row.name) + '</td><td>' + (row.invested ? 'Investi' : 'En euros') + '</td><td' + (row.days ? ' data-tone="' + (row.value >= row.hold ? 'ok' : 'no') + '"' : '') + '>' + euro(row.value) + '</td><td>' + euro(row.hold) + '</td><td>' + Number(row.orders) + '</td><td>' + Number(row.days) + '</td></tr>').join('') +
       '</tbody></table></div>' + signalsHTML(data.assets) + tradesHTML(data.assets) + '<p class="arb-note">Dernier calcul le ' + esc(new Date(data.at).toLocaleString('fr-FR', {dateStyle: 'short', timeStyle: 'short'})) + '</p></section>';
   }
@@ -38,7 +64,7 @@ window.marcheWorkspace = (() => {
     const data = window.marcheResults;
     $('#content').innerHTML = '<div class="marche-workspace"><header class="arb-head"><h1>Marché</h1><span>Simulation · aucun argent engagé</span></header>' +
       '<p class="arb-note">Vert : la règle a fait mieux que d’acheter et ne rien toucher. Rouge : moins bien. Frais de ' + (data.fee * 100).toLocaleString('fr-FR') + ' % par ordre comptés, impôts non comptés. Prix jusqu’au ' + esc(new Date(data.markets[0].until + 'T12:00:00').toLocaleDateString('fr-FR')) + '. Le passé ne dit pas ce qui arrivera.</p>' +
-      '<div id="marcheLive" aria-busy="true"></div>' + data.markets.map(marketHTML).join('') + '</div>';
+      '<div id="marcheLive" aria-busy="true"></div>' + '<details><summary>Test sur les prix passés (2018 à aujourd’hui)</summary>' + data.markets.map(marketHTML).join('') + '</details></div>';
     const host = $('#marcheLive');
     let live;
     try { live = liveHTML((await WolfGuardCloud.agentRequest('marche')).summary); }

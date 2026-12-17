@@ -10,7 +10,7 @@ const above = closes => closes.length >= DAYS && closes.at(-1) > average(closes)
 export function paper(prices) {
   const closes = prices.map(p => p[1]);
   let money = CAPITAL, hold = CAPITAL, held = false, days = 0;
-  const trades = [];
+  const trades = [], history = [];
   for (let i = 1; i < prices.length; i++) {
     if (prices[i][0] < START) continue;
     const want = above(closes.slice(0, i));
@@ -19,9 +19,10 @@ export function paper(prices) {
     if (held) money *= closes[i] / closes[i - 1];
     if (!days++) hold *= 1 - FEE;
     hold *= closes[i] / closes[i - 1];
+    history.push([prices[i][0], Math.round(money), Math.round(hold)]);
   }
   return { value: Math.round(money), hold: Math.round(hold), orders: trades.length, days, invested: above(closes),
-    price: closes.at(-1), average: closes.length >= DAYS ? average(closes) : null, trades: trades.slice(-20) };
+    price: closes.at(-1), average: closes.length >= DAYS ? average(closes) : null, trades: trades.slice(-20), history };
 }
 
 async function history(pair) {

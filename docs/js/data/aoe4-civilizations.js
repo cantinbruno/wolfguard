@@ -282,3 +282,39 @@ function buildAOE4Civilizations(snapshot, stamp = new Date().toISOString()) {
   operations.push({action:'put',store:'settings',record:{key:AOE4_GUIDES_SETTING,value:AOE4_GUIDES_VERSION}});
   return {operations};
 }
+
+// Troop sheet added once to the existing Malian memo, after the owner's text. Castle Age, no forge upgrades, no siege
+// (figures: data.aoe4world.com, December 2026).
+const MALIAN_TROOPS_SETTING = 'aoe4-malians-troops';
+const MALIAN_FARIMBA = [
+  'Mine à ciel ouvert sur un or sûr, maisons autour, le reste aux moutons.',
+  'Passage II à 400 nourriture / 200 or : Carrière de Mansa.',
+  'Féodal : donsos contre les chevaliers, javeliniers contre les archers, puis les ranchs.',
+  'Passage III à 1 200 nourriture / 600 or : Garnison Farimba, à l’abri.',
+  'Premier enrôlement gratuit : Javelineers contre les archers, Mansa Musofadi contre les unités lourdes, ou Freeborn.',
+  'Produire cette unité avec donsos et sofas ; enrôler la deuxième quand l’économie suit (environ 100 nourriture / 250 or).'
+];
+const MALIAN_TROOPS = [
+  ['Guerrier Freeborn (Farimba)','80 nourr. / 35 or','175','9 (+4 contre tireurs)','0 / 5','1,38','Archers et tireurs'],
+  ['Mansa Javelineer (Farimba)','80 nourr. / 40 or','80','10 (+8 contre tireurs), portée 6, poison','0 / 4','1,31','Archers'],
+  ['Mansa Musofadi (Farimba)','45 nourr. / 30 or','125','10 (+15 contre lourds)','5 / 0','1,38','Chevaliers, hommes d’armes'],
+  ['Donso','60 nourr. / 30 bois','120','9 (+23 contre cavalerie), lance à distance','1 / 0','1,25','Cavalerie'],
+  ['Sofa','120 nourr. / 60 or','195','20 (+3 contre infanterie)','3 / 3','1,73','Cavalerie de choc'],
+  ['Archer','30 nourr. / 50 bois','80','7 (+7 contre infanterie légère), portée 5','0 / 0','1,25','Lanciers'],
+  ['Lanceur de javelot','80 nourr. / 40 or','80','10 (+8 contre tireurs), portée 6','0 / 4','1,25','Archers'],
+  ['Musofadi','45 nourr. / 30 or','115','9 (+15 contre lourds)','0 / 0','1,38','Unités lourdes']
+];
+function buildAOE4MalianTroops({items = [], settings = []}, stamp = new Date().toISOString()) {
+  if (settings.some(row => row.key === MALIAN_TROOPS_SETTING)) return {operations:[]};
+  // The generated guide, and any memo of the owner's about Mali.
+  const memos = items.filter(item => !item.deletedAt && !item.deleted && ['memo','protocol','procedure'].includes(item.type) &&
+    (item.aoe4CivilizationId === 'malians' || /\b(mali|malien|maliens|malians|farimba)\b/.test(aoe4Name(item.title))));
+  if (!memos.length) return {operations:[]};
+  const cells = row => row.map(value => '<td>' + value + '</td>').join('');
+  const table = '<h2>Jouer Farimba</h2><ol>' + MALIAN_FARIMBA.map(step => '<li>' + step + '</li>').join('') + '</ol><h2>Troupes (âge des châteaux)</h2><table><thead><tr>' + ['Unité','Coût','PV','Attaque','Armure mêlée / distance','Vitesse','Contre'].map(name => '<th>' + name + '</th>').join('') +
+    '</tr></thead><tbody>' + MALIAN_TROOPS.map(row => '<tr>' + cells(row) + '</tr>').join('') + '</tbody></table>';
+  return {operations:[
+    ...memos.map(memo => ({action:'put',store:'items',record:{...memo,content:(memo.content || '') + table,updatedAt:stamp}})),
+    {action:'put',store:'settings',record:{key:MALIAN_TROOPS_SETTING,value:1}}
+  ]};
+}

@@ -159,10 +159,14 @@ async function ensureUnifiedLibrary() {
     }
     // The Age of Empires guides (60 KB) are loaded only for a workspace that has not received them yet.
     const aoe4Done=Number(normalized.settings?.find(row=>row.key==='aoe4-civilizations-guide-version')?.value)>=1;
-    if(!aoe4Done&&typeof buildAOE4Civilizations!=='function')await loadAppScript('js/data/aoe4-civilizations.js');
+    const troopsDone=!!normalized.settings?.some(row=>row.key==='aoe4-malians-troops');
+    if((!aoe4Done||!troopsDone)&&typeof buildAOE4Civilizations!=='function')await loadAppScript('js/data/aoe4-civilizations.js');
     const aoe4=aoe4Done?{operations:[]}:buildAOE4Civilizations(normalized),templates=buildMemoTemplates(normalized);
+    // The troop sheet sees the guides added just above, so a new workspace receives both at once.
+    const added=aoe4.operations.filter(row=>row.store==='items').map(row=>row.record);
+    const troops=troopsDone?{operations:[]}:buildAOE4MalianTroops({...normalized,items:[...added,...normalized.items.filter(item=>!added.some(row=>row.id===item.id))]});
     if(db!==migrationDatabase||state.vaultKey!==migrationKey)throw new Error('Session modifiée pendant la préparation des référentiels.');
-    const operations=[...unified.operations,...cleanupOperations,...organization.operations,...technology.operations,...consolidation.operations,...references.operations,...citations.operations,...aoe4.operations,...templates.operations];
+    const operations=[...unified.operations,...cleanupOperations,...organization.operations,...technology.operations,...consolidation.operations,...references.operations,...citations.operations,...aoe4.operations,...troops.operations,...templates.operations];
     if (!operations.length) return;
     if (db?.native) {
       await db.batch(operations);

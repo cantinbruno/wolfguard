@@ -4718,10 +4718,14 @@ async function ensureUnifiedLibrary() {
     }
     // The Age of Empires guides (60 KB) are loaded only for a workspace that has not received them yet.
     const aoe4Done=Number(normalized.settings?.find(row=>row.key==='aoe4-civilizations-guide-version')?.value)>=1;
-    if(!aoe4Done&&typeof buildAOE4Civilizations!=='function')await loadAppScript('js/data/aoe4-civilizations.js');
+    const troopsDone=!!normalized.settings?.some(row=>row.key==='aoe4-malians-troops');
+    if((!aoe4Done||!troopsDone)&&typeof buildAOE4Civilizations!=='function')await loadAppScript('js/data/aoe4-civilizations.js');
     const aoe4=aoe4Done?{operations:[]}:buildAOE4Civilizations(normalized),templates=buildMemoTemplates(normalized);
+    // The troop sheet sees the guides added just above, so a new workspace receives both at once.
+    const added=aoe4.operations.filter(row=>row.store==='items').map(row=>row.record);
+    const troops=troopsDone?{operations:[]}:buildAOE4MalianTroops({...normalized,items:[...added,...normalized.items.filter(item=>!added.some(row=>row.id===item.id))]});
     if(db!==migrationDatabase||state.vaultKey!==migrationKey)throw new Error('Session modifiée pendant la préparation des référentiels.');
-    const operations=[...unified.operations,...cleanupOperations,...organization.operations,...technology.operations,...consolidation.operations,...references.operations,...citations.operations,...aoe4.operations,...templates.operations];
+    const operations=[...unified.operations,...cleanupOperations,...organization.operations,...technology.operations,...consolidation.operations,...references.operations,...citations.operations,...aoe4.operations,...troops.operations,...templates.operations];
     if (!operations.length) return;
     if (db?.native) {
       await db.batch(operations);
@@ -16151,7 +16155,7 @@ const agentsWorkspace = (() => {
 const appScriptRevision = new URL(document.currentScript?.src || location.href).searchParams.get('wg') || '';
 const appScriptLoads = new Map();
 // Filled by the build with the SHA-384 of every file loaded on demand: the browser refuses a file that differs.
-const appScriptIntegrity = {"js/views/website.js":"sha384-gKVyHBiLQGrOZJRC72fm6uSqzTrbiQDG2y4tjGGlAugwz2/S0WFSIVEhd0DBJlwX","js/data/aoe4-civilizations.js":"sha384-TLr17iCAVaPfKq+nxixLbYW+VrZJ2vUpy9PpxBoAx8CDUHXF5RT36MN4XYpD0dRA","vendor/hash-wasm-4.12.0-md5.min.js":"sha384-jn7ABecBE192vLooQu4ESl94lGm9VZq8dPxZCl0zlaqx/hxcLKhfEW9mpy8G4j1s","vendor/hash-wasm-4.12.0-sha1.min.js":"sha384-sjYIO4kzgsgPCRLx+UkW0gDaXDBAEDPhwequJyreYGCdgGvIIHMk+cSQjVkhauMc","vendor/hash-wasm-4.12.0-sha256.min.js":"sha384-Wgjx+8tLxXJSOx0qsuYHWUruquWEGSmkfn24UY1UGLJpwzCAMKZ3kbRI89jpYIVm","vendor/hash-wasm-4.12.0-sha384.min.js":"sha384-JHuNIlLKalxbeggacbO/uNYfaZsp9waYHDn3DOhIZ9QtiEgg8pZcFoRAskf+H3JF","vendor/hash-wasm-4.12.0-sha512.min.js":"sha384-+wVluXb6shQ1JDZWaQ+1XjXfYY4cr9Xc7apPl6+OivKfZLo/6gZ+23C5zRTDXhXQ"};
+const appScriptIntegrity = {"js/views/website.js":"sha384-gKVyHBiLQGrOZJRC72fm6uSqzTrbiQDG2y4tjGGlAugwz2/S0WFSIVEhd0DBJlwX","js/data/aoe4-civilizations.js":"sha384-QIkjPkSpA6l4KttAXtibbVOPvf/fdmUEbg07blAJptffJS9Td8SX9ElJnr35ZzDZ","vendor/hash-wasm-4.12.0-md5.min.js":"sha384-jn7ABecBE192vLooQu4ESl94lGm9VZq8dPxZCl0zlaqx/hxcLKhfEW9mpy8G4j1s","vendor/hash-wasm-4.12.0-sha1.min.js":"sha384-sjYIO4kzgsgPCRLx+UkW0gDaXDBAEDPhwequJyreYGCdgGvIIHMk+cSQjVkhauMc","vendor/hash-wasm-4.12.0-sha256.min.js":"sha384-Wgjx+8tLxXJSOx0qsuYHWUruquWEGSmkfn24UY1UGLJpwzCAMKZ3kbRI89jpYIVm","vendor/hash-wasm-4.12.0-sha384.min.js":"sha384-JHuNIlLKalxbeggacbO/uNYfaZsp9waYHDn3DOhIZ9QtiEgg8pZcFoRAskf+H3JF","vendor/hash-wasm-4.12.0-sha512.min.js":"sha384-+wVluXb6shQ1JDZWaQ+1XjXfYY4cr9Xc7apPl6+OivKfZLo/6gZ+23C5zRTDXhXQ"};
 function loadAppScript(path) {
   if (!appScriptLoads.has(path))
     appScriptLoads.set(path, new Promise((resolve, reject) => {
@@ -17740,10 +17744,36 @@ window.marcheWorkspace = (() => {
     return '<div class="arb-scroll"><table><thead><tr><th>Date</th><th>Monnaie</th><th>Ordre fictif</th><th>Prix</th></tr></thead><tbody>' +
       trades.map(trade => '<tr><td>' + esc(date(trade.day)) + '</td><td>' + esc(trade.name) + '</td><td>' + (trade.buy ? 'Achat' : 'Vente') + '</td><td>' + price(trade.price) + '</td></tr>').join('') + '</tbody></table></div>';
   }
+  const JUDGED = 90;
+  // Both accounts added up, day by day.
+  function totals(assets) {
+    const days = new Map();
+    for (const row of assets) for (const [day, value, hold] of row.history || []) {
+      const sum = days.get(day) || [0, 0, 0];
+      days.set(day, [sum[0] + value, sum[1] + hold, sum[2] + 1]);
+    }
+    return [...days].filter(([, sum]) => sum[2] === assets.length).sort(([a], [b]) => a.localeCompare(b));
+  }
+  function chartHTML(points) {
+    if (points.length < 2) return '<p class="arb-note">La courbe apparaîtra après deux jours complets.</p>';
+    const all = points.flatMap(([, sum]) => [sum[0], sum[1]]), low = Math.min(...all), span = Math.max(...all) - low || 1;
+    const line = k => points.map(([, sum], i) => (i * 600 / (points.length - 1)).toFixed(1) + ',' + (150 - (sum[k] - low) / span * 140).toFixed(1)).join(' ');
+    return '<svg class="arb-chart" viewBox="0 0 600 160" preserveAspectRatio="none" role="img" aria-label="Évolution de la règle et de l’achat conservé"><polyline class="arb-hold" points="' + line(1) + '"/><polyline class="arb-rule" points="' + line(0) + '"/></svg>' +
+      '<p class="arb-note"><span class="arb-key arb-rule"></span>La règle <span class="arb-key arb-hold"></span>Sans rien toucher · de ' + euro(low) + ' à ' + euro(low + span) + '</p>';
+  }
+  function summaryHTML(data) {
+    const start = 1000 * data.assets.length, rule = data.assets.reduce((sum, row) => sum + row.value, 0), hold = data.assets.reduce((sum, row) => sum + row.hold, 0);
+    const days = Math.min(...data.assets.map(row => row.days));
+    const figure = (label, value, note) => '<div class="arb-figure"><span>' + label + '</span><strong>' + value + '</strong><small>' + note + '</small></div>';
+    const change = value => (value >= start ? '+' : '') + euro(value - start);
+    return '<div class="arb-figures">' + figure('La règle', euro(rule), change(rule) + ' depuis le départ') + figure('Sans rien toucher', euro(hold), change(hold) + ' depuis le départ') +
+      figure('Test', 'Jour ' + days + ' / ' + JUDGED, days < JUDGED ? 'Trop tôt pour juger' : rule > hold ? 'La règle fait mieux' : 'La règle ne fait pas mieux') + '</div>' +
+      '<progress class="arb-progress" max="' + JUDGED + '" value="' + Math.min(days, JUDGED) + '">' + days + ' / ' + JUDGED + '</progress>' + chartHTML(totals(data.assets));
+  }
   function liveHTML(data) {
     const title = '<section class="arb-panel arb-detail"><h2>En direct, argent fictif</h2><p class="arb-note">Règle fixée le 16 décembre 2026, à ne plus changer : investi quand le prix est au-dessus de sa moyenne 50 jours. Départ à 1 000 € par monnaie, à juger dans 3 mois.</p>';
     if (!data) return title + '<p class="arb-note">Premier calcul dans l’heure.</p></section>';
-    return title + '<div class="arb-scroll"><table><thead><tr><th>Monnaie</th><th>Aujourd’hui</th><th>La règle</th><th>Sans rien toucher</th><th>Ordres</th><th>Jours</th></tr></thead><tbody>' +
+    return title + summaryHTML(data) + '<div class="arb-scroll"><table><thead><tr><th>Monnaie</th><th>Aujourd’hui</th><th>La règle</th><th>Sans rien toucher</th><th>Ordres</th><th>Jours</th></tr></thead><tbody>' +
       data.assets.map(row => '<tr><td>' + esc(row.name) + '</td><td>' + (row.invested ? 'Investi' : 'En euros') + '</td><td' + (row.days ? ' data-tone="' + (row.value >= row.hold ? 'ok' : 'no') + '"' : '') + '>' + euro(row.value) + '</td><td>' + euro(row.hold) + '</td><td>' + Number(row.orders) + '</td><td>' + Number(row.days) + '</td></tr>').join('') +
       '</tbody></table></div>' + signalsHTML(data.assets) + tradesHTML(data.assets) + '<p class="arb-note">Dernier calcul le ' + esc(new Date(data.at).toLocaleString('fr-FR', {dateStyle: 'short', timeStyle: 'short'})) + '</p></section>';
   }
@@ -17751,7 +17781,7 @@ window.marcheWorkspace = (() => {
     const data = window.marcheResults;
     $('#content').innerHTML = '<div class="marche-workspace"><header class="arb-head"><h1>Marché</h1><span>Simulation · aucun argent engagé</span></header>' +
       '<p class="arb-note">Vert : la règle a fait mieux que d’acheter et ne rien toucher. Rouge : moins bien. Frais de ' + (data.fee * 100).toLocaleString('fr-FR') + ' % par ordre comptés, impôts non comptés. Prix jusqu’au ' + esc(new Date(data.markets[0].until + 'T12:00:00').toLocaleDateString('fr-FR')) + '. Le passé ne dit pas ce qui arrivera.</p>' +
-      '<div id="marcheLive" aria-busy="true"></div>' + data.markets.map(marketHTML).join('') + '</div>';
+      '<div id="marcheLive" aria-busy="true"></div>' + '<details><summary>Test sur les prix passés (2018 à aujourd’hui)</summary>' + data.markets.map(marketHTML).join('') + '</details></div>';
     const host = $('#marcheLive');
     let live;
     try { live = liveHTML((await WolfGuardCloud.agentRequest('marche')).summary); }
