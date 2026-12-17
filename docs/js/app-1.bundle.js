@@ -17832,10 +17832,16 @@ window.ecommerceWorkspace = (() => {
   const euro = value => value.toLocaleString('fr-FR', {style: 'currency', currency: 'EUR'});
   const num = value => { const n = Number(String(value).replace(',', '.').trim()); return Number.isFinite(n) && n >= 0 ? n : 0; };
   const today = () => new Date().toISOString().slice(0, 10);
-  let state = {products: [], fees: {...DEFAULTS}}, sort = 'profit';
+  let state = {products: [], fees: {...DEFAULTS}}, sort = 'profit', period = 0;
 
   // A product keeps per-day lines {date: [orders, refunds, ads]}; totals are their sum.
   const totals = p => Object.values(p.days || {}).reduce((t, [o, r, a]) => ({orders: t.orders + o, refunds: t.refunds + r, ads: t.ads + a}), {orders: 0, refunds: 0, ads: 0});
+  // Keeps only the last `n` days (0 = everything); pure.
+  const within = (p, n, now = today()) => {
+    if (!n) return p;
+    const from = new Date(Date.parse(now) - (n - 1) * 864e5).toISOString().slice(0, 10);
+    return {...p, days: Object.fromEntries(Object.entries(p.days || {}).filter(([date]) => date >= from))};
+  };
   const clean = p => p && typeof p.id === 'string' && typeof p.name === 'string';
   const fromOld = p => ({id: p.id, name: p.name, cost: num(p.cost), price: num(p.price), days: p.orders || p.refunds || p.ads ? {[today()]: [p.orders | 0, p.refunds | 0, num(p.ads)]} : {}});
 
@@ -17954,10 +17960,10 @@ window.ecommerceWorkspace = (() => {
 
   async function render() {
     state = await load();
-    const fees = state.fees, rows = state.products.map(p => ({p, c: compute(p, fees)}));
+    const fees = state.fees, shown = state.products.map(p => within(p, period)), rows = shown.map(p => ({p, c: compute(p, fees)}));
     const by = {profit: (a, b) => b.c.profit - a.c.profit, refunds: (a, b) => a.c.rate - b.c.rate, name: (a, b) => a.p.name.localeCompare(b.p.name, 'fr')};
     rows.sort(by[sort]);
-    const sum = key => rows.reduce((s, row) => s + row.c[key], 0), total = sum('profit'), orders = sum('orders'), refunds = sum('refunds');
+    const sum = key => rows.reduce((s, row) => s + row.c[key], 0), revenue = rows.reduce((s, {p, c}) => s + Math.max(0, c.orders - c.refunds) * p.price, 0), total = sum('profit'), orders = sum('orders'), refunds = sum('refunds');
     const tile = (value, label, tone = '') => '<div class="ecom-card" data-tone="' + tone + '"><strong>' + esc(value) + '</strong><span>' + esc(label) + '</span></div>';
     const step = (act, label, value) => '<button type="button" data-act="' + act + '-" aria-label="Retirer ' + label + ' aujourd’hui">−</button> ' + value + ' <button type="button" data-act="' + act + '+" aria-label="Ajouter ' + label + ' aujourd’hui">+</button>';
     const line = ({p, c}) => '<tr data-id="' + esc(p.id) + '"><th scope="row">' + esc(p.name) + '</th><td>' + euro(p.cost) + '</td><td>' + euro(p.price)
@@ -17970,15 +17976,17 @@ window.ecommerceWorkspace = (() => {
       + '<td><button type="button" data-act="delete" aria-label="Supprimer ' + esc(p.name) + '">Supprimer</button></td></tr>';
     const field = (key, label) => '<label>' + label + '<input name="' + key + '" inputmode="decimal" value="' + String(fees[key]).replace('.', ',') + '" size="5"></label>';
     $('#content').innerHTML = '<div class="ecommerce-workspace"><header class="ecom-head"><h1>E-commerce</h1><div class="ecom-actions"><button type="button" data-ecom-export>Exporter (CSV)</button><button type="button" data-ecom-import>Importer</button><input type="file" accept=".csv,text/csv" data-ecom-file hidden><button type="button" data-ecom-stripe>Importer les ventes Stripe</button><input type="file" accept=".csv,text/csv" data-ecom-stripe-file hidden></div></header>'
-      + '<section class="ecom-cards">' + tile(euro(total), 'Bénéfice réel, après frais et cotisations', total >= 0 ? 'good' : 'bad') + tile(euro(sum('ads')), 'Publicité dépensée') + tile(String(orders), 'Commandes') + tile(orders ? Math.round(refunds / orders * 100) + ' %' : '—', 'Remboursées', orders >= 5 && refunds / orders > REFUND_STOP ? 'bad' : '') + '</section>'
+      + '<section class="ecom-cards">' + tile(euro(total), 'Bénéfice réel, après frais et cotisations', total >= 0 ? 'good' : 'bad') + tile(euro(sum('ads')), 'Publicité dépensée') + tile(sum('ads') ? (revenue / sum('ads')).toFixed(1).replace('.', ',') + ' ×' : '—', 'Ventes pour 1 € de pub', sum('ads') && revenue < sum('ads') ? 'bad' : '') + tile(String(orders), 'Commandes') + tile(orders ? Math.round(refunds / orders * 100) + ' %' : '—', 'Remboursées', orders >= 5 && refunds / orders > REFUND_STOP ? 'bad' : '') + '</section>'
       + (total <= -fees.lossLimit ? '<p class="ecom-alert" role="alert">Tu as atteint ta limite de perte (' + euro(fees.lossLimit) + '). Arrête de dépenser tant que tu n’as pas compris pourquoi ça ne vend pas.</p>' : '')
-      + '<section class="ecom-panel"><h2>Bénéfice cumulé</h2>' + curve(daily(state.products, fees)) + '</section>'
+      + '<section class="ecom-panel"><h2>Bénéfice cumulé</h2>' + curve(daily(shown, fees)) + '</section>'
       + '<section class="ecom-panel"><h2>Ajouter un produit</h2><form class="ecom-form" data-ecom-form><label>Nom<input name="name" required maxlength="80"></label><label>Prix d’achat + livraison fournisseur (€)<input name="cost" inputmode="decimal" required></label><label>Prix de vente TTC (€)<input name="price" inputmode="decimal" required></label><button type="submit">Ajouter</button></form></section>'
-      + '<section class="ecom-panel">' + (rows.length ? '<div class="ecom-sort"><label>Trier par <select data-ecom-sort><option value="profit">Bénéfice</option><option value="refunds">Taux de remboursement</option><option value="name">Nom</option></select></label><small>Les + et − comptent pour aujourd’hui.</small></div><div class="ecom-scroll"><table class="ecom-table"><thead><tr><th scope="col">Produit</th><th scope="col">Achat</th><th scope="col">Vente</th><th scope="col">Marge / vente</th><th scope="col">Commandes</th><th scope="col">Remboursées</th><th scope="col">Pub</th><th scope="col">Rentable après</th><th scope="col">Bénéfice</th><th scope="col">Décision</th><th scope="col"></th></tr></thead><tbody>' + rows.map(line).join('') + '</tbody></table></div>' : '<h2>Aucun produit</h2><p>Ajoute tes 3 produits candidats ci-dessus. Règle : arrête un produit si plus de 1 commande sur 10 est remboursée, et ne dépasse pas ' + euro(fees.lossLimit) + ' de perte.</p>') + '</section>'
+      + '<section class="ecom-panel">' + (rows.length ? '<div class="ecom-sort"><label>Trier par <select data-ecom-sort><option value="profit">Bénéfice</option><option value="refunds">Taux de remboursement</option><option value="name">Nom</option></select></label><label>Période <select data-ecom-period><option value="0">Tout</option><option value="30">30 derniers jours</option><option value="7">7 derniers jours</option></select></label><small>Les + et − comptent pour aujourd’hui.</small></div><div class="ecom-scroll"><table class="ecom-table"><thead><tr><th scope="col">Produit</th><th scope="col">Achat</th><th scope="col">Vente</th><th scope="col">Marge / vente</th><th scope="col">Commandes</th><th scope="col">Remboursées</th><th scope="col">Pub</th><th scope="col">Rentable après</th><th scope="col">Bénéfice</th><th scope="col">Décision</th><th scope="col"></th></tr></thead><tbody>' + rows.map(line).join('') + '</tbody></table></div>' : '<h2>Aucun produit</h2><p>Ajoute tes 3 produits candidats ci-dessus. Règle : arrête un produit si plus de 1 commande sur 10 est remboursée, et ne dépasse pas ' + euro(fees.lossLimit) + ' de perte.</p>') + '</section>'
       + '<section class="ecom-panel"><h2>Frais et règles</h2><form class="ecom-form" data-ecom-fees>' + field('rate', 'Frais de paiement (%)') + field('fixed', 'Frais fixes par commande (€)') + field('cotis', 'Cotisations sur le chiffre d’affaires (%)') + field('vat', 'TVA incluse dans le prix (%)') + field('margin', 'Marge voulue (%)') + field('lossLimit', 'Limite de perte (€)') + '</form>'
       + '<p>Micro-entreprise de vente de marchandises : cotisations 12,3 % du chiffre d’affaires, TVA 0 % en franchise. Un remboursement te coûte le prix d’achat et les frais de paiement.</p></section></div>';
     const host = $('.ecommerce-workspace'), sortSelect = host.querySelector('[data-ecom-sort]');
     if (sortSelect) { sortSelect.value = sort; sortSelect.onchange = () => { sort = sortSelect.value; render(); }; }
+    const periodSelect = host.querySelector('[data-ecom-period]');
+    if (periodSelect) { periodSelect.value = String(period); periodSelect.onchange = () => { period = Number(periodSelect.value); render(); }; }
     host.querySelector('[data-ecom-form]').onsubmit = async event => {
       event.preventDefault();
       const form = new FormData(event.currentTarget), name = String(form.get('name')).trim().slice(0, 80);
@@ -18030,7 +18038,7 @@ window.ecommerceWorkspace = (() => {
       await save(); render();
     };
   }
-  return {render, compute, daily, toCsv, fromCsv, fromStripe, DEFAULTS};
+  return {render, within, compute, daily, toCsv, fromCsv, fromStripe, DEFAULTS};
 })();
 
 ;

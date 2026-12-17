@@ -5,7 +5,7 @@ import vm from 'node:vm';
 
 const context = vm.createContext({window: {}, localStorage: {}, crypto});
 vm.runInContext(readFileSync(new URL('../app/js/views/ecommerce.js', import.meta.url), 'utf8'), context);
-const {compute, daily, toCsv, fromCsv, fromStripe, DEFAULTS} = context.window.ecommerceWorkspace;
+const {within, compute, daily, toCsv, fromCsv, fromStripe, DEFAULTS} = context.window.ecommerceWorkspace;
 const bare = {...DEFAULTS, cotis: 0};
 const product = (extra = {}) => ({cost: 10, price: 30, orders: 0, refunds: 0, ads: 0, ...extra});
 
@@ -64,4 +64,10 @@ test('a Stripe payments export adds orders and refunds to the product named in t
   assert.throws(() => fromStripe('a,b\n1,2', products), /Stripe/);
   const french = fromStripe('id;Description;Créé (UTC);Montant;Montant remboursé;Statut\nch_9;Lampe Lune;2026-12-12 10:00;29,90;0,00;Payé', products);
   assert.deepEqual(plain(french.products[0].days), {'2026-12-12': [1, 0, 0]});
+});
+
+test('a period keeps only its last days', () => {
+  const p = {days: {'2026-12-17': [1, 0, 0], '2026-12-11': [2, 0, 0], '2026-12-10': [4, 0, 0]}};
+  assert.deepEqual(Object.keys(within(p, 7, '2026-12-17').days), ['2026-12-17', '2026-12-11']);
+  assert.equal(within(p, 0), p);
 });
