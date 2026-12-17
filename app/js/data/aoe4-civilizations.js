@@ -303,34 +303,6 @@ const MALIAN_FRENCH = [
   ['Mansa Musofadi (Farimba)', 'Guerrière musofadi du Mansa (Farimba)'],
   ['>Musofadi<', '>Guerrière musofadi<']
 ];
-// Ranked 1v1 win rates from aoe4world.com, December 2026; the advice is a starting point, not a measured result.
-const MALIAN_MATCHUPS = [
-  ['Vikings', 34, 'Caserne tôt, avant-poste à la mine, villageois de bois proches du centre-ville.', 'Donsos + javeliniers ; au château, Musofadi du Mansa. Sofas seulement sur les tireurs isolés.', 'Leur pression féodale et les berserkers au château. Ne pas acheter de vaches sous la pression.'],
-  ['Écossais', 39, 'Jouer serré : maisons autour de la mine, caserne puis stand de tir.', 'Javeliniers contre leurs tireurs ; Musofadi contre piquiers lourds et hommes d’armes.', 'Les attaques depuis les forêts. Repérer avant de traverser un bois.'],
-  ['Dynastie macédonienne', 39, 'Ne pas combattre tôt à découvert ; assurer deux mines et monter au château.', 'Musofadi du Mansa devant, javeliniers derrière.', 'L’infanterie varègue. Les donsos ne suffisent pas contre elle.'],
-  ['Héritage de Zhu Xi', 39, 'Attaquer au féodal avec javeliniers et donsos sur leur bois et leurs fermes.', 'Javeliniers contre Zhuge Nu ; sofas sur le siège.', 'Leur économie : une partie longue les avantage.'],
-  ['Templiers', 43, 'Donsos dès les premiers cavaliers, avant-poste à l’or.', 'Donsos + Musofadi du Mansa, javeliniers contre leurs tireurs.', 'Les unités alliées choisies au passage d’âge : repérer puis contrer.'],
-  ['Dynastie Tughlaq', 44, 'Raids sur leurs villageois et éléphants ouvriers isolés.', 'Donsos en nombre contre les éléphants, javeliniers contre les tireurs.', 'Les forts qui étendent le territoire. Les attaquer avant qu’ils soient finis.'],
-  ['Sultanat de Delhi', 44, 'Contester les sites sacrés dès le féodal ; des donsos sur place.', 'Javeliniers contre Ghazis et archers, donsos contre la cavalerie, sofas ensuite.', 'Le compte à rebours des sites sacrés : garder une unité mobile pour les reprendre.'],
-  ['Mongols', 45, 'Caserne tôt, avant-postes à l’or et au bois.', 'Donsos contre Keshiks, javeliniers contre archers, puis sofas.', 'La tour à l’or et les arrivées par surprise. Ne pas disperser les villageois.'],
-  ['Chinois', 45, 'Pression féodale pendant qu’ils posent le deuxième centre-ville.', 'Javeliniers contre Zhuge Nu et arbalétriers, sofas sur le siège.', 'Les dynasties et les Nids d’abeilles : ne pas rester groupé sous le siège.'],
-  ['Ordre du Dragon', 47, 'Prendre la carte : ils ont peu d’unités, menacer plusieurs endroits.', 'Musofadi du Mansa en nombre, javeliniers contre les archers dorés.', 'Éviter les combats à nombre égal. Chaque perte leur coûte cher.'],
-  ['Ottomans', 47, 'Raids sur les écoles militaires et les mineurs.', 'Donsos contre sipahis, javeliniers contre archers, sofas sur les canons.', 'La production gratuite : une partie longue sans pression les favorise.'],
-  ['Dynastie Jin', 47, 'Avant-postes aux mines, donsos avant de sortir.', 'Donsos + javeliniers ensemble ; Musofadi contre les Pagodes de fer.', 'Leur cavalerie mobile dans le dos de l’armée.'],
-  ['Byzantins', 48, 'Attaquer avant que la ligne de Limitanei et les citernes soient en place.', 'Javeliniers, puis selon les mercenaires repérés : donsos contre la cavalerie, Musofadi contre les gardes.', 'Les mercenaires changent d’une partie à l’autre : repérer.'],
-  ['Japonais', 48, 'Harceler les fermes et les bâtiments isolés.', 'Javeliniers + Musofadi du Mansa contre les samouraïs.', 'Les samouraïs en petit combat et sous leurs défenses.'],
-  ['Dynastie abbasside', 48, 'Presser leur deuxième centre-ville.', 'Donsos contre les chameaux, javeliniers contre les archers.', 'L’odeur des chameaux affaiblit les sofas : engager avec l’infanterie.'],
-  ['Français', 48, 'Donsos très tôt, villageois près des avant-postes.', 'Donsos + javeliniers ; Musofadi au château.', 'Le premier chevalier royal sur le bois et l’or.'],
-  ['Anglais', 50, 'Javeliniers en nombre ; contourner leurs défenses.', 'Javeliniers contre arcs longs, sofas pour les charger et casser le siège.', 'Le château avancé près de chez vous.'],
-  ['Jeanne d’Arc', 52, 'Donsos tôt ; isoler Jeanne pour la freiner.', 'Donsos + javeliniers, puis Musofadi.', 'Jeanne qui gagne des niveaux : ne pas lui offrir de petits combats.'],
-  ['Saint-Empire romain germanique', 52, 'Raids sur les villageois et les reliques.', 'Javeliniers + Musofadi contre les hommes d’armes.', 'Les reliques : les contester avec des sofas.'],
-  ['Maison de Lancastre', 52, 'Sofas ou donsos sur les manoirs avant qu’ils rapportent.', 'Javeliniers contre les tireurs, donsos contre les Hobelars.', 'Les levées autour du château : attaquer ailleurs.'],
-  ['Rus', 53, 'Contester la chasse au début.', 'Donsos contre les chevaliers, javeliniers contre les archers, sofas pour la carte.', 'Les moines-guerriers et les reliques au château.'],
-  ['Ayyoubides', 54, 'Pression tôt selon l’aile choisie.', 'Donsos contre les chameaux, javeliniers contre les archers.', 'L’odeur des chameaux affaiblit les sofas.'],
-  ['Horde d’or', 57, 'Avant-postes, armée groupée, ne pas courir après les cavaliers.', 'Donsos + javeliniers ; Musofadi contre les unités lourdes.', 'Les nombreuses unités mobiles : protéger les deux mines.'],
-  ['Daimyos Sengoku', 58, 'Prendre l’avantage d’or et attaquer avant leurs améliorations.', 'Selon le clan : javeliniers contre Oda, donsos contre Takeda, Musofadi contre Hojo.', 'Repérer le clan choisi avant de produire.'],
-  ['Maliens (miroir)', 50, 'Course à l’or : attaquer ses mines et protéger les siennes.', 'Javeliniers contre ses donsos et javeliniers, sofas sur ses ranchs.', 'Ses vaches sont une cible facile ; les siennes aussi.']
-];
 const MALIAN_TECHS = [
   ['Enrôler les javeliniers du Mansa','Garnison Farimba','III','Premier choix gratuit, ensuite 100 nourr. / 250 or','Plus rapides, dégâts de poison'],
   ['Enrôler les musofadi du Mansa','Garnison Farimba','III','Premier choix gratuit, ensuite 100 nourr. / 250 or','Plus de points de vie et d’armure'],
@@ -344,7 +316,7 @@ const MALIAN_TECHS = [
 ];
 function buildAOE4MalianTroops({items = [], settings = []}, stamp = new Date().toISOString()) {
   const version = Number(settings.find(row => row.key === MALIAN_TROOPS_SETTING)?.value) || 0;
-  if (version >= 6) return {operations:[]};
+  if (version >= 7) return {operations:[]};
   const alive = items.filter(item => !item.deletedAt && !item.deleted && typeof (item.content ?? '') === 'string');
   const heading = 'Troupes (âge des châteaux)';
   // First time: the generated guide and the owner's memos about Mali. Later: whatever already holds the sheet.
@@ -354,14 +326,12 @@ function buildAOE4MalianTroops({items = [], settings = []}, stamp = new Date().t
   const table = (title, names, rows) => '<h2>' + title + '</h2><table><thead><tr>' + names.map(name => '<th>' + name + '</th>').join('') +
     '</tr></thead><tbody>' + rows.map(row => '<tr>' + row.map(value => '<td>' + value + '</td>').join('') + '</tr>').join('') + '</tbody></table>';
   const troops = table(heading, ['Unité','Coût','PV','Attaque','Armure mêlée / distance','Vitesse','Contre'], MALIAN_TROOPS);
-  const matchups = table('Matchups', ['Adversaire','Victoires Maliens','Niveau','Début','Armée à faire','À surveiller'],
-    MALIAN_MATCHUPS.map(([name, rate, ...how]) => [name, rate + ' %', rate < 45 ? 'Difficile' : rate > 51 ? 'Favorable' : 'Équilibré', ...how]));
   const techs = table('Technologies (Farimba et maliennes)', ['Technologie','Bâtiment','Âge','Coût','Effet'], MALIAN_TECHS);
   // A sheet already added: French names, and the step list that repeated the memo's own build order goes.
   const clean = text => MALIAN_FRENCH.reduce((out, [from, to]) => out.replaceAll(from, to), text).replace(/<h2[^>]*>Jouer Farimba<\/h2>\s*<ol[\s\S]*?<\/ol>/g, '')
     .replace(/<h2[^>]*>(?:Matchups|Technologies \(Farimba et maliennes\))<\/h2>\s*<table[\s\S]*?<\/table>/g, '');
   return {operations:[
-    ...memos.map(memo => ({action:'put',store:'items',record:{...memo,content:(version ? clean(memo.content) : (memo.content || '') + troops) + matchups + techs,updatedAt:stamp}})),
-    {action:'put',store:'settings',record:{key:MALIAN_TROOPS_SETTING,value:6}}
+    ...memos.map(memo => ({action:'put',store:'items',record:{...memo,content:(version ? clean(memo.content) : (memo.content || '') + troops) + techs,updatedAt:stamp}})),
+    {action:'put',store:'settings',record:{key:MALIAN_TROOPS_SETTING,value:7}}
   ]};
 }
