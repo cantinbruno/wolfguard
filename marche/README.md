@@ -6,6 +6,8 @@ Simulation seulement : aucun ordre, aucune clé, aucun argent.
 python test_backtest.py
 python test_robot.py
 python robot.py
+python test_trend.py
+python trend.py
 python backtest.py
 ```
 
@@ -20,3 +22,5 @@ La mesure des écarts entre plateformes est terminée : règle non remplie, voir
 ## Robot de trading (simulation)
 
 `robot.py` compare, frais, écart et impôt compris : l’achat conservé, la moyenne 50 jours, un robot prudent (tendance sur quatre durées, mise réduite quand le marché s’agite, arrêt à -8 % dans le mois) et un petit modèle appris sur le passé seulement. Réglages fixés avant le premier calcul. Mesure du 22 décembre 2026 : aucun n’approche 10 % par mois (au mieux environ 1 % par mois après impôt, depuis 2018, avec des baisses de 64 %). Le robot prudent limite la casse (-41 %) pour environ 0,5 % par mois. Le modèle appris perd.
+
+`trend.py` applique le suivi de tendance à quatre fonds en euros (actions monde, actions émergentes, or, obligations), frais et impôt compris, avec des prix publics Yahoo. Mesure du 22 décembre 2026, depuis septembre 2011 : le robot fait 0,18 % par mois (pire baisse -10 %), les quatre fonds gardés 0,51 % (-18 %), les actions monde gardées 0,86 % (-29 %). Le robot réduit les chutes mais rapporte nettement moins.
