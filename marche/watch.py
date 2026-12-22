@@ -1,12 +1,13 @@
 """What has just happened on each curve, and what followed the same event before. Simulation only.
 
-python marche/watch.py
+python marche/watch.py          once
+python marche/watch.py direct   again every minute, until Ctrl+C
 
 Compares the latest price (live during the session) with the close before it. "Ensuite" is the average move over
 the 20 days after the past occurrences on the same market, against any day. An event with few occurrences says
 little, and none of this is a forecast.
 """
-import sys
+import datetime, sys, time
 
 from analyse import after, average, rsi, smooth
 from rank import MARKETS
@@ -41,7 +42,7 @@ def events(c):
 
 def main():
     sys.stdout.reconfigure(encoding='utf-8')
-    lines, read = [], 0
+    lines, prices_now, read = [], [], 0
     for name, symbol in MARKETS:
         try:
             prices = fetch(symbol, limit=1.0, live=True)
@@ -51,6 +52,7 @@ def main():
         read += 1
         days = sorted(prices)
         c = [prices[d] for d in days]
+        prices_now.append(f'{name:20}{c[-1]:12.2f}{c[-1] / c[-2] - 1:+8.1%}')
         for event, when in events(c).items() if len(c) > 260 else ():
             if when[-1] != len(c) - 1:
                 continue
@@ -59,9 +61,22 @@ def main():
             past = f'ensuite {move:+.1%} en 20 j ({up:.0%} de hausses, {count} fois) contre {usual:+.1%} d’ordinaire' if count else 'jamais vu avant'
             lines.append(f'{name} ({days[-1]}) : {event}\n    {past}')
     assert read > len(MARKETS) / 2, 'too many markets missing'
-    print(f'Événements sur {read} marchés')
+    print(f'{"marché":20}{"prix":>12}{"jour":>8}')
+    print('\n'.join(prices_now))
+    print(f'\nÉvénements sur {read} marchés')
     print('\n'.join(lines) or 'Rien de notable.')
 
 
+def live():
+    while True:
+        print('\033[2J\033[H', end='')  # clear the window
+        try:
+            main()
+        except Exception as error:  # a network cut must not stop the watch
+            print('lecture impossible :', error)
+        print(f'\nLu à {datetime.datetime.now():%H:%M:%S}. Actions : parfois 15 min de retard. Ctrl+C pour arrêter.', flush=True)
+        time.sleep(60)
+
+
 if __name__ == '__main__':
-    main()
+    live() if sys.argv[1:] == ['direct'] else main()

@@ -16,6 +16,7 @@ python rank.py test
 python rank.py optimise
 python test_watch.py
 python watch.py
+python watch.py direct
 python test_paper.py
 python paper.py
 python backtest.py
