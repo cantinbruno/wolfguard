@@ -10,6 +10,9 @@ python test_trend.py
 python trend.py
 python test_analyse.py
 python analyse.py
+python test_rank.py
+python rank.py
+python rank.py test
 python backtest.py
 ```
 
@@ -28,3 +31,5 @@ La mesure des écarts entre plateformes est terminée : règle non remplie, voir
 `trend.py` applique le suivi de tendance à quatre fonds en euros (actions monde, actions émergentes, or, obligations), frais et impôt compris, avec des prix publics Yahoo. Mesure du 22 décembre 2026, depuis septembre 2011 : le robot fait 0,18 % par mois (pire baisse -10 %), les quatre fonds gardés 0,51 % (-18 %), les actions monde gardées 0,86 % (-29 %). Le robot réduit les chutes mais rapporte nettement moins.
 
 `analyse.py [symbole…]` lit les courbes (tendance, moyennes 50 et 200 jours, MACD, RSI) et compare ce qui a suivi les jours passés au même score avec ce qui suit n’importe quel jour. Mesure du 22 décembre 2026 : le score ne fait pas mieux que le hasard de façon utile.
+
+`rank.py` propose les cinq meilleurs marchés du moment parmi une vingtaine ; `rank.py test` mesure ce que ce classement a valu. Mesure du 22 décembre 2026, depuis 2012, avant impôt : les cinq premiers font 1,48 % par mois (pire baisse -37 %), tous les marchés gardés 1,53 % (-24 %). Le classement ne fait pas mieux, et la liste, faite de noms aujourd’hui grands, rend les deux chiffres trop beaux.
