@@ -16,6 +16,8 @@ python rank.py test
 python rank.py optimise
 python test_watch.py
 python watch.py
+python test_paper.py
+python paper.py
 python backtest.py
 ```
 
@@ -40,3 +42,5 @@ La mesure des écarts entre plateformes est terminée : règle non remplie, voir
 `rank.py optimise` essaie 48 réglages sur 2012-2019 et juge le meilleur sur 2020 et après. Retenu : mouvement sur 9 mois, moyenne 200 jours, 8 marchés. Par mois, avant impôt : 2,53 % contre 1,84 % en gardant tout depuis 2020, mais 1,30 % contre 1,27 % sur 2012-2019 ; la liste, choisie aujourd'hui, embellit tout. Le classement du jour tourne chaque matin sur GitHub (onglet Actions, « Classement des marchés »).
 
 `watch.py` repère ce qui vient de se passer sur chaque courbe (moyennes franchies, RSI, MACD, plus haut, forte variation) et ce qui avait suivi le même événement. Il tourne chaque heure sur GitHub, avec le classement (GitHub peut retarder ou sauter un passage).
+
+`paper.py` est un compte **fictif** de 130 € qui suit seul le premier du classement : un marché à la fois, revu chaque mois, 1 € par ordre, arrêt définitif à 90 €. Départ le 23 décembre 2026, rejoué à chaque passage sur GitHub.
