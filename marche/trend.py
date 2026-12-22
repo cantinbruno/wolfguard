@@ -75,7 +75,8 @@ def run(days, closes, strategy, monthly, start):
             # Sales first: they pay for the purchases.
             for k in sorted(range(n), key=lambda k: moves[k]):
                 leaving = target[k] == 0 and units[k] > 0
-                if not leaving and abs(moves[k]) < MIN_ORDER * value:
+                # A tiny account: an order smaller than its fee is never sent.
+                if not leaving and abs(moves[k]) < max(MIN_ORDER * value, ORDER_FEE) or moves[k] < 0 and units[k] * price[k] <= ORDER_FEE:
                     continue
                 if moves[k] < 0:
                     amount = min(-moves[k], units[k] * price[k])
