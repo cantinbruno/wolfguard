@@ -311,3 +311,12 @@ test('the website section is denied by default for older policies and follows th
   assert.equal(can(user(writer),'website.edit'),true);assert.equal(can(user(writer),'website.publish'),true);
   assert.equal(can(user(profilePolicy('admin')),'website.publish'),true);
 });
+
+test('a policy saved with the rights of a removed section still loads', async () => {
+  const { normalizePolicy, profilePolicy } = await import('../server/lib/wolfguard/permissions.mjs');
+  const stored = { ...profilePolicy('guest'), actionRules: { 'marche.read': 'allow' } };
+  stored.sections = { ...stored.sections, marche: 'read' };
+  const loaded = normalizePolicy(stored);
+  assert.equal(loaded.actionRules, undefined);
+  assert.equal(loaded.sections.marche, undefined);
+});

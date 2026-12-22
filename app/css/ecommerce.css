@@ -23,3 +23,5 @@
 .ecom-curve polyline{fill:none;stroke:#69c9a1;stroke-width:2.5;stroke-linejoin:round}.ecom-curve polyline[data-tone=bad]{stroke:#f08a8a}
 .ecom-curve circle{fill:var(--ui-text)}.ecom-curve .ecom-zero{stroke:var(--ui-border);stroke-dasharray:4 4}
 .ecom-table small{color:var(--ui-muted)}
+
+.content.explorer-content:has(>.ecommerce-workspace){overflow:auto}

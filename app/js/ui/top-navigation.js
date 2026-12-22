@@ -2,7 +2,7 @@
 
 const topNavigation = (() => {
   let permissionSignature = null, resizeObserver = null, navigation, paired = false;
-  const labels = {library:'Bibliothèque', vault:'Coffre-fort', tools:'Outils', security:'S\u00e9curit\u00e9', website:'Site web', projet:'Projet', marche:'Marché', ecommerce:'E-commerce'};
+  const labels = {library:'Bibliothèque', vault:'Coffre-fort', tools:'Outils', security:'S\u00e9curit\u00e9', website:'Site web', projet:'Projet', ecommerce:'E-commerce'};
   const signature = () => availablePrimarySections().join(',');
   function positionIndicator() {
     const button = navigation.querySelector('.workspace-section-button.active');

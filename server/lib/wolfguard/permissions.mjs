@@ -21,7 +21,6 @@ export const PERMISSION_SECTIONS = [
   ['data', 'Données des espaces'],
   ['website', 'Site web'],
   ['projet', 'Projet'],
-  ['marche', 'Marché'],
   ['ecommerce', 'E-commerce'],
   ['domain', 'Domaine']
 ];
@@ -58,7 +57,6 @@ const GROUP_ACTIONS = {
   data: ['read'],
   website: ['read', 'edit', 'publish'],
   projet: ['read', 'edit'],
-  marche: ['read'],
   ecommerce: ['read'],
   domain: ['read', 'edit']
 };
@@ -201,7 +199,19 @@ export function userRole(user) {
 }
 const own = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);
 const validId = id => typeof id === 'string' && /^[A-Za-z0-9_-]{1,200}$/.test(id);
+// Rights of a removed section: policies and groups saved with them still load, the rights are simply dropped.
+const RETIRED = ['marche.read'];
+function withoutRetired(input) {
+  if (!input) return input;
+  const list = value => (Array.isArray(value) ? value.filter(key => !RETIRED.includes(key)) : value),
+    result = { ...input };
+  for (const field of ['grants', 'legacyGrants']) if (result[field]) result[field] = list(result[field]);
+  if (result.actionRules && typeof result.actionRules === 'object' && !Array.isArray(result.actionRules))
+    result.actionRules = Object.fromEntries(Object.entries(result.actionRules).filter(([key]) => !RETIRED.includes(key)));
+  return result;
+}
 export function normalizePolicy(input) {
+  input = withoutRetired(input);
   if (input?.version === 1) {
     if (!Array.isArray(input.grants) || input.grants.some(key => !PERMISSION_KEYS.includes(key) && key !== 'vault.all'))
       throw new Error('Droits hérités invalides.');
@@ -228,9 +238,9 @@ export function normalizePolicy(input) {
   if (!input || input.version !== 2 || typeof input.admin !== 'boolean') throw new Error('Liste de droits invalide.');
   const sections = {};
   for (const section of SECTION_IDS) {
-    // The storage, website, projet, marche, ecommerce and domain sections were added after v2 shipped. Existing encrypted
+    // The storage, website, projet, ecommerce and domain sections were added after v2 shipped. Existing encrypted
     // policies must still load, with these new permissions denied by default.
-    const level = ['data', 'website', 'projet', 'marche', 'ecommerce', 'domain'].includes(section) && !own(input.sections || {}, section) ? 'deny' : input.sections?.[section];
+    const level = ['data', 'website', 'projet', 'ecommerce', 'domain'].includes(section) && !own(input.sections || {}, section) ? 'deny' : input.sections?.[section];
     if (!['read', 'write', 'deny'].includes(level)) throw new Error('Niveau de section invalide : ' + section);
     sections[section] = level;
   }
