@@ -4,6 +4,8 @@ Simulation seulement : aucun ordre, aucune clé, aucun argent.
 
 ```
 python test_backtest.py
+python test_robot.py
+python robot.py
 python backtest.py
 ```
 
@@ -14,3 +16,7 @@ python backtest.py
 `cloud/worker.mjs` (Worker gratuit `wolfguard-marche`, chaque heure) suit la règle « moyenne 50 jours » depuis le 16 décembre 2026. La règle ne change plus. Bilan après 30 jours ; le mois écoulé est aussi rejoué, à part. Déployer : `cd cloud && npx wrangler@latest deploy`. Arrêter : `npx wrangler@latest delete`.
 
 La mesure des écarts entre plateformes est terminée : règle non remplie, voir [ECONOMIC_FEASIBILITY.md](ECONOMIC_FEASIBILITY.md).
+
+## Robot de trading (simulation)
+
+`robot.py` compare, frais, écart et impôt compris : l’achat conservé, la moyenne 50 jours, un robot prudent (tendance sur quatre durées, mise réduite quand le marché s’agite, arrêt à -8 % dans le mois) et un petit modèle appris sur le passé seulement. Réglages fixés avant le premier calcul. Mesure du 22 décembre 2026 : aucun n’approche 10 % par mois (au mieux environ 1 % par mois après impôt, depuis 2018, avec des baisses de 64 %). Le robot prudent limite la casse (-41 %) pour environ 0,5 % par mois. Le modèle appris perd.
