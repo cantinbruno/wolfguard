@@ -1,13 +1,13 @@
-# Each morning: the ranking of the best markets, readable on the run page (Actions tab). Public prices only,
+# Every hour: what just happened on the curves, and the ranking of the best markets, readable on the run page (Actions tab). Public prices only,
 # nothing bought, no secret.
 name: Classement des marchés
 
 on:
   schedule:
-    - cron: '30 5 * * *'
+    - cron: '17 * * * *'
   push:
     branches: [main]
-    paths: ['marche/rank.py', '.github/workflows/marche.yml']
+    paths: ['marche/rank.py', 'marche/watch.py', '.github/workflows/marche.yml']
   workflow_dispatch:
 
 permissions:
@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   rank:
-    name: Meilleurs marchés du jour
+    name: Courbes et meilleurs marchés
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -25,6 +25,6 @@ jobs:
           python-version: '3.13'
       - name: Classement
         run: |
-          python marche/rank.py > ranking.txt
+          { python marche/watch.py; echo; python marche/rank.py; } > ranking.txt
           { echo '```'; cat ranking.txt; echo '```'; echo 'Un classement du passé récent, pas une prévision. Aucun ordre passé.'; } >> "$GITHUB_STEP_SUMMARY"
           cat ranking.txt

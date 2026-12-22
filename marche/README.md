@@ -14,6 +14,8 @@ python test_rank.py
 python rank.py
 python rank.py test
 python rank.py optimise
+python test_watch.py
+python watch.py
 python backtest.py
 ```
 
@@ -36,3 +38,5 @@ La mesure des écarts entre plateformes est terminée : règle non remplie, voir
 `rank.py` propose les cinq meilleurs marchés du moment parmi une vingtaine ; `rank.py test` mesure ce que ce classement a valu. Mesure du 22 décembre 2026, depuis 2012, avant impôt : les cinq premiers font 1,48 % par mois (pire baisse -37 %), tous les marchés gardés 1,53 % (-24 %). Le classement ne fait pas mieux, et la liste, faite de noms aujourd’hui grands, rend les deux chiffres trop beaux.
 
 `rank.py optimise` essaie 48 réglages sur 2012-2019 et juge le meilleur sur 2020 et après. Retenu : mouvement sur 9 mois, moyenne 200 jours, 8 marchés. Par mois, avant impôt : 2,53 % contre 1,84 % en gardant tout depuis 2020, mais 1,30 % contre 1,27 % sur 2012-2019 ; la liste, choisie aujourd'hui, embellit tout. Le classement du jour tourne chaque matin sur GitHub (onglet Actions, « Classement des marchés »).
+
+`watch.py` repère ce qui vient de se passer sur chaque courbe (moyennes franchies, RSI, MACD, plus haut, forte variation) et ce qui avait suivi le même événement. Il tourne chaque heure sur GitHub, avec le classement (GitHub peut retarder ou sauter un passage).
