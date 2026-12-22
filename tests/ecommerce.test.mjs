@@ -71,3 +71,30 @@ test('a period keeps only its last days', () => {
   assert.deepEqual(Object.keys(within(p, 7, '2026-12-17').days), ['2026-12-17', '2026-12-11']);
   assert.equal(within(p, 0), p);
 });
+
+const {assess, figures, waiting} = context.window.ecommerceWorkspace;
+test('a candidate is judged on the room left for ads and on its risks', () => {
+  const good = assess({cost: 8, price: 40, delivery: 10}, bare);
+  assert.equal(good.verdict[1], 'À tester');
+  assert.ok(Math.abs(good.maxAd - (good.unit - 10)) < 1e-9);
+  assert.equal(assess({cost: 8, price: 40, delivery: 20, norms: true}, bare).verdict[1], 'Risqué');
+  assert.equal(assess({cost: 20, price: 30, delivery: 40}, bare).verdict[1], 'À éviter');
+});
+
+test('the month gives the turnover to declare and the contributions to set aside', () => {
+  const p = {cost: 10, price: 30, days: {'2026-12-02': [3, 1, 0], '2026-11-02': [5, 0, 0]}};
+  const month = figures([p], {...DEFAULTS, cotis: 10}, '2026-12');
+  assert.deepEqual([month.turnover, month.year], [60, 210]);
+  assert.ok(Math.abs(month.contributions - 6) < 1e-9);
+});
+
+test('an order turns late after 30 days, unless delivered', () => {
+  assert.equal(waiting({date: '2026-11-01', status: 1}, '2026-12-02').tone, 'bad');
+  assert.equal(waiting({date: '2026-12-01', status: 0}, '2026-12-22').tone, 'warn');
+  assert.equal(waiting({date: '2026-11-01', status: 3}, '2026-12-22').tone, 'good');
+});
+
+test('a Stripe import lists the paid, not refunded, orders to handle', () => {
+  const csv = 'id,Description,Created (UTC),Amount,Amount Refunded,Status\nch_1,Lampe,2026-12-10,29,0,Paid\nch_2,Lampe,2026-12-10,29,29,Paid\n';
+  assert.deepEqual(plain(fromStripe(csv, [{id: 'a', name: 'Lampe', days: {}}]).todo), [{id: 'ch_1', name: 'Lampe', date: '2026-12-10', status: 0}]);
+});

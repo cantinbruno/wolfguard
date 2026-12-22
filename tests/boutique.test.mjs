@@ -36,3 +36,12 @@ test('the build writes the shop and the legal pages, and refuses an invalid cata
     assert.throws(() => build({catalogue: {name: 'B', products: [product({link: 'x'})]}, identity, out}), /Stripe/);
   } finally { rmSync(out, {recursive: true, force: true}); }
 });
+
+test('each product gets its own page, with escaped text and only https photos', async () => {
+  const {productPage} = await import('../boutique/build.mjs');
+  const html = productPage(product({description: '<script>x</script>', images: ['https://x.example/a.png'], highlights: ['Solide'], faq: [{q: 'Taille ?', a: '10 cm'}]}));
+  assert.ok(!html.includes('<script>'));
+  for (const text of ['https://x.example/a.png', 'Solide', 'Taille ?', 'buy.stripe.com']) assert.ok(html.includes(text), text);
+  assert.throws(() => checkCatalogue({name: 'B', products: [product({images: ['http://x.example/a.png']})]}), /https/);
+  assert.throws(() => checkCatalogue({name: 'B', products: [product({faq: [{q: 'x'}]})]}), /question/);
+});

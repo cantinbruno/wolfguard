@@ -5,11 +5,15 @@
 window.ecommerceWorkspace = (() => {
   const SETTING = 'ecommerce', OLD_KEY = 'wg-ecommerce-v1', REFUND_STOP = 0.1;
   // cotis: social contributions on turnover excluding VAT (micro-entreprise, sale of goods); vat: 0 = VAT exemption.
-  const DEFAULTS = {rate: 3, fixed: 0.3, cotis: 12.3, vat: 0, margin: 25, lossLimit: 50};
+  const DEFAULTS = {rate: 3, fixed: 0.3, cotis: 12.3, vat: 0, margin: 25, lossLimit: 50, goal: 500};
+  // Yearly turnover limits, goods, 2026: micro-enterprise regime and VAT exemption.
+  const LIMITS = {micro: 203100, vat: 85000};
+  // An order not delivered after LATE days can be cancelled and refunded by the customer.
+  const LATE = 30, WARN = 20, STEPS = ['À commander au fournisseur', 'Commandée', 'Expédiée', 'Livrée'], NEXT = ['Commande passée', 'Expédiée', 'Livrée'];
   const euro = value => value.toLocaleString('fr-FR', {style: 'currency', currency: 'EUR'});
   const num = value => { const n = Number(String(value).replace(',', '.').trim()); return Number.isFinite(n) && n >= 0 ? n : 0; };
   const today = () => new Date().toISOString().slice(0, 10);
-  let state = {products: [], fees: {...DEFAULTS}}, sort = 'profit', period = 0;
+  let state = {products: [], orders: [], candidates: [], fees: {...DEFAULTS}}, sort = 'profit', period = 0;
 
   // A product keeps per-day lines {date: [orders, refunds, ads]}; totals are their sum.
   const totals = p => Object.values(p.days || {}).reduce((t, [o, r, a]) => ({orders: t.orders + o, refunds: t.refunds + r, ads: t.ads + a}), {orders: 0, refunds: 0, ads: 0});
@@ -24,11 +28,11 @@ window.ecommerceWorkspace = (() => {
 
   async function load() {
     const saved = await setting(SETTING, null);
-    if (saved && Array.isArray(saved.products)) return {products: saved.products.filter(clean), fees: {...DEFAULTS, ...saved.fees}};
+    if (saved && Array.isArray(saved.products)) return {products: saved.products.filter(clean), orders: (saved.orders || []).filter(clean), candidates: (saved.candidates || []).filter(clean), fees: {...DEFAULTS, ...saved.fees}};
     // First open after the move: take over what was kept in this browser only.
     let old = [];
     try { old = JSON.parse(localStorage.getItem(OLD_KEY)) || []; } catch {}
-    const next = {products: Array.isArray(old) ? old.filter(clean).map(fromOld) : [], fees: {...DEFAULTS}};
+    const next = {products: Array.isArray(old) ? old.filter(clean).map(fromOld) : [], orders: [], candidates: [], fees: {...DEFAULTS}};
     if (next.products.length) { await setSetting(SETTING, next); try { localStorage.removeItem(OLD_KEY); } catch {} }
     return next;
   }
@@ -49,6 +53,41 @@ window.ecommerceWorkspace = (() => {
     else if (!orders) verdict = ['info', ads > 0 ? 'Pas encore de vente' : 'À tester'];
     else verdict = profit > 0 ? ['good', 'Continuer'] : ['warn', 'Pas encore rentable'];
     return {orders, refunds, ads, fee, charges, unit, profit, rate, suggested, breakEven, verdict};
+  }
+
+  // A candidate before selling it: what one sale can spend on ads and still keep the wanted margin, and what can go wrong (pure).
+  function assess(c, fees = DEFAULTS) {
+    const unit = compute({cost: c.cost, price: c.price, orders: 0, refunds: 0, ads: 0}, fees).unit;
+    const maxAd = unit - c.price / (1 + fees.vat / 100) * fees.margin / 100;
+    const risks = [];
+    let points = 0;
+    const risk = (when, weight, text) => { if (when) { points += weight; risks.push(text); } };
+    risk(maxAd < 5, 2, 'peu de place pour la publicité');
+    risk(c.price < c.cost * 2.5, 1, 'prix sous 2,5 fois l’achat');
+    risk(c.delivery > LATE, 2, 'livraison de plus de 30 jours');
+    risk(c.delivery > 15 && c.delivery <= LATE, 1, 'livraison longue');
+    risk(c.norms, 2, 'normes à vérifier (CE, sécurité) : tu en es responsable');
+    risk(c.fragile, 1, 'fragile');
+    risk(c.sizes, 1, 'tailles, donc retours');
+    const verdict = maxAd <= 0 || points >= 4 ? ['bad', 'À éviter'] : points >= 2 ? ['warn', 'Risqué'] : ['good', 'À tester'];
+    return {unit, maxAd, risks, points, verdict};
+  }
+
+  // Turnover, contributions to set aside and profit of one month and of its year (pure).
+  function figures(products, fees = DEFAULTS, month = today().slice(0, 7)) {
+    const sum = prefix => products.reduce((total, p) => {
+      const days = Object.fromEntries(Object.entries(p.days || {}).filter(([date]) => date.startsWith(prefix)));
+      const c = compute({...p, days}, fees);
+      return {turnover: total.turnover + Math.max(0, c.orders - c.refunds) * p.price, profit: total.profit + c.profit};
+    }, {turnover: 0, profit: 0});
+    const now = sum(month), year = sum(month.slice(0, 4));
+    return {turnover: now.turnover, profit: now.profit, contributions: now.turnover / (1 + fees.vat / 100) * fees.cotis / 100, year: year.turnover / (1 + fees.vat / 100)};
+  }
+
+  // Days an order has waited, and how worried to be (pure).
+  function waiting(order, now = today()) {
+    const days = Math.max(0, Math.round((Date.parse(now) - Date.parse(order.date)) / 864e5));
+    return {days, tone: order.status >= 3 ? 'good' : days >= LATE ? 'bad' : days >= WARN ? 'warn' : 'info'};
   }
 
   // Cumulative profit of all products, day by day (pure).
@@ -120,7 +159,7 @@ window.ecommerceWorkspace = (() => {
       amount: col('amount', 'montant'), back: col('amount refunded', 'montant remboursé'), status: col('status', 'statut')};
     if (Object.values(at).includes(-1)) throw new Error('Ce fichier ne ressemble pas à l’export « Paiements » de Stripe (colonnes id, description, date, montant, remboursé, statut).');
     const money = value => num(String(value ?? '').replace(/\s/g, '').replace(/,(\d{1,2})$/, '.$1'));
-    const next = products.map(p => ({...p, days: {...p.days}, seen: [...(p.seen || [])]})), result = {products: next, orders: 0, refunds: 0, unmatched: 0, skipped: 0};
+    const next = products.map(p => ({...p, days: {...p.days}, seen: [...(p.seen || [])]})), result = {products: next, orders: 0, refunds: 0, unmatched: 0, skipped: 0, todo: []};
     for (const line of lines) {
       if (!['paid', 'payé', 'succeeded', 'réussi'].includes(name(line[at.status] || ''))) { result.skipped++; continue; }
       const what = name(line[at.what] || ''), p = next.filter(item => what.includes(name(item.name))).sort((a, b) => b.name.length - a.name.length)[0], date = String(line[at.date] || '').slice(0, 10);
@@ -130,6 +169,7 @@ window.ecommerceWorkspace = (() => {
       const day = (p.days[date] ||= [0, 0, 0]);
       day[0]++; result.orders++;
       if (money(line[at.back]) > 0) { day[1]++; result.refunds++; }
+      else result.todo.push({id, name: p.name, date, status: 0});
       p.seen.push(id); p.seen = p.seen.slice(-5000);
     }
     return result;
@@ -151,14 +191,37 @@ window.ecommerceWorkspace = (() => {
       + '<td>' + (c.breakEven === null ? '—' : c.breakEven + ' vente' + (c.breakEven > 1 ? 's' : '')) + '</td>'
       + '<td data-tone="' + (c.profit >= 0 ? 'good' : 'bad') + '"><strong>' + euro(c.profit) + '</strong></td><td><span class="ecom-verdict" data-tone="' + c.verdict[0] + '">' + esc(c.verdict[1]) + '</span></td>'
       + '<td><button type="button" data-act="delete" aria-label="Supprimer ' + esc(p.name) + '">Supprimer</button></td></tr>';
+    const month = figures(state.products, fees), goal = fees.goal || 0;
+    const gauge = (value, max, label) => '<label class="ecom-gauge">' + esc(label) + '<progress max="' + max + '" value="' + Math.max(0, Math.min(value, max)) + '"></progress></label>';
+    const taxPanel = '<section class="ecom-panel"><h2>Ce mois-ci : impôts et objectif</h2><div class="ecom-cards">' + tile(euro(month.turnover), 'Chiffre d’affaires du mois, à déclarer') + tile(euro(month.contributions), 'Cotisations à mettre de côté') + tile(euro(month.profit), 'Bénéfice du mois', month.profit >= 0 ? 'good' : 'bad') + '</div>'
+      + (goal ? gauge(month.profit, goal, 'Objectif du mois : ' + euro(month.profit) + ' sur ' + euro(goal)) : '')
+      + gauge(month.year, LIMITS.vat, 'Franchise de TVA : ' + euro(month.year) + ' sur ' + euro(LIMITS.vat) + ' cette année')
+      + gauge(month.year, LIMITS.micro, 'Plafond micro-entreprise : ' + euro(month.year) + ' sur ' + euro(LIMITS.micro))
+      + '<p>Seuils 2026 pour la vente de marchandises, à vérifier sur service-public.fr. La déclaration se fait sur autoentrepreneur.urssaf.fr. L’impôt sur le revenu n’est pas compté.</p></section>';
+    const open = state.orders.filter(order => order.status < 3).sort((a, b) => a.date.localeCompare(b.date));
+    const orderLine = order => { const wait = waiting(order); return '<tr data-order="' + esc(order.id) + '"><th scope="row">' + esc(order.name) + (order.ref ? ' <small>' + esc(order.ref) + '</small>' : '') + '</th><td>' + esc(order.date) + '</td><td><span class="ecom-verdict" data-tone="' + wait.tone + '">' + wait.days + ' j' + (wait.tone === 'bad' ? ' · en retard' : '') + '</span></td><td>' + STEPS[order.status] + '</td><td><button type="button" data-act="next">' + NEXT[order.status] + '</button> <button type="button" data-act="drop" aria-label="Retirer la commande ' + esc(order.name) + '">Retirer</button></td></tr>'; };
+    const late = open.filter(order => waiting(order).tone === 'bad').length;
+    const ordersPanel = '<section class="ecom-panel"><h2>Commandes à traiter (' + open.length + ')</h2>'
+      + (late ? '<p class="ecom-alert" role="alert">' + late + ' commande(s) de plus de 30 jours : préviens le client ou rembourse.</p>' : '')
+      + (open.length ? '<div class="ecom-scroll"><table class="ecom-table"><thead><tr><th scope="col">Produit</th><th scope="col">Date</th><th scope="col">Attente</th><th scope="col">État</th><th scope="col"></th></tr></thead><tbody>' + open.map(orderLine).join('') + '</tbody></table></div>' : '<p>Rien à traiter. L’import des ventes Stripe ajoute les commandes ici.</p>')
+      + '<form class="ecom-form" data-ecom-order><label>Produit<input name="name" required maxlength="80"></label><label>Repère (numéro de commande, pas d’adresse)<input name="ref" maxlength="60"></label><label>Date<input name="date" type="date" required value="' + today() + '"></label><button type="submit">Ajouter la commande</button></form>'
+      + '<p>' + (state.orders.length - open.length) + ' commande(s) livrée(s). Une commande ajoutée à la main ne change pas les ventes du tableau.</p></section>';
+    const candidateLine = ({c, a}) => '<tr data-candidate="' + esc(c.id) + '"><th scope="row">' + esc(c.name) + '</th><td>' + euro(c.price) + '</td><td>' + euro(a.unit) + '</td><td>' + (a.maxAd > 0 ? euro(a.maxAd) : '—') + '</td><td>' + esc(a.risks.join(' ; ') || 'rien de signalé') + '</td><td><span class="ecom-verdict" data-tone="' + a.verdict[0] + '">' + a.verdict[1] + '</span></td><td><button type="button" data-act="follow">Suivre ce produit</button> <button type="button" data-act="forget" aria-label="Retirer le candidat ' + esc(c.name) + '">Retirer</button></td></tr>';
+    const candidates = state.candidates.map(c => ({c, a: assess(c, fees)})).sort((x, y) => x.a.points - y.a.points || y.a.maxAd - x.a.maxAd);
+    const check = (name, label) => '<label><input type="checkbox" name="' + name + '"> ' + label + '</label>';
+    const choosePanel = '<section class="ecom-panel"><h2>Choisir un produit</h2><form class="ecom-form" data-ecom-candidate><label>Nom<input name="name" required maxlength="80"></label><label>Achat + livraison (€)<input name="cost" inputmode="decimal" required></label><label>Prix de vente envisagé (€)<input name="price" inputmode="decimal" required></label><label>Délai de livraison (jours)<input name="delivery" inputmode="numeric" required></label>' + check('fragile', 'Fragile') + check('norms', 'Électrique, jouet, cosmétique ou enfant') + check('sizes', 'Tailles') + '<button type="submit">Évaluer</button></form>'
+      + (candidates.length ? '<div class="ecom-scroll"><table class="ecom-table"><thead><tr><th scope="col">Candidat</th><th scope="col">Vente</th><th scope="col">Marge / vente</th><th scope="col">Pub maximum par vente</th><th scope="col">À surveiller</th><th scope="col">Avis</th><th scope="col"></th></tr></thead><tbody>' + candidates.map(candidateLine).join('') + '</tbody></table></div>' : '')
+      + '<p>L’avis juge les chiffres et les risques saisis, pas la demande : teste avec un petit budget.</p></section>';
     const field = (key, label) => '<label>' + label + '<input name="' + key + '" inputmode="decimal" value="' + String(fees[key]).replace('.', ',') + '" size="5"></label>';
     $('#content').innerHTML = '<div class="ecommerce-workspace"><header class="ecom-head"><h1>E-commerce</h1><div class="ecom-actions"><button type="button" data-ecom-export>Exporter (CSV)</button><button type="button" data-ecom-import>Importer</button><input type="file" accept=".csv,text/csv" data-ecom-file hidden><button type="button" data-ecom-stripe>Importer les ventes Stripe</button><input type="file" accept=".csv,text/csv" data-ecom-stripe-file hidden></div></header>'
       + '<section class="ecom-cards">' + tile(euro(total), 'Bénéfice réel, après frais et cotisations', total >= 0 ? 'good' : 'bad') + tile(euro(sum('ads')), 'Publicité dépensée') + tile(sum('ads') ? (revenue / sum('ads')).toFixed(1).replace('.', ',') + ' ×' : '—', 'Ventes pour 1 € de pub', sum('ads') && revenue < sum('ads') ? 'bad' : '') + tile(String(orders), 'Commandes') + tile(orders ? Math.round(refunds / orders * 100) + ' %' : '—', 'Remboursées', orders >= 5 && refunds / orders > REFUND_STOP ? 'bad' : '') + '</section>'
       + (total <= -fees.lossLimit ? '<p class="ecom-alert" role="alert">Tu as atteint ta limite de perte (' + euro(fees.lossLimit) + '). Arrête de dépenser tant que tu n’as pas compris pourquoi ça ne vend pas.</p>' : '')
+      + ordersPanel + taxPanel
       + '<section class="ecom-panel"><h2>Bénéfice cumulé</h2>' + curve(daily(shown, fees)) + '</section>'
       + '<section class="ecom-panel"><h2>Ajouter un produit</h2><form class="ecom-form" data-ecom-form><label>Nom<input name="name" required maxlength="80"></label><label>Prix d’achat + livraison fournisseur (€)<input name="cost" inputmode="decimal" required></label><label>Prix de vente TTC (€)<input name="price" inputmode="decimal" required></label><button type="submit">Ajouter</button></form></section>'
       + '<section class="ecom-panel">' + (rows.length ? '<div class="ecom-sort"><label>Trier par <select data-ecom-sort><option value="profit">Bénéfice</option><option value="refunds">Taux de remboursement</option><option value="name">Nom</option></select></label><label>Période <select data-ecom-period><option value="0">Tout</option><option value="30">30 derniers jours</option><option value="7">7 derniers jours</option></select></label><small>Les + et − comptent pour aujourd’hui.</small></div><div class="ecom-scroll"><table class="ecom-table"><thead><tr><th scope="col">Produit</th><th scope="col">Achat</th><th scope="col">Vente</th><th scope="col">Marge / vente</th><th scope="col">Commandes</th><th scope="col">Remboursées</th><th scope="col">Pub</th><th scope="col">Rentable après</th><th scope="col">Bénéfice</th><th scope="col">Décision</th><th scope="col"></th></tr></thead><tbody>' + rows.map(line).join('') + '</tbody></table></div>' : '<h2>Aucun produit</h2><p>Ajoute tes 3 produits candidats ci-dessus. Règle : arrête un produit si plus de 1 commande sur 10 est remboursée, et ne dépasse pas ' + euro(fees.lossLimit) + ' de perte.</p>') + '</section>'
-      + '<section class="ecom-panel"><h2>Frais et règles</h2><form class="ecom-form" data-ecom-fees>' + field('rate', 'Frais de paiement (%)') + field('fixed', 'Frais fixes par commande (€)') + field('cotis', 'Cotisations sur le chiffre d’affaires (%)') + field('vat', 'TVA incluse dans le prix (%)') + field('margin', 'Marge voulue (%)') + field('lossLimit', 'Limite de perte (€)') + '</form>'
+      + choosePanel
+      + '<section class="ecom-panel"><h2>Frais et règles</h2><form class="ecom-form" data-ecom-fees>' + field('rate', 'Frais de paiement (%)') + field('fixed', 'Frais fixes par commande (€)') + field('cotis', 'Cotisations sur le chiffre d’affaires (%)') + field('vat', 'TVA incluse dans le prix (%)') + field('margin', 'Marge voulue (%)') + field('lossLimit', 'Limite de perte (€)') + field('goal', 'Objectif de bénéfice par mois (€)') + '</form>'
       + '<p>Micro-entreprise de vente de marchandises : cotisations 12,3 % du chiffre d’affaires, TVA 0 % en franchise. Un remboursement te coûte le prix d’achat et les frais de paiement.</p></section></div>';
     const host = $('.ecommerce-workspace'), sortSelect = host.querySelector('[data-ecom-sort]');
     if (sortSelect) { sortSelect.value = sort; sortSelect.onchange = () => { sort = sortSelect.value; render(); }; }
@@ -169,6 +232,20 @@ window.ecommerceWorkspace = (() => {
       const form = new FormData(event.currentTarget), name = String(form.get('name')).trim().slice(0, 80);
       if (!name) return;
       state.products.push({id: crypto.randomUUID(), name, cost: num(form.get('cost')), price: num(form.get('price')), days: {}});
+      await save(); render();
+    };
+    host.querySelector('[data-ecom-order]').onsubmit = async event => {
+      event.preventDefault();
+      const form = new FormData(event.currentTarget), name = String(form.get('name')).trim().slice(0, 80);
+      if (!name) return;
+      state.orders.push({id: crypto.randomUUID(), name, ref: String(form.get('ref')).trim().slice(0, 60), date: String(form.get('date')) || today(), status: 0});
+      await save(); render();
+    };
+    host.querySelector('[data-ecom-candidate]').onsubmit = async event => {
+      event.preventDefault();
+      const form = new FormData(event.currentTarget), name = String(form.get('name')).trim().slice(0, 80);
+      if (!name) return;
+      state.candidates.push({id: crypto.randomUUID(), name, cost: num(form.get('cost')), price: num(form.get('price')), delivery: num(form.get('delivery')), fragile: form.has('fragile'), norms: form.has('norms'), sizes: form.has('sizes')});
       await save(); render();
     };
     host.querySelector('[data-ecom-fees]').onchange = async event => {
@@ -196,14 +273,30 @@ window.ecommerceWorkspace = (() => {
     stripeFile.onchange = async () => {
       try {
         const result = fromStripe(await stripeFile.files[0].text(), state.products);
-        state.products = result.products; await save();
+        state.products = result.products; state.orders = [...state.orders, ...result.todo].slice(-500); await save();
         appNotify(result.orders + ' vente(s) ajoutée(s), ' + result.refunds + ' remboursement(s)' + (result.unmatched ? ', ' + result.unmatched + ' ligne(s) sans produit du même nom' : '') + '.', {kind: result.orders ? 'success' : 'info'});
         render();
       } catch (error) { appNotify(error.message || 'Fichier illisible.', {kind: 'error'}); }
       stripeFile.value = '';
     };
     host.onclick = async event => {
-      const button = event.target.closest('[data-act]'), p = state.products.find(item => item.id === button?.closest('tr[data-id]')?.dataset.id);
+      const button = event.target.closest('[data-act]'), orderId = button?.closest('tr[data-order]')?.dataset.order, candidateId = button?.closest('tr[data-candidate]')?.dataset.candidate;
+      if (orderId) {
+        const order = state.orders.find(item => item.id === orderId);
+        if (!order) return;
+        if (button.dataset.act === 'next') order.status = Math.min(3, order.status + 1);
+        else if (await appConfirm('Retirer cette commande de la liste ?')) state.orders = state.orders.filter(item => item !== order);
+        else return;
+        await save(); return render();
+      }
+      if (candidateId) {
+        const c = state.candidates.find(item => item.id === candidateId);
+        if (!c) return;
+        if (button.dataset.act === 'follow') state.products.push({id: crypto.randomUUID(), name: c.name, cost: c.cost, price: c.price, days: {}});
+        state.candidates = state.candidates.filter(item => item !== c);
+        await save(); return render();
+      }
+      const p = state.products.find(item => item.id === button?.closest('tr[data-id]')?.dataset.id);
       if (!p) return;
       const act = button.dataset.act, day = (p.days[today()] ||= [0, 0, 0]), c = compute(p, state.fees);
       if (act === 'delete') { if (!(await appConfirm('Supprimer « ' + p.name + ' » et tout son historique ?'))) return; state.products = state.products.filter(item => item !== p); }
@@ -215,5 +308,5 @@ window.ecommerceWorkspace = (() => {
       await save(); render();
     };
   }
-  return {render, within, compute, daily, toCsv, fromCsv, fromStripe, DEFAULTS};
+  return {render, within, compute, assess, figures, waiting, daily, toCsv, fromCsv, fromStripe, DEFAULTS};
 })();

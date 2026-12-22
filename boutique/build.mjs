@@ -20,7 +20,8 @@ export function checkCatalogue(catalogue) {
     if (!(Number(p.price) > 0)) throw new Error(where + 'prix TTC manquant.');
     // Only a Stripe payment link may sit behind the buy button: nothing else gets a customer's money.
     if (p.stock !== false && !/^https:\/\/buy\.stripe\.com\/[A-Za-z0-9_\-/?=&%.]+$/.test(String(p.link || ''))) throw new Error(where + 'lien de paiement Stripe (https://buy.stripe.com/…) manquant.');
-    if (p.image && !/^https:\/\//.test(p.image)) throw new Error(where + 'l’image doit être une adresse https.');
+    if ([p.image, ...(p.images || [])].some(url => url && !/^https:\/\//.test(url))) throw new Error(where + 'l’image doit être une adresse https.');
+    if ((p.faq || []).some(entry => !entry?.q || !entry?.a)) throw new Error(where + 'chaque question fréquente demande « q » et « a ».');
   }
   return catalogue;
 }
@@ -32,6 +33,21 @@ export function checkIdentity(identity) {
 }
 
 const page = (title, body) => '<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'self\'"><title>' + escape(title) + '</title><link rel="stylesheet" href="boutique.css"></head><body><header class="shop-head"><a href="./" class="shop-name">← Retour à la boutique</a></header><main class="legal"><h1>' + escape(title) + '</h1>' + body + '</main></body></html>';
+
+const shell = (title, body, csp) => '<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="' + csp + '"><title>' + escape(title) + '</title><link rel="stylesheet" href="boutique.css"></head><body><header class="shop-head"><a href="./" class="shop-name">← Retour à la boutique</a></header>' + body + '</body></html>';
+
+// One page per product, written at build time: photos, strong points, delivery, questions.
+export function productPage(p) {
+  const e = escape, images = [...new Set([p.image, ...(p.images || [])].filter(Boolean))];
+  const price = Number(p.price).toLocaleString('fr-FR', {style: 'currency', currency: 'EUR'});
+  return shell(p.name, '<main class="product"><div class="product-photos">' + images.map(url => '<img src="' + e(url) + '" alt="' + e(p.name) + '" loading="lazy">').join('') + '</div><div class="product-info"><h1>' + e(p.name) + '</h1><p class="shop-price">' + e(price) + ' TTC</p><p>' + e(p.description || '') + '</p>'
+    + (p.highlights?.length ? '<ul>' + p.highlights.map(line => '<li>' + e(line) + '</li>').join('') + '</ul>' : '')
+    + (p.stock === false ? '<span class="shop-soldout">Épuisé</span>' : '<a class="shop-buy" href="' + e(p.link) + '" rel="noopener noreferrer">Acheter</a>')
+    + (p.delivery ? '<p class="shop-delivery">Livraison : ' + e(p.delivery) + '</p>' : '')
+    + '<p class="shop-delivery">14 jours pour changer d’avis · garantie légale 2 ans · paiement par Stripe</p>'
+    + (p.faq?.length ? '<h2>Questions fréquentes</h2>' + p.faq.map(entry => '<details><summary>' + e(entry.q) + '</summary><p>' + e(entry.a) + '</p></details>').join('') : '')
+    + '</div></main>', "default-src 'none'; style-src 'self'; img-src https:; base-uri 'none'; form-action 'none'");
+}
 
 // Draft legal pages: the structure French law asks of a distance seller. They must be read and adapted by the owner.
 export function legalPages(shop, id) {
@@ -49,6 +65,7 @@ export function build({catalogue = JSON.parse(readFileSync(path.join(here, 'prod
   rmSync(out, {recursive: true, force: true}); mkdirSync(out, {recursive: true});
   for (const file of ['index.html', 'boutique.css', 'boutique.js']) copyFileSync(path.join(here, file), path.join(out, file));
   writeFileSync(path.join(out, 'products.json'), JSON.stringify(catalogue));
+  for (const product of catalogue.products) writeFileSync(path.join(out, 'produit-' + product.id + '.html'), productPage(product));
   for (const [name, html] of Object.entries(legalPages(catalogue, identity))) writeFileSync(path.join(out, name), html);
   return out;
 }

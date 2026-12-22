@@ -17,7 +17,8 @@
     title.textContent = product.name; text.textContent = product.description || '';
     price.className = 'shop-price'; price.textContent = euro(product.price) + ' TTC';
     delivery.className = 'shop-delivery'; delivery.textContent = product.delivery ? 'Livraison : ' + product.delivery : '';
-    body.append(title, text, price, delivery);
+    const more = document.createElement('a'); more.className = 'shop-more'; more.href = 'produit-' + product.id + '.html'; more.textContent = 'Voir le produit';
+    body.append(title, text, price, delivery, more);
     if (product.stock === false) { const sold = document.createElement('span'); sold.className = 'shop-soldout'; sold.textContent = 'Épuisé'; body.append(sold); }
     else { const buy = document.createElement('a'); buy.className = 'shop-buy'; buy.href = product.link; buy.rel = 'noopener noreferrer'; buy.textContent = 'Acheter'; body.append(buy); }
     card.append(body); grid.append(card);

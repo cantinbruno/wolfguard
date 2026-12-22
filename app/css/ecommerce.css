@@ -25,3 +25,5 @@
 .ecom-table small{color:var(--ui-muted)}
 
 .content.explorer-content:has(>.ecommerce-workspace){overflow:auto}
+.ecom-gauge{display:flex;flex-direction:column;gap:4px;margin:12px 0}.ecom-gauge progress{width:100%}
+.ecom-form label:has(input[type=checkbox]){flex-direction:row;align-items:center;gap:6px}
