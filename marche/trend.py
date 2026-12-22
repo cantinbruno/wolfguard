@@ -18,7 +18,7 @@ MIN_ORDER = 0.05    # no order under 5 % of the account
 AVERAGE, VOL = 200, 60
 
 
-def fetch(symbol):
+def fetch(symbol, limit=0.25):
     url = f'https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?period1=0&period2=4000000000&interval=1d'
     with urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'}), timeout=30) as response:
         result = json.load(response)['chart']['result'][0]
@@ -27,7 +27,7 @@ def fetch(symbol):
               for t, c in zip(result['timestamp'], result['indicators']['adjclose'][0]['adjclose']) if c}
     prices.pop(today, None)  # unfinished day
     days = sorted(prices)
-    assert all(abs(prices[b] / prices[a] - 1) < 0.25 for a, b in zip(days, days[1:])), 'suspicious price: ' + symbol
+    assert all(abs(prices[b] / prices[a] - 1) < limit for a, b in zip(days, days[1:])), 'suspicious price: ' + symbol
     return prices
 
 
