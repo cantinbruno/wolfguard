@@ -6,11 +6,13 @@
   const euro = value => value.toLocaleString('fr-FR', {style: 'currency', currency: 'EUR'});
 
   // Drawings of our own, shown while a product has no photo.
+  // Each drawing tells what its product does: the moving parts carry the classes animated in boutique.css.
+  const rings = '<circle class="ring" cx="100" cy="80" r="34"/><circle class="ring r2" cx="100" cy="80" r="34"/><circle class="ring r3" cx="100" cy="80" r="34"/>';
   const ART = {
-    'kit-anti-intrus': '<path d="M100 22l58 20v40c0 36-24 56-58 68-34-12-58-32-58-68V42z"/><path d="M76 82l18 18 32-36"/>',
-    'pochettes-cle': '<rect x="56" y="38" width="88" height="100" rx="16"/><path d="M56 62h88"/><circle cx="86" cy="98" r="14"/><path d="M100 98h30m-10 0v12"/>',
-    'kit-vie-privee': '<circle cx="100" cy="72" r="38"/><circle cx="100" cy="72" r="14"/><rect x="48" y="120" width="104" height="20" rx="10"/>',
-    'organiseur-cables': '<path d="M24 60c50 0 30 60 76 60s30-70 76-70"/><rect x="50" y="56" width="26" height="30" rx="8"/><rect x="124" y="74" width="26" height="30" rx="8"/>'
+    'kit-anti-intrus': rings + '<g class="orb"><path d="M93 14a7 7 0 1 0 .1 0M100 17h16m-5 0v7"/><circle cx="162" cy="112" r="9"/><circle cx="162" cy="112" r="3"/><rect x="24" y="103" width="28" height="19" rx="4"/></g><path class="beat" d="M100 40l36 13v26c0 23-15 36-36 43-21-7-36-20-36-43V53z"/><path class="tick" d="M84 79l12 12 22-25"/>',
+    'pochettes-cle': '<g class="sig"><path d="M68 34a26 26 0 0 0 0 34M54 24a44 44 0 0 0 0 54M132 34a26 26 0 0 1 0 34M146 24a44 44 0 0 1 0 54"/></g><g class="key"><circle cx="100" cy="46" r="13"/><path d="M100 59v30m0-12h10m-10 12h8"/></g><rect class="pouch" x="64" y="70" width="72" height="80" rx="14"/><path class="flap" d="M64 92h72"/><path class="done" d="M86 120l10 10 20-22"/>',
+    'kit-vie-privee': '<rect class="draw" x="30" y="26" width="140" height="108" rx="14"/><circle class="lens" cx="100" cy="80" r="28"/><circle class="lens" cx="100" cy="80" r="11"/><circle class="rec" cx="150" cy="44" r="6"/><rect class="cover" x="66" y="46" width="68" height="68" rx="12"/>',
+    'organiseur-cables': '<path class="flow" d="M16 46c60 0 40 68 100 68s40-52 70-52"/><path class="flow f2" d="M16 80c70 0 40-44 92-44s36 60 76 60"/><path class="flow f3" d="M16 116c50 0 46-30 92-30s44 40 76 40"/><rect class="clip" x="42" y="42" width="24" height="84" rx="10"/><rect class="clip c2" x="134" y="42" width="24" height="84" rx="10"/>'
   };
   const art = id => '<svg class="shop-art" viewBox="0 0 200 160" aria-hidden="true"><defs><linearGradient id="art" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="200" y2="160"><stop offset="0" stop-color="#22d3ee"/><stop offset="1" stop-color="#f472b6"/></linearGradient></defs>' + (ART[id] || ART['kit-anti-intrus']) + '</svg>';
 
