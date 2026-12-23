@@ -8,12 +8,39 @@
 <title>Boutique</title>
 <link rel="stylesheet" href="boutique.css">
 </head>
-<body>
-<header class="shop-head"><a href="./" class="shop-name" id="shopName">Boutique</a></header>
+<body class="home">
+<div class="progress" id="progress" aria-hidden="true"></div>
+<header class="shop-head"><a href="./" class="shop-name" id="shopName">Boutique</a><nav><a href="#produits">Produits</a><a href="#gestes">Comment ça marche</a></nav></header>
 <main>
-  <p class="shop-intro" id="shopIntro"></p>
-  <ul class="shop-trust"><li>Paiement sécurisé par Stripe</li><li>14 jours pour changer d’avis</li><li>Garantie légale 2 ans</li></ul>
-  <ul class="shop-grid" id="shopGrid" aria-live="polite"></ul>
+  <section class="hero">
+    <canvas id="sky" aria-hidden="true"></canvas>
+    <div class="hero-text">
+      <p class="hero-kicker">Vie privée · gestes simples</p>
+      <h1><span>Ferme</span> <span>la</span> <span>porte</span> <span class="glow">aux</span> <span class="glow">intrus.</span></h1>
+      <p class="shop-intro" id="shopIntro"></p>
+      <a class="shop-buy big" href="#produits">Voir les produits</a>
+    </div>
+    <svg class="shield" viewBox="0 0 320 320" role="img" aria-label="Bouclier entouré d’ondes">
+      <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#22d3ee"/><stop offset="1" stop-color="#8b5cf6"/></linearGradient></defs>
+      <circle class="wave" cx="160" cy="160" r="60"/><circle class="wave w2" cx="160" cy="160" r="60"/><circle class="wave w3" cx="160" cy="160" r="60"/>
+      <g class="orbit"><circle cx="160" cy="28" r="7" fill="#22d3ee"/><circle cx="274" cy="226" r="5" fill="#8b5cf6"/><circle cx="46" cy="226" r="6" fill="#f472b6"/></g>
+      <g class="float"><path d="M160 70l78 28v58c0 52-34 82-78 98-44-16-78-46-78-98V98z" fill="#0d1428" stroke="url(#g)" stroke-width="6" stroke-linejoin="round"/>
+      <path class="check" d="M124 160l26 26 48-52" fill="none" stroke="url(#g)" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/></g>
+    </svg>
+  </section>
+  <div class="ticker" aria-hidden="true"><div><span>Paiement sécurisé par Stripe</span><span>14 jours pour changer d’avis</span><span>Garantie légale 2 ans</span><span>Sans pile ni application</span><span>Paiement sécurisé par Stripe</span><span>14 jours pour changer d’avis</span><span>Garantie légale 2 ans</span><span>Sans pile ni application</span></div></div>
+  <section id="produits" class="band">
+    <h2 class="reveal">Nos produits</h2>
+    <ul class="shop-grid" id="shopGrid" aria-live="polite"></ul>
+  </section>
+  <section id="gestes" class="band">
+    <h2 class="reveal">Trois gestes, et c’est fermé</h2>
+    <ol class="steps">
+      <li class="reveal"><b>1</b><h3>La clé</h3><p>Dans sa pochette dès qu’on rentre.</p></li>
+      <li class="reveal"><b>2</b><h3>La caméra</h3><p>Le cache coulisse quand l’appel est fini.</p></li>
+      <li class="reveal"><b>3</b><h3>Les cartes</h3><p>Chacune dans son étui.</p></li>
+    </ol>
+  </section>
 </main>
 <footer class="shop-foot"><a href="contact.html">Contact</a><a href="livraison.html">Livraison</a><a href="mentions.html">Mentions légales</a><a href="cgv.html">Conditions de vente</a><a href="retours.html">Retours et remboursements</a></footer>
 <script src="boutique.js"></script>
