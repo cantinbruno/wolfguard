@@ -98,3 +98,11 @@ test('a Stripe import lists the paid, not refunded, orders to handle', () => {
   const csv = 'id,Description,Created (UTC),Amount,Amount Refunded,Status\nch_1,Lampe,2026-12-10,29,0,Paid\nch_2,Lampe,2026-12-10,29,29,Paid\n';
   assert.deepEqual(plain(fromStripe(csv, [{id: 'a', name: 'Lampe', days: {}}]).todo), [{id: 'ch_1', name: 'Lampe', date: '2026-12-10', status: 0}]);
 });
+
+test('a supplier link is kept only when it is https', () => {
+  context.URL = URL;
+  const {supplierURL} = context.window.ecommerceWorkspace;
+  assert.equal(supplierURL(' https://supplier.example/p/1 '), 'https://supplier.example/p/1');
+  assert.equal(supplierURL('javascript:alert(1)'), '');
+  assert.equal(supplierURL('http://supplier.example'), '');
+});

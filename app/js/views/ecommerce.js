@@ -90,6 +90,10 @@ window.ecommerceWorkspace = (() => {
     return {days, tone: order.status >= 3 ? 'good' : days >= LATE ? 'bad' : days >= WARN ? 'warn' : 'info'};
   }
 
+  // Supplier page of a product: https only, anything else is dropped (pure).
+  const supplierURL = value => { try { const url = new URL(String(value || '').trim()); return url.protocol === 'https:' ? url.href : ''; } catch { return ''; } };
+  const supplierLink = (url, label) => supplierURL(url) ? '<a href="' + esc(supplierURL(url)) + '" target="_blank" rel="noopener noreferrer">' + label + '</a>' : '';
+
   // Cumulative profit of all products, day by day (pure).
   function daily(products, fees = DEFAULTS) {
     const dates = [...new Set(products.flatMap(p => Object.keys(p.days || {})))].sort();
@@ -183,7 +187,7 @@ window.ecommerceWorkspace = (() => {
     const sum = key => rows.reduce((s, row) => s + row.c[key], 0), revenue = rows.reduce((s, {p, c}) => s + Math.max(0, c.orders - c.refunds) * p.price, 0), total = sum('profit'), orders = sum('orders'), refunds = sum('refunds');
     const tile = (value, label, tone = '') => '<div class="ecom-card" data-tone="' + tone + '"><strong>' + esc(value) + '</strong><span>' + esc(label) + '</span></div>';
     const step = (act, label, value) => '<button type="button" data-act="' + act + '-" aria-label="Retirer ' + label + ' aujourd’hui">−</button> ' + value + ' <button type="button" data-act="' + act + '+" aria-label="Ajouter ' + label + ' aujourd’hui">+</button>';
-    const line = ({p, c}) => '<tr data-id="' + esc(p.id) + '"><th scope="row">' + esc(p.name) + '</th><td>' + euro(p.cost) + '</td><td>' + euro(p.price)
+    const line = ({p, c}) => '<tr data-id="' + esc(p.id) + '"><th scope="row">' + esc(p.name) + '<br><small>' + supplierLink(p.supplier, 'Voir chez le fournisseur') + ' <button type="button" data-act="supplier" aria-label="Lien fournisseur de ' + esc(p.name) + '">' + (p.supplier ? 'Modifier' : '+ Fournisseur') + '</button></small></th><td>' + euro(p.cost) + '</td><td>' + euro(p.price)
       + (c.suggested && c.suggested > p.price ? ' <small title="Prix pour garder ' + fees.margin + ' % de marge">conseillé ' + euro(c.suggested) + '</small>' : '') + '</td><td>' + euro(c.unit) + '</td>'
       + '<td>' + step('orders', 'une commande', c.orders) + '</td>'
       + '<td>' + step('refunds', 'un remboursement', c.refunds) + ' <small>' + Math.round(c.rate * 100) + ' %</small></td>'
@@ -199,7 +203,7 @@ window.ecommerceWorkspace = (() => {
       + gauge(month.year, LIMITS.micro, 'Plafond micro-entreprise : ' + euro(month.year) + ' sur ' + euro(LIMITS.micro))
       + '<p>Seuils 2026 pour la vente de marchandises, à vérifier sur service-public.fr. La déclaration se fait sur autoentrepreneur.urssaf.fr. L’impôt sur le revenu n’est pas compté.</p></section>';
     const open = state.orders.filter(order => order.status < 3).sort((a, b) => a.date.localeCompare(b.date));
-    const orderLine = order => { const wait = waiting(order); return '<tr data-order="' + esc(order.id) + '"><th scope="row">' + esc(order.name) + (order.ref ? ' <small>' + esc(order.ref) + '</small>' : '') + '</th><td>' + esc(order.date) + '</td><td><span class="ecom-verdict" data-tone="' + wait.tone + '">' + wait.days + ' j' + (wait.tone === 'bad' ? ' · en retard' : '') + '</span></td><td>' + STEPS[order.status] + '</td><td><button type="button" data-act="next">' + NEXT[order.status] + '</button> <button type="button" data-act="drop" aria-label="Retirer la commande ' + esc(order.name) + '">Retirer</button></td></tr>'; };
+    const orderLine = order => { const wait = waiting(order); return '<tr data-order="' + esc(order.id) + '"><th scope="row">' + esc(order.name) + (order.ref ? ' <small>' + esc(order.ref) + '</small>' : '') + (order.status === 0 ? '<br><small>' + supplierLink(state.products.find(p => p.name === order.name)?.supplier, 'Commander chez le fournisseur ↗') + '</small>' : '') + '</th><td>' + esc(order.date) + '</td><td><span class="ecom-verdict" data-tone="' + wait.tone + '">' + wait.days + ' j' + (wait.tone === 'bad' ? ' · en retard' : '') + '</span></td><td>' + STEPS[order.status] + '</td><td><button type="button" data-act="next">' + NEXT[order.status] + '</button> <button type="button" data-act="drop" aria-label="Retirer la commande ' + esc(order.name) + '">Retirer</button></td></tr>'; };
     const late = open.filter(order => waiting(order).tone === 'bad').length;
     const ordersPanel = '<section class="ecom-panel"><h2>Commandes à traiter (' + open.length + ')</h2>'
       + (late ? '<p class="ecom-alert" role="alert">' + late + ' commande(s) de plus de 30 jours : préviens le client ou rembourse.</p>' : '')
@@ -299,6 +303,14 @@ window.ecommerceWorkspace = (() => {
       const p = state.products.find(item => item.id === button?.closest('tr[data-id]')?.dataset.id);
       if (!p) return;
       const act = button.dataset.act, day = (p.days[today()] ||= [0, 0, 0]), c = compute(p, state.fees);
+      if (act === 'supplier') {
+        const typed = await appPrompt('Adresse de la page fournisseur de « ' + p.name + ' » (https://…)', p.supplier || '');
+        if (typed === null || typed === undefined) return;
+        if (typed.trim() && !supplierURL(typed)) return appNotify('L’adresse doit commencer par https://', {kind: 'error'});
+        p.supplier = supplierURL(typed);
+        if (!day[0] && !day[1] && !day[2]) delete p.days[today()];
+        await save(); return render();
+      }
       if (act === 'delete') { if (!(await appConfirm('Supprimer « ' + p.name + ' » et tout son historique ?'))) return; state.products = state.products.filter(item => item !== p); }
       else if (act === 'ads') { const spent = num(await appPrompt('Pub dépensée aujourd’hui pour « ' + p.name + ' » (€)', '')); if (!spent) return; day[2] += spent; }
       else if (act.startsWith('orders')) { if (act.endsWith('+')) day[0]++; else if (day[0] > 0 && c.orders > c.refunds) day[0]--; else return; }
@@ -308,5 +320,5 @@ window.ecommerceWorkspace = (() => {
       await save(); render();
     };
   }
-  return {render, within, compute, assess, figures, waiting, daily, toCsv, fromCsv, fromStripe, DEFAULTS};
+  return {render, supplierURL, within, compute, assess, figures, waiting, daily, toCsv, fromCsv, fromStripe, DEFAULTS};
 })();
