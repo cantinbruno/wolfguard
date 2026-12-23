@@ -3,6 +3,27 @@
   "intro": "Des accessoires simples pour protéger sa vie privée.",
   "products": [
     {
+      "id": "kit-anti-intrus",
+      "draft": true,
+      "name": "Kit Anti-Intrus",
+      "price": 29.9,
+      "link": "",
+      "image": "",
+      "delivery": "",
+      "description": "Trois gestes pour sa vie privée : la clé de voiture, la caméra et les cartes sans contact.",
+      "highlights": [
+        "2 pochettes pour clés sans contact",
+        "Caches webcam coulissants",
+        "Étuis pour cartes"
+      ],
+      "faq": [
+        {
+          "q": "Comment vérifier la pochette ?",
+          "a": "Clé dans la pochette fermée, près de la voiture : elle ne doit pas s’ouvrir."
+        }
+      ]
+    },
+    {
       "id": "pochettes-cle",
       "draft": true,
       "name": "Lot de 2 pochettes anti-relais pour clé de voiture",
