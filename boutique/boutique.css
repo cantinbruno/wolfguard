@@ -27,3 +27,4 @@ body{margin:0;font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;color:
 .product-photos{display:grid;gap:12px}.product-photos img{width:100%;border-radius:12px;background:#f2f4f8}
 .product-info{display:flex;flex-direction:column;gap:10px}.product-info h1{margin:0}.product details{border-top:1px solid var(--line);padding:8px 0}.product summary{cursor:pointer;font-weight:600}
 @media (prefers-reduced-motion:no-preference){.product>div{animation:shop-in .45s ease both}}
+.shop-trust{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 22px;padding:0;list-style:none}.shop-trust li{border:1px solid var(--line);border-radius:99px;padding:5px 14px;font-size:.85rem;color:var(--soft)}

@@ -1,5 +1,106 @@
 {
   "name": "Ma boutique",
-  "intro": "",
-  "products": []
+  "intro": "Des objets simples et utiles pour le quotidien.",
+  "products": [
+    {
+      "id": "organiseur-cables",
+      "draft": true,
+      "name": "Lot d’attaches range-câbles",
+      "price": 19.9,
+      "link": "",
+      "image": "",
+      "delivery": "",
+      "description": "Des attaches pour garder chargeurs et câbles en ordre sur le bureau.",
+      "highlights": [
+        "Se pose sur un bureau ou une table de chevet",
+        "Plusieurs câbles séparés et faciles à attraper"
+      ],
+      "faq": [
+        {
+          "q": "Faut-il percer ?",
+          "a": "À confirmer avec le fournisseur avant publication."
+        }
+      ]
+    },
+    {
+      "id": "support-telephone",
+      "draft": true,
+      "name": "Support de téléphone pliable",
+      "price": 22.9,
+      "link": "",
+      "image": "",
+      "delivery": "",
+      "description": "Un support pliable pour poser le téléphone pendant un appel vidéo ou une recette.",
+      "highlights": [
+        "Se replie pour tenir dans un sac",
+        "Laisse les mains libres"
+      ],
+      "faq": [
+        {
+          "q": "Quels téléphones ?",
+          "a": "Largeur maximale à confirmer avec l’échantillon."
+        }
+      ]
+    },
+    {
+      "id": "tapis-lechage",
+      "draft": true,
+      "name": "Tapis de léchage pour chien",
+      "price": 19.9,
+      "link": "",
+      "image": "",
+      "delivery": "",
+      "description": "Un tapis à reliefs sur lequel étaler une friandise pour occuper son chien.",
+      "highlights": [
+        "Occupe le chien pendant quelques minutes",
+        "À utiliser sous surveillance"
+      ],
+      "faq": [
+        {
+          "q": "Passe-t-il au lave-vaisselle ?",
+          "a": "À confirmer avec le fournisseur."
+        }
+      ]
+    },
+    {
+      "id": "pochettes-valise",
+      "draft": true,
+      "name": "Pochettes de rangement pour valise",
+      "price": 24.9,
+      "link": "",
+      "image": "",
+      "delivery": "",
+      "description": "Des pochettes pour trier les vêtements et retrouver ses affaires en voyage.",
+      "highlights": [
+        "Sépare le linge propre et le linge porté",
+        "Vêtements visibles et rangés"
+      ],
+      "faq": [
+        {
+          "q": "Quelles dimensions ?",
+          "a": "À relever sur l’échantillon."
+        }
+      ]
+    },
+    {
+      "id": "repose-poignet",
+      "draft": true,
+      "name": "Repose-poignet pour clavier",
+      "price": 21.9,
+      "link": "",
+      "image": "",
+      "delivery": "",
+      "description": "Un appui souple devant le clavier pour les longues sessions à l’ordinateur.",
+      "highlights": [
+        "Appui souple sous les poignets",
+        "Ne demande aucun montage"
+      ],
+      "faq": [
+        {
+          "q": "Quelle longueur ?",
+          "a": "À relever sur l’échantillon."
+        }
+      ]
+    }
+  ]
 }

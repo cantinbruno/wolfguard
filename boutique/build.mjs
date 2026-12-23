@@ -40,13 +40,24 @@ const shell = (title, body, csp) => '<!DOCTYPE html><html lang="fr"><head><meta 
 export function productPage(p) {
   const e = escape, images = [...new Set([p.image, ...(p.images || [])].filter(Boolean))];
   const price = Number(p.price).toLocaleString('fr-FR', {style: 'currency', currency: 'EUR'});
+  const about = '<meta name="description" content="' + e(String(p.description || p.name).slice(0, 160)) + '">';
   return shell(p.name, '<main class="product"><div class="product-photos">' + images.map(url => '<img src="' + e(url) + '" alt="' + e(p.name) + '" loading="lazy">').join('') + '</div><div class="product-info"><h1>' + e(p.name) + '</h1><p class="shop-price">' + e(price) + ' TTC</p><p>' + e(p.description || '') + '</p>'
     + (p.highlights?.length ? '<ul>' + p.highlights.map(line => '<li>' + e(line) + '</li>').join('') + '</ul>' : '')
     + (p.stock === false ? '<span class="shop-soldout">Épuisé</span>' : '<a class="shop-buy" href="' + e(p.link) + '" rel="noopener noreferrer">Acheter</a>')
     + (p.delivery ? '<p class="shop-delivery">Livraison : ' + e(p.delivery) + '</p>' : '')
     + '<p class="shop-delivery">14 jours pour changer d’avis · garantie légale 2 ans · paiement par Stripe</p>'
     + (p.faq?.length ? '<h2>Questions fréquentes</h2>' + p.faq.map(entry => '<details><summary>' + e(entry.q) + '</summary><p>' + e(entry.a) + '</p></details>').join('') : '')
-    + '</div></main>', "default-src 'none'; style-src 'self'; img-src https:; base-uri 'none'; form-action 'none'");
+    + '</div></main>', "default-src 'none'; style-src 'self'; img-src https:; base-uri 'none'; form-action 'none'").replace('<title>', () => about + '<title>');
+}
+
+// Help pages: what a buyer looks for before paying, and where Stripe sends them afterwards.
+export function helpPages(id) {
+  const e = escape, mail = '<a href="mailto:' + e(id.email) + '">' + e(id.email) + '</a>';
+  return {
+    'contact.html': page('Contact', '<p>Une question sur un produit ou une commande ? Écrivez à ' + mail + (id.telephone ? ' ou appelez le ' + e(id.telephone) : '') + ', en indiquant votre numéro de commande si vous en avez un.</p>'),
+    'livraison.html': page('Livraison', '<h2>Délais</h2><p>Le délai indicatif figure sur chaque fiche produit. Les produits sont expédiés par notre fournisseur.</p><h2>Suivi</h2><p>Pour savoir où en est votre colis, écrivez à ' + mail + '.</p><h2>Retard</h2><p>Sans livraison 30 jours après la commande, vous pouvez l’annuler et être remboursé.</p>'),
+    'merci.html': page('Merci pour votre commande', '<p>Votre paiement est enregistré. Stripe vous envoie le reçu par courriel.</p><p>Pour toute question : ' + mail + '.</p>')
+  };
 }
 
 // Draft legal pages: the structure French law asks of a distance seller. They must be read and adapted by the owner.
@@ -60,13 +71,16 @@ export function legalPages(shop, id) {
   };
 }
 
+// A product marked "draft": true stays in products.json but is not put online.
+export const published = catalogue => ({...catalogue, products: (catalogue?.products || []).filter(p => !p.draft)});
+
 export function build({catalogue = JSON.parse(readFileSync(path.join(here, 'products.json'), 'utf8')), identity = JSON.parse(readFileSync(IDENTITY, 'utf8')), out = path.join(here, 'dist')} = {}) {
-  checkCatalogue(catalogue); checkIdentity(identity);
+  catalogue = checkCatalogue(published(catalogue)); checkIdentity(identity);
   rmSync(out, {recursive: true, force: true}); mkdirSync(out, {recursive: true});
   for (const file of ['index.html', 'boutique.css', 'boutique.js']) copyFileSync(path.join(here, file), path.join(out, file));
   writeFileSync(path.join(out, 'products.json'), JSON.stringify(catalogue));
   for (const product of catalogue.products) writeFileSync(path.join(out, 'produit-' + product.id + '.html'), productPage(product));
-  for (const [name, html] of Object.entries(legalPages(catalogue, identity))) writeFileSync(path.join(out, name), html);
+  for (const [name, html] of Object.entries({...legalPages(catalogue, identity), ...helpPages(identity)})) writeFileSync(path.join(out, name), html);
   return out;
 }
 

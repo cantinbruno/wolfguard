@@ -45,3 +45,16 @@ test('each product gets its own page, with escaped text and only https photos', 
   assert.throws(() => checkCatalogue({name: 'B', products: [product({images: ['http://x.example/a.png']})]}), /https/);
   assert.throws(() => checkCatalogue({name: 'B', products: [product({faq: [{q: 'x'}]})]}), /question/);
 });
+
+test('drafts stay offline, and the help pages are written', async () => {
+  const {published} = await import('../boutique/build.mjs');
+  const out = mkdtempSync(path.join(tmpdir(), 'wg-shop-'));
+  try {
+    const catalogue = JSON.parse(readFileSync(new URL('../boutique/products.json', import.meta.url), 'utf8'));
+    assert.doesNotThrow(() => checkCatalogue(published(catalogue)));
+    build({catalogue: {name: 'B', products: [product(), product({id: 'brouillon', draft: true, link: ''})]}, identity, out});
+    for (const file of ['contact.html', 'livraison.html', 'merci.html', 'produit-lampe-lune.html']) assert.ok(existsSync(path.join(out, file)), file);
+    assert.ok(!existsSync(path.join(out, 'produit-brouillon.html')));
+    assert.ok(!readFileSync(path.join(out, 'products.json'), 'utf8').includes('brouillon'));
+  } finally { rmSync(out, {recursive: true, force: true}); }
+});

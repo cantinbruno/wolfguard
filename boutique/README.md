@@ -10,5 +10,7 @@ Vitrine statique (Cloudflare gratuit) : le client clique « Acheter » et paie s
 
 Les pages Mentions légales, Conditions de vente et Retours sont des modèles générés à partir de l’identité : à relire avant l’ouverture.
 
+Guide pas à pas : [LANCEMENT.md](LANCEMENT.md). Réponses aux clients : [MESSAGES.md](MESSAGES.md).
+
 ## Suivre les ventes
 Stripe > Paiements > Exporter, puis E-commerce > « Importer les ventes Stripe ».
