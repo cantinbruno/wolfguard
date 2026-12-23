@@ -58,18 +58,24 @@
     card.className = 'shop-card reveal';
     if (product.image) { const picture = document.createElement('img'); picture.src = product.image; picture.alt = product.name; picture.loading = 'lazy'; card.append(picture); }
     else card.innerHTML = art(product.id);
+    // The first product of the catalogue is the one put forward.
+    const star = product === shop.products[0];
+    if (star) card.classList.add('star');
     title.textContent = product.name; text.textContent = product.description || '';
     price.className = 'shop-price'; price.textContent = euro(product.price) + ' TTC';
     delivery.className = 'shop-delivery'; delivery.textContent = product.delivery ? 'Livraison : ' + product.delivery : '';
     const more = document.createElement('a'); more.className = 'shop-more'; more.href = 'produit-' + product.id + '.html'; more.textContent = 'Voir le produit';
-    body.append(title, text, price, delivery);
+    if (star) { const badge = document.createElement('span'); badge.className = 'badge'; badge.textContent = 'Produit phare'; body.append(badge); }
+    body.append(title, text);
+    if (star && product.highlights?.length) { const list = document.createElement('ul'); list.append(...product.highlights.map(line => Object.assign(document.createElement('li'), {textContent: line}))); body.append(list); }
+    body.append(price, delivery);
     // A draft only shows in the local preview: it has no page and cannot be bought.
     if (!product.draft) body.append(more);
     if (product.draft || product.stock === false) { const sold = document.createElement('span'); sold.className = 'shop-soldout'; sold.textContent = product.draft ? 'Bientôt disponible' : 'Épuisé'; body.append(sold); }
     else { const buy = document.createElement('a'); buy.className = 'shop-buy'; buy.href = product.link; buy.rel = 'noopener noreferrer'; buy.textContent = 'Acheter'; body.append(buy); }
     card.append(body); grid.append(card);
     // The card leans towards the pointer and lights up where it is.
-    if (moving) {
+    if (moving && !star) {
       card.onpointermove = event => {
         const box = card.getBoundingClientRect(), x = (event.clientX - box.left) / box.width, y = (event.clientY - box.top) / box.height;
         card.style.setProperty('--x', x * 100 + '%'); card.style.setProperty('--y', y * 100 + '%');
