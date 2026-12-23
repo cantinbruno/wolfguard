@@ -1,7 +1,51 @@
 {
   "name": "Ma boutique",
-  "intro": "Des objets simples et utiles pour le quotidien.",
+  "intro": "Des accessoires simples pour protéger sa vie privée.",
   "products": [
+    {
+      "id": "pochettes-cle",
+      "draft": true,
+      "name": "Lot de 2 pochettes anti-relais pour clé de voiture",
+      "price": 19.9,
+      "link": "",
+      "image": "",
+      "delivery": "",
+      "description": "Des pochettes doublées pour ranger une clé sans contact et bloquer son signal.",
+      "highlights": [
+        "Une pochette pour chaque clé",
+        "Rien à brancher ni à régler"
+      ],
+      "faq": [
+        {
+          "q": "Comment vérifier qu’elle marche ?",
+          "a": "Clé dans la pochette fermée, près de la voiture : elle ne doit pas s’ouvrir."
+        },
+        {
+          "q": "Toutes les clés ?",
+          "a": "Dimensions à relever sur l’échantillon."
+        }
+      ]
+    },
+    {
+      "id": "kit-vie-privee",
+      "draft": true,
+      "name": "Kit vie privée : caches webcam et étuis pour cartes",
+      "price": 19.9,
+      "link": "",
+      "image": "",
+      "delivery": "",
+      "description": "Des caches coulissants pour la caméra et des étuis pour les cartes sans contact.",
+      "highlights": [
+        "Ferme la caméra quand elle ne sert pas",
+        "Les cartes restent rangées dans leur étui"
+      ],
+      "faq": [
+        {
+          "q": "Compatible avec mon ordinateur ?",
+          "a": "Épaisseur du cache à vérifier : certains portables ferment mal avec."
+        }
+      ]
+    },
     {
       "id": "organiseur-cables",
       "draft": true,
@@ -19,86 +63,6 @@
         {
           "q": "Faut-il percer ?",
           "a": "À confirmer avec le fournisseur avant publication."
-        }
-      ]
-    },
-    {
-      "id": "support-telephone",
-      "draft": true,
-      "name": "Support de téléphone pliable",
-      "price": 22.9,
-      "link": "",
-      "image": "",
-      "delivery": "",
-      "description": "Un support pliable pour poser le téléphone pendant un appel vidéo ou une recette.",
-      "highlights": [
-        "Se replie pour tenir dans un sac",
-        "Laisse les mains libres"
-      ],
-      "faq": [
-        {
-          "q": "Quels téléphones ?",
-          "a": "Largeur maximale à confirmer avec l’échantillon."
-        }
-      ]
-    },
-    {
-      "id": "tapis-lechage",
-      "draft": true,
-      "name": "Tapis de léchage pour chien",
-      "price": 19.9,
-      "link": "",
-      "image": "",
-      "delivery": "",
-      "description": "Un tapis à reliefs sur lequel étaler une friandise pour occuper son chien.",
-      "highlights": [
-        "Occupe le chien pendant quelques minutes",
-        "À utiliser sous surveillance"
-      ],
-      "faq": [
-        {
-          "q": "Passe-t-il au lave-vaisselle ?",
-          "a": "À confirmer avec le fournisseur."
-        }
-      ]
-    },
-    {
-      "id": "pochettes-valise",
-      "draft": true,
-      "name": "Pochettes de rangement pour valise",
-      "price": 24.9,
-      "link": "",
-      "image": "",
-      "delivery": "",
-      "description": "Des pochettes pour trier les vêtements et retrouver ses affaires en voyage.",
-      "highlights": [
-        "Sépare le linge propre et le linge porté",
-        "Vêtements visibles et rangés"
-      ],
-      "faq": [
-        {
-          "q": "Quelles dimensions ?",
-          "a": "À relever sur l’échantillon."
-        }
-      ]
-    },
-    {
-      "id": "repose-poignet",
-      "draft": true,
-      "name": "Repose-poignet pour clavier",
-      "price": 21.9,
-      "link": "",
-      "image": "",
-      "delivery": "",
-      "description": "Un appui souple devant le clavier pour les longues sessions à l’ordinateur.",
-      "highlights": [
-        "Appui souple sous les poignets",
-        "Ne demande aucun montage"
-      ],
-      "faq": [
-        {
-          "q": "Quelle longueur ?",
-          "a": "À relever sur l’échantillon."
         }
       ]
     }

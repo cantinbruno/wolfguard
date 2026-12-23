@@ -1,17 +1,15 @@
 # Lancer la boutique
 
 ## 1. Choisir (gratuit)
-Les cinq fiches de `products.json` sont des **brouillons** (`"draft": true`) : rien n'est en ligne. Les prix sont des hypothèses, les produits n'ont pas été étudiés (ni demande, ni concurrence, ni fournisseur).
+Thème : vie privée et bureau. Les trois fiches de `products.json` sont des **brouillons** (`"draft": true`) : rien n'est en ligne. Demande, concurrence et fournisseur restent à vérifier.
 
-| Produit | Prix envisagé | Achat + livraison à ne pas dépasser |
-|---|---|---|
-| Attaches range-câbles | 19,90 € | 7,90 € |
-| Support de téléphone | 22,90 € | 9,10 € |
-| Tapis de léchage | 19,90 € | 7,90 € |
-| Pochettes de valise | 24,90 € | 9,90 € |
-| Repose-poignet | 21,90 € | 8,70 € |
+| Ordre | Produit | Prix envisagé | Achat + port à ne pas dépasser | Vidéo |
+|---|---|---|---|---|
+| 1 | 2 pochettes anti-relais | 19,90 € | 7,90 € | La voiture ne s'ouvre pas avec la clé dans la pochette |
+| 2 | Kit caches webcam + étuis cartes | 19,90 € | 7,90 € | La caméra qu'on ferme d'un geste |
+| 3 | Attaches range-câbles | 19,90 € | 7,90 € | Bureau avant / après |
 
-(Règle : vendre au moins 2,5 fois le prix d'achat.) Pour chaque produit : chercher le prix chez un fournisseur, regarder les prix des concurrents, le saisir dans E-commerce > « Choisir un produit ». Garder ceux notés « À tester ». Le tapis pour chien touche un animal : demander au fournisseur la composition.
+Mots à chercher sur CJdropshipping (entrepôt dans l'UE) : `faraday key pouch`, `webcam cover`, `rfid blocking sleeve`, `cable organizer`. Saisir chaque offre dans E-commerce > « Choisir un produit » ; garder celles notées « À tester ». N'écrire qu'un produit « bloque » un signal qu'après l'avoir vérifié sur l'échantillon.
 
 ## 2. Vérifier
 Commander un exemplaire. Noter le délai réel, les dimensions, la qualité. Faire ses propres photos. Corriger la fiche et les réponses « à confirmer ».
