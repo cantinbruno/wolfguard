@@ -123,7 +123,7 @@
       const cable = group(box(52, 46, 22, '#141826', 'round'), at(box(150, 14, 14, '#141826'), -100, 0, 0));
       const stream = (name, y) => Array.from({length: 4}, (_, i) => { const dot = group(box(11, 11, 11, name === 'data' ? '#38e8ff' : '#ffd23f')), lane = group(dot); dot.className = 'dot ' + name; dot.style.animationDelay = i * .45 + 's'; return at(lane, 0, y, 46); });
       const data = stream('data', -18), power = stream('power', 18);
-      return {parts: [body, plug, at(box(6, 52, 22, '#0b0e1a'), -81, 0, 0), cable, ...data, ...power], range: 240,
+      return {parts: [body, plug, at(box(6, 52, 22, '#0b0e1a'), -81, 0, 0), cable, ...data, ...power], range: 80,
         steps: ['Tu branches ton téléphone', 'Les données sont arrêtées', 'Seul le courant passe'],
         update: p => { at(cable, -300 + 192 * step(p, .05, .35), 0, 0); [...data, ...power].forEach(dot => { dot.style.opacity = p > .34 ? 1 : 0; }); }};
     },
@@ -131,7 +131,7 @@
       const hub = at(group(box(300, 46, 100, 'linear-gradient(#3b4464,#141826)', 'round'), ...[-90, 0, 90].map(x => at(box(52, 4, 26, '#05070d'), x, -25, 0))), 0, 82, 0);
       const plugs = [-90, 0, 90].map(() => group(box(52, 74, 30, 'linear-gradient(135deg,#ff8a5b,#ff2e63)', 'round'), at(box(40, 34, 14, 'linear-gradient(#f4f6fa,#8d96a8)'), 0, 54, 0)));
       const key = group(make('i', 'ring3d'), at(box(10, 74, 10, '#ffd23f'), 0, 58, 0), at(box(22, 9, 10, '#ffd23f'), 14, 78, 0), at(box(17, 9, 10, '#ffd23f'), 12, 92, 0));
-      return {parts: [hub, ...plugs, key], range: 130, steps: ['Des ports ouverts à tout le monde', 'On les ferme un par un', 'Seule la clé les rouvre'],
+      return {parts: [hub, ...plugs, key], range: 70, steps: ['Des ports ouverts à tout le monde', 'On les ferme un par un', 'Seule la clé les rouvre'],
         update: p => {
           plugs.forEach((plug, i) => at(plug, (i - 1) * 90, -150 + 162 * step(p, .12 + i * .12, .34 + i * .12), 0));
           at(key, 196, -70, 30, 'rotateZ(' + (20 - 90 * step(p, .72, .9)) + 'deg) rotateY(' + p * 360 + 'deg)');
@@ -143,7 +143,7 @@
       front(screen).append(lens, led);
       const cover = group(box(104, 72, 12, 'linear-gradient(135deg,#ff77b0,#c2106a)', 'round'), at(box(8, 46, 6, '#fff'), 30, 0, 9));
       const rail = at(group(at(box(224, 8, 8, '#cfd5e6'), 0, -42, 0), at(box(224, 8, 8, '#cfd5e6'), 0, 42, 0)), 40, 0, 14);
-      return {parts: [screen, rail, cover, at(box(380, 16, 130, 'linear-gradient(#cfd5e6,#8d96a8)', 'round'), 0, 112, 56)], range: 100,
+      return {parts: [screen, rail, cover, at(box(380, 16, 130, 'linear-gradient(#cfd5e6,#8d96a8)', 'round'), 0, 112, 56)], range: 60,
         steps: ['Une caméra toujours ouverte', 'Le volet glisse', 'Fermée : plus rien à voir'],
         update: p => { const shut = step(p, .22, .62); at(cover, 122 * (1 - shut), 0, 19); led.classList.toggle('on', shut < .9); }};
     }
@@ -180,7 +180,7 @@
       turnX += (drag.x - turnX) * ease; turnY += (drag.y - turnY) * ease;
       const s = Math.sin(Math.PI * p);
       if (moving) {
-        word.style.transform = 'translate3d(calc(-50% + ' + ((.5 - p) * 70).toFixed(2) + 'vw),0,0)';
+        word.style.transform = 'translate3d(calc(-50% + ' + ((.5 - p) * 30).toFixed(2) + 'vw),0,0)';
         pitch.style.opacity = Math.min(1, .55 + s).toFixed(3);
         pitch.style.transform = 'translate3d(0,' + ((1 - s) * 40).toFixed(1) + 'px,0)';
       }

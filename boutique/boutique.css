@@ -158,3 +158,12 @@ body{overflow-x:clip}
 .model,.group,.word,.pitch{will-change:transform}
 .stage .shop-art{filter:none}
 .stage{contain:layout paint}
+
+/* One continuous background: the opening spans the window and each scene fades from and into the page colour. */
+.hero,.ticker{width:100vw;margin-left:calc(50% - 50vw)}
+.hero{padding:40px max(20px,calc(50vw - 530px)) 56px}
+.home main{padding-top:0}
+#sky{-webkit-mask-image:linear-gradient(#000 55%,transparent);mask-image:linear-gradient(#000 55%,transparent)}
+.ticker{margin-block:0;border:0;padding-block:6px;-webkit-mask-image:linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent);mask-image:linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent)}
+.stage{background:linear-gradient(var(--bg),transparent 28%,transparent 78%,var(--bg)),radial-gradient(ellipse 90% 70% at 50% 45%,var(--tone),var(--tone2) 55%,var(--bg))}
+.home .shop-head{max-width:none;padding-inline:max(20px,calc(50% - 530px));background:rgba(7,11,22,.6)}
