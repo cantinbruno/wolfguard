@@ -91,16 +91,69 @@
     reveal(card);
   }
 
-  // The first three products, one full screen each: scrolling turns and grows the object, and the colour changes.
-  const WORDS = {'bloqueur-donnees-usb': 'DONNÉES', 'bloqueurs-ports-usb': 'PORTS', 'caches-webcam': 'CAMÉRA'};
+  // ---- Real 3D objects made of boxes, one full screen each: scrolling turns them and plays what they do. ----
+  const make = (tag, name, text) => Object.assign(document.createElement(tag), {className: name, textContent: text || ''});
+  const at = (node, x, y, z, extra = '') => { node.style.transform = 'translate3d(' + x + 'px,' + y + 'px,' + z + 'px) ' + extra; return node; };
+  const group = (...parts) => { const g = make('div', 'group'); g.append(...parts); return g; };
+  // A box of width, height and depth, centred on its position, lit from above.
+  const box = (w, h, d, color, name = '') => {
+    const node = make('div', 'box ' + name);
+    for (const [side, fw, fh, turn, light] of [['front', w, h, 'translateZ(' + d / 2 + 'px)', 1], ['back', w, h, 'rotateY(180deg) translateZ(' + d / 2 + 'px)', .7],
+      ['right', d, h, 'rotateY(90deg) translateZ(' + w / 2 + 'px)', .78], ['left', d, h, 'rotateY(-90deg) translateZ(' + w / 2 + 'px)', .62],
+      ['top', w, d, 'rotateX(90deg) translateZ(' + h / 2 + 'px)', 1.22], ['bottom', w, d, 'rotateX(-90deg) translateZ(' + h / 2 + 'px)', .5]]) {
+      const face = make('i', 'face ' + side);
+      face.style.width = fw + 'px'; face.style.height = fh + 'px'; face.style.left = -fw / 2 + 'px'; face.style.top = -fh / 2 + 'px';
+      face.style.background = color; face.style.transform = turn; face.style.filter = 'brightness(' + light + ')';
+      node.append(face);
+    }
+    return node;
+  };
+  const front = node => node.querySelector('.front');
+  const step = (p, from, to) => Math.min(1, Math.max(0, (p - from) / (to - from)));
+
+  // Each model returns its parts and what they do at the point p (0 to 1) of the scene.
+  const MODELS = {
+    'bloqueur-donnees-usb': () => {
+      const body = box(160, 100, 56, 'linear-gradient(135deg,#ffffff,#b9b2ff)', 'round');
+      front(body).append(make('b', 'label', 'DATA STOP'), make('b', 'led on'));
+      const plug = at(group(box(62, 58, 24, 'linear-gradient(#f4f6fa,#8d96a8)'), at(box(30, 10, 2, '#20263a'), 4, -12, 14), at(box(30, 10, 2, '#20263a'), 4, 12, 14)), 111, 0, 0);
+      const cable = group(box(52, 46, 22, '#141826', 'round'), at(box(150, 14, 14, '#141826'), -100, 0, 0));
+      const stream = (name, y) => Array.from({length: 4}, (_, i) => { const dot = group(box(11, 11, 11, name === 'data' ? '#38e8ff' : '#ffd23f')), lane = group(dot); dot.className = 'dot ' + name; dot.style.animationDelay = i * .45 + 's'; return at(lane, 0, y, 46); });
+      const data = stream('data', -18), power = stream('power', 18);
+      return {parts: [body, plug, at(box(6, 52, 22, '#0b0e1a'), -81, 0, 0), cable, ...data, ...power], range: 240,
+        steps: ['Tu branches ton téléphone', 'Les données sont arrêtées', 'Seul le courant passe'],
+        update: p => { at(cable, -300 + 192 * step(p, .05, .35), 0, 0); [...data, ...power].forEach(dot => { dot.style.opacity = p > .34 ? 1 : 0; }); }};
+    },
+    'bloqueurs-ports-usb': () => {
+      const hub = at(group(box(300, 46, 100, 'linear-gradient(#3b4464,#141826)', 'round'), ...[-90, 0, 90].map(x => at(box(52, 4, 26, '#05070d'), x, -25, 0))), 0, 82, 0);
+      const plugs = [-90, 0, 90].map(() => group(box(52, 74, 30, 'linear-gradient(135deg,#ff8a5b,#ff2e63)', 'round'), at(box(40, 34, 14, 'linear-gradient(#f4f6fa,#8d96a8)'), 0, 54, 0)));
+      const key = group(make('i', 'ring3d'), at(box(10, 74, 10, '#ffd23f'), 0, 58, 0), at(box(22, 9, 10, '#ffd23f'), 14, 78, 0), at(box(17, 9, 10, '#ffd23f'), 12, 92, 0));
+      return {parts: [hub, ...plugs, key], range: 130, steps: ['Des ports ouverts à tout le monde', 'On les ferme un par un', 'Seule la clé les rouvre'],
+        update: p => {
+          plugs.forEach((plug, i) => at(plug, (i - 1) * 90, -150 + 162 * step(p, .12 + i * .12, .34 + i * .12), 0));
+          at(key, 196, -70, 30, 'rotateZ(' + (20 - 90 * step(p, .72, .9)) + 'deg) rotateY(' + p * 360 + 'deg)');
+        }};
+    },
+    'caches-webcam': () => {
+      const screen = box(320, 190, 18, 'linear-gradient(135deg,#2a3150,#0d101c)', 'round');
+      const lens = make('b', 'lens3d'), led = make('b', 'led');
+      front(screen).append(lens, led);
+      const cover = group(box(104, 72, 12, 'linear-gradient(135deg,#ff77b0,#c2106a)', 'round'), at(box(8, 46, 6, '#fff'), 30, 0, 9));
+      const rail = at(group(at(box(224, 8, 8, '#cfd5e6'), 0, -42, 0), at(box(224, 8, 8, '#cfd5e6'), 0, 42, 0)), 40, 0, 14);
+      return {parts: [screen, rail, cover, at(box(380, 16, 130, 'linear-gradient(#cfd5e6,#8d96a8)', 'round'), 0, 112, 56)], range: 100,
+        steps: ['Une caméra toujours ouverte', 'Le volet glisse', 'Fermée : plus rien à voir'],
+        update: p => { const shut = step(p, .22, .62); at(cover, 122 * (1 - shut), 0, 19); led.classList.toggle('on', shut < .9); }};
+    }
+  };
+
   const scenes = shop.products.slice(0, 3).map((product, index) => {
-    const make = (tag, name, text) => Object.assign(document.createElement(tag), {className: name, textContent: text || ''});
     const scene = make('section', 'scene tone' + index), stage = make('div', 'stage'), object = make('div', 'object'), pitch = make('div', 'pitch');
-    object.innerHTML = art(product.id);
+    const model = MODELS[product.id]?.(), body = make('div', 'model'), caption = make('p', 'caption');
+    if (model) { body.append(...model.parts); object.append(body); } else object.innerHTML = art(product.id);
     const link = make('a', 'shop-buy big', 'Voir le produit');
     link.href = product.draft ? '#produits' : 'produit-' + product.id + '.html';
     pitch.append(make('h2', '', product.name), make('p', '', product.description), make('strong', 'shop-price', euro(product.price) + ' TTC'), link);
-    stage.append(make('span', 'word', WORDS[product.id] || 'PROTÈGE'));
+    stage.append(make('span', 'word', ({'bloqueur-donnees-usb': 'DONNÉES', 'bloqueurs-ports-usb': 'PORTS', 'caches-webcam': 'CAMÉRA'})[product.id] || 'PROTÈGE'));
     for (let i = 0; i < 9; i++) {
       const bubble = make('i', 'bubble');
       bubble.style.setProperty('--left', (i * 37 + index * 11) % 96 + '%');
@@ -108,21 +161,31 @@
       bubble.style.setProperty('--time', 6 + (i * 7) % 8 + 's');
       stage.append(bubble);
     }
-    stage.append(object, pitch); scene.append(stage); document.getElementById('story').append(scene);
-    return scene;
+    stage.append(object, caption, pitch); scene.append(stage); document.getElementById('story').append(scene);
+    // The object also turns when dragged.
+    const drag = {x: 0, y: 0, from: null};
+    object.addEventListener('pointerdown', event => { drag.from = [event.clientX - drag.x, event.clientY - drag.y]; object.setPointerCapture(event.pointerId); });
+    object.addEventListener('pointermove', event => { if (drag.from) { drag.x = event.clientX - drag.from[0]; drag.y = event.clientY - drag.from[1]; } });
+    object.addEventListener('pointerup', () => { drag.from = null; });
+    const draw = (p, time) => {
+      scene.style.setProperty('--p', p.toFixed(3));
+      scene.style.setProperty('--s', Math.sin(Math.PI * p).toFixed(3));
+      if (!model) return;
+      model.update(p);
+      body.style.transform = 'rotateX(' + (-18 - drag.y * .3) + 'deg) rotateY(' + (-14 + (p - .5) * model.range + drag.x * .5 + Math.sin(time / 1400) * 7) + 'deg)';
+      const text = model.steps[Math.min(2, Math.floor(p * 3))];
+      if (caption.textContent !== text) { caption.textContent = text; caption.classList.remove('in'); void caption.offsetWidth; caption.classList.add('in'); }
+    };
+    return {scene, draw};
   });
   if (moving) {
-    let waiting = false;
-    const follow = () => {
-      waiting = false;
-      for (const scene of scenes) {
-        const box = scene.getBoundingClientRect(), p = Math.min(1, Math.max(0, -box.top / Math.max(1, box.height - innerHeight)));
-        scene.style.setProperty('--p', p.toFixed(3));
-        scene.style.setProperty('--s', Math.sin(Math.PI * p).toFixed(3));
+    const frame = time => {
+      for (const {scene, draw} of scenes) {
+        const box3 = scene.getBoundingClientRect();
+        if (box3.bottom > 0 && box3.top < innerHeight) draw(Math.min(1, Math.max(0, -box3.top / Math.max(1, box3.height - innerHeight))), time);
       }
+      requestAnimationFrame(frame);
     };
-    addEventListener('scroll', () => { if (!waiting) { waiting = true; requestAnimationFrame(follow); } }, {passive: true});
-    addEventListener('resize', follow);
-    follow();
-  }
+    frame(0);
+  } else scenes.forEach(({draw}) => draw(.66, 0));
 })();

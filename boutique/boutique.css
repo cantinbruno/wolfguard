@@ -125,9 +125,24 @@ body{overflow-x:clip}
 .scene{--p:.5;--s:1;--tone:#5b21ff;--tone2:#12002e}.tone1{--tone:#00a58e;--tone2:#012a2a}.tone2{--tone:#e0246f;--tone2:#2e0016}
 .stage{position:relative;display:grid;gap:16px;justify-items:center;align-content:center;min-height:90vh;overflow:hidden;padding:40px 20px;background:radial-gradient(circle at 50% 40%,var(--tone),var(--tone2) 75%);text-align:center}
 .word{position:absolute;top:12%;left:50%;font-weight:900;font-size:clamp(4rem,19vw,17rem);line-height:1;letter-spacing:-.04em;white-space:nowrap;color:rgba(255,255,255,.14);transform:translateX(-50%)}
-.object{position:relative;width:min(78vw,480px)}
-.stage .shop-art{background:none;filter:drop-shadow(0 30px 30px rgba(0,0,0,.45))}
-.stage .shop-art *{stroke:#fff}
+.object{position:relative;width:min(92vw,640px);height:min(42vh,360px);display:flex;align-items:center;justify-content:center;perspective:1100px;cursor:grab;touch-action:pan-y;user-select:none}
+.object:active{cursor:grabbing}
+.object>.shop-art{width:min(100%,460px)}
+.model{position:relative;width:0;height:0;transform-style:preserve-3d;scale:1.2}
+.group,.box{position:absolute;left:0;top:0;transform-style:preserve-3d}
+.face{position:absolute;display:flex;align-items:center;justify-content:center;border:1px solid rgba(255,255,255,.18)}
+.round>.face{border-radius:12px}
+.label{font:900 17px/1 system-ui,sans-serif;letter-spacing:.14em;color:#2a1a7a}
+.led{position:absolute;top:12px;right:14px;width:9px;height:9px;border-radius:50%;background:#3a4156}
+.led.on{background:#3dff9e;box-shadow:0 0 12px 3px #3dff9e}
+.lens3d{width:64px;height:64px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#9fe8ff,#1c5fd4 28%,#070a14 62%);border:7px solid #05070d;box-shadow:0 0 0 3px #59627e}
+.ring3d{position:absolute;left:-28px;top:-34px;width:56px;height:56px;border-radius:50%;border:13px solid #ffd23f;box-shadow:0 0 18px rgba(255,210,63,.6)}
+.dot{position:absolute;transform-style:preserve-3d}
+@media (prefers-reduced-motion:no-preference){.dot.data{animation:data 1.8s linear infinite}.dot.power{animation:power 1.8s linear infinite}}
+@keyframes data{0%{transform:translateX(-250px)}75%{transform:translateX(-92px) scale(1);filter:none}100%{transform:translateX(-92px) scale(0);filter:hue-rotate(150deg)}}
+@keyframes power{from{transform:translateX(-250px)}to{transform:translateX(190px)}}
+.caption{position:relative;margin:0;min-height:1.6em;color:#fff;font-weight:800;font-size:clamp(1.1rem,2.6vw,1.6rem)}
+.caption.in{animation:rise .4s ease both}
 .pitch{position:relative;display:flex;flex-direction:column;align-items:center;gap:8px;max-width:560px;color:#fff}
 .pitch h2{margin:0;font-size:clamp(1.6rem,4vw,2.8rem);line-height:1.1}.pitch p{margin:0;font-size:1.05rem}
 .pitch .shop-buy{margin-top:6px;background:#fff;color:#0b0b14}
@@ -136,9 +151,9 @@ body{overflow-x:clip}
   .scene{height:230vh}
   .stage{position:sticky;top:0;height:100vh;min-height:520px}
   .word{transform:translateX(calc(-50% + (.5 - var(--p)) * 70vw))}
-  .object{transform:perspective(900px) rotateY(calc((var(--p) - .5) * 80deg)) rotate(calc((.5 - var(--p)) * 16deg)) scale(calc(.78 + var(--s) * .32));animation:bob 4s ease-in-out infinite;translate:0 0}
   .pitch{opacity:calc(.55 + var(--s));transform:translateY(calc((1 - var(--s)) * 40px))}
   .bubble{animation:bubble var(--time) linear infinite}
-  @keyframes bob{50%{translate:0 -18px}}
   @keyframes bubble{0%{transform:translateY(0);opacity:0}15%{opacity:1}100%{transform:translateY(-110vh);opacity:0}}
 }
+@media (max-width:600px){.model{scale:.68}}
+@media (max-height:720px){.model{scale:.85}.pitch p{display:none}}
