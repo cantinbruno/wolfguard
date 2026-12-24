@@ -412,6 +412,80 @@ window.websiteWorkspace = (() => {
     }
     return warnings;
   }
+  // ---------- Boutique: the products of the shop, kept in boutique/products.json of its repository ----------
+  const SHOP_FILE = '/repos/cantinbruno/wolfguard/contents/boutique/products.json';
+  const SHOP_FIELDS = [['name', 'Nom'], ['price', 'Prix TTC (€)'], ['link', 'Lien de paiement Stripe'], ['image', 'Photo (adresse https)'], ['delivery', 'Délai de livraison'], ['description', 'Description']];
+  // What would stop the shop from being built: the same rules as boutique/build.mjs.
+  function shopProblems(catalogue) {
+    const problems = [], ids = new Set();
+    if (!String(catalogue.name || '').trim()) problems.push('Donne un nom à la boutique.');
+    for (const p of catalogue.products) {
+      const where = '« ' + (p.name || p.id) + ' » : ';
+      if (!/^[a-z0-9-]{1,40}$/.test(p.id) || ids.has(p.id)) problems.push(where + 'identifiant invalide ou en double.');
+      ids.add(p.id);
+      if (!String(p.name || '').trim()) problems.push(where + 'nom manquant.');
+      if (!(Number(p.price) > 0)) problems.push(where + 'prix manquant.');
+      if (p.image && !/^https:\/\//.test(p.image)) problems.push(where + 'la photo doit commencer par https://');
+      if (!p.draft && p.stock !== false && !/^https:\/\/buy\.stripe\.com\/[A-Za-z0-9_\-/?=&%.]+$/.test(String(p.link || ''))) problems.push(where + 'lien Stripe manquant (ou laisse-le en brouillon).');
+    }
+    return problems;
+  }
+  async function loadShop() {
+    const shop = st.shop = {loading: true, message: '', data: null, sha: ''};
+    try {
+      const file = await api(SHOP_FILE);
+      shop.data = JSON.parse(base64ToText(file.content));
+      shop.sha = file.sha;
+    } catch (error) { if (error.name === 'AbortError') return; shop.message = error.message; }
+    shop.loading = false;
+    if (live() && st.view === 'shop') paintKeep();
+  }
+  function shopHTML() {
+    const shop = st.shop;
+    if (!shop || shop.loading) return '<section class="wb-card"><h3>Boutique</h3><p class="wb-muted">Chargement des produits…</p></section>';
+    if (!shop.data) return '<section class="wb-card"><h3>Boutique</h3><p class="wb-error" role="alert">' + esc(shop.message) + '</p><p class="wb-muted">Le jeton GitHub doit aussi avoir accès au dépôt wolfguard.</p><button type="button" class="wb-btn" data-act="shop-reload">Réessayer</button></section>';
+    const locked = readOnly() || readOnlyEditing() ? ' disabled' : '';
+    const input = (value, label, field, index) => '<label>' + label + (field === 'description' ? '<textarea rows="2" data-shop="' + field + '" data-index="' + index + '"' + locked + '>' + esc(value || '') + '</textarea>' : '<input data-shop="' + field + '" data-index="' + index + '" value="' + esc(value ?? '') + '"' + locked + '>') + '</label>';
+    const product = (p, index) => '<section class="wb-card wb-product"><header><h3>' + esc(p.name || 'Nouveau produit') + (index === 0 ? ' · vedette' : '') + '</h3><div class="wb-row">'
+      + '<label class="wb-check"><input type="checkbox" data-shop="draft" data-index="' + index + '"' + (p.draft ? ' checked' : '') + locked + '> Brouillon (hors ligne)</label>'
+      + (index ? '<button type="button" class="wb-btn wb-small" data-act="shop-star" data-index="' + index + '"' + locked + '>Mettre en vedette</button>' : '')
+      + '<button type="button" class="wb-btn wb-small" data-act="shop-del" data-index="' + index + '"' + locked + '>Supprimer</button></div></header><div class="wb-product-fields">' + SHOP_FIELDS.map(([field, label]) => input(p[field], label, field, index)).join('') + '</div></section>';
+    return '<section class="wb-card"><h3>Boutique</h3><div class="wb-product-fields">' + input(shop.data.name, 'Nom de la boutique', 'name', -1) + input(shop.data.intro, 'Phrase d’accroche', 'intro', -1) + '</div>'
+      + '<div class="wb-row"><button type="button" class="wb-btn wb-primary" data-act="shop-save"' + locked + '>Enregistrer</button><button type="button" class="wb-btn" data-act="shop-add"' + locked + '>Ajouter un produit</button></div>'
+      + (shop.message ? '<p role="status">' + esc(shop.message) + '</p>' : '')
+      + '<p class="wb-muted">Enregistrer garde les changements sur GitHub. La boutique en ligne change après sa publication (boutique/LANCEMENT.md). Ce dépôt est public : n’écris rien de privé ici.</p></section>' + shop.data.products.map(product).join('');
+  }
+  function shopEdit(field) {
+    const data = st.shop?.data, index = Number(field.dataset.index);
+    if (!data || readOnlyEditing()) return;
+    const target = index < 0 ? data : data.products[index], key = field.dataset.shop;
+    if (key === 'draft') target.draft = field.checked;
+    else if (key === 'price') target.price = Number(field.value.replace(',', '.')) || 0;
+    else target[key] = field.value;
+  }
+  async function shopAction(action, index) {
+    const shop = st.shop;
+    if (action === 'shop-reload') { st.shop = null; paintKeep(); return; }
+    if (!shop?.data || readOnly() || readOnlyEditing()) return;
+    const products = shop.data.products;
+    if (action === 'shop-add') products.push({id: 'produit-' + Date.now().toString(36), draft: true, name: '', price: 0, link: '', image: '', delivery: '', description: ''});
+    else if (action === 'shop-star') products.unshift(...products.splice(index, 1));
+    else if (action === 'shop-del') { if (!await appConfirm('Supprimer « ' + (products[index].name || 'ce produit') + ' » de la boutique ?')) return; products.splice(index, 1); }
+    else if (action === 'shop-save') {
+      const problems = shopProblems(shop.data);
+      if (problems.length) shop.message = problems.slice(0, 4).join(' ');
+      else {
+        try {
+          const saved = await api(SHOP_FILE, {method: 'PUT', body: {message: 'Boutique : produits mis à jour', content: textToBase64(JSON.stringify(shop.data, null, 2) + '\n'), sha: shop.sha}});
+          shop.sha = saved.content.sha;
+          shop.message = 'Enregistré.';
+          logSite('publish', 'Produits de la boutique', 1);
+        } catch (error) { shop.message = error.message; }
+      }
+    }
+    paintKeep();
+  }
+
   async function publish() {
     if (readOnly() || !draftCount()) return;
     const warnings = draftWarnings();
@@ -1475,7 +1549,7 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
 
   // One menu, on the left edge: the tools of the page being edited, then the rest of the site.
   const PAGE_MENU = [['element', 'Élément', 'zap'], ['plan', 'Plan', 'layers'], ['texts', 'Textes', 'type'], ['menu', 'Menu', 'menu'], ['settings', 'Réglages', 'sliders'], ['code', 'Code', 'code']];
-  const SITE_MENU = [['pages', 'Pages', 'page'], ['images', 'Médias', 'image'], ['versions', 'Versions', 'clock'], ['home', 'Bilan', 'chart']];
+  const SITE_MENU = [['pages', 'Pages', 'page'], ['images', 'Médias', 'image'], ['versions', 'Versions', 'clock'], ['home', 'Bilan', 'chart'], ['shop', 'Boutique', 'layers']];
   function sideMenuHTML() {
     const item = (attribute, [id, label, icon], active) => `<button type="button" ${attribute}="${id}" title="${label}" ${active}><em>${ic(icon)}</em><span>${label}</span></button>`;
     return `<nav class="wb-menu" aria-label="Menu du site"><p>Cette page</p>${PAGE_MENU.map(entry => item('data-panel', entry, `aria-pressed="${entry[0] === 'code' ? st.view === 'code' : st.view === 'studio' && st.panel === entry[0]}"`)).join('')}<p>Tout le site</p>${SITE_MENU.map(entry => item('data-view', entry, `aria-current="${st.view === entry[0]}"`)).join('')}</nav>`;
@@ -1483,7 +1557,7 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
   function html() {
     if (!st.config || st.setup) return setupHTML();
     const status = st.pages?.status, tone = status === 'built' ? 'good' : status === 'errored' ? 'bad' : 'warn';
-    const body = st.view === 'studio' ? studioHTML() : st.view === 'code' ? codeHTML() : st.view === 'menu' ? menuHTML() : st.view === 'images' ? imagesHTML() : st.view === 'publish' ? publishHTML() : st.view === 'versions' ? versionsHTML() : st.view === 'home' ? homeHTML() : pagesHTML();
+    const body = st.view === 'studio' ? studioHTML() : st.view === 'code' ? codeHTML() : st.view === 'menu' ? menuHTML() : st.view === 'images' ? imagesHTML() : st.view === 'publish' ? publishHTML() : st.view === 'versions' ? versionsHTML() : st.view === 'shop' ? shopHTML() : st.view === 'home' ? homeHTML() : pagesHTML();
     const banner = readOnlyEditing() ? `<p class="wb-banner">${ic('plug')}Lecture seule : ton compte peut consulter le site mais pas le modifier.</p>` : !allowed('website.publish') ? `<p class="wb-banner">${ic('plug')}Tu peux préparer des modifications, mais ton compte n’a pas le droit de publier.</p>` : readOnly() ? `<p class="wb-banner">${ic('plug')}Il manque le jeton GitHub pour publier : tu peux déjà tout modifier et voir le résultat. <a href="${esc(tokenLink())}" target="_blank" rel="noopener noreferrer">Créer un jeton</a></p>` : '';
     const state = status ? ({built: 'En ligne', building: 'Mise en ligne…', errored: 'Erreur'})[status] || '—' : 'État inconnu';
     const name = esc(st.pages?.cname || st.config.repo);
@@ -1530,6 +1604,7 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
       await pageDoc(st.page).catch(() => null);
       if (st.view === 'code' && st.docs.get(st.page)) paintKeep();
     } else if (st.view === 'images') loadImageThumbs();
+    if (st.view === 'shop' && !st.shop) loadShop();
   }
   function paintKeep() { const main = $('#websiteMain'), top = main?.scrollTop || 0, focus = document.activeElement?.id; const root = $('#websiteRoot'); root.innerHTML = html(); const next = $('#websiteMain'); if (next) next.scrollTop = top; updateBar(); if (focus) $('#' + focus)?.focus(); afterPaint(); }
   async function loadImageThumbs(force) {
@@ -1587,6 +1662,7 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
       if (data.pick) { st.pick = st.pick === data.pick ? '' : data.pick; repaintMenu(); return; }
       if (data.menuAdd) { await menuAdd(data.menuAdd); return; }
       const act = data.act;
+      if (act?.startsWith('shop-')) { await shopAction(act, Number(data.index)); return; }
       if (act === 'open-find' || act === 'close-find') { st.findOpen = act === 'open-find'; st.view = 'pages'; paint(); $('#websiteFind')?.focus(); return; }
       if (act === 'back-pages') { st.view = 'pages'; paint(); }
       else if (act === 'refresh') { if (draftCount() && !await appConfirm('Actualiser recharge le site : tes modifications en attente seront conservées. Continuer ?', {title: 'Actualiser', confirmLabel: 'Actualiser'})) return; st.cache.clear(); const keep = new Map(st.drafts); st.docs.clear(); await loadSite(); st.drafts = keep; paint(); }
@@ -1622,6 +1698,7 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
     });
     root.addEventListener('input', event => {
       const field = event.target, id = field.id;
+      if (field.dataset.shop !== undefined) { shopEdit(field); return; }
       if (id === 'websiteFilter') { st.filter = field.value.trim(); const caret = field.selectionStart; paintKeep(); const box = $('#websiteFilter'); box?.setSelectionRange(caret, caret); return; }
       if (id === 'websiteNote') { st.note = field.value; return; }
       if (id === 'websiteFind' || id === 'websiteReplace') {
@@ -1637,6 +1714,7 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
     });
     root.addEventListener('change', event => {
       const field = event.target;
+      if (field.dataset.shop !== undefined) { shopEdit(field); return; }
       if (field.id === 'websiteCodePage') { st.page = field.value; st.sel = -1; st.scrollY = 0; paint(); return; }
       if (field.id === 'websitePreviewPage') { st.page = field.value; st.sel = -1; st.scrollY = 0; mountStudioPreview(); refreshHistoryButtons(); refreshPanel(true); return; }
       if (field.dataset.selTag !== undefined) { setTag(field.value); return; }
@@ -1777,5 +1855,5 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
   }
   function reset() { if (previewListener) { window.removeEventListener('message', previewListener); previewListener = null; } controller?.abort(); controller = null; clearTimeout(pollTimer); clearTimeout(saveTimer); if (st) st.token = ''; }
   window.addEventListener('beforeunload', event => { if (st && st.drafts.size) { event.preventDefault(); event.returnValue = ''; } });
-  return {render, reset};
+  return {render, reset, shopProblems};
 })();
