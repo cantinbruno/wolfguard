@@ -32,22 +32,29 @@ export function checkIdentity(identity) {
   return identity;
 }
 
-const page = (title, body) => '<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'self\'"><title>' + escape(title) + '</title><link rel="stylesheet" href="boutique.css"></head><body><header class="shop-head"><a href="./" class="shop-name">← Retour à la boutique</a></header><main class="legal"><h1>' + escape(title) + '</h1>' + body + '</main></body></html>';
+// The same header and footer on every page.
+const HEAD = '<header class="shop-head"><a href="./" class="shop-name">← Retour à la boutique</a><nav><a href="./#produits">Produits</a><a href="contact.html">Contact</a></nav></header>';
+const FOOT = '<footer class="shop-foot"><a href="contact.html">Contact</a><a href="livraison.html">Livraison</a><a href="mentions.html">Mentions légales</a><a href="cgv.html">Conditions de vente</a><a href="retours.html">Retours et remboursements</a></footer>';
 
-const shell = (title, body, csp) => '<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="' + csp + '"><title>' + escape(title) + '</title><link rel="stylesheet" href="boutique.css"></head><body><header class="shop-head"><a href="./" class="shop-name">← Retour à la boutique</a></header>' + body + '</body></html>';
+const page = (title, body) => '<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'self\'"><title>' + escape(title) + '</title><link rel="stylesheet" href="boutique.css"></head><body>' + HEAD + '<main class="legal"><h1>' + escape(title) + '</h1>' + body + '</main>' + FOOT + '</body></html>';
+
+const shell = (title, body, csp) => '<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="' + csp + '"><title>' + escape(title) + '</title><link rel="stylesheet" href="boutique.css"></head><body>' + HEAD + body + FOOT + '</body></html>';
 
 // One page per product, written at build time: photos, strong points, delivery, questions.
 export function productPage(p) {
   const e = escape, images = [...new Set([p.image, ...(p.images || [])].filter(Boolean))];
   const price = Number(p.price).toLocaleString('fr-FR', {style: 'currency', currency: 'EUR'});
   const about = '<meta name="description" content="' + e(String(p.description || p.name).slice(0, 160)) + '">';
-  return shell(p.name, '<main class="product"><div class="product-photos">' + images.map(url => '<img src="' + e(url) + '" alt="' + e(p.name) + '" loading="lazy">').join('') + '</div><div class="product-info"><h1>' + e(p.name) + '</h1><p class="shop-price">' + e(price) + ' TTC</p><p>' + e(p.description || '') + '</p>'
+  // Without a photo, the animated object of the home page stands in its place.
+  const visual = images.length ? '<div class="product-photos">' + images.map(url => '<img src="' + e(url) + '" alt="' + e(p.name) + '" loading="lazy">').join('') + '</div>'
+    : '<div class="showroom stage" data-product="' + e(p.id) + '"></div>';
+  return shell(p.name, '<main class="product">' + visual + '<div class="product-info"><h1>' + e(p.name) + '</h1><p class="shop-price">' + e(price) + ' TTC</p><p>' + e(p.description || '') + '</p>'
     + (p.highlights?.length ? '<ul>' + p.highlights.map(line => '<li>' + e(line) + '</li>').join('') + '</ul>' : '')
-    + (p.stock === false ? '<span class="shop-soldout">Épuisé</span>' : '<a class="shop-buy" href="' + e(p.link) + '" rel="noopener noreferrer">Acheter</a>')
+    + (p.soon ? '<span class="shop-soldout">Bientôt disponible</span>' : p.stock === false ? '<span class="shop-soldout">Épuisé</span>' : '<a class="shop-buy" href="' + e(p.link) + '" rel="noopener noreferrer">Acheter</a>')
     + (p.delivery ? '<p class="shop-delivery">Livraison : ' + e(p.delivery) + '</p>' : '')
     + '<p class="shop-delivery">14 jours pour changer d’avis · garantie légale 2 ans · paiement par Stripe</p>'
     + (p.faq?.length ? '<h2>Questions fréquentes</h2>' + p.faq.map(entry => '<details><summary>' + e(entry.q) + '</summary><p>' + e(entry.a) + '</p></details>').join('') : '')
-    + '</div></main>', "default-src 'none'; style-src 'self'; img-src https:; base-uri 'none'; form-action 'none'").replace('<title>', () => about + '<title>');
+    + '</div></main>' + (images.length ? '' : '<script src="boutique.js"></script>'), "default-src 'none'; script-src 'self'; style-src 'self'; img-src https:; base-uri 'none'; form-action 'none'").replace('<title>', () => about + '<title>');
 }
 
 // Help pages: what a buyer looks for before paying, and where Stripe sends them afterwards.

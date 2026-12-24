@@ -12,5 +12,8 @@ Les pages Mentions légales, Conditions de vente et Retours sont des modèles g�
 
 Guide pas à pas : [LANCEMENT.md](LANCEMENT.md). Réponses aux clients : [MESSAGES.md](MESSAGES.md).
 
+## Voir le site avant de publier
+`node apercu.mjs` construit toutes les pages, brouillons compris, avec un vendeur factice, dans un dossier temporaire.
+
 ## Suivre les ventes
 Stripe > Paiements > Exporter, puis E-commerce > « Importer les ventes Stripe ».

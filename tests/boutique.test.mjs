@@ -58,3 +58,11 @@ test('drafts stay offline, and the help pages are written', async () => {
     assert.ok(!readFileSync(path.join(out, 'products.json'), 'utf8').includes('brouillon'));
   } finally { rmSync(out, {recursive: true, force: true}); }
 });
+
+test('a product without a photo shows the animated object, and one not yet on sale has no buy link', async () => {
+  const {productPage} = await import('../boutique/build.mjs');
+  const bare = productPage(product({soon: true, stock: false}));
+  assert.ok(bare.includes('data-product="lampe-lune"') && bare.includes('boutique.js') && bare.includes('Bientôt disponible'));
+  assert.ok(!bare.includes('buy.stripe.com'));
+  assert.ok(!productPage(product({images: ['https://x.example/a.png']})).includes('data-product'));
+});

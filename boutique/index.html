@@ -6,11 +6,12 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src https: data:; style-src 'self'; script-src 'self'; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'">
 <meta name="description" content="Boutique en ligne : paiement par Stripe, 14 jours pour changer d’avis.">
 <title>Boutique</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M16 2l12 4v10c0 8-5 12-12 14C9 28 4 24 4 16V6z' fill='%238b5cf6'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="boutique.css">
 </head>
 <body class="home">
 <div class="progress" id="progress" aria-hidden="true"></div>
-<header class="shop-head"><a href="./" class="shop-name" id="shopName">Boutique</a><nav><a href="#produits">Produits</a><a href="#gestes">Comment ça marche</a></nav></header>
+<header class="shop-head"><a href="./" class="shop-name" id="shopName">Boutique</a><nav><a href="#produits">Produits</a><a href="#gestes">Comment ça marche</a><a href="#questions">Questions</a></nav></header>
 <main>
   <section class="hero">
     <canvas id="sky" aria-hidden="true"></canvas>
@@ -37,10 +38,17 @@
   <section id="gestes" class="band">
     <h2 class="reveal">Trois gestes, et c’est fermé</h2>
     <ol class="steps">
-      <li class="reveal"><b>1</b><h3>La clé</h3><p>Dans sa pochette dès qu’on rentre.</p></li>
-      <li class="reveal"><b>2</b><h3>La caméra</h3><p>Le cache coulisse quand l’appel est fini.</p></li>
-      <li class="reveal"><b>3</b><h3>Les cartes</h3><p>Chacune dans son étui.</p></li>
+      <li class="reveal"><b>1</b><h3>En déplacement</h3><p>Le bloqueur de données entre le câble et la prise publique.</p></li>
+      <li class="reveal"><b>2</b><h3>Au bureau</h3><p>Les ports USB libres fermés, la clé rangée à part.</p></li>
+      <li class="reveal"><b>3</b><h3>Devant l’écran</h3><p>Le volet de la webcam glisse dès que l’appel est fini.</p></li>
     </ol>
+  </section>
+  <section id="questions" class="band faq">
+    <h2 class="reveal">Questions fréquentes</h2>
+    <details class="reveal"><summary>Comment payer ?</summary><p>Par carte, sur la page sécurisée de Stripe. La boutique ne voit pas vos données bancaires.</p></details>
+    <details class="reveal"><summary>Quand vais-je recevoir ma commande ?</summary><p>Le délai indicatif figure sur chaque fiche. Sans livraison 30 jours après la commande, vous pouvez annuler et être remboursé.</p></details>
+    <details class="reveal"><summary>Puis-je changer d’avis ?</summary><p>Oui, pendant 14 jours après réception. Les frais de retour sont à votre charge, sauf produit abîmé ou non conforme.</p></details>
+    <details class="reveal"><summary>Qui sommes-nous ?</summary><p>La boutique de <a href="https://www.wavetools.fr/" rel="noopener">WaveTools</a>, qui aide les petites structures à comprendre leur réseau et leur sécurité.</p></details>
   </section>
 </main>
 <footer class="shop-foot"><a href="https://www.wavetools.fr/" rel="noopener">WaveTools : audit réseau et sécurité</a><a href="contact.html">Contact</a><a href="livraison.html">Livraison</a><a href="mentions.html">Mentions légales</a><a href="cgv.html">Conditions de vente</a><a href="retours.html">Retours et remboursements</a></footer>

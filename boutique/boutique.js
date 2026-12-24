@@ -19,6 +19,90 @@
   };
   const art = id => '<svg class="shop-art" viewBox="0 0 200 160" aria-hidden="true"><defs><linearGradient id="art" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="200" y2="160"><stop offset="0" stop-color="#22d3ee"/><stop offset="1" stop-color="#f472b6"/></linearGradient></defs>' + (ART[id] || ART['kit-anti-intrus']) + '</svg>';
 
+  // ---- Real 3D objects made of boxes, one full screen each: scrolling turns them and plays what they do. ----
+  const make = (tag, name, text) => Object.assign(document.createElement(tag), {className: name, textContent: text || ''});
+  const at = (node, x, y, z, extra = '') => { node.style.transform = 'translate3d(' + x + 'px,' + y + 'px,' + z + 'px) ' + extra; return node; };
+  const group = (...parts) => { const g = make('div', 'group'); g.append(...parts); return g; };
+  // A box of width, height and depth, centred on its position, lit from above.
+  const box = (w, h, d, color, name = '') => {
+    const node = make('div', 'box ' + name);
+    for (const [side, fw, fh, turn, light] of [['front', w, h, 'translateZ(' + d / 2 + 'px)', 1], ['back', w, h, 'rotateY(180deg) translateZ(' + d / 2 + 'px)', .7],
+      ['right', d, h, 'rotateY(90deg) translateZ(' + w / 2 + 'px)', .78], ['left', d, h, 'rotateY(-90deg) translateZ(' + w / 2 + 'px)', .62],
+      ['top', w, d, 'rotateX(90deg) translateZ(' + h / 2 + 'px)', 1.22], ['bottom', w, d, 'rotateX(-90deg) translateZ(' + h / 2 + 'px)', .5]]) {
+      const face = make('i', 'face ' + side);
+      face.style.width = fw + 'px'; face.style.height = fh + 'px'; face.style.left = -fw / 2 + 'px'; face.style.top = -fh / 2 + 'px';
+      const shade = light > 1 ? 'rgba(255,255,255,' + (light - 1) + ')' : 'rgba(0,0,0,' + (1 - light).toFixed(2) + ')';
+      face.style.background = 'linear-gradient(' + shade + ',' + shade + '),' + (color.startsWith('#') ? 'linear-gradient(' + color + ',' + color + ')' : color);
+      face.style.transform = turn;
+      node.append(face);
+    }
+    return node;
+  };
+  const front = node => node.querySelector('.front');
+  const step = (p, from, to) => Math.min(1, Math.max(0, (p - from) / (to - from)));
+
+  // Each model returns its parts and what they do at the point p (0 to 1) of the scene.
+  const MODELS = {
+    'bloqueur-donnees-usb': () => {
+      const body = box(160, 100, 56, 'linear-gradient(135deg,#ffffff,#b9b2ff)', 'round');
+      front(body).append(make('b', 'label', 'DATA STOP'), make('b', 'led on'));
+      const plug = at(group(box(62, 58, 24, 'linear-gradient(#f4f6fa,#8d96a8)'), at(box(30, 10, 2, '#20263a'), 4, -12, 14), at(box(30, 10, 2, '#20263a'), 4, 12, 14)), 111, 0, 0);
+      const cable = group(box(52, 46, 22, '#141826', 'round'), at(box(150, 14, 14, '#141826'), -100, 0, 0));
+      const stream = (name, y) => Array.from({length: 4}, (_, i) => { const dot = group(box(11, 11, 11, name === 'data' ? '#38e8ff' : '#ffd23f')), lane = group(dot); dot.className = 'dot ' + name; dot.style.animationDelay = i * .45 + 's'; return at(lane, 0, y, 46); });
+      const data = stream('data', -18), power = stream('power', 18);
+      return {parts: [body, plug, at(box(6, 52, 22, '#0b0e1a'), -81, 0, 0), cable, ...data, ...power], range: 80,
+        steps: ['Tu branches ton téléphone', 'Les données sont arrêtées', 'Seul le courant passe'],
+        update: p => { at(cable, -300 + 192 * step(p, .05, .35), 0, 0); [...data, ...power].forEach(dot => { dot.style.opacity = p > .34 ? 1 : 0; }); }};
+    },
+    'bloqueurs-ports-usb': () => {
+      const hub = at(group(box(300, 46, 100, 'linear-gradient(#3b4464,#141826)', 'round'), ...[-90, 0, 90].map(x => at(box(52, 4, 26, '#05070d'), x, -25, 0))), 0, 82, 0);
+      const plugs = [-90, 0, 90].map(() => group(box(52, 74, 30, 'linear-gradient(135deg,#ff8a5b,#ff2e63)', 'round'), at(box(40, 34, 14, 'linear-gradient(#f4f6fa,#8d96a8)'), 0, 54, 0)));
+      const key = group(make('i', 'ring3d'), at(box(10, 74, 10, '#ffd23f'), 0, 58, 0), at(box(22, 9, 10, '#ffd23f'), 14, 78, 0), at(box(17, 9, 10, '#ffd23f'), 12, 92, 0));
+      return {parts: [hub, ...plugs, key], range: 70, steps: ['Des ports ouverts à tout le monde', 'On les ferme un par un', 'Seule la clé les rouvre'],
+        update: p => {
+          plugs.forEach((plug, i) => at(plug, (i - 1) * 90, -150 + 162 * step(p, .12 + i * .12, .34 + i * .12), 0));
+          at(key, 196, -70, 30, 'rotateZ(' + (20 - 90 * step(p, .72, .9)) + 'deg) rotateY(' + p * 360 + 'deg)');
+        }};
+    },
+    'caches-webcam': () => {
+      const screen = box(320, 190, 18, 'linear-gradient(135deg,#2a3150,#0d101c)', 'round');
+      const lens = make('b', 'lens3d'), led = make('b', 'led');
+      front(screen).append(lens, led);
+      const cover = group(box(104, 72, 12, 'linear-gradient(135deg,#ff77b0,#c2106a)', 'round'), at(box(8, 46, 6, '#fff'), 30, 0, 9));
+      const rail = at(group(at(box(224, 8, 8, '#cfd5e6'), 0, -42, 0), at(box(224, 8, 8, '#cfd5e6'), 0, 42, 0)), 40, 0, 14);
+      return {parts: [screen, rail, cover, at(box(380, 16, 130, 'linear-gradient(#cfd5e6,#8d96a8)', 'round'), 0, 112, 56)], range: 60,
+        steps: ['Une caméra toujours ouverte', 'Le volet glisse', 'Fermée : plus rien à voir'],
+        update: p => { const shut = step(p, .22, .62); at(cover, 122 * (1 - shut), 0, 19); led.classList.toggle('on', shut < .9); }};
+    }
+  };
+
+  // An object that can also be turned by dragging it.
+  const draggable = element => {
+    const drag = {x: 0, y: 0, from: null};
+    element.addEventListener('pointerdown', event => { drag.from = [event.clientX - drag.x, event.clientY - drag.y]; element.setPointerCapture(event.pointerId); });
+    element.addEventListener('pointermove', event => { if (drag.from) { drag.x = event.clientX - drag.from[0]; drag.y = event.clientY - drag.from[1]; } });
+    element.addEventListener('pointerup', () => { drag.from = null; });
+    return drag;
+  };
+
+  // A product page: the same object, playing what it does in a loop.
+  const room = document.querySelector('[data-product]');
+  if (room) {
+    const model = MODELS[room.dataset.product]?.();
+    if (!model) { room.innerHTML = art(room.dataset.product); return; }
+    const object = make('div', 'object'), body = make('div', 'model'), caption = make('p', 'caption'), drag = draggable(object);
+    body.append(...model.parts); object.append(body); room.append(object, caption);
+    const draw = (p, time) => {
+      model.update(p);
+      body.style.transform = 'rotateX(' + (-18 - drag.y * .3).toFixed(2) + 'deg) rotateY(' + (-14 + (p - .5) * model.range + drag.x * .5 + Math.sin(time / 1400) * 9).toFixed(2) + 'deg)';
+      const text = model.steps[Math.min(2, Math.floor(p * 3))];
+      if (caption.textContent !== text) caption.textContent = text;
+    };
+    if (!moving) return draw(.8, 0);
+    const loop = time => { draw(Math.min(1, (time % 7000) / 5600), time); requestAnimationFrame(loop); };
+    return loop(0);
+  }
+
   const watch = 'IntersectionObserver' in window ? new IntersectionObserver(entries => entries.forEach(entry => { if (entry.isIntersecting) { entry.target.classList.add('seen'); watch.unobserve(entry.target); } }), {threshold: .12}) : null;
   const reveal = element => watch ? watch.observe(element) : element.classList.add('seen');
   document.querySelectorAll('.reveal').forEach(reveal);
@@ -77,7 +161,7 @@
     body.append(price, delivery);
     // A draft only shows in the local preview: it has no page and cannot be bought.
     if (!product.draft) body.append(more);
-    if (product.draft || product.stock === false) { const sold = document.createElement('span'); sold.className = 'shop-soldout'; sold.textContent = product.draft ? 'Bientôt disponible' : 'Épuisé'; body.append(sold); }
+    if (product.draft || product.soon || product.stock === false) { const sold = document.createElement('span'); sold.className = 'shop-soldout'; sold.textContent = product.draft || product.soon ? 'Bientôt disponible' : 'Épuisé'; body.append(sold); }
     else { const buy = document.createElement('a'); buy.className = 'shop-buy'; buy.href = product.link; buy.rel = 'noopener noreferrer'; buy.textContent = 'Acheter'; body.append(buy); }
     card.append(body); grid.append(card);
     // The card leans towards the pointer and lights up where it is.
@@ -91,63 +175,6 @@
     }
     reveal(card);
   }
-
-  // ---- Real 3D objects made of boxes, one full screen each: scrolling turns them and plays what they do. ----
-  const make = (tag, name, text) => Object.assign(document.createElement(tag), {className: name, textContent: text || ''});
-  const at = (node, x, y, z, extra = '') => { node.style.transform = 'translate3d(' + x + 'px,' + y + 'px,' + z + 'px) ' + extra; return node; };
-  const group = (...parts) => { const g = make('div', 'group'); g.append(...parts); return g; };
-  // A box of width, height and depth, centred on its position, lit from above.
-  const box = (w, h, d, color, name = '') => {
-    const node = make('div', 'box ' + name);
-    for (const [side, fw, fh, turn, light] of [['front', w, h, 'translateZ(' + d / 2 + 'px)', 1], ['back', w, h, 'rotateY(180deg) translateZ(' + d / 2 + 'px)', .7],
-      ['right', d, h, 'rotateY(90deg) translateZ(' + w / 2 + 'px)', .78], ['left', d, h, 'rotateY(-90deg) translateZ(' + w / 2 + 'px)', .62],
-      ['top', w, d, 'rotateX(90deg) translateZ(' + h / 2 + 'px)', 1.22], ['bottom', w, d, 'rotateX(-90deg) translateZ(' + h / 2 + 'px)', .5]]) {
-      const face = make('i', 'face ' + side);
-      face.style.width = fw + 'px'; face.style.height = fh + 'px'; face.style.left = -fw / 2 + 'px'; face.style.top = -fh / 2 + 'px';
-      const shade = light > 1 ? 'rgba(255,255,255,' + (light - 1) + ')' : 'rgba(0,0,0,' + (1 - light).toFixed(2) + ')';
-      face.style.background = 'linear-gradient(' + shade + ',' + shade + '),' + (color.startsWith('#') ? 'linear-gradient(' + color + ',' + color + ')' : color);
-      face.style.transform = turn;
-      node.append(face);
-    }
-    return node;
-  };
-  const front = node => node.querySelector('.front');
-  const step = (p, from, to) => Math.min(1, Math.max(0, (p - from) / (to - from)));
-
-  // Each model returns its parts and what they do at the point p (0 to 1) of the scene.
-  const MODELS = {
-    'bloqueur-donnees-usb': () => {
-      const body = box(160, 100, 56, 'linear-gradient(135deg,#ffffff,#b9b2ff)', 'round');
-      front(body).append(make('b', 'label', 'DATA STOP'), make('b', 'led on'));
-      const plug = at(group(box(62, 58, 24, 'linear-gradient(#f4f6fa,#8d96a8)'), at(box(30, 10, 2, '#20263a'), 4, -12, 14), at(box(30, 10, 2, '#20263a'), 4, 12, 14)), 111, 0, 0);
-      const cable = group(box(52, 46, 22, '#141826', 'round'), at(box(150, 14, 14, '#141826'), -100, 0, 0));
-      const stream = (name, y) => Array.from({length: 4}, (_, i) => { const dot = group(box(11, 11, 11, name === 'data' ? '#38e8ff' : '#ffd23f')), lane = group(dot); dot.className = 'dot ' + name; dot.style.animationDelay = i * .45 + 's'; return at(lane, 0, y, 46); });
-      const data = stream('data', -18), power = stream('power', 18);
-      return {parts: [body, plug, at(box(6, 52, 22, '#0b0e1a'), -81, 0, 0), cable, ...data, ...power], range: 80,
-        steps: ['Tu branches ton téléphone', 'Les données sont arrêtées', 'Seul le courant passe'],
-        update: p => { at(cable, -300 + 192 * step(p, .05, .35), 0, 0); [...data, ...power].forEach(dot => { dot.style.opacity = p > .34 ? 1 : 0; }); }};
-    },
-    'bloqueurs-ports-usb': () => {
-      const hub = at(group(box(300, 46, 100, 'linear-gradient(#3b4464,#141826)', 'round'), ...[-90, 0, 90].map(x => at(box(52, 4, 26, '#05070d'), x, -25, 0))), 0, 82, 0);
-      const plugs = [-90, 0, 90].map(() => group(box(52, 74, 30, 'linear-gradient(135deg,#ff8a5b,#ff2e63)', 'round'), at(box(40, 34, 14, 'linear-gradient(#f4f6fa,#8d96a8)'), 0, 54, 0)));
-      const key = group(make('i', 'ring3d'), at(box(10, 74, 10, '#ffd23f'), 0, 58, 0), at(box(22, 9, 10, '#ffd23f'), 14, 78, 0), at(box(17, 9, 10, '#ffd23f'), 12, 92, 0));
-      return {parts: [hub, ...plugs, key], range: 70, steps: ['Des ports ouverts à tout le monde', 'On les ferme un par un', 'Seule la clé les rouvre'],
-        update: p => {
-          plugs.forEach((plug, i) => at(plug, (i - 1) * 90, -150 + 162 * step(p, .12 + i * .12, .34 + i * .12), 0));
-          at(key, 196, -70, 30, 'rotateZ(' + (20 - 90 * step(p, .72, .9)) + 'deg) rotateY(' + p * 360 + 'deg)');
-        }};
-    },
-    'caches-webcam': () => {
-      const screen = box(320, 190, 18, 'linear-gradient(135deg,#2a3150,#0d101c)', 'round');
-      const lens = make('b', 'lens3d'), led = make('b', 'led');
-      front(screen).append(lens, led);
-      const cover = group(box(104, 72, 12, 'linear-gradient(135deg,#ff77b0,#c2106a)', 'round'), at(box(8, 46, 6, '#fff'), 30, 0, 9));
-      const rail = at(group(at(box(224, 8, 8, '#cfd5e6'), 0, -42, 0), at(box(224, 8, 8, '#cfd5e6'), 0, 42, 0)), 40, 0, 14);
-      return {parts: [screen, rail, cover, at(box(380, 16, 130, 'linear-gradient(#cfd5e6,#8d96a8)', 'round'), 0, 112, 56)], range: 60,
-        steps: ['Une caméra toujours ouverte', 'Le volet glisse', 'Fermée : plus rien à voir'],
-        update: p => { const shut = step(p, .22, .62); at(cover, 122 * (1 - shut), 0, 19); led.classList.toggle('on', shut < .9); }};
-    }
-  };
 
   const scenes = shop.products.slice(0, 3).map((product, index) => {
     const scene = make('section', 'scene tone' + index), stage = make('div', 'stage'), object = make('div', 'object'), pitch = make('div', 'pitch');
@@ -167,10 +194,7 @@
     }
     stage.append(object, caption, pitch); scene.append(stage); document.getElementById('story').append(scene);
     // The object also turns when dragged.
-    const drag = {x: 0, y: 0, from: null};
-    object.addEventListener('pointerdown', event => { drag.from = [event.clientX - drag.x, event.clientY - drag.y]; object.setPointerCapture(event.pointerId); });
-    object.addEventListener('pointermove', event => { if (drag.from) { drag.x = event.clientX - drag.from[0]; drag.y = event.clientY - drag.from[1]; } });
-    object.addEventListener('pointerup', () => { drag.from = null; });
+    const drag = draggable(object);
     let shown = null, last = 0, turnX = 0, turnY = 0;
     const draw = (target, time) => {
       // Same speed on every screen: the part of the distance covered depends on the time since the last image.
