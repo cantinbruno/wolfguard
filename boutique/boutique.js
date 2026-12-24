@@ -35,6 +35,7 @@
       dots = Array.from({length: Math.min(70, Math.round(sky.width / 16))}, () => ({x: Math.random() * sky.width, y: Math.random() * sky.height, dx: Math.random() - .5, dy: Math.random() - .5}));
     };
     const frame = () => {
+      if (scrollY > sky.clientHeight + 200) { requestAnimationFrame(frame); return; }
       pen.clearRect(0, 0, sky.width, sky.height);
       for (const [i, dot] of dots.entries()) {
         dot.x = (dot.x + dot.dx * .5 + sky.width) % sky.width; dot.y = (dot.y + dot.dy * .5 + sky.height) % sky.height;
@@ -103,7 +104,9 @@
       ['top', w, d, 'rotateX(90deg) translateZ(' + h / 2 + 'px)', 1.22], ['bottom', w, d, 'rotateX(-90deg) translateZ(' + h / 2 + 'px)', .5]]) {
       const face = make('i', 'face ' + side);
       face.style.width = fw + 'px'; face.style.height = fh + 'px'; face.style.left = -fw / 2 + 'px'; face.style.top = -fh / 2 + 'px';
-      face.style.background = color; face.style.transform = turn; face.style.filter = 'brightness(' + light + ')';
+      const shade = light > 1 ? 'rgba(255,255,255,' + (light - 1) + ')' : 'rgba(0,0,0,' + (1 - light).toFixed(2) + ')';
+      face.style.background = 'linear-gradient(' + shade + ',' + shade + '),' + (color.startsWith('#') ? 'linear-gradient(' + color + ',' + color + ')' : color);
+      face.style.transform = turn;
       node.append(face);
     }
     return node;
@@ -148,12 +151,13 @@
 
   const scenes = shop.products.slice(0, 3).map((product, index) => {
     const scene = make('section', 'scene tone' + index), stage = make('div', 'stage'), object = make('div', 'object'), pitch = make('div', 'pitch');
+    const word = make('span', 'word', ({'bloqueur-donnees-usb': 'DONNÉES', 'bloqueurs-ports-usb': 'PORTS', 'caches-webcam': 'CAMÉRA'})[product.id] || 'PROTÈGE');
     const model = MODELS[product.id]?.(), body = make('div', 'model'), caption = make('p', 'caption');
     if (model) { body.append(...model.parts); object.append(body); } else object.innerHTML = art(product.id);
     const link = make('a', 'shop-buy big', 'Voir le produit');
     link.href = product.draft ? '#produits' : 'produit-' + product.id + '.html';
     pitch.append(make('h2', '', product.name), make('p', '', product.description), make('strong', 'shop-price', euro(product.price) + ' TTC'), link);
-    stage.append(make('span', 'word', ({'bloqueur-donnees-usb': 'DONNÉES', 'bloqueurs-ports-usb': 'PORTS', 'caches-webcam': 'CAMÉRA'})[product.id] || 'PROTÈGE'));
+    stage.append(word);
     for (let i = 0; i < 9; i++) {
       const bubble = make('i', 'bubble');
       bubble.style.setProperty('--left', (i * 37 + index * 11) % 96 + '%');
@@ -167,12 +171,22 @@
     object.addEventListener('pointerdown', event => { drag.from = [event.clientX - drag.x, event.clientY - drag.y]; object.setPointerCapture(event.pointerId); });
     object.addEventListener('pointermove', event => { if (drag.from) { drag.x = event.clientX - drag.from[0]; drag.y = event.clientY - drag.from[1]; } });
     object.addEventListener('pointerup', () => { drag.from = null; });
-    const draw = (p, time) => {
-      scene.style.setProperty('--p', p.toFixed(3));
-      scene.style.setProperty('--s', Math.sin(Math.PI * p).toFixed(3));
+    let shown = null, last = 0, turnX = 0, turnY = 0;
+    const draw = (target, time) => {
+      // Same speed on every screen: the part of the distance covered depends on the time since the last image.
+      const ease = last && time - last < 200 ? 1 - Math.exp(-(time - last) / 130) : 1;
+      last = time;
+      const p = shown = shown === null ? target : shown + (target - shown) * ease;
+      turnX += (drag.x - turnX) * ease; turnY += (drag.y - turnY) * ease;
+      const s = Math.sin(Math.PI * p);
+      if (moving) {
+        word.style.transform = 'translate3d(calc(-50% + ' + ((.5 - p) * 70).toFixed(2) + 'vw),0,0)';
+        pitch.style.opacity = Math.min(1, .55 + s).toFixed(3);
+        pitch.style.transform = 'translate3d(0,' + ((1 - s) * 40).toFixed(1) + 'px,0)';
+      }
       if (!model) return;
       model.update(p);
-      body.style.transform = 'rotateX(' + (-18 - drag.y * .3) + 'deg) rotateY(' + (-14 + (p - .5) * model.range + drag.x * .5 + Math.sin(time / 1400) * 7) + 'deg)';
+      body.style.transform = 'rotateX(' + (-18 - turnY * .3).toFixed(2) + 'deg) rotateY(' + (-14 + (p - .5) * model.range + turnX * .5 + Math.sin(time / 1400) * 7).toFixed(2) + 'deg)';
       const text = model.steps[Math.min(2, Math.floor(p * 3))];
       if (caption.textContent !== text) { caption.textContent = text; caption.classList.remove('in'); void caption.offsetWidth; caption.classList.add('in'); }
     };

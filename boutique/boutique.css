@@ -150,10 +150,11 @@ body{overflow-x:clip}
 @media (prefers-reduced-motion:no-preference){
   .scene{height:230vh}
   .stage{position:sticky;top:0;height:100vh;min-height:520px}
-  .word{transform:translateX(calc(-50% + (.5 - var(--p)) * 70vw))}
-  .pitch{opacity:calc(.55 + var(--s));transform:translateY(calc((1 - var(--s)) * 40px))}
   .bubble{animation:bubble var(--time) linear infinite}
   @keyframes bubble{0%{transform:translateY(0);opacity:0}15%{opacity:1}100%{transform:translateY(-110vh);opacity:0}}
 }
 @media (max-width:600px){.model{scale:.68}}
 @media (max-height:720px){.model{scale:.85}.pitch p{display:none}}
+.model,.group,.word,.pitch{will-change:transform}
+.stage .shop-art{filter:none}
+.stage{contain:layout paint}
