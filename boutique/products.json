@@ -3,6 +3,66 @@
   "intro": "Des accessoires simples pour protéger sa vie privée.",
   "products": [
     {
+      "id": "bloqueur-donnees-usb",
+      "draft": true,
+      "name": "Lot de 2 bloqueurs de données USB",
+      "price": 16.9,
+      "link": "",
+      "image": "",
+      "delivery": "",
+      "description": "Entre le câble et une prise publique : le téléphone se recharge, les données ne passent pas.",
+      "highlights": [
+        "Pour la gare, l’aéroport, l’hôtel",
+        "Rien à installer"
+      ],
+      "faq": [
+        {
+          "q": "Comment vérifier ?",
+          "a": "Branché à un ordinateur avec le bloqueur, le téléphone se charge sans y apparaître."
+        }
+      ]
+    },
+    {
+      "id": "bloqueurs-ports-usb",
+      "draft": true,
+      "name": "Bloqueurs de ports USB avec clé",
+      "price": 19.9,
+      "link": "",
+      "image": "",
+      "delivery": "",
+      "description": "Ferment les ports USB libres d’un poste ; une clé permet de les retirer.",
+      "highlights": [
+        "Utile dans un bureau ou un accueil",
+        "Se retirent avec la clé fournie"
+      ],
+      "faq": [
+        {
+          "q": "Compatible avec mon ordinateur ?",
+          "a": "Format et tenue à vérifier sur l’échantillon."
+        }
+      ]
+    },
+    {
+      "id": "caches-webcam",
+      "draft": true,
+      "name": "Lot de 6 caches webcam coulissants",
+      "price": 12.9,
+      "link": "",
+      "image": "",
+      "delivery": "",
+      "description": "Un volet qui glisse devant la caméra quand elle ne sert pas.",
+      "highlights": [
+        "Un geste pour fermer, un geste pour ouvrir",
+        "Six pour toute la maison ou le bureau"
+      ],
+      "faq": [
+        {
+          "q": "Mon portable ferme-t-il avec ?",
+          "a": "Épaisseur à vérifier sur l’échantillon."
+        }
+      ]
+    },
+    {
       "id": "kit-anti-intrus",
       "draft": true,
       "name": "Kit Anti-Intrus",
