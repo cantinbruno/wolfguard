@@ -118,3 +118,27 @@ a{color:var(--a)}
   @keyframes ticker{to{transform:translateX(-50%)}}
   @keyframes shine{60%,100%{transform:translateX(120%)}}
 }
+
+/* Full-screen story: --p goes from 0 to 1 while a scene is scrolled, --s rises then falls. */
+body{overflow-x:clip}
+#story{width:100vw;margin-left:calc(50% - 50vw)}
+.scene{--p:.5;--s:1;--tone:#5b21ff;--tone2:#12002e}.tone1{--tone:#00a58e;--tone2:#012a2a}.tone2{--tone:#e0246f;--tone2:#2e0016}
+.stage{position:relative;display:grid;gap:16px;justify-items:center;align-content:center;min-height:90vh;overflow:hidden;padding:40px 20px;background:radial-gradient(circle at 50% 40%,var(--tone),var(--tone2) 75%);text-align:center}
+.word{position:absolute;top:12%;left:50%;font-weight:900;font-size:clamp(4rem,19vw,17rem);line-height:1;letter-spacing:-.04em;white-space:nowrap;color:rgba(255,255,255,.14);transform:translateX(-50%)}
+.object{position:relative;width:min(78vw,480px)}
+.stage .shop-art{background:none;filter:drop-shadow(0 30px 30px rgba(0,0,0,.45))}
+.stage .shop-art *{stroke:#fff}
+.pitch{position:relative;display:flex;flex-direction:column;align-items:center;gap:8px;max-width:560px;color:#fff}
+.pitch h2{margin:0;font-size:clamp(1.6rem,4vw,2.8rem);line-height:1.1}.pitch p{margin:0;font-size:1.05rem}
+.pitch .shop-buy{margin-top:6px;background:#fff;color:#0b0b14}
+.bubble{position:absolute;bottom:-60px;left:var(--left);width:var(--size);height:var(--size);border-radius:50%;border:2px solid rgba(255,255,255,.35);opacity:0}
+@media (prefers-reduced-motion:no-preference){
+  .scene{height:230vh}
+  .stage{position:sticky;top:0;height:100vh;min-height:520px}
+  .word{transform:translateX(calc(-50% + (.5 - var(--p)) * 70vw))}
+  .object{transform:perspective(900px) rotateY(calc((var(--p) - .5) * 80deg)) rotate(calc((.5 - var(--p)) * 16deg)) scale(calc(.78 + var(--s) * .32));animation:bob 4s ease-in-out infinite;translate:0 0}
+  .pitch{opacity:calc(.55 + var(--s));transform:translateY(calc((1 - var(--s)) * 40px))}
+  .bubble{animation:bubble var(--time) linear infinite}
+  @keyframes bob{50%{translate:0 -18px}}
+  @keyframes bubble{0%{transform:translateY(0);opacity:0}15%{opacity:1}100%{transform:translateY(-110vh);opacity:0}}
+}

@@ -90,4 +90,39 @@
     }
     reveal(card);
   }
+
+  // The first three products, one full screen each: scrolling turns and grows the object, and the colour changes.
+  const WORDS = {'bloqueur-donnees-usb': 'DONNÉES', 'bloqueurs-ports-usb': 'PORTS', 'caches-webcam': 'CAMÉRA'};
+  const scenes = shop.products.slice(0, 3).map((product, index) => {
+    const make = (tag, name, text) => Object.assign(document.createElement(tag), {className: name, textContent: text || ''});
+    const scene = make('section', 'scene tone' + index), stage = make('div', 'stage'), object = make('div', 'object'), pitch = make('div', 'pitch');
+    object.innerHTML = art(product.id);
+    const link = make('a', 'shop-buy big', 'Voir le produit');
+    link.href = product.draft ? '#produits' : 'produit-' + product.id + '.html';
+    pitch.append(make('h2', '', product.name), make('p', '', product.description), make('strong', 'shop-price', euro(product.price) + ' TTC'), link);
+    stage.append(make('span', 'word', WORDS[product.id] || 'PROTÈGE'));
+    for (let i = 0; i < 9; i++) {
+      const bubble = make('i', 'bubble');
+      bubble.style.setProperty('--left', (i * 37 + index * 11) % 96 + '%');
+      bubble.style.setProperty('--size', 12 + (i * 23) % 44 + 'px');
+      bubble.style.setProperty('--time', 6 + (i * 7) % 8 + 's');
+      stage.append(bubble);
+    }
+    stage.append(object, pitch); scene.append(stage); document.getElementById('story').append(scene);
+    return scene;
+  });
+  if (moving) {
+    let waiting = false;
+    const follow = () => {
+      waiting = false;
+      for (const scene of scenes) {
+        const box = scene.getBoundingClientRect(), p = Math.min(1, Math.max(0, -box.top / Math.max(1, box.height - innerHeight)));
+        scene.style.setProperty('--p', p.toFixed(3));
+        scene.style.setProperty('--s', Math.sin(Math.PI * p).toFixed(3));
+      }
+    };
+    addEventListener('scroll', () => { if (!waiting) { waiting = true; requestAnimationFrame(follow); } }, {passive: true});
+    addEventListener('resize', follow);
+    follow();
+  }
 })();
