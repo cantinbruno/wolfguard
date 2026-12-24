@@ -66,3 +66,9 @@ test('a product without a photo shows the animated object, and one not yet on sa
   assert.ok(!bare.includes('buy.stripe.com'));
   assert.ok(!productPage(product({images: ['https://x.example/a.png']})).includes('data-product'));
 });
+
+test('the contact page points to the WaveTools form and keeps an e-mail address', async () => {
+  const {helpPages} = await import('../boutique/build.mjs');
+  const html = helpPages(identity)['contact.html'];
+  assert.ok(html.includes('https://www.wavetools.fr/contact/') && html.includes(identity.email));
+});

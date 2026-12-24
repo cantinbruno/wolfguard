@@ -61,7 +61,7 @@ export function productPage(p) {
 export function helpPages(id) {
   const e = escape, mail = '<a href="mailto:' + e(id.email) + '">' + e(id.email) + '</a>';
   return {
-    'contact.html': page('Contact', '<p>Une question sur un produit ou une commande ? Écrivez à ' + mail + (id.telephone ? ' ou appelez le ' + e(id.telephone) : '') + ', en indiquant votre numéro de commande si vous en avez un.</p>'),
+    'contact.html': page('Contact', '<p><a class="shop-buy big" href="https://www.wavetools.fr/contact/" rel="noopener">Ouvrir le formulaire de contact WaveTools</a></p><p>Vous pouvez aussi écrire à ' + mail + (id.telephone ? ' ou appelez le ' + e(id.telephone) : '') + ', en indiquant votre numéro de commande si vous en avez un.</p>'),
     'livraison.html': page('Livraison', '<h2>Délais</h2><p>Le délai indicatif figure sur chaque fiche produit. Les produits sont expédiés par notre fournisseur.</p><h2>Suivi</h2><p>Pour savoir où en est votre colis, écrivez à ' + mail + '.</p><h2>Retard</h2><p>Sans livraison 30 jours après la commande, vous pouvez l’annuler et être remboursé.</p>'),
     'merci.html': page('Merci pour votre commande', '<p>Votre paiement est enregistré. Stripe vous envoie le reçu par courriel.</p><p>Pour toute question : ' + mail + '.</p>')
   };
