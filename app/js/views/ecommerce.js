@@ -13,7 +13,7 @@ window.ecommerceWorkspace = (() => {
   const euro = value => value.toLocaleString('fr-FR', {style: 'currency', currency: 'EUR'});
   const num = value => { const n = Number(String(value).replace(',', '.').trim()); return Number.isFinite(n) && n >= 0 ? n : 0; };
   const today = () => new Date().toISOString().slice(0, 10);
-  let state = {products: [], orders: [], candidates: [], fees: {...DEFAULTS}}, sort = 'profit', period = 0;
+  let state = {products: [], orders: [], candidates: [], videos: [], account: '', fees: {...DEFAULTS}}, sort = 'profit', period = 0;
 
   // A product keeps per-day lines {date: [orders, refunds, ads]}; totals are their sum.
   const totals = p => Object.values(p.days || {}).reduce((t, [o, r, a]) => ({orders: t.orders + o, refunds: t.refunds + r, ads: t.ads + a}), {orders: 0, refunds: 0, ads: 0});
@@ -28,11 +28,11 @@ window.ecommerceWorkspace = (() => {
 
   async function load() {
     const saved = await setting(SETTING, null);
-    if (saved && Array.isArray(saved.products)) return {products: saved.products.filter(clean), orders: (saved.orders || []).filter(clean), candidates: (saved.candidates || []).filter(clean), fees: {...DEFAULTS, ...saved.fees}};
+    if (saved && Array.isArray(saved.products)) return {products: saved.products.filter(clean), orders: (saved.orders || []).filter(clean), candidates: (saved.candidates || []).filter(clean), videos: (saved.videos || []).filter(v => v && typeof v.id === 'string' && typeof v.title === 'string'), account: String(saved.account || ''), fees: {...DEFAULTS, ...saved.fees}};
     // First open after the move: take over what was kept in this browser only.
     let old = [];
     try { old = JSON.parse(localStorage.getItem(OLD_KEY)) || []; } catch {}
-    const next = {products: Array.isArray(old) ? old.filter(clean).map(fromOld) : [], orders: [], candidates: [], fees: {...DEFAULTS}};
+    const next = {products: Array.isArray(old) ? old.filter(clean).map(fromOld) : [], orders: [], candidates: [], videos: [], account: '', fees: {...DEFAULTS}};
     if (next.products.length) { await setSetting(SETTING, next); try { localStorage.removeItem(OLD_KEY); } catch {} }
     return next;
   }
@@ -93,6 +93,30 @@ window.ecommerceWorkspace = (() => {
   // Supplier page of a product: https only, anything else is dropped (pure).
   const supplierURL = value => { try { const url = new URL(String(value || '').trim()); return url.protocol === 'https:' ? url.href : ''; } catch { return ''; } };
   const supplierLink = (url, label) => supplierURL(url) ? '<a href="' + esc(supplierURL(url)) + '" target="_blank" rel="noopener noreferrer">' + label + '</a>' : '';
+
+  // TikTok videos: typed in by hand (the account itself is never connected, no password is kept).
+  const VIDEO_STEPS = ['À tourner', 'Montée', 'Publiée'], VIDEO_NEXT = ['Tournée et montée', 'Publiée aujourd’hui'];
+  const VIDEO_IDEAS = ['Le test : avec et sans le produit', 'Trois choses que tu laisses ouvertes chez toi', 'Avant / après en 10 secondes', 'Ce que ce petit objet empêche', 'Déballage et premier essai'];
+  const handle = value => { const name = String(value || '').trim().replace(/^https:\/\/(www\.)?tiktok\.com\//i, '').replace(/^@/, '').split(/[/?#]/)[0]; return /^[A-Za-z0-9_.]{2,24}$/.test(name) ? name : ''; };
+  // Published videos, those of the last 7 days, views and the most watched one (pure).
+  function tiktokStats(videos, now = today()) {
+    const published = videos.filter(v => v.status === 2), from = new Date(Date.parse(now) - 6 * 864e5).toISOString().slice(0, 10);
+    const views = published.reduce((sum, v) => sum + (v.views || 0), 0);
+    const best = published.reduce((top, v) => ((v.views || 0) > (top?.views || 0) ? v : top), null);
+    return {published: published.length, week: published.filter(v => v.date >= from).length, views, average: published.length ? Math.round(views / published.length) : 0, best};
+  }
+  // What needs doing now, most urgent first (pure).
+  function todo(data, now = today()) {
+    const orders = data.orders || [], videos = data.videos || [], lines = [];
+    const late = orders.filter(o => o.status < 3 && waiting(o, now).tone === 'bad').length, buy = orders.filter(o => o.status === 0).length;
+    if (late) lines.push(['bad', late + ' commande(s) en retard : prévenir le client ou rembourser']);
+    if (buy) lines.push(['warn', buy + ' commande(s) à passer chez le fournisseur']);
+    const due = videos.filter(v => v.status < 2 && v.date <= now).length;
+    if (due) lines.push(['warn', due + ' vidéo(s) à publier']);
+    if (videos.length && !videos.some(v => v.status < 2)) lines.push(['info', 'Plus de vidéo prévue : en préparer une']);
+    if (!videos.length) lines.push(['info', 'Prévoir la première vidéo TikTok']);
+    return lines;
+  }
 
   // Cumulative profit of all products, day by day (pure).
   function daily(products, fees = DEFAULTS) {
@@ -210,6 +234,20 @@ window.ecommerceWorkspace = (() => {
       + (open.length ? '<div class="ecom-scroll"><table class="ecom-table"><thead><tr><th scope="col">Produit</th><th scope="col">Date</th><th scope="col">Attente</th><th scope="col">État</th><th scope="col"></th></tr></thead><tbody>' + open.map(orderLine).join('') + '</tbody></table></div>' : '<p>Rien à traiter. L’import des ventes Stripe ajoute les commandes ici.</p>')
       + '<form class="ecom-form" data-ecom-order><label>Produit<input name="name" required maxlength="80"></label><label>Repère (numéro de commande, pas d’adresse)<input name="ref" maxlength="60"></label><label>Date<input name="date" type="date" required value="' + today() + '"></label><button type="submit">Ajouter la commande</button></form>'
       + '<p>' + (state.orders.length - open.length) + ' commande(s) livrée(s). Une commande ajoutée à la main ne change pas les ventes du tableau.</p></section>';
+    const stats = tiktokStats(state.videos), account = handle(state.account);
+    const videoLine = v => '<tr data-video="' + esc(v.id) + '"><th scope="row">' + esc(v.title) + (v.product ? '<br><small>' + esc(v.product) + '</small>' : '') + (supplierURL(v.link) ? '<br><small>' + supplierLink(v.link, 'Voir la vidéo') + '</small>' : '') + '</th><td>' + esc(v.date) + '</td><td>' + VIDEO_STEPS[v.status] + '</td>'
+      + '<td><input data-video-field="views" inputmode="numeric" size="7" aria-label="Vues de ' + esc(v.title) + '" value="' + (v.views || '') + '"' + (v.status < 2 ? ' disabled' : '') + '></td><td><input data-video-field="likes" inputmode="numeric" size="6" aria-label="J’aime de ' + esc(v.title) + '" value="' + (v.likes || '') + '"' + (v.status < 2 ? ' disabled' : '') + '></td>'
+      + '<td><input data-video-field="link" size="14" placeholder="https://…" aria-label="Lien de ' + esc(v.title) + '" value="' + esc(v.link || '') + '"></td><td>' + (v.status < 2 ? '<button type="button" data-act="video-next">' + VIDEO_NEXT[v.status] + '</button> ' : '') + '<button type="button" data-act="video-drop" aria-label="Retirer la vidéo ' + esc(v.title) + '">Retirer</button></td></tr>';
+    const videos = [...state.videos].sort((a, b) => (a.status === 2) - (b.status === 2) || (a.status === 2 ? b.date.localeCompare(a.date) : a.date.localeCompare(b.date)));
+    const tiktokPanel = '<section class="ecom-panel"><h2>TikTok</h2><form class="ecom-form" data-ecom-account><label>Nom du compte<input name="account" maxlength="60" placeholder="@ma_boutique" value="' + esc(account ? '@' + account : '') + '"></label><button type="submit">Enregistrer</button>' + (account ? supplierLink('https://www.tiktok.com/@' + account, 'Ouvrir mon compte') : '') + '</form>'
+      + '<div class="ecom-cards">' + tile(String(stats.week) + ' / 7', 'Vidéos publiées sur 7 jours', stats.week >= 5 ? 'good' : '') + tile(String(stats.published), 'Vidéos publiées') + tile(stats.views.toLocaleString('fr-FR'), 'Vues au total') + tile(stats.average.toLocaleString('fr-FR'), 'Vues par vidéo') + '</div>'
+      + (stats.best ? '<p>La plus vue : « ' + esc(stats.best.title) + ' » (' + stats.best.views.toLocaleString('fr-FR') + ' vues). Refais-en une variante.</p>' : '')
+      + '<form class="ecom-form" data-ecom-video><label>Idée de vidéo<input name="title" required maxlength="100" list="ecomIdeas"></label><datalist id="ecomIdeas">' + VIDEO_IDEAS.map(idea => '<option value="' + esc(idea) + '">').join('') + '</datalist><label>Produit<select name="product"><option value="">—</option>' + state.products.map(p => '<option>' + esc(p.name) + '</option>').join('') + '</select></label><label>Date prévue<input name="date" type="date" required value="' + today() + '"></label><button type="submit">Prévoir</button></form>'
+      + (videos.length ? '<div class="ecom-scroll"><table class="ecom-table"><thead><tr><th scope="col">Vidéo</th><th scope="col">Date</th><th scope="col">État</th><th scope="col">Vues</th><th scope="col">J’aime</th><th scope="col">Lien</th><th scope="col"></th></tr></thead><tbody>' + videos.map(videoLine).join('') + '</tbody></table></div>' : '')
+      + '<details><summary>Bien démarrer le compte</summary><ul><li>Créer le compte avec une adresse e-mail dédiée, et activer la double authentification.</li><li>Bio : ce que tu vends en une phrase, et le lien de la boutique quand TikTok le permet.</li><li>Activer « contenu commercial » sur les vidéos qui montrent tes produits, et l’étiquette IA quand il y en a.</li><li>Filmer le produit en vrai : pas de fausse démonstration.</li></ul></details>'
+      + '<p>Les chiffres se recopient depuis TikTok : WolfGuard ne se connecte pas à ton compte et ne garde aucun mot de passe.</p></section>';
+    const tasks = todo(state);
+    const todoPanel = '<section class="ecom-panel"><h2>À faire aujourd’hui</h2>' + (tasks.length ? '<ul class="ecom-todo">' + tasks.map(([tone, text]) => '<li><span class="ecom-verdict" data-tone="' + tone + '">' + esc(text) + '</span></li>').join('') + '</ul>' : '<p>Rien d’urgent.</p>') + '</section>';
     const candidateLine = ({c, a}) => '<tr data-candidate="' + esc(c.id) + '"><th scope="row">' + esc(c.name) + '</th><td>' + euro(c.price) + '</td><td>' + euro(a.unit) + '</td><td>' + (a.maxAd > 0 ? euro(a.maxAd) : '—') + '</td><td>' + esc(a.risks.join(' ; ') || 'rien de signalé') + '</td><td><span class="ecom-verdict" data-tone="' + a.verdict[0] + '">' + a.verdict[1] + '</span></td><td><button type="button" data-act="follow">Suivre ce produit</button> <button type="button" data-act="forget" aria-label="Retirer le candidat ' + esc(c.name) + '">Retirer</button></td></tr>';
     const candidates = state.candidates.map(c => ({c, a: assess(c, fees)})).sort((x, y) => x.a.points - y.a.points || y.a.maxAd - x.a.maxAd);
     const check = (name, label) => '<label><input type="checkbox" name="' + name + '"> ' + label + '</label>';
@@ -220,7 +258,7 @@ window.ecommerceWorkspace = (() => {
     $('#content').innerHTML = '<div class="ecommerce-workspace"><header class="ecom-head"><h1>E-commerce</h1><div class="ecom-actions"><button type="button" data-ecom-export>Exporter (CSV)</button><button type="button" data-ecom-import>Importer</button><input type="file" accept=".csv,text/csv" data-ecom-file hidden><button type="button" data-ecom-stripe>Importer les ventes Stripe</button><input type="file" accept=".csv,text/csv" data-ecom-stripe-file hidden></div></header>'
       + '<section class="ecom-cards">' + tile(euro(total), 'Bénéfice réel, après frais et cotisations', total >= 0 ? 'good' : 'bad') + tile(euro(sum('ads')), 'Publicité dépensée') + tile(sum('ads') ? (revenue / sum('ads')).toFixed(1).replace('.', ',') + ' ×' : '—', 'Ventes pour 1 € de pub', sum('ads') && revenue < sum('ads') ? 'bad' : '') + tile(String(orders), 'Commandes') + tile(orders ? Math.round(refunds / orders * 100) + ' %' : '—', 'Remboursées', orders >= 5 && refunds / orders > REFUND_STOP ? 'bad' : '') + '</section>'
       + (total <= -fees.lossLimit ? '<p class="ecom-alert" role="alert">Tu as atteint ta limite de perte (' + euro(fees.lossLimit) + '). Arrête de dépenser tant que tu n’as pas compris pourquoi ça ne vend pas.</p>' : '')
-      + ordersPanel + taxPanel
+      + todoPanel + ordersPanel + tiktokPanel + taxPanel
       + '<section class="ecom-panel"><h2>Bénéfice cumulé</h2>' + curve(daily(shown, fees)) + '</section>'
       + '<section class="ecom-panel"><h2>Ajouter un produit</h2><form class="ecom-form" data-ecom-form><label>Nom<input name="name" required maxlength="80"></label><label>Prix d’achat + livraison fournisseur (€)<input name="cost" inputmode="decimal" required></label><label>Prix de vente TTC (€)<input name="price" inputmode="decimal" required></label><button type="submit">Ajouter</button></form></section>'
       + '<section class="ecom-panel">' + (rows.length ? '<div class="ecom-sort"><label>Trier par <select data-ecom-sort><option value="profit">Bénéfice</option><option value="refunds">Taux de remboursement</option><option value="name">Nom</option></select></label><label>Période <select data-ecom-period><option value="0">Tout</option><option value="30">30 derniers jours</option><option value="7">7 derniers jours</option></select></label><small>Les + et − comptent pour aujourd’hui.</small></div><div class="ecom-scroll"><table class="ecom-table"><thead><tr><th scope="col">Produit</th><th scope="col">Achat</th><th scope="col">Vente</th><th scope="col">Marge / vente</th><th scope="col">Commandes</th><th scope="col">Remboursées</th><th scope="col">Pub</th><th scope="col">Rentable après</th><th scope="col">Bénéfice</th><th scope="col">Décision</th><th scope="col"></th></tr></thead><tbody>' + rows.map(line).join('') + '</tbody></table></div>' : '<h2>Aucun produit</h2><p>Ajoute tes 3 produits candidats ci-dessus. Règle : arrête un produit si plus de 1 commande sur 10 est remboursée, et ne dépasse pas ' + euro(fees.lossLimit) + ' de perte.</p>') + '</section>'
@@ -245,6 +283,31 @@ window.ecommerceWorkspace = (() => {
       state.orders.push({id: crypto.randomUUID(), name, ref: String(form.get('ref')).trim().slice(0, 60), date: String(form.get('date')) || today(), status: 0});
       await save(); render();
     };
+    host.querySelector('[data-ecom-account]').onsubmit = async event => {
+      event.preventDefault();
+      const typed = String(new FormData(event.currentTarget).get('account')).trim();
+      if (typed && !handle(typed)) return appNotify('Nom de compte TikTok invalide.', {kind: 'error'});
+      state.account = handle(typed);
+      await save(); render();
+    };
+    host.querySelector('[data-ecom-video]').onsubmit = async event => {
+      event.preventDefault();
+      const form = new FormData(event.currentTarget), title = String(form.get('title')).trim().slice(0, 100);
+      if (!title) return;
+      state.videos.push({id: crypto.randomUUID(), title, product: String(form.get('product')).slice(0, 80), date: String(form.get('date')) || today(), status: 0, views: 0, likes: 0, link: ''});
+      state.videos = state.videos.slice(-500);
+      await save(); render();
+    };
+    host.addEventListener('change', async event => {
+      const input = event.target.closest('[data-video-field]'), video = state.videos.find(v => v.id === input?.closest('tr[data-video]')?.dataset.video);
+      if (!video) return;
+      const field = input.dataset.videoField;
+      if (field === 'link') {
+        if (input.value.trim() && !supplierURL(input.value)) return appNotify('L’adresse doit commencer par https://', {kind: 'error'});
+        video.link = supplierURL(input.value);
+      } else video[field] = Math.floor(num(input.value.replace(/\s/g, '')));
+      await save(); render();
+    });
     host.querySelector('[data-ecom-candidate]').onsubmit = async event => {
       event.preventDefault();
       const form = new FormData(event.currentTarget), name = String(form.get('name')).trim().slice(0, 80);
@@ -285,6 +348,15 @@ window.ecommerceWorkspace = (() => {
     };
     host.onclick = async event => {
       const button = event.target.closest('[data-act]'), orderId = button?.closest('tr[data-order]')?.dataset.order, candidateId = button?.closest('tr[data-candidate]')?.dataset.candidate;
+      const videoId = button?.closest('tr[data-video]')?.dataset.video;
+      if (videoId) {
+        const video = state.videos.find(v => v.id === videoId);
+        if (!video) return;
+        if (button.dataset.act === 'video-next') { video.status = Math.min(2, video.status + 1); if (video.status === 2) video.date = today(); }
+        else if (await appConfirm('Retirer cette vidéo de la liste ?')) state.videos = state.videos.filter(v => v !== video);
+        else return;
+        await save(); return render();
+      }
       if (orderId) {
         const order = state.orders.find(item => item.id === orderId);
         if (!order) return;
@@ -320,5 +392,5 @@ window.ecommerceWorkspace = (() => {
       await save(); render();
     };
   }
-  return {render, supplierURL, within, compute, assess, figures, waiting, daily, toCsv, fromCsv, fromStripe, DEFAULTS};
+  return {render, tiktokStats, todo, handle, supplierURL, within, compute, assess, figures, waiting, daily, toCsv, fromCsv, fromStripe, DEFAULTS};
 })();

@@ -27,3 +27,6 @@
 .content.explorer-content:has(>.ecommerce-workspace){overflow:auto}
 .ecom-gauge{display:flex;flex-direction:column;gap:4px;margin:12px 0}.ecom-gauge progress{width:100%}
 .ecom-form label:has(input[type=checkbox]){flex-direction:row;align-items:center;gap:6px}
+.ecom-todo{display:flex;flex-direction:column;gap:8px;margin:8px 0 0;padding:0;list-style:none}
+.ecom-table input{background:transparent;border:1px solid var(--ui-border);border-radius:6px;color:inherit;font:inherit;padding:4px 6px}
+.ecommerce-workspace a{color:var(--ui-accent,#9d8cff)}

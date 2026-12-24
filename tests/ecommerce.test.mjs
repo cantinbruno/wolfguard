@@ -106,3 +106,22 @@ test('a supplier link is kept only when it is https', () => {
   assert.equal(supplierURL('javascript:alert(1)'), '');
   assert.equal(supplierURL('http://supplier.example'), '');
 });
+
+const {tiktokStats, todo, handle} = context.window.ecommerceWorkspace;
+test('TikTok figures count published videos only, and the week', () => {
+  const videos = [{status: 2, date: '2026-12-25', views: 100}, {status: 2, date: '2026-12-10', views: 900, title: 'b'}, {status: 0, date: '2026-12-25', views: 0}];
+  const stats = tiktokStats(videos, '2026-12-25');
+  assert.deepEqual([stats.published, stats.week, stats.views, stats.average, stats.best.title], [2, 1, 1000, 500, 'b']);
+});
+
+test('the to-do list puts late orders first, then purchases and videos', () => {
+  const lines = todo({orders: [{status: 0, date: '2026-11-01'}], videos: [{status: 1, date: '2026-12-25'}]}, '2026-12-25');
+  assert.deepEqual(plain(lines.map(line => line[0])), ['bad', 'warn', 'warn']);
+  assert.equal(todo({orders: [], videos: []}, '2026-12-25')[0][0], 'info');
+});
+
+test('a TikTok account name is taken from a name or an address, nothing else', () => {
+  assert.equal(handle('@wave_tools'), 'wave_tools');
+  assert.equal(handle('https://www.tiktok.com/@wave.tools?lang=fr'), 'wave.tools');
+  assert.equal(handle('javascript:alert(1)'), '');
+});
