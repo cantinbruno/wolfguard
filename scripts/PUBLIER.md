@@ -1,17 +1,36 @@
 # À faire depuis la session Windows qui a les clés
 
-## En un double-clic
-1. Ouvrir le dossier du projet et lancer une fois `git pull` si `scripts\publier.cmd` n'y est pas.
-2. Double-cliquer sur `scripts\publier.cmd`. Il récupère le code, construit et teste le site, le publie, met à jour le serveur et propose de supprimer l'ancien robot Marché (répondre `y`).
-3. En cas d'arrêt, copier le message affiché.
+Note écrite le 25 décembre 2026, pour la personne **et pour l'assistant** qui reprend dans cette session.
 
-## Vérifier ensuite
-- Ouvrir WolfGuard : la section « Marché » a disparu.
-- Section E-commerce : « Commandes à traiter », « Ce mois-ci », « Choisir un produit » et le bouton « + Fournisseur » sont là.
-- Paramètres > État du service : pas d'erreur.
+## Situation
+- Tout le code est poussé sur `main`. Les tests GitHub passaient sur le dernier commit de code (`4922f30b`).
+- **Rien n'est publié** : `docs/` date du 19 décembre et l'API n'a pas été redéployée.
+- La session qui a écrit ce code n'avait ni `%LOCALAPPDATA%\WolfGuardWeb\private\site-access.json` ni connexion wrangler.
 
-## Facultatif
-- Schéma : `python scripts/schemas/build.py`, puis commit et push de `schema.png`.
+## Ce qui attend d'être publié
+- Section « Marché » retirée (écran, droit, route `/api/marche`). Le serveur ignore l'ancien droit `marche.read` encore enregistré dans des groupes.
+- E-commerce : « À faire aujourd'hui », commandes à traiter, TikTok, impôts et objectif, choix des produits, lien fournisseur.
+- Site web : entrée « Boutique » (produits de `boutique/products.json`).
 
-## Pas inclus : la boutique
-Elle attend un SIRET, un médiateur, des produits vérifiés et leurs liens Stripe. Voir `boutique/LANCEMENT.md`.
+## Publier
+1. Dans le dossier du projet : `git pull`.
+2. Lancer `scripts\publier.cmd` (double-clic). Il construit le site, lance les tests Node, contrôle la publication, pousse `docs/`, déploie l'API, puis propose de supprimer l'ancien Worker `wolfguard-marche` (répondre `y`).
+3. En cas d'arrêt : rien n'est fait après l'étape en échec. Lire le message, corriger la cause, relancer.
+
+Causes possibles : clé absente (mauvaise session), `server\standalone\wrangler.toml` absent, connexion wrangler expirée (`npx.cmd wrangler@latest login`, par le propriétaire), git qui refuse le dossier (`git config --global --add safe.directory D:/myapp`).
+
+Le script n'a jamais tourné en entier. Seul son arrêt quand la clé manque a été essayé.
+
+## Vérifier
+- `https://wolfguard.wavetools.fr/build-info.json` et le dépôt montrent un nouveau commit « Publication du site ».
+- WolfGuard : plus de section « Marché » ; les blocs E-commerce ci-dessus sont là ; « Site web » a l'entrée « Boutique ».
+- Paramètres > État du service : pas d'erreur. Paramètres > Groupes s'ouvre (anciens droits Marché).
+
+## Reste à faire après
+- `python scripts/schemas/build.py` (demande Playwright), puis commit et push de `schema.png`.
+- « Site web > Boutique » : le jeton GitHub doit avoir « Contents » en écriture sur `wolfguard` aussi. Ce droit permet de modifier le code : jeton limité aux deux dépôts, avec date d'expiration.
+
+## Ne pas faire
+- **Ne pas publier la boutique** (`boutique/`) : pas de SIRET, pas de médiateur, produits non vérifiés, pas de liens Stripe. Toutes ses fiches sont en brouillon. Voir `boutique/LANCEMENT.md`.
+- Ne jamais modifier `docs/` à la main, ni régénérer la clé de signature des agents.
+- Dépôt public : aucun secret, aucune donnée personnelle. Pas de ligne co-auteur ni de mention d'outil d'IA dans les commits.
