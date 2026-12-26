@@ -34,3 +34,16 @@ Le script n'a jamais tourné en entier. Seul son arrêt quand la clé manque a �
 - **Ne pas publier la boutique** (`boutique/`) : pas de SIRET, pas de médiateur, produits non vérifiés, pas de liens Stripe. Toutes ses fiches sont en brouillon. Voir `boutique/LANCEMENT.md`.
 - Ne jamais modifier `docs/` à la main, ni régénérer la clé de signature des agents.
 - Dépôt public : aucun secret, aucune donnée personnelle. Pas de ligne co-auteur ni de mention d'outil d'IA dans les commits.
+
+## Site wavetools.fr : ce qui reste (avec le propriétaire)
+Fait le 26 décembre 2026 dans le dépôt `wavetools` : publicité AdSense retirée, balises `Content-Security-Policy` et `referrer`, `security.txt`.
+
+L'audit de domaine signale encore les **en-têtes** `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy` et CSP : GitHub Pages ne permet pas d'en envoyer. La voie gratuite est de faire passer le domaine par Cloudflare (proxy) puis d'ajouter une règle « Transform Rules > modifier les en-têtes de réponse » avec :
+- `X-Frame-Options: DENY`
+- `X-Content-Type-Options: nosniff`
+- `Referrer-Policy: strict-origin-when-cross-origin`
+- `Content-Security-Policy: frame-ancestors 'none'`
+
+**Attention, changement de DNS :** recopier d'abord tous les enregistrements de la zone, dont celui de `wolfguard.wavetools.fr` et ceux du courrier. Une erreur coupe le site et WolfGuard. Le faire avec le propriétaire, jamais seul.
+
+**DNSSEC après, pas avant :** s'il y a passage par Cloudflare, activer DNSSEC depuis Cloudflare (puis déclarer la clé chez OVH). L'activer chez OVH puis changer de serveurs DNS rendrait le domaine injoignable. Sans Cloudflare : OVH > Domaines > DNSSEC.
