@@ -1,7 +1,7 @@
 'use strict';
 // The catalogue is products.json, written at build time after validation. Nothing here talks to a server except that file.
 (async () => {
-  const moving = matchMedia('(prefers-reduced-motion: no-preference)').matches;
+  const moving = true; // owner's choice: animate even when the system asks for reduced motion
   const grid = document.getElementById('shopGrid');
   const euro = value => value.toLocaleString('fr-FR', {style: 'currency', currency: 'EUR'});
 

@@ -63,7 +63,7 @@ a{color:var(--a)}
 .product-info{display:flex;flex-direction:column;gap:10px}.product-info h1{margin:0}
 .product details{border-top:1px solid var(--line);padding:8px 0}.product summary{cursor:pointer;font-weight:600}
 
-@media (prefers-reduced-motion:no-preference){
+@media all{
   .hero h1 span{animation:word .8s cubic-bezier(.2,.9,.2,1.2) both}
   .hero h1 span:nth-child(2){animation-delay:.08s}.hero h1 span:nth-child(3){animation-delay:.16s}.hero h1 span:nth-child(4){animation-delay:.3s}.hero h1 span:nth-child(5){animation-delay:.4s}
   .hero h1 .glow{animation:word .8s cubic-bezier(.2,.9,.2,1.2) .35s both,slide 5s linear infinite}
@@ -137,7 +137,7 @@ body{overflow-x:clip}
 .lens3d{width:64px;height:64px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#9fe8ff,#1c5fd4 28%,#070a14 62%);border:7px solid #05070d;box-shadow:0 0 0 3px #59627e}
 .ring3d{position:absolute;left:-28px;top:-34px;width:56px;height:56px;border-radius:50%;border:13px solid #ffd23f;box-shadow:0 0 18px rgba(255,210,63,.6)}
 .dot{position:absolute;transform-style:preserve-3d}
-@media (prefers-reduced-motion:no-preference){.dot.data{animation:data 1.8s linear infinite}.dot.power{animation:power 1.8s linear infinite}}
+@media all{.dot.data{animation:data 1.8s linear infinite}.dot.power{animation:power 1.8s linear infinite}}
 @keyframes data{0%{transform:translateX(-250px)}75%{transform:translateX(-92px) scale(1);filter:none}100%{transform:translateX(-92px) scale(0);filter:hue-rotate(150deg)}}
 @keyframes power{from{transform:translateX(-250px)}to{transform:translateX(190px)}}
 .caption{position:relative;margin:0;min-height:1.6em;color:#fff;font-weight:800;font-size:clamp(1.1rem,2.6vw,1.6rem)}
@@ -146,7 +146,7 @@ body{overflow-x:clip}
 .pitch h2{margin:0;font-size:clamp(1.6rem,4vw,2.8rem);line-height:1.1}.pitch p{margin:0;font-size:1.05rem}
 .pitch .shop-buy{margin-top:6px;background:#fff;color:#0b0b14}
 .bubble{position:absolute;bottom:-60px;left:var(--left);width:var(--size);height:var(--size);border-radius:50%;border:2px solid rgba(255,255,255,.35);opacity:0}
-@media (prefers-reduced-motion:no-preference){
+@media all{
   .scene{height:230vh}
   .stage{position:sticky;top:0;height:100vh;min-height:520px}
   .bubble{animation:bubble var(--time) linear infinite}
