@@ -51,7 +51,7 @@ window.websiteWorkspace = (() => {
     return match ? match[1] + '/' + match[2] : null;
   };
   const explain = (code, message) => code === 401 ? 'Jeton refusé ou expiré. Crée-en un nouveau.'
-    : code === 403 ? 'Accès refusé : vérifie que le jeton a le droit « Contents » en écriture sur ce dépôt.'
+    : code === 403 ? 'Accès refusé : vérifie les droits du jeton sur ce dépôt.'
     : code === 404 ? 'Introuvable : vérifie le nom du dépôt et que le jeton a accès à ce dépôt.'
     : code === 409 || code === 422 ? 'GitHub refuse ce changement : ' + (message || 'conflit.') + ' Actualise puis réessaie.'
     : 'GitHub : ' + (message || 'erreur ' + code);
@@ -60,7 +60,7 @@ window.websiteWorkspace = (() => {
   const branch = () => st.config.branch || st.info?.default_branch || 'main';
   const repoRoute = () => '/repos/' + st.config.repo;
   const live = () => !!$('#websiteRoot');
-  const tokenLink = () => 'https://github.com/settings/personal-access-tokens/new?name=' + encodeURIComponent('WolfGuard Site web') + '&description=' + encodeURIComponent('Gestion du site depuis WolfGuard') + '&target_name=' + encodeURIComponent((st.config?.repo || DEFAULT_REPO).split('/')[0]) + '&expires_in=365&contents=write&pages=read&metadata=read';
+  const tokenLink = () => 'https://github.com/settings/personal-access-tokens/new?name=' + encodeURIComponent('WolfGuard Site web') + '&description=' + encodeURIComponent('Gestion des sites et de GitHub depuis WolfGuard') + '&target_name=' + encodeURIComponent((st.config?.repo || DEFAULT_REPO).split('/')[0]) + '&expires_in=365&contents=write&actions=write&issues=write&pull_requests=write&pages=read&metadata=read';
 
   // Colour, icon and label of a page tile, keyed by folder (tool pages by their subfolder).
   const KINDS = {'': ['#a78bfa', 'home', 'Site'], outils: ['#a78bfa', 'layers', 'Outils'], crypto: ['#f2c14e', 'lock', 'Crypto'], cyber: ['#ff7a8a', 'shield', 'Cyber'], dev: ['#3ecf8e', 'code', 'Dev'], reseau: ['#4cc3ff', 'globe', 'Réseau'], contact: ['#f58fd0', 'mail', 'Contact'], administratif: ['#9fb0c8', 'page', 'Légal']};
@@ -105,7 +105,7 @@ window.websiteWorkspace = (() => {
       const missingRight = response.status === 403 && !limited && /not accessible|permission|forbidden|resource/i.test(String(detail.message || ''));
       const reset = Number(response.headers.get('x-ratelimit-reset')) * 1000;
       const error = new Error(limited ? 'GitHub limite temporairement les requêtes' + (reset ? ' : réessaie vers ' + new Date(reset).toLocaleTimeString('fr-FR', {hour: '2-digit', minute: '2-digit'}) : '.') + '.'
-        : missingRight ? 'Le jeton GitHub n’a pas le droit de modifier ce site : il lui faut « Contents » (contenu) en lecture et écriture sur le dépôt ' + st.config.repo + '. Crée un jeton avec les bons droits, puis colle-le.'
+        : missingRight ? 'Le jeton GitHub n’a pas les droits nécessaires sur le dépôt ' + (/^\/repos\/([^/]+\/[^/]+)/.exec(route)?.[1] || st.config.repo) + '. Crée un jeton avec les bons droits, puis colle-le.'
         : explain(response.status, detail.message));
       error.status = response.status;
       error.tokenProblem = response.status === 401 || missingRight;
@@ -413,7 +413,10 @@ window.websiteWorkspace = (() => {
     return warnings;
   }
   // ---------- Boutique: the products of the shop, kept in products.json of its own private repository ----------
-  const SHOP_FILE = '/repos/cantinbruno/boutique/contents/products.json';
+  const SHOP_REPO = '/repos/cantinbruno/boutique';
+  const SHOP_FILE = SHOP_REPO + '/contents/products.json';
+  const SHOP_FLOW = SHOP_REPO + '/actions/workflows/publier.yml';
+  const SHOP_SECRETS = 'https://github.com/cantinbruno/boutique/settings/secrets/actions';
   const SHOP_FIELDS = [['name', 'Nom'], ['price', 'Prix TTC (€)'], ['link', 'Lien de paiement Stripe'], ['image', 'Photo (adresse https)'], ['delivery', 'Délai de livraison'], ['description', 'Description']];
   // What would stop the shop from being built: the same rules as build.mjs in the shop repository.
   function shopProblems(catalogue) {
@@ -439,6 +442,45 @@ window.websiteWorkspace = (() => {
     } catch (error) { if (error.name === 'AbortError') return; shop.message = error.message; }
     shop.loading = false;
     if (live() && st.view === 'shop') paintKeep();
+    if (shop.data) loadShopRun(shop);
+  }
+  // The last publication, refreshed alone while it runs so that a field being typed keeps its focus.
+  async function loadShopRun(shop) {
+    try { shop.run = (await api(SHOP_FLOW + '/runs?per_page=1')).workflow_runs?.[0] || null; shop.runError = ''; }
+    catch (error) { if (error.name === 'AbortError') return; shop.runError = error.message; }
+    if (st?.shop !== shop || !live()) return;
+    const box = $('#websiteShopRun');
+    if (box) box.innerHTML = shopRunHTML(shop);
+    if (shop.run && shop.run.status !== 'completed') setTimeout(() => { if (st?.shop === shop && live()) loadShopRun(shop); }, 8000);
+  }
+  const runState = run => !run ? 'aucune exécution' : run.status !== 'completed' ? 'en cours…' : ({success: 'réussie', failure: 'en échec', cancelled: 'annulée'})[run.conclusion] || 'terminée';
+  const outside = (url, label) => '<a href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">' + label + '</a>';
+  function shopRunHTML(shop) {
+    if (shop.runError) return '<p class="wb-error">Publication : ' + esc(shop.runError) + '</p>';
+    if (shop.run === undefined) return '';
+    if (!shop.run) return '<p class="wb-muted">La boutique n’a jamais été publiée depuis WolfGuard.</p>';
+    return '<p class="wb-muted">Dernière publication : ' + runState(shop.run) + ' · ' + esc(ago(shop.run.created_at)) + ' · ' + outside(shop.run.html_url, 'détail') + '</p>';
+  }
+  // The shop page with the products on screen, saved or not, in the isolated frame of the site preview.
+  async function mountShopPreview(shop) {
+    const old = $('#websiteShopFrame');
+    if (!old) return;
+    try {
+      shop.files ||= await Promise.all(['index.html', 'boutique.css', 'boutique.js'].map(async name => base64ToText((await api(SHOP_REPO + '/contents/' + name)).content)));
+    } catch (error) { if (error.name !== 'AbortError' && old.isConnected) old.textContent = 'Aperçu impossible : ' + error.message; return; }
+    if (!old.isConnected) return;
+    const [page, css, script] = shop.files, doc = new DOMParser().parseFromString(page, 'text/html');
+    for (const node of doc.querySelectorAll('meta[http-equiv], link[rel=stylesheet], script[src]')) node.remove();
+    const add = (tag, text, parent) => { const node = doc.createElement(tag); node.textContent = text; parent.append(node); };
+    add('style', css, doc.head);
+    add('script', 'window.fetch=async()=>({json:async()=>(' + JSON.stringify(shop.data).replace(/</g, '\\u003c') + ')});addEventListener("click",e=>{const a=e.target.closest("a");if(!a)return;e.preventDefault();const h=a.getAttribute("href")||"";if(/^#./.test(h))document.getElementById(h.slice(1))?.scrollIntoView();},true);', doc.head);
+    add('script', script.replace(/<\/script/gi, '<\\/script'), doc.body);
+    const frame = document.createElement('iframe');
+    frame.id = 'websiteShopFrame'; frame.className = 'wb-shopframe'; frame.title = 'Aperçu de la boutique'; frame.referrerPolicy = 'no-referrer';
+    frame.setAttribute('sandbox', 'allow-scripts');
+    frame.onload = () => frame.contentWindow?.postMessage({wgHtml: '<!DOCTYPE html>' + doc.documentElement.outerHTML}, '*');
+    frame.src = 'browser/site-preview.html';
+    old.replaceWith(frame);
   }
   function shopHTML() {
     const shop = st.shop;
@@ -451,14 +493,18 @@ window.websiteWorkspace = (() => {
       + (index ? '<button type="button" class="wb-btn wb-small" data-act="shop-star" data-index="' + index + '"' + locked + '>Mettre en vedette</button>' : '')
       + '<button type="button" class="wb-btn wb-small" data-act="shop-del" data-index="' + index + '"' + locked + '>Supprimer</button></div></header><div class="wb-product-fields">' + SHOP_FIELDS.map(([field, label]) => input(p[field], label, field, index)).join('') + '</div></section>';
     return '<section class="wb-card"><h3>Boutique</h3><div class="wb-product-fields">' + input(shop.data.name, 'Nom de la boutique', 'name', -1) + input(shop.data.intro, 'Phrase d’accroche', 'intro', -1) + '</div>'
-      + '<div class="wb-row"><button type="button" class="wb-btn wb-primary" data-act="shop-save"' + locked + '>Enregistrer</button><button type="button" class="wb-btn" data-act="shop-add"' + locked + '>Ajouter un produit</button></div>'
+      + '<div class="wb-row"><button type="button" class="wb-btn wb-primary" data-act="shop-save"' + locked + '>Enregistrer</button><button type="button" class="wb-btn" data-act="shop-add"' + locked + '>Ajouter un produit</button>'
+      + '<button type="button" class="wb-btn" data-act="shop-preview">' + ic('eye') + (shop.preview ? 'Fermer l’aperçu' : 'Voir l’aperçu') + '</button><button type="button" class="wb-btn" data-act="shop-publish"' + locked + '>' + ic('rocket') + 'Publier la boutique</button></div>'
       + (shop.message ? '<p role="status">' + esc(shop.message) + '</p>' : '')
-      + '<p class="wb-muted">Enregistrer garde les changements sur GitHub. La boutique en ligne change après sa publication (LANCEMENT.md du dépôt boutique).</p></section>' + shop.data.products.map(product).join('');
+      + '<div id="websiteShopRun">' + shopRunHTML(shop) + '</div>'
+      + '<p class="wb-muted">Enregistrer garde les changements sur GitHub. La boutique en ligne ne change qu’avec « Publier ». Avant la première publication, ajoute ' + outside(SHOP_SECRETS, 'les deux secrets du dépôt') + ' : CLOUDFLARE_API_TOKEN et BOUTIQUE_IDENTITE.</p></section>'
+      + (shop.preview ? '<section class="wb-card"><h3>Aperçu</h3><p class="wb-muted">Produits affichés à l’écran, brouillons compris. Les photos et les pages produit n’y figurent pas.</p><div id="websiteShopFrame" class="wb-shopframe">Préparation de l’aperçu…</div></section>' : '') + shop.data.products.map(product).join('');
   }
   function shopEdit(field) {
     const data = st.shop?.data, index = Number(field.dataset.index);
     if (!data || readOnlyEditing()) return;
     const target = index < 0 ? data : data.products[index], key = field.dataset.shop;
+    st.shop.dirty = true;
     if (key === 'draft') target.draft = field.checked;
     else if (key === 'price') target.price = Number(field.value.replace(',', '.')) || 0;
     else target[key] = field.value;
@@ -466,8 +512,10 @@ window.websiteWorkspace = (() => {
   async function shopAction(action, index) {
     const shop = st.shop;
     if (action === 'shop-reload') { st.shop = null; paintKeep(); return; }
+    if (action === 'shop-preview' && shop?.data) { shop.preview = !shop.preview; paintKeep(); return; }
     if (!shop?.data || readOnly() || readOnlyEditing()) return;
     const products = shop.data.products;
+    if (action === 'shop-publish') { await publishShop(shop); return; }
     if (action === 'shop-add') products.push({id: 'produit-' + Date.now().toString(36), draft: true, name: '', price: 0, link: '', image: '', delivery: '', description: ''});
     else if (action === 'shop-star') products.unshift(...products.splice(index, 1));
     else if (action === 'shop-del') { if (!await appConfirm('Supprimer « ' + (products[index].name || 'ce produit') + ' » de la boutique ?')) return; products.splice(index, 1); }
@@ -478,12 +526,83 @@ window.websiteWorkspace = (() => {
         try {
           const saved = await api(SHOP_FILE, {method: 'PUT', body: {message: 'Boutique : produits mis à jour', content: textToBase64(JSON.stringify(shop.data, null, 2) + '\n'), sha: shop.sha}});
           shop.sha = saved.content.sha;
-          shop.message = 'Enregistré.';
+          shop.message = 'Enregistré.'; shop.dirty = false;
           logSite('publish', 'Produits de la boutique', 1);
         } catch (error) { shop.message = error.message; }
       }
     }
+    if (action !== 'shop-save') shop.dirty = true;
     paintKeep();
+  }
+  async function publishShop(shop) {
+    const online = shop.data.products.filter(p => !p.draft).length;
+    shop.message = shop.dirty ? 'Enregistre d’abord tes changements.' : !online ? 'Tous les produits sont en brouillon : rien à mettre en ligne.' : '';
+    if (!shop.message) {
+      if (!await appConfirm('Mettre la boutique en ligne avec ' + online + ' produit' + (online > 1 ? 's' : '') + ' ? Tout le monde pourra la voir et acheter.', {title: 'Publier la boutique', confirmLabel: 'Publier'})) return;
+      try {
+        await api(SHOP_FLOW + '/dispatches', {method: 'POST', body: {ref: 'main'}});
+        shop.message = 'Publication lancée.';
+        logSite('publish', 'Boutique mise en ligne', online);
+        // GitHub lists the new run a few seconds later.
+        setTimeout(() => { if (st?.shop === shop && live()) loadShopRun(shop); }, 5000);
+      } catch (error) { if (error.name === 'AbortError') return; shop.message = error.message; }
+    }
+    paintKeep();
+  }
+
+  // ---------- GitHub: every repository, its last automatic run, its open requests ----------
+  async function loadGithub() {
+    const hub = st.hub = {loading: true, message: st.hub?.message || '', repos: null}, owner = st.config.repo.split('/')[0];
+    try {
+      const list = await api(st.token ? '/user/repos?affiliation=owner&sort=pushed&per_page=100' : '/users/' + owner + '/repos?sort=pushed&per_page=100');
+      hub.repos = await Promise.all(list.filter(repo => !repo.archived).map(async repo => {
+        // A right missing on one repository must not hide the others.
+        const read = route => api('/repos/' + repo.full_name + route).catch(error => { if (error.name === 'AbortError') throw error; return null; });
+        const [runs, items] = await Promise.all([read('/actions/runs?per_page=1'), read('/issues?state=open&per_page=30')]);
+        return {repo, run: runs?.workflow_runs?.[0], items, partial: !runs || !items};
+      }));
+    } catch (error) { if (error.name === 'AbortError') return; hub.message = error.message; }
+    hub.loading = false;
+    if (st?.hub === hub && live() && st.view === 'github') paintKeep();
+  }
+  function githubHTML() {
+    const hub = st.hub, reload = '<button type="button" class="wb-btn wb-small" data-act="gh-reload">' + ic('refresh') + 'Actualiser</button>';
+    if (!hub || hub.loading) return '<section class="wb-card"><h3>GitHub</h3><p class="wb-muted">Chargement des dépôts…</p></section>';
+    const locked = readOnly() ? ' disabled' : '';
+    const item = (repo, entry) => '<li><span class="wb-avatar">' + ic(entry.pull_request ? 'code' : 'page') + '</span><div><strong>' + outside(entry.html_url, esc(entry.title)) + '</strong><small>' + (entry.pull_request ? 'Demande de fusion' : 'Ticket') + ' n° ' + Number(entry.number) + ' · ' + esc(entry.user?.login || '?') + ' · ' + esc(ago(entry.updated_at)) + '</small></div><div class="wb-row">'
+      + (entry.pull_request ? '<button type="button" class="wb-btn wb-small" data-act="gh-merge" data-repo="' + esc(repo.full_name) + '" data-number="' + Number(entry.number) + '"' + locked + '>Fusionner</button>' : '')
+      + '<button type="button" class="wb-btn wb-small" data-act="gh-close" data-repo="' + esc(repo.full_name) + '" data-number="' + Number(entry.number) + '"' + locked + '>Fermer</button></div></li>';
+    const card = ({repo, run, items, partial}) => '<section class="wb-card"><header><h3>' + outside(repo.html_url, esc(repo.name)) + '</h3><div class="wb-row"><span class="wb-pill">' + (repo.private ? 'Privé' : 'Public') + '</span>'
+      + (run ? '<span class="wb-pill" data-tone="' + (run.conclusion === 'success' ? 'good' : run.conclusion === 'failure' ? 'bad' : 'warn') + '">' + esc(run.name) + ' : ' + runState(run) + '</span>' : '')
+      + (run?.conclusion === 'failure' ? '<button type="button" class="wb-btn wb-small" data-act="gh-rerun" data-repo="' + esc(repo.full_name) + '" data-number="' + Number(run.id) + '"' + locked + '>Relancer</button>' : '')
+      + '</div></header><p class="wb-muted">Dernier envoi ' + esc(ago(repo.pushed_at)) + (partial ? ' · le jeton ne permet pas de tout lire sur ce dépôt' : items.length ? '' : ' · aucune demande ouverte') + '</p>'
+      + (items?.length ? '<ol class="wb-versions">' + items.map(entry => item(repo, entry)).join('') + '</ol>' : '') + '</section>';
+    return '<section class="wb-card"><header><h3>GitHub</h3>' + reload + '</header>' + (hub.message ? '<p role="status">' + esc(hub.message) + '</p>' : '')
+      + '<p class="wb-muted">Tes dépôts, leur dernière exécution automatique et les demandes ouvertes. Pour tout voir et agir, le jeton doit couvrir tous tes dépôts : ' + outside(tokenLink(), 'créer un jeton') + ' en choisissant « All repositories », puis <button type="button" class="wb-btn wb-small" data-act="connect">Coller le jeton</button></p></section>'
+      + (hub.repos || []).map(card).join('');
+  }
+  async function githubAction({act, repo, number}) {
+    if (act === 'gh-reload') { st.hub = null; paintKeep(); return; }
+    if (readOnly()) return;
+    const state = st, base = '/repos/' + repo;
+    let done = '';
+    try {
+      if (act === 'gh-rerun') { await api(base + '/actions/runs/' + number + '/rerun-failed-jobs', {method: 'POST'}); done = 'Exécution relancée sur ' + repo + '.'; }
+      else if (act === 'gh-close') {
+        if (!await appConfirm('Fermer la demande n° ' + number + ' de ' + repo + ' sans l’appliquer ?', {title: 'Fermer', confirmLabel: 'Fermer'})) return;
+        await api(base + '/issues/' + number, {method: 'PATCH', body: {state: 'closed'}}); done = 'Demande n° ' + number + ' fermée.';
+      } else if (act === 'gh-merge') {
+        const pull = await api(base + '/pulls/' + number);
+        const state = ({clean: 'Tests réussis, aucun conflit.', unstable: 'Attention : des tests échouent ou ne sont pas finis.', dirty: 'Attention : il y a un conflit, GitHub refusera.', blocked: 'Attention : GitHub bloque cette fusion.'})[pull.mergeable_state] || 'État des tests inconnu.';
+        if (!await appConfirm('« ' + pull.title + ' »\n\n' + state + '\n\nLe code sera ajouté à la branche ' + pull.base.ref + ' de ' + repo + '.', {title: 'Fusionner la demande n° ' + number, confirmLabel: 'Fusionner'})) return;
+        // The sha makes GitHub refuse if the code changed since this confirmation.
+        await api(base + '/pulls/' + number + '/merge', {method: 'PUT', body: {sha: pull.head.sha}}); done = 'Demande n° ' + number + ' fusionnée dans ' + repo + '.';
+        logSite('publish', 'GitHub : ' + done);
+      }
+    } catch (error) { if (error.name === 'AbortError') return; done = error.message; }
+    if (st !== state || !live()) return;
+    st.hub = {...st.hub, message: done};
+    loadGithub(); paintKeep();
   }
 
   async function publish() {
@@ -1549,7 +1668,7 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
 
   // One menu, on the left edge: the tools of the page being edited, then the rest of the site.
   const PAGE_MENU = [['element', 'Élément', 'zap'], ['plan', 'Plan', 'layers'], ['texts', 'Textes', 'type'], ['menu', 'Menu', 'menu'], ['settings', 'Réglages', 'sliders'], ['code', 'Code', 'code']];
-  const SITE_MENU = [['pages', 'Pages', 'page'], ['images', 'Médias', 'image'], ['versions', 'Versions', 'clock'], ['home', 'Bilan', 'chart'], ['shop', 'Boutique', 'layers']];
+  const SITE_MENU = [['pages', 'Pages', 'page'], ['images', 'Médias', 'image'], ['versions', 'Versions', 'clock'], ['home', 'Bilan', 'chart'], ['shop', 'Boutique', 'layers'], ['github', 'GitHub', 'code']];
   function sideMenuHTML() {
     const item = (attribute, [id, label, icon], active) => `<button type="button" ${attribute}="${id}" title="${label}" ${active}><em>${ic(icon)}</em><span>${label}</span></button>`;
     return `<nav class="wb-menu" aria-label="Menu du site"><p>Cette page</p>${PAGE_MENU.map(entry => item('data-panel', entry, `aria-pressed="${entry[0] === 'code' ? st.view === 'code' : st.view === 'studio' && st.panel === entry[0]}"`)).join('')}<p>Tout le site</p>${SITE_MENU.map(entry => item('data-view', entry, `aria-current="${st.view === entry[0]}"`)).join('')}</nav>`;
@@ -1557,7 +1676,7 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
   function html() {
     if (!st.config || st.setup) return setupHTML();
     const status = st.pages?.status, tone = status === 'built' ? 'good' : status === 'errored' ? 'bad' : 'warn';
-    const body = st.view === 'studio' ? studioHTML() : st.view === 'code' ? codeHTML() : st.view === 'menu' ? menuHTML() : st.view === 'images' ? imagesHTML() : st.view === 'publish' ? publishHTML() : st.view === 'versions' ? versionsHTML() : st.view === 'shop' ? shopHTML() : st.view === 'home' ? homeHTML() : pagesHTML();
+    const body = st.view === 'studio' ? studioHTML() : st.view === 'code' ? codeHTML() : st.view === 'menu' ? menuHTML() : st.view === 'images' ? imagesHTML() : st.view === 'publish' ? publishHTML() : st.view === 'versions' ? versionsHTML() : st.view === 'shop' ? shopHTML() : st.view === 'github' ? githubHTML() : st.view === 'home' ? homeHTML() : pagesHTML();
     const banner = readOnlyEditing() ? `<p class="wb-banner">${ic('plug')}Lecture seule : ton compte peut consulter le site mais pas le modifier.</p>` : !allowed('website.publish') ? `<p class="wb-banner">${ic('plug')}Tu peux préparer des modifications, mais ton compte n’a pas le droit de publier.</p>` : readOnly() ? `<p class="wb-banner">${ic('plug')}Il manque le jeton GitHub pour publier : tu peux déjà tout modifier et voir le résultat. <a href="${esc(tokenLink())}" target="_blank" rel="noopener noreferrer">Créer un jeton</a></p>` : '';
     const state = status ? ({built: 'En ligne', building: 'Mise en ligne…', errored: 'Erreur'})[status] || '—' : 'État inconnu';
     const name = esc(st.pages?.cname || st.config.repo);
@@ -1605,6 +1724,8 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
       if (st.view === 'code' && st.docs.get(st.page)) paintKeep();
     } else if (st.view === 'images') loadImageThumbs();
     if (st.view === 'shop' && !st.shop) loadShop();
+    if (st.view === 'shop' && st.shop?.preview) mountShopPreview(st.shop);
+    if (st.view === 'github' && !st.hub) loadGithub();
   }
   function paintKeep() { const main = $('#websiteMain'), top = main?.scrollTop || 0, focus = document.activeElement?.id; const root = $('#websiteRoot'); root.innerHTML = html(); const next = $('#websiteMain'); if (next) next.scrollTop = top; updateBar(); if (focus) $('#' + focus)?.focus(); afterPaint(); }
   async function loadImageThumbs(force) {
@@ -1663,6 +1784,7 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
       if (data.menuAdd) { await menuAdd(data.menuAdd); return; }
       const act = data.act;
       if (act?.startsWith('shop-')) { await shopAction(act, Number(data.index)); return; }
+      if (act?.startsWith('gh-')) { await githubAction(data); return; }
       if (act === 'open-find' || act === 'close-find') { st.findOpen = act === 'open-find'; st.view = 'pages'; paint(); $('#websiteFind')?.focus(); return; }
       if (act === 'back-pages') { st.view = 'pages'; paint(); }
       else if (act === 'refresh') { if (draftCount() && !await appConfirm('Actualiser recharge le site : tes modifications en attente seront conservées. Continuer ?', {title: 'Actualiser', confirmLabel: 'Actualiser'})) return; st.cache.clear(); const keep = new Map(st.drafts); st.docs.clear(); await loadSite(); st.drafts = keep; paint(); }
