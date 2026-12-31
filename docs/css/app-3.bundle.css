@@ -3683,7 +3683,7 @@ button {
 .settings-weight-bar { height: 10px; border-radius: 5px; background: var(--ui-raised, rgba(127, 127, 127, .18)); overflow: hidden; }
 .settings-weight-bar i { display: block; height: 100%; border-radius: 5px; background: var(--workspace-library, #2563eb); }
 .settings-weight-table { display: flex; flex-direction: column; font-size: .8125rem; margin-bottom: 12px; }
-.settings-weight-table > div { display: grid; grid-template-columns: minmax(120px, 2fr) 80px 120px 80px 150px; gap: 10px; align-items: center; padding: 7px 0; border-bottom: 1px solid var(--ui-border, rgba(127, 127, 127, .25)); }
+.settings-weight-table > div { display: grid; grid-template-columns: minmax(0, 1fr) 58px 100px 60px 76px; gap: 10px; align-items: center; padding: 7px 0; border-bottom: 1px solid var(--ui-border, rgba(127, 127, 127, .25)); }
 .settings-weight-table > div > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .settings-weight-head { font-weight: 700; color: var(--ui-subtle, #8793a8); text-transform: uppercase; font-size: .75rem; letter-spacing: .6px; }
 @media (max-width: 640px) {
@@ -3795,8 +3795,13 @@ button {
 .api-key-row{grid-template-columns:auto minmax(0,1fr) auto}.api-key-row a{color:#b79cff}.api-key-actions{display:flex;gap:6px;flex-wrap:wrap}
 .api-key-state{border:1px solid var(--ui-border);border-radius:999px;padding:2px 8px;font-size:.72rem;font-weight:500}.api-key-state[data-tone=good]{color:#69c9a1}.api-key-state[data-tone=warn]{color:#e6b45a}.api-key-state[data-tone=bad]{color:#f08a8a}
 .api-key-form{display:flex;flex-wrap:wrap;gap:10px;align-items:end}.api-key-form label{display:flex;flex-direction:column;gap:4px;flex:1;min-width:170px;font-size:.8rem;color:var(--ui-muted)}
-.schema-tools{display:flex;justify-content:flex-end;margin-bottom:8px}.schema-view{overflow:auto;max-height:72vh;border:1px solid var(--ui-border);border-radius:12px;background:#f3f6fb}.schema-view svg{display:block;width:100%;height:auto}.schema-view[data-large=true] svg{width:2200px}
-@media(max-width:640px){.api-key-row{grid-template-columns:auto minmax(0,1fr)}.api-key-actions{grid-column:1/-1}}
+/* The diagram takes the whole window and always fits in it. */
+.settings-wrap:has(#settings-schema:not(.hidden)){padding:0}
+.settings-modal:has(#settings-schema:not(.hidden)){width:100vw;max-width:none;height:100vh;height:100dvh;max-height:none;border-radius:0}
+.settings-main:has(#settings-schema:not(.hidden)){padding:12px;overflow:hidden}
+#settings-schema:not(.hidden){height:100%}#settings-schema .settings-panel-head{display:none}#settingsSchema,.schema-view{height:100%}
+.schema-view{border-radius:12px;background:#0b1625}.settings-modal .schema-view>svg{display:block;width:100%;height:100%}
+@media(max-width:640px){.settings-main:has(#settings-schema:not(.hidden)){overflow:auto}.settings-modal .schema-view>svg{width:1100px;height:auto}.api-key-row{grid-template-columns:auto minmax(0,1fr)}.api-key-actions{grid-column:1/-1}}
 
 /* css/workspace-access.css */
 .access-intro {margin:0 0 8px;line-height:1.6;color:var(--text)}

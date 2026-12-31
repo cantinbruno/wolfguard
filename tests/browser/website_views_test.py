@@ -128,7 +128,7 @@ def run():
             assert page.evaluate("async()=>decSecret((await get('settings','api.keys')).value.keys[0].enc)")=='autre-secret'
             keys.locator('[data-key-act=delete]').click();page.locator('.app-dialog-submit').click();expect(keys).to_contain_text('Aucune clé enregistrée')
             page.locator('#settings-tab-schema').click();expect(page.locator('#settingsSchema svg')).to_be_visible();page.wait_for_timeout(500);shot('schema')
-            page.locator('#settingsSchema button').click();assert page.evaluate("()=>{const v=document.querySelector('.schema-view');return v.scrollWidth>v.clientWidth}")
+            assert page.evaluate("()=>{const m=document.querySelector('.settings-main'),s=document.querySelector('#settingsSchema svg').getBoundingClientRect();return m.scrollHeight<=m.clientHeight&&s.width>innerWidth*.75&&s.bottom<=innerHeight}"),'the diagram fills the window without scrolling'
             assert not errors,errors
             browser.close()
     finally:

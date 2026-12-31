@@ -4269,7 +4269,13 @@ function evaluateCompliance(snapshot, now = Date.now(), context = {}) {
   if (vulnerabilities && vulnerabilities.available && Array.isArray(vulnerabilities.findings)) {
     const matching = vulnerabilities.findings.filter(item => item.applicability === 'version-in-range').length;
     add('vulns', 'system', 'Logiciels vulnérables (CERT-FR)', 3, matching === 0 ? 'pass' : matching <= 2 ? 'warn' : 'fail', matching === 0 ? 'Aucun avis ne correspond aux versions installées.' : matching + ' avis correspondent aux versions installées.', matching === 0 ? '' : 'Mets à jour les logiciels concernés.');
-  } else add('vulns', 'system', 'Logiciels vulnérables (CERT-FR)', 3, 'unknown', 'Analyse non disponible : inventaire absent ou pas encore consulté.', 'L’analyse démarre dès que l’inventaire est reçu.');
+  } else {
+    const [detail, advice] = ({
+      'no-software': ['La liste des logiciels n’est pas encore arrivée.', 'L’agent l’envoie de lui-même ; l’analyse suit.'],
+      failed: ['L’analyse n’a pas abouti.', 'Nouvel essai automatique dans quelques minutes.']
+    })[vulnerabilities?.reason] || ['Analyse en cours…', 'Le résultat s’affiche ici dès qu’elle est terminée.'];
+    add('vulns', 'system', 'Logiciels vulnérables (CERT-FR)', 3, 'unknown', detail, advice);
+  }
   const support = windowsSupport(inventory?.os, inventory?.osVersion);
   if (support) {
     const days = Math.floor((support.endsAt - now) / 86400000), end = new Date(support.endsAt).toLocaleDateString('fr-FR');
@@ -15412,13 +15418,14 @@ const agentsWorkspace = (() => {
       if(vulnView.id!==agent.id)vulnView={id:agent.id,loading:false,error:'',data:null,at:0,cachedAt:0};
       const onTab=['software','updates'].includes(detailTab),inventory=softwareView.id===agent.id?softwareView.data?.collectedAt||0:0;
       if(vulnView.loading)return;
-      // Everywhere else only the cache is read (cheap), so the score can include vulnerabilities once an analysis exists.
-      if(!onTab){if(Date.now()-vulnView.cachedAt<300000)return;}
+      // Everywhere else the cache is read first (cheap); without a result yet, the analysis runs once so the score has it.
+      const full=onTab||vulnView.compute;
+      if(!full){if(Date.now()-vulnView.cachedAt<300000)return;}
       else if(!force&&vulnView.data?.available&&!Number.isSafeInteger(vulnView.data.nextOffset)&&vulnView.inventory===inventory&&Date.now()-vulnView.at<300000){paintVulns();return;}
-      vulnView.loading=true;if(onTab)paintVulns();const id=agent.id,before=JSON.stringify(vulnView.data?.findings?.length??null);
-      try{const data=await WolfGuardCloud.agentRequest('edr/vulnerabilities?id='+encodeURIComponent(id)+(onTab?(force?'&refresh=1':''):'&cached=1'),undefined,{signal});if(vulnView.id===id){if(onTab||data.available)vulnView.data=data;vulnView.error='';}}
-      catch(error){if(vulnView.id===id&&!signal.aborted&&onTab)vulnView.error='Analyse indisponible : '+error.message;}
-      finally{if(vulnView.id===id){vulnView.loading=false;if(onTab){vulnView.at=Date.now();vulnView.inventory=inventory;if(Number.isSafeInteger(vulnView.data?.nextOffset)&&!vulnView.error)setTimeout(()=>{if(live()&&['software','updates'].includes(detailTab)&&vulnView.id===id)syncVulns();},1500);}else vulnView.cachedAt=Date.now();}if(live()){if(onTab)paintVulns();if(before!==JSON.stringify(vulnView.data?.findings?.length??null))renderDetails();}}
+      vulnView.loading=true;if(onTab)paintVulns();const id=agent.id,mark=()=>JSON.stringify(vulnView.data?.findings?.length??vulnView.data?.reason??null),before=mark();
+      try{const data=await WolfGuardCloud.agentRequest('edr/vulnerabilities?id='+encodeURIComponent(id)+(full?(force?'&refresh=1':''):'&cached=1'),undefined,{signal});if(vulnView.id===id){if(full||data.available||!vulnView.data?.available)vulnView.data=data;vulnView.compute=!full?data.reason==='not-computed':!onTab&&Number.isSafeInteger(data.nextOffset);vulnView.error='';}}
+      catch(error){if(vulnView.id===id&&!signal.aborted){vulnView.compute=false;if(onTab)vulnView.error='Analyse indisponible : '+error.message;else if(!vulnView.data?.available)vulnView.data={available:false,reason:'failed'};}}
+      finally{if(vulnView.id===id){vulnView.loading=false;if(onTab){vulnView.at=Date.now();vulnView.inventory=inventory;if(Number.isSafeInteger(vulnView.data?.nextOffset)&&!vulnView.error)setTimeout(()=>{if(live()&&['software','updates'].includes(detailTab)&&vulnView.id===id)syncVulns();},1500);}else{vulnView.cachedAt=Date.now();if(vulnView.compute)setTimeout(()=>{if(live()&&vulnView.id===id&&vulnView.compute)syncVulns();},1500);}}if(live()){if(onTab)paintVulns();if(before!==mark())renderDetails();}}
     }
     // Timeline: alerts, protection and conformity changes, actions asked of the agent, in one list.
     let timelineView={id:null,loading:false,error:'',events:[],commands:[],next:null,filter:'all',loaded:false,selected:new Set(),query:''},timelinePreset='';
@@ -18146,10 +18153,10 @@ window.workspaceApiKeys = (() => {
 'use strict';
 
 // Paramètres > Schéma: the map of the whole project, drawn here. Keep it up to date with every change it describes.
-// Little text, and no arrow crosses another.
+// Made for one screen without scrolling: few words, three columns, and no arrow crosses another.
 window.workspaceSchema = (() => {
-  const TONES = {blue: ['#2563eb', '#eaf1ff'], green: ['#0f9d63', '#e5f7ee'], amber: ['#c27803', '#fff4dc'], violet: ['#7c4dff', '#f0ebff'], slate: ['#334766', '#e8edf5'], gray: ['#8793a8', '#f1f3f7']};
-  const INK = '#0f1d33', MUTED = '#52627d', FONT = 'font-family="Segoe UI,Inter,Arial,sans-serif"';
+  const TONES = {blue: '#5b9dff', green: '#3ecf8e', amber: '#f0b344', violet: '#a98bff', gray: '#94a3b8'};
+  const INK = '#eef4fb', MUTED = '#a9b8ca', FONT = 'font-family="Segoe UI,Inter,Arial,sans-serif"';
   const ICONS = {
     screen: '<rect x="2" y="4" width="44" height="30" rx="4"/><path d="M16 44h16M24 34v10"/>',
     server: '<rect x="4" y="4" width="40" height="17" rx="4"/><rect x="4" y="27" width="40" height="17" rx="4"/><path d="M11 12h.1M11 35h.1M20 12h16M20 35h16"/>',
@@ -18157,61 +18164,47 @@ window.workspaceSchema = (() => {
     globe: '<circle cx="24" cy="24" r="20"/><path d="M4 24h40M24 4c-12 12-12 28 0 40M24 4c12 12 12 28 0 40"/>',
     base: '<ellipse cx="24" cy="10" rx="18" ry="7"/><path d="M6 10v28c0 4 8 7 18 7s18-3 18-7V10M6 24c0 4 8 7 18 7s18-3 18-7"/>'
   };
+  const W = 1760, H = 890, CARD = 440, X = [20, 660, 1300], ROWS = [[20, 165], [255, 360], [685, 160]];
   const safe = text => String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const label = (x, y, text, size, color = INK, bold = false, anchor = 'middle') => `<text x="${x}" y="${y}" ${FONT} font-size="${size}"${bold ? ' font-weight="700"' : ''} fill="${color}" text-anchor="${anchor}">${safe(text)}</text>`;
-  const zone = (x, y, w, h, title, tone, dashed) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="22" fill="${TONES[tone][1]}" fill-opacity=".55" stroke="${TONES[tone][0]}" stroke-width="2.5"${dashed ? ' stroke-dasharray="10 7"' : ''}/>` + label(x + 22, y + 36, title.toUpperCase(), 21, TONES[tone][0], true, 'start');
-  function node(x, y, w, h, icon, title, lines, tone, chips = [], columns = 1) {
-    const [color, soft] = TONES[tone], top = y + 108 + lines.length * 28, width = (w - 32 - 10 * (columns - 1)) / columns, middle = x + w / 2;
-    return `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="16" fill="#fff" stroke="${color}" stroke-width="3"/><circle cx="${middle}" cy="${y}" r="38" fill="${soft}" stroke="${color}" stroke-width="3"/><g transform="translate(${middle - 24} ${y - 24})" fill="none" stroke="${color}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">${ICONS[icon]}</g>`
-      + label(middle, y + 74, title, 25, INK, true) + lines.map((line, i) => label(middle, y + 108 + i * 28, line, 19, MUTED)).join('')
-      + chips.map((chip, i) => { const cx = x + 16 + (i % columns) * (width + 10), cy = top + Math.floor(i / columns) * 44; return `<rect x="${cx}" y="${cy}" width="${width}" height="35" rx="9" fill="${soft}"/>` + label(cx + width / 2, cy + 23, chip, 17); }).join('');
+  function card(column, row, icon, title, place, tone, chips, columns = 2) {
+    const x = X[column], [y, h] = ROWS[row], color = TONES[tone], width = (CARD - 28 - 8 * (columns - 1)) / columns;
+    return `<rect x="${x}" y="${y}" width="${CARD}" height="${h}" rx="16" fill="#13233a" stroke="${color}" stroke-width="2.5"/><g transform="translate(${x + 18} ${y + 16}) scale(.8)" fill="none" stroke="${color}" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">${ICONS[icon]}</g>`
+      + label(x + 70, y + 34, title, 24, INK, true, 'start') + label(x + 70, y + 56, place, 16, color, false, 'start')
+      + chips.map((chip, i) => { const cx = x + 14 + (i % columns) * (width + 8), cy = y + 72 + Math.floor(i / columns) * 40; return `<rect x="${cx}" y="${cy}" width="${width}" height="33" rx="8" fill="${color}" fill-opacity=".14"/>` + label(cx + width / 2, cy + 22, chip, 17); }).join('');
   }
-  const arrow = (points, tone, {dashed, both} = {}) => `<path d="M${points.map(point => point.join(' ')).join(' L')}" fill="none" stroke="${TONES[tone][0]}" stroke-width="3" stroke-linejoin="round"${dashed ? ' stroke-dasharray="11 8"' : ''} marker-end="url(#schema-${tone})"${both ? ` marker-start="url(#schema-${tone})"` : ''}/>`;
-  function tag(cx, cy, rows, tone) {
-    const w = Math.max(...rows.map(row => row.length * 16 * 0.53)) + 20, h = rows.length * 21.6 + 10;
-    return `<rect x="${cx - w / 2}" y="${cy - h / 2}" width="${w}" height="${h}" rx="8" fill="#fff" stroke="${TONES[tone][0]}" stroke-opacity=".6"/>` + rows.map((row, i) => label(cx, cy - h / 2 + 21.8 + i * 21.6, row, 16)).join('');
-  }
+  const arrow = (points, tone, {dashed, both} = {}) => `<path d="M${points.map(point => point.join(' ')).join(' L')}" fill="none" stroke="${TONES[tone]}" stroke-width="3" stroke-linejoin="round"${dashed ? ' stroke-dasharray="10 7"' : ''} marker-end="url(#schema-${tone})"${both ? ` marker-start="url(#schema-${tone})"` : ''}/>`;
+  const note = (x, y, rows, anchor = 'middle') => rows.map((row, i) => label(x, y + i * 21, row, 16, MUTED, false, anchor)).join('');
 
   function svg() {
     const parts = [
-      '<rect width="2600" height="1980" fill="#f3f6fb"/>', label(48, 64, 'WolfGuard : la carte', 40, INK, true, 'start'),
-      label(48, 104, 'Qui parle à qui, comment, et ce que contient chaque élément. Trait plein : en service. Pointillés : publication.', 21, MUTED, false, 'start'),
-      zone(40, 140, 480, 1420, 'Chez toi', 'blue'), zone(700, 140, 1200, 395, 'GitHub', 'violet'), zone(700, 630, 1200, 930, 'Cloudflare (gratuit)', 'amber'),
-      zone(2090, 630, 470, 930, 'Parc', 'green'), zone(1100, 1650, 1460, 220, 'Services publics sur Internet', 'gray', true),
+      card(0, 0, 'code', 'PC de développement', 'Chez toi · construit et publie', 'gray', ['construction, tests', 'déploiement de l’API', 'signature des agents', 'sauvegarde']),
+      card(1, 0, 'code', 'Dépôt public', 'GitHub · branche main', 'violet', ['app · browser', 'server · agent', 'tests automatiques', 'analyse sécurité']),
+      card(2, 0, 'globe', 'GitHub Pages', 'wolfguard.wavetools.fr', 'violet', ['le site', 'agents Windows', 'agents Linux, Mac', 'signatures']),
+      card(0, 1, 'screen', 'Navigateur', 'Chez toi · chiffre sur l’appareil', 'blue', ['Mémo', 'Coffre-fort (bout en bout)', 'Outils · Projet', 'Sécurité', 'Site web : WaveTools, Boutique', 'Comptes et droits', 'GitHub · Clés API'], 1),
+      card(1, 1, 'server', 'API wolfguard-api', 'Cloudflare · gratuit', 'amber', ['Connexion', 'Sessions', 'Comptes', 'Droits par section', 'Coffre', 'Partages', 'Postes', 'Prise en main', 'Scans', 'CERT-FR', 'Site web', 'Journal', 'État du service', 'Domaine OVH']),
+      card(2, 1, 'screen', 'Postes (agent)', 'Windows · Linux · macOS', 'green', ['Pare-feu', 'Defender', 'Antivirus ClamAV', 'Anti-ransomware', 'Filtrage web', 'IP dangereuses', 'Clés USB', 'Quarantaine', 'Inventaire', 'Clés BitLocker', 'Écran, terminal', 'Fichiers', 'Maintenance', 'Mise à jour auto']),
+      card(0, 2, 'screen', 'Téléphone', 'Chez toi · Authenticator', 'blue', ['code à 6 chiffres'], 1),
+      card(1, 2, 'base', 'Base D1', 'Cloudflare · 500 Mo gratuits', 'amber', ['comptes', 'coffre', 'postes', 'scans', 'journal', 'site web'], 3),
+      card(2, 2, 'globe', 'Services publics', 'Internet · gratuits', 'gray', ['CERT-FR', 'OVH', 'URLhaus', 'Spamhaus']),
 
-      node(90, 220, 380, 280, 'code', 'PC de développement', ['construit et publie'], 'slate', ['build-web · tests', 'wrangler deploy', 'clé de signature agents']),
-      node(90, 720, 380, 485, 'screen', 'Navigateur', ['chiffre sur l’appareil'], 'blue', ['Mémo', 'Coffre-fort (bout en bout)', 'Outils', 'Sécurité', 'Site web : WaveTools · Boutique', 'Projet', 'Paramètres · Clés API · Schéma']),
-      node(90, 1280, 380, 160, 'screen', 'Téléphone', ['Authenticator'], 'blue'),
-      node(790, 220, 420, 280, 'code', 'Dépôt public', ['branche main'], 'violet', ['app · browser · server', 'agent · extension', 'tests et analyse sécurité']),
-      node(1400, 220, 420, 280, 'globe', 'GitHub Pages', ['wolfguard.wavetools.fr'], 'violet', ['site (docs/)', 'agents Windows · Linux · Mac', 'empreintes et signatures']),
-      node(1050, 720, 500, 420, 'server', 'Worker wolfguard-api', ['routes /api/*'], 'amber', ['Connexion', 'Comptes', 'Droits par section', 'Sessions', 'Coffre et partages', 'Postes', 'Prise en main', 'Scans · CERT-FR', 'Journal', 'Site web', 'État du service'], 2),
-      node(1050, 1230, 500, 290, 'base', 'Base D1 (wolfguard-db)', ['500 Mo gratuits'], 'amber', ['users · sessions', 'vault · objects', 'endpoint_*', 'scan_* · remote_*', 'app_logs · site_*'], 2),
-      node(2130, 720, 390, 610, 'screen', 'Postes (agent)', ['Windows · Linux · macOS'], 'green', ['Pare-feu et Defender', 'Anti-ransomware : règles, leurres, dossiers', 'Antivirus ClamAV', 'Filtre DNS, catégories et IP dangereuses', 'Clés USB bloquables', 'Quarantaine', 'Inventaire · clés BitLocker', 'Écran · terminal · fichiers', 'Maintenance : services, MAJ (tous OS)', 'Mise à jour automatique']),
-      node(1515, 1725, 370, 120, 'globe', 'CERT-FR · Spamhaus · OVH', ['alertes, listes, zone DNS'], 'gray'),
-      node(2190, 1725, 270, 120, 'globe', 'URLhaus · DROP', ['sites et IP dangereux'], 'gray'),
-
-      arrow([[470, 340], [790, 340]], 'violet', {dashed: true}), tag(610, 340, ['git push', 'HTTPS 443'], 'violet'),
-      arrow([[1210, 340], [1400, 340]], 'violet', {dashed: true}), tag(1305, 310, ['publie docs/'], 'violet'),
-      arrow([[470, 770], [610, 770], [610, 570], [1610, 570], [1610, 500]], 'blue'), tag(950, 570, ['pages · HTTPS 443'], 'blue'),
-      arrow([[470, 930], [1050, 930]], 'blue', {both: true}), tag(760, 930, ['/api · HTTPS 443', 'lien privé + code', 'données chiffrées'], 'blue'),
-      arrow([[280, 1242], [280, 1205]], 'blue'), tag(400, 1224, ['code à 6 chiffres'], 'blue'),
-      arrow([[2130, 880], [1550, 880]], 'green', {both: true}), tag(1900, 880, ['rapports ↔ consignes', 'HTTPS 443 · jeton'], 'green'),
-      arrow([[2130, 1060], [1550, 1060]], 'green', {both: true}), tag(1900, 1060, ['prise en main', 'directe (WebRTC)', 'ou relayée par l’API'], 'green'),
-      arrow([[2325, 682], [2325, 340], [1820, 340]], 'violet', {dashed: true}), tag(2090, 340, ['mises à jour signées', 'Ed25519 · HTTPS 443'], 'violet'),
-      arrow([[1300, 1140], [1300, 1192]], 'amber', {both: true}), tag(1370, 1165, ['SQL'], 'amber'),
-      arrow([[1550, 1120], [1700, 1120], [1700, 1687]], 'gray'), tag(1700, 1605, ['HTTPS'], 'gray'),
-      arrow([[2325, 1330], [2325, 1687]], 'gray'), tag(2325, 1605, ['HTTPS · toutes les 12 h'], 'gray'),
-      label(60, 1935, 'Sauvegarde : la base est copiée, chiffrée, sur le PC chaque dimanche ; restauration testée chaque mois ; copie de secours par mot de passe sur clé USB. Aucun secret dans le dépôt public.', 21, MUTED, false, 'start')
+      arrow([[460, 102], [660, 102]], 'violet', {dashed: true}), note(560, 88, ['git push']),
+      arrow([[1100, 102], [1300, 102]], 'violet', {dashed: true}), note(1200, 88, ['publie le site']),
+      arrow([[1420, 185], [1420, 220], [240, 220], [240, 255]], 'blue'), note(560, 210, ['pages du site']),
+      arrow([[1540, 185], [1540, 255]], 'violet', {dashed: true}), note(1554, 226, ['mises à jour signées'], 'start'),
+      arrow([[460, 420], [660, 420]], 'blue', {both: true}), note(560, 385, ['HTTPS', 'données chiffrées']),
+      arrow([[1100, 380], [1300, 380]], 'green', {both: true}), note(1200, 345, ['rapports', 'et consignes']),
+      arrow([[1100, 500], [1300, 500]], 'green', {both: true}), note(1200, 486, ['prise en main']),
+      arrow([[240, 685], [240, 615]], 'blue'), note(254, 656, ['connexion'], 'start'),
+      arrow([[880, 615], [880, 685]], 'amber', {both: true}), note(866, 656, ['données'], 'end'),
+      arrow([[1040, 615], [1040, 650], [1420, 650], [1420, 685]], 'gray'), note(1200, 640, ['alertes, zone DNS']),
+      arrow([[1540, 615], [1540, 685]], 'gray'), note(1554, 656, ['listes de blocage'], 'start'),
+      label(W / 2, 876, 'Trait plein : en service. Pointillés : publication. La base est copiée, chiffrée, sur le PC chaque dimanche.', 17, MUTED)
     ];
-    const markers = Object.entries(TONES).map(([tone, [color]]) => `<marker id="schema-${tone}" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="${color}"/></marker>`).join('');
-    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2600 1980" role="img" aria-label="Schéma du projet WolfGuard"><defs>${markers}</defs>${parts.join('')}</svg>`;
+    const markers = Object.entries(TONES).map(([tone, color]) => `<marker id="schema-${tone}" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="20" markerHeight="20" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="${color}"/></marker>`).join('');
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Schéma du projet WolfGuard"><defs>${markers}</defs>${parts.join('')}</svg>`;
   }
-  function mount(host) {
-    host.innerHTML = '<div class="schema-tools"><button type="button" class="settings-btn" aria-pressed="false">Agrandir</button></div><div class="schema-view" tabindex="0" role="group" aria-label="Schéma, à faire défiler">' + svg() + '</div>';
-    const button = host.querySelector('button'), view = host.querySelector('.schema-view');
-    button.onclick = () => { const large = view.dataset.large !== 'true'; view.dataset.large = String(large); button.setAttribute('aria-pressed', String(large)); button.textContent = large ? 'Ajuster' : 'Agrandir'; };
-  }
-  return {mount, svg};
+  return {mount(host) { host.innerHTML = '<div class="schema-view">' + svg() + '</div>'; }, svg};
 })();
 
 ;
@@ -18733,7 +18726,7 @@ async function loadSettingsWeight(dialog){
   const right=dialog.querySelector('#settingsWeightTop');
   right.innerHTML='<h4 class="settings-group-title">Les fiches les plus lourdes</h4>'
     +'<div class="settings-weight-table" role="table"><div class="settings-weight-head" role="row"><span>Fiche</span><span>Taille</span><span>Historique</span><span>Images</span><span></span></div>'
-    +weight.top.map(row=>'<div role="row"><span title="'+esc(row.title)+'">'+esc(row.title)+'</span><b>'+esc(formatWeight(row.bytes))+'</b><span>'+(row.history?esc(formatWeight(row.history))+' · '+row.versions+' v.':'—')+'</span><span>'+(row.images?esc(formatWeight(row.images)):'—')+'</span><span>'+(row.history?'<button type="button" class="settings-btn" data-weight-clear="'+esc(row.id)+'">Vider l’historique</button>':'')+'</span></div>').join('')+'</div>'
+    +weight.top.map(row=>'<div role="row"><span title="'+esc(row.title)+'">'+esc(row.title)+'</span><b>'+esc(formatWeight(row.bytes))+'</b><span>'+(row.history?esc(formatWeight(row.history))+' · '+row.versions+' v.':'—')+'</span><span>'+(row.images?esc(formatWeight(row.images)):'—')+'</span><span>'+(row.history?'<button type="button" class="settings-btn" data-weight-clear="'+esc(row.id)+'" title="Vider l’historique" aria-label="Vider l’historique de '+esc(row.title)+'">Vider</button>':'')+'</span></div>').join('')+'</div>'
     +(weight.categories.find(row=>row.id==='history')?.bytes>0?'<div class="settings-file-actions"><button type="button" class="settings-btn" id="weightClearAll">Vider l’historique de toutes les fiches ('+esc(formatWeight(weight.categories.find(row=>row.id==='history').bytes))+')</button></div>':'');
   const clear=async ids=>{
     if(!await appConfirm('Les anciennes versions de '+(ids.length===1?'cette fiche':'ces '+ids.length+' fiches')+' seront supprimées définitivement. Le contenu actuel n’est pas modifié.',{title:'Vider l’historique ?',confirmLabel:'Vider',danger:true}))return;

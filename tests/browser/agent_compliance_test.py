@@ -71,6 +71,8 @@ def run():
         owner.locator('[data-check-id=diskEncryption] [data-recovery-toggle]').click();expect(owner.locator('[data-check-id=diskEncryption]')).to_contain_text(recovery,timeout=15000)
         owner.locator('.agent-recovery-panel').scroll_into_view_if_needed();owner.screenshot(path=str(ROOT/'.cache/agent-recovery.png'),animations='disabled')
         owner.locator('[data-recovery-toggle]').click();expect(owner.locator('.agent-recovery-panel')).not_to_contain_text(recovery)
+        # The CERT-FR analysis starts by itself: the software tab has not been opened yet.
+        expect(owner.locator('[data-check-id=vulns]')).to_have_attribute('data-status',__import__('re').compile('pass|warn|fail'),timeout=30000)
         # Software inventory: loaded on demand, searchable.
         owner.locator('[data-record-tab=software]').click()
         expect(owner.locator('.agent-software-table')).to_contain_text('Mozilla Firefox',timeout=15000)

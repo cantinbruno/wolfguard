@@ -681,13 +681,14 @@ const agentsWorkspace = (() => {
       if(vulnView.id!==agent.id)vulnView={id:agent.id,loading:false,error:'',data:null,at:0,cachedAt:0};
       const onTab=['software','updates'].includes(detailTab),inventory=softwareView.id===agent.id?softwareView.data?.collectedAt||0:0;
       if(vulnView.loading)return;
-      // Everywhere else only the cache is read (cheap), so the score can include vulnerabilities once an analysis exists.
-      if(!onTab){if(Date.now()-vulnView.cachedAt<300000)return;}
+      // Everywhere else the cache is read first (cheap); without a result yet, the analysis runs once so the score has it.
+      const full=onTab||vulnView.compute;
+      if(!full){if(Date.now()-vulnView.cachedAt<300000)return;}
       else if(!force&&vulnView.data?.available&&!Number.isSafeInteger(vulnView.data.nextOffset)&&vulnView.inventory===inventory&&Date.now()-vulnView.at<300000){paintVulns();return;}
-      vulnView.loading=true;if(onTab)paintVulns();const id=agent.id,before=JSON.stringify(vulnView.data?.findings?.length??null);
-      try{const data=await WolfGuardCloud.agentRequest('edr/vulnerabilities?id='+encodeURIComponent(id)+(onTab?(force?'&refresh=1':''):'&cached=1'),undefined,{signal});if(vulnView.id===id){if(onTab||data.available)vulnView.data=data;vulnView.error='';}}
-      catch(error){if(vulnView.id===id&&!signal.aborted&&onTab)vulnView.error='Analyse indisponible : '+error.message;}
-      finally{if(vulnView.id===id){vulnView.loading=false;if(onTab){vulnView.at=Date.now();vulnView.inventory=inventory;if(Number.isSafeInteger(vulnView.data?.nextOffset)&&!vulnView.error)setTimeout(()=>{if(live()&&['software','updates'].includes(detailTab)&&vulnView.id===id)syncVulns();},1500);}else vulnView.cachedAt=Date.now();}if(live()){if(onTab)paintVulns();if(before!==JSON.stringify(vulnView.data?.findings?.length??null))renderDetails();}}
+      vulnView.loading=true;if(onTab)paintVulns();const id=agent.id,mark=()=>JSON.stringify(vulnView.data?.findings?.length??vulnView.data?.reason??null),before=mark();
+      try{const data=await WolfGuardCloud.agentRequest('edr/vulnerabilities?id='+encodeURIComponent(id)+(full?(force?'&refresh=1':''):'&cached=1'),undefined,{signal});if(vulnView.id===id){if(full||data.available||!vulnView.data?.available)vulnView.data=data;vulnView.compute=!full?data.reason==='not-computed':!onTab&&Number.isSafeInteger(data.nextOffset);vulnView.error='';}}
+      catch(error){if(vulnView.id===id&&!signal.aborted){vulnView.compute=false;if(onTab)vulnView.error='Analyse indisponible : '+error.message;else if(!vulnView.data?.available)vulnView.data={available:false,reason:'failed'};}}
+      finally{if(vulnView.id===id){vulnView.loading=false;if(onTab){vulnView.at=Date.now();vulnView.inventory=inventory;if(Number.isSafeInteger(vulnView.data?.nextOffset)&&!vulnView.error)setTimeout(()=>{if(live()&&['software','updates'].includes(detailTab)&&vulnView.id===id)syncVulns();},1500);}else{vulnView.cachedAt=Date.now();if(vulnView.compute)setTimeout(()=>{if(live()&&vulnView.id===id&&vulnView.compute)syncVulns();},1500);}}if(live()){if(onTab)paintVulns();if(before!==mark())renderDetails();}}
     }
     // Timeline: alerts, protection and conformity changes, actions asked of the agent, in one list.
     let timelineView={id:null,loading:false,error:'',events:[],commands:[],next:null,filter:'all',loaded:false,selected:new Set(),query:''},timelinePreset='';

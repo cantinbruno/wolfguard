@@ -113,7 +113,13 @@ function evaluateCompliance(snapshot, now = Date.now(), context = {}) {
   if (vulnerabilities && vulnerabilities.available && Array.isArray(vulnerabilities.findings)) {
     const matching = vulnerabilities.findings.filter(item => item.applicability === 'version-in-range').length;
     add('vulns', 'system', 'Logiciels vulnérables (CERT-FR)', 3, matching === 0 ? 'pass' : matching <= 2 ? 'warn' : 'fail', matching === 0 ? 'Aucun avis ne correspond aux versions installées.' : matching + ' avis correspondent aux versions installées.', matching === 0 ? '' : 'Mets à jour les logiciels concernés.');
-  } else add('vulns', 'system', 'Logiciels vulnérables (CERT-FR)', 3, 'unknown', 'Analyse non disponible : inventaire absent ou pas encore consulté.', 'L’analyse démarre dès que l’inventaire est reçu.');
+  } else {
+    const [detail, advice] = ({
+      'no-software': ['La liste des logiciels n’est pas encore arrivée.', 'L’agent l’envoie de lui-même ; l’analyse suit.'],
+      failed: ['L’analyse n’a pas abouti.', 'Nouvel essai automatique dans quelques minutes.']
+    })[vulnerabilities?.reason] || ['Analyse en cours…', 'Le résultat s’affiche ici dès qu’elle est terminée.'];
+    add('vulns', 'system', 'Logiciels vulnérables (CERT-FR)', 3, 'unknown', detail, advice);
+  }
   const support = windowsSupport(inventory?.os, inventory?.osVersion);
   if (support) {
     const days = Math.floor((support.endsAt - now) / 86400000), end = new Date(support.endsAt).toLocaleDateString('fr-FR');

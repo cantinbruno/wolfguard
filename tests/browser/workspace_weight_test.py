@@ -31,6 +31,8 @@ def run():
             expect(weight).to_contain_text('Historique des versions')
             page.locator('.settings-data-more summary').click();details=page.locator('#settingsWeightTop');expect(details.locator('.settings-weight-table')).to_contain_text('Fiche lourde')
             assert page.evaluate("async()=>(await get('items','m-heavy')).history.length")==4
+            assert page.evaluate("()=>{const t=document.querySelector('.settings-weight-table');return [...t.querySelectorAll('button')].every(b=>b.getBoundingClientRect().right<=t.getBoundingClientRect().right+1)}"),'the buttons stay inside their column'
+            details.scroll_into_view_if_needed();page.screenshot(path=str(ROOT/'.cache/settings-data.png'),animations='disabled')
             details.locator('[data-weight-clear="m-heavy"]').click()
             page.locator('.app-dialog-confirm,.app-dialog-submit').first.click()
             page.wait_for_function("async()=>(await get('items','m-heavy')).history.length===0",timeout=10000)
