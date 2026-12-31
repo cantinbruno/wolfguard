@@ -7079,7 +7079,7 @@ async function openSection(section, itemId = null, options = {}) {
     $('#content').style.padding = '';
     $('#content').style.overflow = '';
     $('#content').classList.remove('vault-content', 'protocol-content', ...[...$('#content').classList].filter(name => name.startsWith('section-accent-')));
-    $('#content').classList.add('explorer-content', 'section-accent-' + (isSecurityWorkspace(section) ? 'security' : section === 'vault' ? 'library' : section));
+    $('#content').classList.add('explorer-content', 'section-accent-' + (isSecurityWorkspace(section) ? 'security' : section));
     if (!isScanSection(section)) $('#content').classList.remove('scan-content', 'section-accent-scan');
     topNavigation.setActive(section);
     if (section === 'library' && restoreMemoWorkspace(itemId)) return true;

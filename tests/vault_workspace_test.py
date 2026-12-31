@@ -39,6 +39,7 @@ def run():
             page.locator('#workspaceBack').click();expect(page.locator('#workspaceLocalSearch')).to_be_visible();page.locator('#workspaceLocalSearch').fill(password);expect(page.locator('#workspaceCatalogItems article')).to_have_count(0)
             page.locator('#workspaceLocalSearch').fill('Portail');expect(page.locator('#workspaceCatalogItems article')).to_have_count(1);assert password not in page.locator('body').inner_text()
             page.locator('.workspace-item-title').click();expect(page.locator('#passMask')).to_be_visible()
+            expect(page.locator('.workspace-navigation-symbol')).to_have_css('color','rgb(145, 237, 189)') # the vault keeps its own green
             # Two separate sections: each tree only lists its own folders and entries.
             labels="()=>[...document.querySelectorAll('#unifiedTree .tree-label')].map(node=>node.textContent.trim())"
             in_vault=page.evaluate(labels);assert 'Portail interne' in in_vault and 'Services internes' in in_vault and 'Jeux' not in in_vault,in_vault

@@ -6307,7 +6307,6 @@ body::after {
 .library-navigation #unifiedTree .tree-caret { width: 26px; height: 26px; min-width: 26px; }
 .library-navigation #unifiedTree .tree-caret svg { width: 16px; height: 16px; }
 
-.section-accent-vault .library-navigation{--section-accent:var(--workspace-vault)}
 
 /* css/unlock-transition.css */
 .unlock-transition {
