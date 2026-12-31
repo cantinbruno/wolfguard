@@ -330,7 +330,12 @@ window.websiteWorkspace = (() => {
       }
       for (const node of deferred) clone.body.append(node);
       const bridge = clone.createElement('script'); bridge.textContent = BRIDGE; clone.head.prepend(bridge);
-      if (isShop()) { const data = clone.createElement('script'); data.textContent = 'window.fetch=async()=>({json:async()=>(' + (await readText('products.json')).replace(/</g, '\\u003c') + ')});'; clone.head.prepend(data); }
+      if (isShop()) {
+        const shop = JSON.parse(await readText('products.json')), data = clone.createElement('script');
+        await Promise.all(shop.products.map(async p => { if (p.image && exists(p.image)) try { p.image = await readDataUrl(p.image); } catch { p.image = ''; } }));
+        data.textContent = 'window.fetch=async()=>({json:async()=>(' + JSON.stringify(shop).replace(/</g, '\\u003c') + ')});';
+        clone.head.prepend(data);
+      }
     }
     const style = clone.createElement('style');
     if (scripts) { style.textContent = FRAME_CSS; clone.head.append(style); return {html: serialize(clone), sources}; }
@@ -428,7 +433,7 @@ window.websiteWorkspace = (() => {
   const SHOP_FLOW = '/repos/' + SHOP_REPO + '/actions/workflows/publier.yml';
   // Written by the shop build: they exist online but not in the repository.
   const SHOP_BUILT = ['contact.html', 'livraison.html', 'mentions.html', 'cgv.html', 'retours.html', 'merci.html'];
-  const SHOP_FIELDS = [['name', 'Nom'], ['category', 'Rayon'], ['price', 'Prix TTC (€)'], ['link', 'Prix Stripe (price_…) ou lien de paiement'], ['image', 'Photo (adresse https)'], ['delivery', 'Délai de livraison'], ['description', 'Description']];
+  const SHOP_FIELDS = [['name', 'Nom'], ['category', 'Rayon'], ['price', 'Prix TTC (€)'], ['link', 'Prix Stripe (price_…) ou lien de paiement'], ['image', 'Photo (photos/….webp ou adresse https)'], ['delivery', 'Délai de livraison'], ['description', 'Description']];
   const SHOP_COLORS = [['bg', 'Fond'], ['card', 'Cartes'], ['ink', 'Texte'], ['soft', 'Texte discret'], ['a', 'Couleur 1'], ['b', 'Couleur 2'], ['c', 'Couleur 3']];
   const isShop = () => st.config?.repo === SHOP_REPO;
   // The pages of the shop live in this folder of its repository; the editor shows them without it.
@@ -445,7 +450,7 @@ window.websiteWorkspace = (() => {
       ids.add(p.id);
       if (!String(p.name || '').trim()) problems.push(where + 'nom manquant.');
       if (!(Number(p.price) > 0)) problems.push(where + 'prix manquant.');
-      if (p.image && !/^https:\/\//.test(p.image)) problems.push(where + 'la photo doit commencer par https://');
+      if (p.image && !/^(https:\/\/|photos\/[a-z0-9-]+\.webp$)/.test(p.image)) problems.push(where + 'la photo doit être photos/….webp ou commencer par https://');
       if (!p.draft && p.stock !== false && !/^(price_[A-Za-z0-9_]+|https:\/\/buy\.stripe\.com\/[A-Za-z0-9_\-/?=&%.]+)$/.test(String(p.link || ''))) problems.push(where + 'prix ou lien Stripe manquant (ou laisse-le en brouillon).');
     }
     return problems;

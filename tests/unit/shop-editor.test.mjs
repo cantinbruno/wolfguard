@@ -13,6 +13,7 @@ test('the editor refuses a bad payment link or photo, and lets a draft stay inco
   assert.equal(shopProblems({name: 'B', products: [{...current.products[0], link: 'price_123'}]}).length, 0);
   const bad = {name: 'B', products: [{id: 'a', name: 'A', price: 10, link: 'https://evil.example', image: 'http://x'}]};
   assert.equal(shopProblems(bad).length, 2);
+  for (const [image, count] of [['photos/a-1.webp', 0], ['photos/../a.webp', 1], ['http://x.example/a.png', 1]]) assert.equal(shopProblems({name: 'B', products: [{...current.products[0], image}]}).length, count, image);
 
   assert.equal(shopProblems({name: 'B', products: [{id: 'a', name: 'A', price: 10, draft: true}]}).length, 0);
 });
