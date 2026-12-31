@@ -947,3 +947,4 @@
 #settings-about .settings-about-facts{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 16px;margin:0 0 6px;padding-top:6px}#settings-about .settings-about-facts dt{margin-bottom:2px}#settings-about .settings-about-facts dd{line-height:1.4}
 #settings-about .settings-group-title{margin:6px 0 0}#settings-about .settings-row{padding-top:8px;padding-bottom:8px}#settings-about .settings-row-desc{margin-top:0;line-height:1.4}
 @media (max-width:900px){#settings-about .settings-about-facts{grid-template-columns:minmax(0,1fr)}}
+#settingsGithub .settings-row{grid-template-columns:minmax(0,1fr) auto}#settingsGithub a{color:#b79cff}.settings-github-token{display:flex;gap:8px;flex-wrap:wrap}.settings-github-token input{flex:1;min-width:200px}

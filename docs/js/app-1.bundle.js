@@ -16161,7 +16161,7 @@ const agentsWorkspace = (() => {
 const appScriptRevision = new URL(document.currentScript?.src || location.href).searchParams.get('wg') || '';
 const appScriptLoads = new Map();
 // Filled by the build with the SHA-384 of every file loaded on demand: the browser refuses a file that differs.
-const appScriptIntegrity = {"js/views/website.js":"sha384-MMUMzr/w+3sMTdErCfTaN9ySJEYS7jvpO0rjIA8vXNAgjxUGk5x+tHrg4wXlovaW","js/data/aoe4-civilizations.js":"sha384-bgFoVvcWhPezKDbPrftDJZ66tcy/phOnaJXRLhUq8ez17hDFHkOX0PPj57ObiFLr","vendor/hash-wasm-4.12.0-md5.min.js":"sha384-jn7ABecBE192vLooQu4ESl94lGm9VZq8dPxZCl0zlaqx/hxcLKhfEW9mpy8G4j1s","vendor/hash-wasm-4.12.0-sha1.min.js":"sha384-sjYIO4kzgsgPCRLx+UkW0gDaXDBAEDPhwequJyreYGCdgGvIIHMk+cSQjVkhauMc","vendor/hash-wasm-4.12.0-sha256.min.js":"sha384-Wgjx+8tLxXJSOx0qsuYHWUruquWEGSmkfn24UY1UGLJpwzCAMKZ3kbRI89jpYIVm","vendor/hash-wasm-4.12.0-sha384.min.js":"sha384-JHuNIlLKalxbeggacbO/uNYfaZsp9waYHDn3DOhIZ9QtiEgg8pZcFoRAskf+H3JF","vendor/hash-wasm-4.12.0-sha512.min.js":"sha384-+wVluXb6shQ1JDZWaQ+1XjXfYY4cr9Xc7apPl6+OivKfZLo/6gZ+23C5zRTDXhXQ"};
+const appScriptIntegrity = {"js/views/website.js":"sha384-wsvT1JIcAaHFK4jy5spF+EZT6thVUq8TjOXeCf+4hIJkaxODpG2/BnBMvbl+Lrxc","js/data/aoe4-civilizations.js":"sha384-bgFoVvcWhPezKDbPrftDJZ66tcy/phOnaJXRLhUq8ez17hDFHkOX0PPj57ObiFLr","vendor/hash-wasm-4.12.0-md5.min.js":"sha384-jn7ABecBE192vLooQu4ESl94lGm9VZq8dPxZCl0zlaqx/hxcLKhfEW9mpy8G4j1s","vendor/hash-wasm-4.12.0-sha1.min.js":"sha384-sjYIO4kzgsgPCRLx+UkW0gDaXDBAEDPhwequJyreYGCdgGvIIHMk+cSQjVkhauMc","vendor/hash-wasm-4.12.0-sha256.min.js":"sha384-Wgjx+8tLxXJSOx0qsuYHWUruquWEGSmkfn24UY1UGLJpwzCAMKZ3kbRI89jpYIVm","vendor/hash-wasm-4.12.0-sha384.min.js":"sha384-JHuNIlLKalxbeggacbO/uNYfaZsp9waYHDn3DOhIZ9QtiEgg8pZcFoRAskf+H3JF","vendor/hash-wasm-4.12.0-sha512.min.js":"sha384-+wVluXb6shQ1JDZWaQ+1XjXfYY4cr9Xc7apPl6+OivKfZLo/6gZ+23C5zRTDXhXQ"};
 function loadAppScript(path) {
   if (!appScriptLoads.has(path))
     appScriptLoads.set(path, new Promise((resolve, reject) => {
@@ -18264,6 +18264,7 @@ async function setSettingsTab(name, focus = false) {
   workspaceJournal.unmount();
   if(name==='data'){loadSettingsStorageUsage(dialog);loadSettingsWeight(dialog);}
   if(name==='service')loadSettingsHealth(dialog);
+  if (name === 'github') loadAppScript('js/views/website.js').then(() => websiteWorkspace.mountGithub(dialog.querySelector('#settingsGithub'))).catch(error => { dialog.querySelector('#settingsGithub').textContent = error.message; });
   if (name === 'domain') renderDnsTool(dialog.querySelector('#settings-domain'));
   if (name === 'journal') workspaceJournal.mount(dialog.querySelector('#settings-journal'));
   if (name === 'access' || name === 'blocking') workspaceAccess.mount(dialog.querySelector('#settings-'+name),name);
@@ -18289,8 +18290,8 @@ async function openSettings(initialTab = 'account') {
   const totalLabel = totalBytes ? (totalBytes > 1048576 ? (totalBytes/1048576).toFixed(1)+' Mo' : Math.max(1,Math.round(totalBytes/1024))+' Ko') : '—';
   const filename = multipleDatabases ? 'Bases par section' : portableFileName || 'Bases par section';
   const admin=typeof WolfGuardCloud==='undefined'||WolfGuardCloud.isAdmin();
-  const canDomain=admin||WolfGuardCloud.can?.('domain.read'),canUsers=admin||WolfGuardCloud.can?.('users.read'),canAccess=admin||WolfGuardCloud.can?.('access.read');
-  const tabName = ['account', 'data', 'interface', 'modules', 'users', 'rights', 'access', 'blocking', 'journal', 'domain', 'service', 'about'].includes(initialTab)&&(initialTab==='users'?canUsers:['access','blocking'].includes(initialTab)?canAccess:initialTab==='domain'?canDomain:initialTab==='journal'?admin:initialTab==='rights'?WolfGuardCloud.can('users.permissions'):true) ? initialTab : 'account';
+  const canDomain=admin||WolfGuardCloud.can?.('domain.read'),canUsers=admin||WolfGuardCloud.can?.('users.read'),canAccess=admin||WolfGuardCloud.can?.('access.read'),canGithub=admin||WolfGuardCloud.can?.('website.publish');
+  const tabName = ['account', 'data', 'interface', 'modules', 'users', 'rights', 'access', 'blocking', 'journal', 'domain', 'github', 'service', 'about'].includes(initialTab)&&(initialTab==='github'?canGithub:initialTab==='users'?canUsers:['access','blocking'].includes(initialTab)?canAccess:initialTab==='domain'?canDomain:initialTab==='journal'?admin:initialTab==='rights'?WolfGuardCloud.can('users.permissions'):true) ? initialTab : 'account';
 
   modal('Paramètres', `
     <button type="button" class="settings-btn settings-btn-icon settings-close" id="closeSettingsBtn" title="Fermer les paramètres" aria-label="Fermer les paramètres">${settingsIcon('x')}</button>
@@ -18307,6 +18308,7 @@ async function openSettings(initialTab = 'account') {
           <button type="button" class="settings-tab" id="settings-tab-blocking" data-settings-tab="blocking" role="tab" aria-controls="settings-blocking" aria-selected="false" tabindex="-1" ${canAccess?'':'disabled'}>${settingsIcon('shield-alert')}<span>Blocage</span></button>
           <button type="button" class="settings-tab" id="settings-tab-journal" data-settings-tab="journal" role="tab" aria-controls="settings-journal" aria-selected="false" tabindex="-1" ${admin?'':'disabled aria-disabled="true" title="Réservé à l’administrateur"'}>${settingsIcon('history')}<span>Journal</span></button>
           <button type="button" class="settings-tab" id="settings-tab-domain" data-settings-tab="domain" role="tab" aria-controls="settings-domain" aria-selected="false" tabindex="-1" ${canDomain&&typeof WolfGuardCloud!=='undefined'&&WolfGuardCloud.hasSession?.()?'':'disabled aria-disabled="true" title="Réservé aux comptes autorisés, avec l’espace en ligne"'}>${settingsIcon('globe')}<span>Domaine</span></button>
+          <button type="button" class="settings-tab" id="settings-tab-github" data-settings-tab="github" role="tab" aria-controls="settings-github" aria-selected="false" tabindex="-1" ${canGithub?'':'disabled aria-disabled="true" title="Réservé aux comptes autorisés"'}>${settingsIcon('rotate-ccw')}<span>GitHub</span></button>
           
           <button type="button" class="settings-tab" id="settings-tab-service" data-settings-tab="service" role="tab" aria-controls="settings-service" aria-selected="false" tabindex="-1">${settingsIcon('activity')}<span>État du service</span></button>
           <button type="button" class="settings-tab" id="settings-tab-about" data-settings-tab="about" role="tab" aria-controls="settings-about" aria-selected="false" tabindex="-1">${settingsIcon('info')}<span>À propos</span></button>
@@ -18346,6 +18348,10 @@ async function openSettings(initialTab = 'account') {
         <section class="settings-panel hidden" id="settings-service" data-settings-panel="service" role="tabpanel" aria-labelledby="settings-tab-service">
           <header class="settings-panel-head"><div class="settings-heading">${settingsIcon('activity')}<h3>État du service</h3></div></header>
           <div id="settingsHealth" class="settings-health" aria-live="polite"><p class="settings-row-desc">Vérification en cours…</p></div>
+        </section>
+        <section class="settings-panel hidden" id="settings-github" data-settings-panel="github" role="tabpanel" aria-labelledby="settings-tab-github">
+          <header class="settings-panel-head"><div class="settings-heading">${settingsIcon('rotate-ccw')}<h3>GitHub</h3></div></header>
+          <div id="settingsGithub" aria-live="polite"><p class="settings-row-desc">Chargement des dépôts…</p></div>
         </section>
         <section class="settings-panel hidden" id="settings-about" data-settings-panel="about" role="tabpanel" aria-labelledby="settings-tab-about">
           <header class="settings-panel-head"><div class="settings-heading">${settingsIcon('info')}<h3>À propos</h3></div></header>

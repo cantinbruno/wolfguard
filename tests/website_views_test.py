@@ -21,17 +21,21 @@ REPO={'full_name':'cantinbruno/essai','name':'essai','html_url':'https://github.
 
 def github(route):
     path=route.request.url.split('api.github.com',1)[1].split('?')[0]
-    if '/git/blobs/' in path: body={'content':base64.b64encode(list(FILES.values())[int(path.rsplit('/',1)[1])].encode()).decode()}
+    if '/git/blobs/' in path and '/boutique/' not in path: body={'content':base64.b64encode(list(FILES.values())[int(path.rsplit('/',1)[1])].encode()).decode()}
     elif '/git/trees/' in path: body={'tree':[{'type':'blob','path':name,'sha':str(i),'size':len(text)} for i,(name,text) in enumerate(FILES.items())]}
     elif path.endswith('/commits/main'): body={'sha':'a','commit':{'tree':{'sha':'t'},'author':{}}}
     elif path.endswith('/commits') or path.endswith('/builds'): body=[]
     elif path.endswith('/pages'): body={'status':'built'}
     else: body={'default_branch':'main'}
     if route.request.method in ('POST','PUT','PATCH'): SENT.append((route.request.method,path,route.request.post_data_json if route.request.post_data else None))
-    if '/boutique/contents/' in path: body={'sha':'s','content':{'sha':'n'}} if route.request.method=='PUT' else {'sha':'s','content':base64.b64encode(SHOP[path.rsplit('/',1)[1]].encode()).decode()}
+    shop='/boutique/' in path
+    if shop and '/git/trees/' in path: body={'tree':[{'type':'blob','path':name,'sha':'shop-'+name,'size':len(text)} for name,text in SHOP.items()]}
+    elif shop and '/git/blobs/' in path: body={'content':base64.b64encode(SHOP[path.rsplit('/shop-',1)[1]].encode()).decode()}
+    elif shop and '/git/ref/' in path: body={'object':{'sha':'a'}}
+    elif route.request.method=='POST': body={'sha':'n'}
     elif path=='/user/repos': body=[REPO]
     elif path.endswith('/runs'): body={'workflow_runs':[{'id':7,'name':'CI','status':'completed','conclusion':'failure','created_at':'2026-12-01T00:00:00Z','html_url':'https://github.com/x'}]}
-    elif path.endswith('/issues'): body=[{'number':3,'title':'Mise a jour <b>','html_url':'https://github.com/x','user':{'login':'bot'},'updated_at':'2026-12-01T00:00:00Z','pull_request':{}}]
+    elif path.endswith('/pulls'): body=[{'number':3,'title':'Mise a jour <b>','html_url':'https://github.com/x','user':{'login':'bot'},'updated_at':'2026-12-01T00:00:00Z'}]
     elif path.endswith('/pulls/3'): body={'title':'Mise a jour','mergeable_state':'unstable','head':{'sha':'abc'},'base':{'ref':'main'}}
     if path.endswith('/pages'): body={'status':'built','html_url':'https://www.example.test/'}
     route.fulfill(status=200,content_type='application/json',headers={'access-control-allow-origin':'*'},body=json.dumps(body))
@@ -87,24 +91,27 @@ def run():
             expect(page.locator('.wb-menu [data-view=pages]')).to_be_visible(timeout=15000)
             page.locator('.wb-menu [data-view=pages]').click();page.locator('[data-act=page-404]').click();expect(page.locator('#websiteTitle')).to_have_value('Page introuvable',timeout=15000)
             page.locator('.wb-menu [data-view=pages]').click();expect(page.locator('[data-act=page-404]')).to_have_count(0)
-            # The shop: isolated preview of the products on screen, and publication only once everything is saved.
-            page.locator('.wb-menu [data-view=shop]').click();expect(page.locator('#websiteShopRun')).to_contain_text('en échec',timeout=15000)
-            page.locator('[data-act=shop-preview]').click();expect(page.frame_locator('iframe#websiteShopFrame').frame_locator('iframe').locator('#nom')).to_have_text('Lampe </script> lune',timeout=15000);shot('boutique')
-            # Texts and colours: shown at once in the preview, the same words change everywhere, and the rest of the file is kept.
-            page.locator('[data-act=shop-look]').click();inside=page.frame_locator('iframe#websiteShopFrame').frame_locator('iframe')
-            expect(page.locator('[data-look=text]')).to_have_count(1);page.locator('[data-look=text]').fill('Mes <objets> & co');page.locator('[data-look=title]').fill('Un tout nouveau titre');page.locator('[data-look=color][data-key=bg]').fill('#112233');page.locator('[data-look=color][data-key=bg]').dispatch_event('change')
-            expect(inside.locator('h2')).to_have_text('Mes <objets> & co',timeout=15000);expect(inside.locator('h1 .glow')).to_have_count(2);shot('apparence')
-            page.locator('[data-act=shop-save]').click();expect(page.locator('.wb-card [role=status]')).to_contain_text('Enregistré');sent={path.rsplit('/',1)[1]:base64.b64decode(body['content']).decode() for _,path,body in SENT}
-            assert sent['index.html'].count('Mes &lt;objets&gt; &amp; co')==2 and 'boutique.js' in sent['index.html'] and '--bg:#112233;--a:#22d3ee' in sent['boutique.css'],sent
-            SENT.clear();page.locator('[data-act=shop-save]').click();expect(page.locator('.wb-card [role=status]')).to_contain_text('Enregistré');page.wait_for_timeout(300);assert [path.rsplit('/',1)[1] for _,path,_ in SENT]==['products.json'],SENT
-            SENT.clear();page.locator('[data-shop=price]').fill('12');page.locator('[data-act=shop-publish]').click();expect(page.locator('.wb-card [role=status]')).to_contain_text('Enregistre d’abord');assert not SENT,SENT
-            page.evaluate("()=>websiteWorkspace.render()");page.locator('.wb-menu [data-view=shop]').click();page.locator('[data-act=shop-publish]').click();page.locator('.app-dialog-submit').click()
-            expect(page.locator('.wb-card [role=status]')).to_contain_text('Publication lancée');assert SENT[-1][1].endswith('/publier.yml/dispatches') and SENT[-1][2]=={'ref':'main'},SENT
-            # GitHub: titles are escaped, and merging warns about failing tests and pins the reviewed commit.
-            page.locator('.wb-menu [data-view=github]').click();expect(page.locator('.wb-versions strong')).to_have_text('Mise a jour <b>',timeout=15000);shot('github')
-            page.locator('[data-act=gh-merge]').click();expect(page.locator('.app-dialog')).to_contain_text('des tests échouent');page.locator('.app-dialog-submit').click()
-            expect(page.locator('.wb-card [role=status]')).to_contain_text('fusionnée');assert SENT[-1]==('PUT','/repos/cantinbruno/essai/pulls/3/merge',{'sha':'abc'}),SENT
-            page.locator('[data-act=gh-rerun]').click();expect(page.locator('.wb-card [role=status]')).to_contain_text('relancée')
+            # The shop is a second site of the same editor: preview with its products, texts, products and colours, one publication.
+            page.evaluate("()=>websiteWorkspace.render()");page.locator('[data-site=shop]').click();inside=page.frame_locator('iframe#websiteSiteFrame').frame_locator('iframe')
+            expect(page.locator('[data-site=shop]')).to_have_attribute('aria-pressed','true');expect(inside.locator('#nom')).to_have_text('Lampe </script> lune',timeout=15000);expect(page.locator('.wb-menu [data-panel=menu]')).to_have_count(0);shot('boutique')
+            page.locator('.wb-menu [data-panel=texts]').click();field=page.locator('.wb-textfield textarea').first;expect(field).to_be_visible(timeout=15000);field.fill('Un nouveau titre');expect(page.locator('[data-pub-count]')).to_have_text('1',timeout=15000)
+            page.locator('.wb-menu [data-view=shop]').click();price=page.locator('[data-shop=price]');expect(price).to_have_value('10',timeout=15000);price.fill('12');expect(page.locator('[data-pub-count]')).to_have_text('2');price.fill('10');expect(page.locator('[data-pub-count]')).to_have_text('1');price.fill('12')
+            page.locator('[data-shop=color][data-index=bg]').fill('#112233');expect(page.locator('[data-pub-count]')).to_have_text('3');shot('produits')
+            page.locator('[data-shop=link]').fill('https://evil.example');page.locator('[data-pub-btn]').click();page.locator('[data-act=publish]').click();expect(page.locator('.wb-error')).to_contain_text('lien Stripe');assert not SENT,SENT
+            page.locator('.wb-menu [data-view=shop]').click();page.locator('[data-shop=link]').fill('https://buy.stripe.com/test_a');page.locator('[data-pub-btn]').click();page.locator('[data-act=publish]').click()
+            expect(page.locator('.app-dialog')).to_contain_text('avec 1 produit');page.locator('.app-dialog-submit').click()
+            page.wait_for_timeout(400)
+            if page.locator('.app-dialog-submit').count(): page.locator('.app-dialog-submit').click()
+            expect(page.locator('.wb-ok')).to_contain_text('La boutique se met à jour',timeout=15000)
+            blobs=[base64.b64decode(body['content']).decode() for _,path,body in SENT if path.endswith('/git/blobs')];assert len(blobs)==3 and any('Un nouveau titre' in b for b in blobs) and any('"price": 12' in b for b in blobs) and any('--bg:#112233;--a:#22d3ee' in b for b in blobs),blobs
+            assert all('/boutique/' in path for _,path,_ in SENT) and SENT[-1][1].endswith('/publier.yml/dispatches'),SENT
+            page.locator('[data-site=main]').click();expect(page.locator('.wb-menu [data-view=home]')).to_be_visible(timeout=15000)
+            # GitHub lives in the settings: titles are escaped, and merging warns about failing tests and pins the reviewed commit.
+            page.locator('#settingsBtn').click();page.locator('#settings-tab-github').click();hub=page.locator('#settingsGithub');expect(hub).to_contain_text('Mise a jour <b>',timeout=15000);page.wait_for_timeout(700);shot('github')
+            page.locator('[data-gh=merge]').click();expect(page.locator('.app-dialog')).to_contain_text('des tests échouent');page.locator('.app-dialog-submit').click()
+            expect(hub.locator('[role=status]')).to_contain_text('acceptée');assert SENT[-1]==('PUT','/repos/cantinbruno/essai/pulls/3/merge',{'sha':'abc'}),SENT
+            page.locator('[data-gh=rerun]').click();expect(hub.locator('[role=status]')).to_contain_text('relancés')
+            hub.locator('input[name=token]').fill('nouveau');hub.locator('button[type=submit]').click();expect(hub.locator('[role=status]')).to_contain_text('Jeton enregistré')
             assert not errors,errors
             browser.close()
     finally:

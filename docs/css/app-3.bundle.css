@@ -3792,6 +3792,7 @@ button {
 #settings-about .settings-about-facts{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 16px;margin:0 0 6px;padding-top:6px}#settings-about .settings-about-facts dt{margin-bottom:2px}#settings-about .settings-about-facts dd{line-height:1.4}
 #settings-about .settings-group-title{margin:6px 0 0}#settings-about .settings-row{padding-top:8px;padding-bottom:8px}#settings-about .settings-row-desc{margin-top:0;line-height:1.4}
 @media (max-width:900px){#settings-about .settings-about-facts{grid-template-columns:minmax(0,1fr)}}
+#settingsGithub .settings-row{grid-template-columns:minmax(0,1fr) auto}#settingsGithub a{color:#b79cff}.settings-github-token{display:flex;gap:8px;flex-wrap:wrap}.settings-github-token input{flex:1;min-width:200px}
 
 /* css/workspace-access.css */
 .access-intro {margin:0 0 8px;line-height:1.6;color:var(--text)}
@@ -15259,7 +15260,7 @@ html:has(.agents-tool-panel[open]) {overflow: hidden}
 .wb-product-fields input[type=color]{height:38px;padding:3px;cursor:pointer}
 .wb-product-fields input,.wb-product-fields textarea{padding:8px 10px;border:1px solid var(--wb-line);border-radius:8px;background:var(--ui-surface);color:var(--ui-text);font:inherit}
 .wb-check{display:inline-flex;align-items:center;gap:6px;font-size:.8125rem}
-.wb-shopframe{display:block;width:100%;height:70vh;border:0;border-radius:10px;background:#fff;color:#333}
+.wb-sites{display:flex;gap:4px}.wb-sites [aria-pressed=true]{border-color:#b79cff;color:#b79cff}
 .wb-card a:not(.wb-btn){color:#b79cff}
 
 /* css/ecommerce.css */
