@@ -12,7 +12,7 @@ const python=process.env.PYTHON||'python';
 
 // Every Node test file, except agent-signing which must run alone: the
 // publication test temporarily alters the agent executable it watches.
-const allNode=()=>readdirSync(tests).filter(name=>name.endsWith('.test.mjs')&&name!=='agent-signing.test.mjs').sort();
+const allNode=()=>readdirSync(path.join(tests,'unit')).filter(name=>name.endsWith('.test.mjs')&&name!=='agent-signing.test.mjs').sort();
 
 const suites={
   'all': [
@@ -107,8 +107,8 @@ const annotate=(title,text)=>{
 const failures=[];
 for(const [kind,value] of suites[name]){
   const [command,args]=kind==='publication'?[process.execPath,[path.join('scripts','check-publication.mjs')]]
-    :kind==='node'?[process.execPath,['--test',...(typeof value==='function'?value():value).map(file=>path.join('tests',file))]]
-    :[python,[path.join('tests',value)]];
+    :kind==='node'?[process.execPath,['--test',...(typeof value==='function'?value():value).map(file=>path.join('tests','unit',file))]]
+    :[python,[path.join('tests','browser',value)]];
   const label=kind+(typeof value==='string'?' '+value:'');
   console.log('\n> '+[path.basename(command),...args].join(' '));
   const result=spawnSync(command,args,{cwd:root,stdio:ci?['inherit','pipe','pipe']:'inherit',encoding:'utf8',maxBuffer:256*1024*1024});

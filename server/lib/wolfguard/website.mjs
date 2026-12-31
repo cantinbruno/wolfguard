@@ -104,9 +104,9 @@ export async function handleWebsiteAPI(request, env, now, session, { fail, json,
     return json({ ok: true, origin });
   }
   if (path === '/api/website/log' && request.method === 'POST') {
-    requirePermission(user, 'website.edit', fail, now);
-    const data = await body(),
-      action = ['publish', 'restore', 'rename', 'counter-on', 'counter-off'].includes(data.action) ? data.action : '';
+    const data = await body();
+    requirePermission(user, data.site === 'github' ? 'github.manage' : data.site === 'shop' ? 'shop.edit' : 'website.edit', fail, now);
+    const action = ['publish', 'restore', 'rename', 'counter-on', 'counter-off'].includes(data.action) ? data.action : '';
     if (!action) fail(400, 'Action inconnue.');
     const summary = String(data.summary ?? '').replace(/[\u0000-\u001f]/g, ' ').slice(0, 200);
     const pages = Number.isSafeInteger(data.pages) && data.pages >= 0 && data.pages < 100000 ? data.pages : 0;

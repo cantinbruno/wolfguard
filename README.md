@@ -2,9 +2,20 @@
 
 Application web privée : **mémos et procédures**, **coffres chiffrés** et **gestion d'un parc de postes** (scans réseau, antivirus, prise en main à distance).
 
-Tout le projet tient dans un seul schéma, [`schema.png`](schema.png), généré par `python scripts/schemas/build.py` à partir de `scripts/schemas/diagrams.py`.
+Le schéma du projet se consulte dans l'application : Paramètres > Schéma.
 
-![Schéma du projet](schema.png)
+## Organisation des dossiers
+
+| Dossier | Contenu |
+|---|---|
+| `app/` | L'application : `css/`, `js/` et, dans `js/views/`, un dossier par section (`scan`, `vault`, `tools`, `library`, `agents`, `site`, `settings`) |
+| `browser/` | Adaptation au navigateur : connexion, chiffrement, droits, synchronisation |
+| `server/` | L'API Cloudflare et sa base (`drizzle/` pour les migrations) |
+| `agent/` | L'agent installé sur les postes Windows |
+| `extension/` | L'extension de remplissage |
+| `scripts/` | Construction, contrôles, sauvegarde et publication |
+| `tests/` | `unit/` (Node), `browser/` (navigateur), `windows/` (agent), `fixtures/` (données et serveurs de test) |
+| `docs/` | Le site généré |
 
 `docs/` est le site généré pour GitHub Pages : il ne se modifie jamais à la main.
 

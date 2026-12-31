@@ -20,7 +20,7 @@ function isScanSection(section) { return Object.hasOwn(SCAN_WORKSPACE_KINDS,sect
 
 const SECURITY_WORKSPACE_ACTIONS = ['agents', ...Object.keys(SCAN_WORKSPACE_KINDS), 'edr', 'remote'];
 function isSecurityWorkspace(section) { return section === 'security' || SECURITY_WORKSPACE_ACTIONS.includes(section); }
-const PRIMARY_WORKSPACE_SECTIONS = ['library', 'vault', 'tools', 'security', 'website', 'projet', 'ecommerce'];
+const PRIMARY_WORKSPACE_SECTIONS = ['library', 'vault', 'tools', 'security', 'website', 'projet'];
 
 const workspaceModules = (() => {
   const installed = new Set(window.__BIBLIOTHEQUE_DESKTOP__?.modules ?? ['memo', 'tools', 'vault']);
@@ -5512,7 +5512,6 @@ function workspaceSectionIcon(section) {
   if (section === 'library') return workspaceNavigationIcon('file-text');
   if (section === 'tools') return workspaceNavigationIcon('calculator');
   if (section === 'projet') return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.6 10.8c.7.6 1.1 1.4 1.1 2.2h5c0-.8.4-1.6 1.1-2.2A6 6 0 0 0 12 3Z"/></svg>';
-  if (section === 'ecommerce') return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M3 4h2.5l2.2 10.2a1 1 0 0 0 1 .8h8.9a1 1 0 0 0 1-.8L20 8H6.2"/></svg>';
   if (section === 'website') return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.7 4 5.7 4 9s-1.4 6.3-4 9c-2.6-2.7-4-5.7-4-9s1.4-6.3 4-9Z"/></svg>';
   if (section === 'vault') return settingsIcon('key-round');
   if (section === 'memo') return PROTOCOL_ICONS.reference;
@@ -5912,7 +5911,7 @@ const primaryWorkspaces = {
     mode: 'view'
   }
 };
-const primarySectionFor = section => isSecurityWorkspace(section) ? 'security' : section === 'website' || section === 'projet' || section === 'ecommerce' ? section : section === 'modules' ? 'modules' : section === 'vault' ? 'vault' : section === 'home' || LIBRARY_SECTIONS.includes(section) ? 'library' : 'tools';
+const primarySectionFor = section => isSecurityWorkspace(section) ? 'security' : section === 'website' || section === 'projet' ? section : section === 'modules' ? 'modules' : section === 'vault' ? 'vault' : section === 'home' || LIBRARY_SECTIONS.includes(section) ? 'library' : 'tools';
 const availablePrimarySections = () => PRIMARY_WORKSPACE_SECTIONS.filter(section => workspaceModules.allows(section));
 
 function resetPrimaryWorkspaces() {
@@ -6023,7 +6022,7 @@ function restoreMemoWorkspace(itemId = null) {
 async function switchPrimaryWorkspace(section) {
   if (!workspaceModules.allows(section)) return false;
   const target = primarySectionFor(section);
-  if (target === 'security' || target === 'website' || target === 'projet' || target === 'ecommerce') return openSection(section);
+  if (target === 'security' || target === 'website' || target === 'projet') return openSection(section);
   if (target === primarySectionFor(state.section) && $('#content').childElementCount && !$('#content .section-load-error')) {
     // A click back to the current tab cancels a pending switch before its DOM swap.
     if (sectionTransition.active) return sectionTransition.navigate(state.section, async () => {
@@ -6060,7 +6059,7 @@ document.addEventListener('keydown', event => {
 
 const topNavigation = (() => {
   let permissionSignature = null, resizeObserver = null, navigation;
-  const labels = {library:'Mémo', vault:'Coffre-fort', tools:'Outils', security:'S\u00e9curit\u00e9', website:'Site web', projet:'Projet', ecommerce:'E-commerce'};
+  const labels = {library:'Mémo', vault:'Coffre-fort', tools:'Outils', security:'S\u00e9curit\u00e9', website:'Site web', projet:'Projet'};
   const signature = () => availablePrimarySections().join(',');
   function positionIndicator() {
     const button = navigation.querySelector('.workspace-section-button.active');
@@ -7581,7 +7580,6 @@ async function renderWorkspace({preserveExplorer=false,isCurrent=()=>true}={}) {
   if (state.section === 'modules') renderModulesWorkspace();
   else if (isSecurityWorkspace(state.section)) await agentsWorkspace.render();
   else if (state.section === 'website') await websiteWorkspace.render();
-  else if (state.section === 'ecommerce') await ecommerceWorkspace.render();
   else if (state.section === 'projet') await projetWorkspace.render();
   else if (state.section === 'tools') await renderNetworkTools();
   else if (state.section === 'protocol') await renderProtocolWorkspace();
@@ -8438,7 +8436,7 @@ async function openConsolidatedChapter(source) {
 }
 
 ;
-/* js/views/vault-tools.js */
+/* js/views/vault/vault-tools.js */
 'use strict';
 
 // Vault helpers without any page dependency: TOTP codes, password strength,
@@ -8638,7 +8636,7 @@ const WolfGuardVaultTools = (() => {
 })();
 
 ;
-/* js/views/vault-import.js */
+/* js/views/vault/vault-import.js */
 'use strict';
 
 // Import of CSV exports (Bitwarden, KeePass, 1Password, Chrome, Edge, Firefox)
@@ -8755,7 +8753,7 @@ const WolfGuardShare = (() => {
 })();
 
 ;
-/* js/views/vault-share.js */
+/* js/views/vault/vault-share.js */
 'use strict';
 
 // "Créer un lien à usage unique" on a vault entry: the chosen fields are
@@ -8857,7 +8855,7 @@ function openVaultShare(itemId) {
 }
 
 ;
-/* js/views/vault-catalog.js */
+/* js/views/vault/vault-catalog.js */
 'use strict';
 
 // Vault collections use public metadata only; secrets are decrypted in the detail view.
@@ -8955,7 +8953,7 @@ async function renderVaultCatalog(isCurrent=()=>true) {
 }
 
 ;
-/* js/views/vault.js */
+/* js/views/vault/vault.js */
 'use strict';
 
 /* V3.3.4 - Restored helpers */
@@ -9376,7 +9374,7 @@ window.addEventListener('message',async event=>{
 });
 
 ;
-/* js/views/protocols.js */
+/* js/views/tools/protocols.js */
 'use strict';
 
 const PROTOCOL_FAMILY_ICONS = {
@@ -9849,7 +9847,7 @@ function protocolDiagnosticText(data) {
 }
 
 ;
-/* js/views/protocol-reference.js */
+/* js/views/tools/protocol-reference.js */
 'use strict';
 
 const PROTOCOL_PROTECTIONS = {
@@ -10100,7 +10098,7 @@ function openProtocolReference(row, trigger, context) {
 }
 
 ;
-/* js/views/protocol-matrix.js */
+/* js/views/tools/protocol-matrix.js */
 'use strict';
 
 let protocolReferencePromise = null,
@@ -10495,7 +10493,7 @@ const shellHighlight = (() => {
 })();
 
 ;
-/* js/views/document-reader.js */
+/* js/views/library/document-reader.js */
 'use strict';
 
 const documentReaderPreferences = {
@@ -10830,7 +10828,7 @@ function openReaderImage(image, key) {
 }
 
 ;
-/* js/views/library.js */
+/* js/views/library/library.js */
  'use strict';
 
 async function newLibraryItem() {
@@ -11210,7 +11208,7 @@ async function persistLibraryItem(id) {
 }
 
 ;
-/* js/views/network-tools.js */
+/* js/views/tools/network-tools.js */
 'use strict';
 
 const NETWORK_TOOL_ICONS = {
@@ -12123,7 +12121,7 @@ const textInspect = (() => {
 })();
 
 ;
-/* js/views/text-tools.js */
+/* js/views/tools/text-tools.js */
 'use strict';
 
 const textTransforms = (() => {
@@ -12328,7 +12326,7 @@ function renderTextTools() {
 }
 
 ;
-/* js/views/domain-tools.js */
+/* js/views/tools/domain-tools.js */
 'use strict';
 
 // Outils > Domaine: certificate, mail records and registration of a domain, checked by the API (the page may only reach it).
@@ -12441,7 +12439,7 @@ function renderDomainTool() {
 }
 
 ;
-/* js/views/dns-tools.js */
+/* js/views/tools/dns-tools.js */
 'use strict';
 
 // Paramètres > Domaine: the DNS records of the zone at OVH, edited through the API (administrators).
@@ -12610,7 +12608,7 @@ function dnsApplicableFix(fix) {
 }
 
 ;
-/* js/views/projet.js */
+/* js/views/site/projet.js */
 'use strict';
 
 // Section Projet: for now one ranked list of ideas. The order of the list is the ranking (1 = best); it is kept in the workspace settings.
@@ -12691,7 +12689,7 @@ window.projetWorkspace = (() => {
 })();
 
 ;
-/* js/views/scan-console.js */
+/* js/views/scan/scan-console.js */
 'use strict';
 
 function scanConsoleDefaults() {
@@ -13041,7 +13039,7 @@ function exportActiveReport() {
 }
 
 ;
-/* js/views/scan-web-model.js */
+/* js/views/scan/scan-web-model.js */
 'use strict';
 
 // Local parsing only. Imported content is treated as data, never as markup.
@@ -13216,7 +13214,7 @@ const webScanModel = (() => {
 })();
 
 ;
-/* js/views/scan-insights.js */
+/* js/views/scan/scan-insights.js */
 'use strict';
 
 const scanInsights = (() => {
@@ -13382,7 +13380,7 @@ const scanInsights = (() => {
 })();
 
 ;
-/* js/views/scan-agent.js */
+/* js/views/scan/scan-agent.js */
 'use strict';
 
 const webScanAgent = (() => {
@@ -13500,7 +13498,7 @@ const webScanAgent = (() => {
 })();
 
 ;
-/* js/views/scan-report.js */
+/* js/views/scan/scan-report.js */
 'use strict';
 
 // Report data, direct PDF downloads and ZIP archives; no external PDF service.
@@ -13613,7 +13611,7 @@ const webScanReport = (() => {
 })();
 
 ;
-/* js/views/scan-pdf.js */
+/* js/views/scan/scan-pdf.js */
 'use strict';
 
 // Loaded only when exporting. The PDF engine and fonts are local, pinned and integrity-checked.
@@ -13779,7 +13777,7 @@ const webScanPDF = (() => {
 })();
 
 ;
-/* js/views/scan-history.js */
+/* js/views/scan/scan-history.js */
 'use strict';
 
 const webScanHistory = (() => {
@@ -13948,7 +13946,7 @@ const webScanHistory = (() => {
 })();
 
 ;
-/* js/views/scan-web.js */
+/* js/views/scan/scan-web.js */
 'use strict';
 
 const webScanWorkspace=(()=>{
@@ -14004,7 +14002,7 @@ const webScanWorkspace=(()=>{
 })();
 
 ;
-/* js/views/remote-desktop.js */
+/* js/views/agents/remote-desktop.js */
 'use strict';
 
 function terminalDisplayText(value){return String(value||'').replace(/\x1b\][^\x07]*(?:\x07|\x1b\\)/g,'').replace(/\x1b\[[0-?]*[ -/]*[@-~]/g,'').replace(/\r\n/g,'\n').replace(/[^\n]*\r/g,'').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g,'');}
@@ -14730,7 +14728,7 @@ window.WolfGuardAgentMaintenance=(()=>{
 })();
 
 ;
-/* js/views/agents.js */
+/* js/views/agents/agents.js */
 'use strict';
 
 const agentsWorkspace = (() => {
@@ -16111,7 +16109,7 @@ const agentsWorkspace = (() => {
 const appScriptRevision = new URL(document.currentScript?.src || location.href).searchParams.get('wg') || '';
 const appScriptLoads = new Map();
 // Filled by the build with the SHA-384 of every file loaded on demand: the browser refuses a file that differs.
-const appScriptIntegrity = {"js/views/website.js":"sha384-P5xSTG0dh4kwVFpkNA/X5u8eoLJdC/VrrfuNWXaD1Fw1ZEFjdrQcQ2Sd5QOUcGLg","js/data/aoe4-civilizations.js":"sha384-bgFoVvcWhPezKDbPrftDJZ66tcy/phOnaJXRLhUq8ez17hDFHkOX0PPj57ObiFLr","vendor/hash-wasm-4.12.0-md5.min.js":"sha384-jn7ABecBE192vLooQu4ESl94lGm9VZq8dPxZCl0zlaqx/hxcLKhfEW9mpy8G4j1s","vendor/hash-wasm-4.12.0-sha1.min.js":"sha384-sjYIO4kzgsgPCRLx+UkW0gDaXDBAEDPhwequJyreYGCdgGvIIHMk+cSQjVkhauMc","vendor/hash-wasm-4.12.0-sha256.min.js":"sha384-Wgjx+8tLxXJSOx0qsuYHWUruquWEGSmkfn24UY1UGLJpwzCAMKZ3kbRI89jpYIVm","vendor/hash-wasm-4.12.0-sha384.min.js":"sha384-JHuNIlLKalxbeggacbO/uNYfaZsp9waYHDn3DOhIZ9QtiEgg8pZcFoRAskf+H3JF","vendor/hash-wasm-4.12.0-sha512.min.js":"sha384-+wVluXb6shQ1JDZWaQ+1XjXfYY4cr9Xc7apPl6+OivKfZLo/6gZ+23C5zRTDXhXQ"};
+const appScriptIntegrity = {"js/views/site/website.js":"sha384-StUM5yakMlVcaxA8JYF1pZiLQfERdo3BSOm0BOZQHdt42YJVh+czxsL3BasmySID","js/data/aoe4-civilizations.js":"sha384-bgFoVvcWhPezKDbPrftDJZ66tcy/phOnaJXRLhUq8ez17hDFHkOX0PPj57ObiFLr","vendor/hash-wasm-4.12.0-md5.min.js":"sha384-jn7ABecBE192vLooQu4ESl94lGm9VZq8dPxZCl0zlaqx/hxcLKhfEW9mpy8G4j1s","vendor/hash-wasm-4.12.0-sha1.min.js":"sha384-sjYIO4kzgsgPCRLx+UkW0gDaXDBAEDPhwequJyreYGCdgGvIIHMk+cSQjVkhauMc","vendor/hash-wasm-4.12.0-sha256.min.js":"sha384-Wgjx+8tLxXJSOx0qsuYHWUruquWEGSmkfn24UY1UGLJpwzCAMKZ3kbRI89jpYIVm","vendor/hash-wasm-4.12.0-sha384.min.js":"sha384-JHuNIlLKalxbeggacbO/uNYfaZsp9waYHDn3DOhIZ9QtiEgg8pZcFoRAskf+H3JF","vendor/hash-wasm-4.12.0-sha512.min.js":"sha384-+wVluXb6shQ1JDZWaQ+1XjXfYY4cr9Xc7apPl6+OivKfZLo/6gZ+23C5zRTDXhXQ"};
 function loadAppScript(path) {
   if (!appScriptLoads.has(path))
     appScriptLoads.set(path, new Promise((resolve, reject) => {
@@ -16129,13 +16127,13 @@ if (typeof window.websiteWorkspace === 'undefined')
   window.websiteWorkspace = {
     reset() {},
     async render(...args) {
-      await loadAppScript('js/views/website.js');
+      await loadAppScript('js/views/site/website.js');
       return window.websiteWorkspace.render(...args);
     }
   };
 
 ;
-/* js/views/passive-workbench.js */
+/* js/views/scan/passive-workbench.js */
 'use strict';
 
 function passiveWorkbenchDefaults() {
@@ -16572,7 +16570,7 @@ function exportPassiveReport() {
 }
 
 ;
-/* js/views/passive-scan.js */
+/* js/views/scan/passive-scan.js */
 'use strict';
 
 function passiveScanDefaults() {
@@ -16964,7 +16962,7 @@ function updatePassiveOverview() {
 }
 
 ;
-/* js/views/scan.js */
+/* js/views/scan/scan.js */
 'use strict';
 
 const SCAN_PORT_PRESETS = {
@@ -17539,7 +17537,7 @@ function exportScanResults(format) {
 }
 
 ;
-/* js/views/toolbox.js */
+/* js/views/tools/toolbox.js */
 'use strict';
 
 const TOOLBOX_TOOLS = [{
@@ -17664,7 +17662,7 @@ document.addEventListener('keydown', event => {
 });
 
 ;
-/* js/views/ecommerce.js */
+/* js/views/site/ecommerce.js */
 'use strict';
 
 // Dropshipping tracker: one line per product, its sales day by day, the real profit after every cost, and a stop rule.
@@ -17818,7 +17816,7 @@ window.ecommerceWorkspace = (() => {
   }
   function fromCsv(text) {
     const rows = text.replace(/^﻿/, '').split(/\r?\n/).filter(Boolean).map(line => (line.match(/("([^"]|"")*"|[^;]*)(;|$)/g) || []).map(c => c.replace(/;$/, '').replace(/^"|"$/g, '').replaceAll('""', '"')));
-    if (rows[0]?.[0] !== CSV_HEAD[0]) throw new Error('Ce fichier ne vient pas de l’export E-commerce.');
+    if (rows[0]?.[0] !== CSV_HEAD[0]) throw new Error('Ce fichier ne vient pas de l’export des ventes.');
     const byName = new Map();
     for (const [name, cost, price, date, o, r, a] of rows.slice(1)) {
       if (!name) continue;
@@ -17870,8 +17868,12 @@ window.ecommerceWorkspace = (() => {
     return result;
   }
 
-  async function render() {
-    state = await load();
+  // Shown inside Site web > Boutique: `host` is the box given by the editor.
+  let host = null;
+  const editable = () => !window.WolfGuardAccess || WolfGuardAccess.can('ecommerce.edit');
+  async function render(target = host) {
+    host = target; state = await load();
+    if (!target?.isConnected) return;
     const fees = state.fees, shown = state.products.map(p => within(p, period)), rows = shown.map(p => ({p, c: compute(p, fees)}));
     const by = {profit: (a, b) => b.c.profit - a.c.profit, refunds: (a, b) => a.c.rate - b.c.rate, name: (a, b) => a.p.name.localeCompare(b.p.name, 'fr')};
     rows.sort(by[sort]);
@@ -17922,7 +17924,7 @@ window.ecommerceWorkspace = (() => {
       + (candidates.length ? '<div class="ecom-scroll"><table class="ecom-table"><thead><tr><th scope="col">Candidat</th><th scope="col">Vente</th><th scope="col">Marge / vente</th><th scope="col">Pub maximum par vente</th><th scope="col">À surveiller</th><th scope="col">Avis</th><th scope="col"></th></tr></thead><tbody>' + candidates.map(candidateLine).join('') + '</tbody></table></div>' : '')
       + '<p>L’avis juge les chiffres et les risques saisis, pas la demande : teste avec un petit budget.</p></section>';
     const field = (key, label) => '<label>' + label + '<input name="' + key + '" inputmode="decimal" value="' + String(fees[key]).replace('.', ',') + '" size="5"></label>';
-    $('#content').innerHTML = '<div class="ecommerce-workspace"><header class="ecom-head"><h1>E-commerce</h1><div class="ecom-actions"><button type="button" data-ecom-export>Exporter (CSV)</button><button type="button" data-ecom-import>Importer</button><input type="file" accept=".csv,text/csv" data-ecom-file hidden><button type="button" data-ecom-stripe>Importer les ventes Stripe</button><input type="file" accept=".csv,text/csv" data-ecom-stripe-file hidden></div></header>'
+    target.innerHTML = '<div class="ecommerce-workspace"><header class="ecom-head"><h1>Ventes</h1><div class="ecom-actions"><button type="button" data-ecom-export>Exporter (CSV)</button><button type="button" data-ecom-import>Importer</button><input type="file" accept=".csv,text/csv" data-ecom-file hidden><button type="button" data-ecom-stripe>Importer les ventes Stripe</button><input type="file" accept=".csv,text/csv" data-ecom-stripe-file hidden></div></header>'
       + '<section class="ecom-cards">' + tile(euro(total), 'Bénéfice réel, après frais et cotisations', total >= 0 ? 'good' : 'bad') + tile(euro(sum('ads')), 'Publicité dépensée') + tile(sum('ads') ? (revenue / sum('ads')).toFixed(1).replace('.', ',') + ' ×' : '—', 'Ventes pour 1 € de pub', sum('ads') && revenue < sum('ads') ? 'bad' : '') + tile(String(orders), 'Commandes') + tile(orders ? Math.round(refunds / orders * 100) + ' %' : '—', 'Remboursées', orders >= 5 && refunds / orders > REFUND_STOP ? 'bad' : '') + '</section>'
       + (total <= -fees.lossLimit ? '<p class="ecom-alert" role="alert">Tu as atteint ta limite de perte (' + euro(fees.lossLimit) + '). Arrête de dépenser tant que tu n’as pas compris pourquoi ça ne vend pas.</p>' : '')
       + todoPanel + ordersPanel + tiktokPanel + taxPanel
@@ -17932,32 +17934,32 @@ window.ecommerceWorkspace = (() => {
       + choosePanel
       + '<section class="ecom-panel"><h2>Frais et règles</h2><form class="ecom-form" data-ecom-fees>' + field('rate', 'Frais de paiement (%)') + field('fixed', 'Frais fixes par commande (€)') + field('cotis', 'Cotisations sur le chiffre d’affaires (%)') + field('vat', 'TVA incluse dans le prix (%)') + field('margin', 'Marge voulue (%)') + field('lossLimit', 'Limite de perte (€)') + field('goal', 'Objectif de bénéfice par mois (€)') + '</form>'
       + '<p>Micro-entreprise de vente de marchandises : cotisations 12,3 % du chiffre d’affaires, TVA 0 % en franchise. Un remboursement te coûte le prix d’achat et les frais de paiement.</p></section></div>';
-    const host = $('.ecommerce-workspace'), sortSelect = host.querySelector('[data-ecom-sort]');
+    const box = target.firstElementChild, sortSelect = box.querySelector('[data-ecom-sort]');
     if (sortSelect) { sortSelect.value = sort; sortSelect.onchange = () => { sort = sortSelect.value; render(); }; }
-    const periodSelect = host.querySelector('[data-ecom-period]');
+    const periodSelect = box.querySelector('[data-ecom-period]');
     if (periodSelect) { periodSelect.value = String(period); periodSelect.onchange = () => { period = Number(periodSelect.value); render(); }; }
-    host.querySelector('[data-ecom-form]').onsubmit = async event => {
+    box.querySelector('[data-ecom-form]').onsubmit = async event => {
       event.preventDefault();
       const form = new FormData(event.currentTarget), name = String(form.get('name')).trim().slice(0, 80);
       if (!name) return;
       state.products.push({id: crypto.randomUUID(), name, cost: num(form.get('cost')), price: num(form.get('price')), days: {}});
       await save(); render();
     };
-    host.querySelector('[data-ecom-order]').onsubmit = async event => {
+    box.querySelector('[data-ecom-order]').onsubmit = async event => {
       event.preventDefault();
       const form = new FormData(event.currentTarget), name = String(form.get('name')).trim().slice(0, 80);
       if (!name) return;
       state.orders.push({id: crypto.randomUUID(), name, ref: String(form.get('ref')).trim().slice(0, 60), date: String(form.get('date')) || today(), status: 0});
       await save(); render();
     };
-    host.querySelector('[data-ecom-account]').onsubmit = async event => {
+    box.querySelector('[data-ecom-account]').onsubmit = async event => {
       event.preventDefault();
       const typed = String(new FormData(event.currentTarget).get('account')).trim();
       if (typed && !handle(typed)) return appNotify('Nom de compte TikTok invalide.', {kind: 'error'});
       state.account = handle(typed);
       await save(); render();
     };
-    host.querySelector('[data-ecom-video]').onsubmit = async event => {
+    box.querySelector('[data-ecom-video]').onsubmit = async event => {
       event.preventDefault();
       const form = new FormData(event.currentTarget), title = String(form.get('title')).trim().slice(0, 100);
       if (!title) return;
@@ -17965,7 +17967,7 @@ window.ecommerceWorkspace = (() => {
       state.videos = state.videos.slice(-500);
       await save(); render();
     };
-    host.addEventListener('change', async event => {
+    box.addEventListener('change', async event => {
       const input = event.target.closest('[data-video-field]'), video = state.videos.find(v => v.id === input?.closest('tr[data-video]')?.dataset.video);
       if (!video) return;
       const field = input.dataset.videoField;
@@ -17975,26 +17977,26 @@ window.ecommerceWorkspace = (() => {
       } else video[field] = Math.floor(num(input.value.replace(/\s/g, '')));
       await save(); render();
     });
-    host.querySelector('[data-ecom-candidate]').onsubmit = async event => {
+    box.querySelector('[data-ecom-candidate]').onsubmit = async event => {
       event.preventDefault();
       const form = new FormData(event.currentTarget), name = String(form.get('name')).trim().slice(0, 80);
       if (!name) return;
       state.candidates.push({id: crypto.randomUUID(), name, cost: num(form.get('cost')), price: num(form.get('price')), delivery: num(form.get('delivery')), fragile: form.has('fragile'), norms: form.has('norms'), sizes: form.has('sizes')});
       await save(); render();
     };
-    host.querySelector('[data-ecom-fees]').onchange = async event => {
+    box.querySelector('[data-ecom-fees]').onchange = async event => {
       const input = event.target.closest('input[name]');
       if (!input) return;
       state.fees[input.name] = num(input.value);
       await save(); render();
     };
-    host.querySelector('[data-ecom-export]').onclick = () => {
+    box.querySelector('[data-ecom-export]').onclick = () => {
       const url = URL.createObjectURL(new Blob([toCsv(state.products)], {type: 'text/csv;charset=utf-8'})), link = document.createElement('a');
       link.href = url; link.download = 'WolfGuard-ecommerce-' + today() + '.csv'; link.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     };
-    const file = host.querySelector('[data-ecom-file]');
-    host.querySelector('[data-ecom-import]').onclick = () => file.click();
+    const file = box.querySelector('[data-ecom-file]');
+    box.querySelector('[data-ecom-import]').onclick = () => file.click();
     file.onchange = async () => {
       try {
         const imported = fromCsv(await file.files[0].text());
@@ -18002,8 +18004,8 @@ window.ecommerceWorkspace = (() => {
         state.products = imported; await save(); render();
       } catch (error) { appNotify(error.message || 'Fichier illisible.', {kind: 'error'}); }
     };
-    const stripeFile = host.querySelector('[data-ecom-stripe-file]');
-    host.querySelector('[data-ecom-stripe]').onclick = () => stripeFile.click();
+    const stripeFile = box.querySelector('[data-ecom-stripe-file]');
+    box.querySelector('[data-ecom-stripe]').onclick = () => stripeFile.click();
     stripeFile.onchange = async () => {
       try {
         const result = fromStripe(await stripeFile.files[0].text(), state.products);
@@ -18013,7 +18015,7 @@ window.ecommerceWorkspace = (() => {
       } catch (error) { appNotify(error.message || 'Fichier illisible.', {kind: 'error'}); }
       stripeFile.value = '';
     };
-    host.onclick = async event => {
+    box.onclick = async event => {
       const button = event.target.closest('[data-act]'), orderId = button?.closest('tr[data-order]')?.dataset.order, candidateId = button?.closest('tr[data-candidate]')?.dataset.candidate;
       const videoId = button?.closest('tr[data-video]')?.dataset.video;
       if (videoId) {
@@ -18058,12 +18060,162 @@ window.ecommerceWorkspace = (() => {
       if (!day[0] && !day[1] && !day[2]) delete p.days[today()];
       await save(); render();
     };
+    if (!editable()) for (const control of box.querySelectorAll('button,input,select')) if (!control.matches('[data-ecom-export],[data-ecom-sort],[data-ecom-period]')) control.disabled = true;
   }
   return {render, tiktokStats, todo, handle, supplierURL, within, compute, assess, figures, waiting, daily, toCsv, fromCsv, fromStripe, DEFAULTS};
 })();
 
 ;
-/* js/views/settings.js */
+/* js/views/settings/api-keys.js */
+'use strict';
+
+// Paramètres > Clés API: one encrypted place for the keys of each service, with the rights each one needs and its end
+// date. Stored in the owner's settings (the server never sends them to another account), each key encrypted with the vault key.
+window.workspaceApiKeys = (() => {
+  const SETTING = 'api.keys', SOON = 14 * 864e5;
+  const SERVICES = {
+    github: ['GitHub', 'https://github.com/settings/personal-access-tokens', 'Site web, Boutique et GitHub', 'Contents, Actions et Pull requests en écriture, sur tes dépôts seulement'],
+    cloudflare: ['Cloudflare', 'https://dash.cloudflare.com/profile/api-tokens', 'API, sauvegarde et mise en ligne de la boutique', 'Une clé par usage : « Workers Scripts : Edit » pour la boutique, « D1 : Edit » pour la sauvegarde, « Account Analytics : Read » pour les quotas'],
+    stripe: ['Stripe', 'https://dashboard.stripe.com/apikeys', 'Paiements de la boutique', 'Clé restreinte : « Checkout Sessions » en écriture, rien d’autre'],
+    cj: ['CJdropshipping', 'https://www.cjdropshipping.com/', 'Recherche de produits et de prix', 'Aucun réglage possible : cette clé peut aussi commander, ne la partage pas'],
+    ovh: ['OVH', 'https://api.ovh.com/console/', 'Domaine et zone DNS', '« /domain/zone/ » seulement'],
+    other: ['Autre', '', '', '']
+  };
+  const service = key => SERVICES[key.service] || SERVICES.other;
+  // Pure. End of validity: nothing to say, soon over or over.
+  function expiry(until, now = Date.now()) {
+    if (!until) return ['', 'sans date de fin'];
+    const left = Date.parse(until + 'T23:59:59') - now, day = new Date(until + 'T12:00:00').toLocaleDateString('fr-FR');
+    return left < 0 ? ['bad', 'expirée le ' + day] : left < SOON ? ['warn', 'expire le ' + day] : ['good', 'valable jusqu’au ' + day];
+  }
+  // Read from the database, not from the settings cache: it is still the previous list right after a save.
+  const load = async () => ((await get('settings', SETTING))?.value?.keys || []).filter(key => key && typeof key.id === 'string' && key.enc);
+  const owner = () => typeof WolfGuardCloud === 'undefined' || WolfGuardCloud.isAdmin();
+
+  async function paint(host, message = '') {
+    const keys = await load();
+    if (!host.isConnected) return;
+    const button = (act, key, label, tone = '') => '<button type="button" class="settings-btn' + tone + '" data-key-act="' + act + '" data-id="' + esc(key.id) + '" aria-label="' + label + ' : ' + esc(key.name) + '">' + label + '</button>';
+    const row = key => { const [tone, text] = expiry(key.until), [name, url, use] = service(key); return '<div class="settings-row api-key-row">' + settingsIcon('key-round') + '<div class="settings-row-copy"><div class="settings-row-title">' + esc(key.name) + ' <span class="api-key-state" data-tone="' + tone + '">' + text + '</span></div><div class="settings-row-desc">' + esc([name, use, 'enregistrée le ' + new Date(key.at).toLocaleDateString('fr-FR')].filter(Boolean).join(' · ')) + (url ? ' · <a href="' + url + '" target="_blank" rel="noopener noreferrer">Gérer chez ' + name + '</a>' : '') + '</div></div><div class="api-key-actions">' + button('copy', key, 'Copier') + button('replace', key, 'Remplacer') + button('delete', key, 'Supprimer') + '</div></div>'; };
+    host.innerHTML = '<p role="status" class="settings-row-desc">' + esc(message) + '</p>'
+      + (keys.length ? keys.map(row).join('') : '<p class="settings-row-desc">Aucune clé enregistrée.</p>')
+      + '<h4 class="settings-group-title">Ajouter une clé</h4><form class="api-key-form" autocomplete="off"><label>Service<select name="service" class="settings-select">' + Object.entries(SERVICES).map(([id, [name]]) => '<option value="' + id + '">' + name + '</option>').join('') + '</select></label><label>Nom<input name="name" required maxlength="80" placeholder="Boutique, mise en ligne"></label><label>Clé<input name="key" type="password" required maxlength="4000" spellcheck="false" autocomplete="off"></label><label>Date de fin (facultatif)<input name="until" type="date"></label><button type="submit" class="settings-btn primary">Enregistrer</button></form><p class="settings-row-desc" data-key-rights></p>'
+      + '<p class="settings-row-desc">Clés chiffrées, visibles par le propriétaire seulement. Remplacer une clé ici ne la change pas chez le service qui l’utilise : colle-la aussi dans les secrets GitHub ou Cloudflare concernés. Le jeton que WolfGuard utilise pour GitHub se règle dans l’onglet GitHub.</p>';
+    const select = host.querySelector('select[name=service]'), rights = () => { const text = SERVICES[select.value][3]; host.querySelector('[data-key-rights]').textContent = text ? 'Droits à donner à cette clé : ' + text + '.' : ''; };
+    select.onchange = rights; rights();
+  }
+
+  async function add(host, form) {
+    const data = new FormData(form), text = name => String(data.get(name) || '').trim();
+    if (!text('name') || !text('key')) return;
+    const enc = await encSecret(text('key'));
+    await setSetting(SETTING, {keys: [...await load(), {id: crypto.randomUUID(), service: text('service'), name: text('name').slice(0, 80), until: text('until'), at: Date.now(), enc}]});
+    await paint(host, 'Clé enregistrée.');
+  }
+  async function act(host, {keyAct, id}) {
+    const key = (await load()).find(entry => entry.id === id);
+    if (!key) return paint(host);
+    if (keyAct === 'copy') { const done = await copySecret(await decSecret(key.enc)); return paint(host, done === false ? 'Copie impossible.' : 'Clé copiée.'); }
+    let next = null;
+    if (keyAct === 'replace') {
+      const value = String(await appPrompt('Nouvelle clé pour « ' + key.name + ' »', '', {title: 'Remplacer la clé', inputType: 'password', confirmLabel: 'Suivant'}) || '').trim();
+      if (!value) return;
+      const until = await appPrompt('Date de fin (AAAA-MM-JJ), vide s’il n’y en a pas', '', {title: 'Remplacer la clé', confirmLabel: 'Remplacer'});
+      if (until === null) return;
+      if (until.trim() && Number.isNaN(Date.parse(until.trim() + 'T12:00:00'))) return paint(host, 'Date invalide : écris AAAA-MM-JJ.');
+      next = {...key, enc: await encSecret(value), until: until.trim(), at: Date.now()};
+    } else if (!await appConfirm('Supprimer « ' + key.name + ' » de WolfGuard ? La clé reste active chez ' + service(key)[0] + ' tant que tu ne l’y supprimes pas.', {title: 'Supprimer la clé', confirmLabel: 'Supprimer', danger: true})) return;
+    await setSetting(SETTING, {keys: (await load()).flatMap(entry => entry.id !== id ? [entry] : next ? [next] : [])});
+    await paint(host, next ? 'Clé remplacée.' : 'Clé supprimée.');
+  }
+  async function mount(host) {
+    if (!owner()) return;
+    if (!host.dataset.bound) {
+      host.dataset.bound = '1';
+      const run = work => work.catch(error => paint(host, error.message));
+      host.addEventListener('click', event => { const button = event.target.closest('[data-key-act]'); if (button) run(act(host, button.dataset)); });
+      host.addEventListener('submit', event => { event.preventDefault(); run(add(host, event.target)); });
+    }
+    await paint(host);
+  }
+  return {mount, expiry};
+})();
+
+;
+/* js/views/settings/schema.js */
+'use strict';
+
+// Paramètres > Schéma: the map of the whole project, drawn here. Keep it up to date with every change it describes.
+// Little text, and no arrow crosses another.
+window.workspaceSchema = (() => {
+  const TONES = {blue: ['#2563eb', '#eaf1ff'], green: ['#0f9d63', '#e5f7ee'], amber: ['#c27803', '#fff4dc'], violet: ['#7c4dff', '#f0ebff'], slate: ['#334766', '#e8edf5'], gray: ['#8793a8', '#f1f3f7']};
+  const INK = '#0f1d33', MUTED = '#52627d', FONT = 'font-family="Segoe UI,Inter,Arial,sans-serif"';
+  const ICONS = {
+    screen: '<rect x="2" y="4" width="44" height="30" rx="4"/><path d="M16 44h16M24 34v10"/>',
+    server: '<rect x="4" y="4" width="40" height="17" rx="4"/><rect x="4" y="27" width="40" height="17" rx="4"/><path d="M11 12h.1M11 35h.1M20 12h16M20 35h16"/>',
+    code: '<path d="M16 12L4 24l12 12M32 12l12 12-12 12M27 8l-6 32"/>',
+    globe: '<circle cx="24" cy="24" r="20"/><path d="M4 24h40M24 4c-12 12-12 28 0 40M24 4c12 12 12 28 0 40"/>',
+    base: '<ellipse cx="24" cy="10" rx="18" ry="7"/><path d="M6 10v28c0 4 8 7 18 7s18-3 18-7V10M6 24c0 4 8 7 18 7s18-3 18-7"/>'
+  };
+  const safe = text => String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const label = (x, y, text, size, color = INK, bold = false, anchor = 'middle') => `<text x="${x}" y="${y}" ${FONT} font-size="${size}"${bold ? ' font-weight="700"' : ''} fill="${color}" text-anchor="${anchor}">${safe(text)}</text>`;
+  const zone = (x, y, w, h, title, tone, dashed) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="22" fill="${TONES[tone][1]}" fill-opacity=".55" stroke="${TONES[tone][0]}" stroke-width="2.5"${dashed ? ' stroke-dasharray="10 7"' : ''}/>` + label(x + 22, y + 36, title.toUpperCase(), 21, TONES[tone][0], true, 'start');
+  function node(x, y, w, h, icon, title, lines, tone, chips = [], columns = 1) {
+    const [color, soft] = TONES[tone], top = y + 108 + lines.length * 28, width = (w - 32 - 10 * (columns - 1)) / columns, middle = x + w / 2;
+    return `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="16" fill="#fff" stroke="${color}" stroke-width="3"/><circle cx="${middle}" cy="${y}" r="38" fill="${soft}" stroke="${color}" stroke-width="3"/><g transform="translate(${middle - 24} ${y - 24})" fill="none" stroke="${color}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">${ICONS[icon]}</g>`
+      + label(middle, y + 74, title, 25, INK, true) + lines.map((line, i) => label(middle, y + 108 + i * 28, line, 19, MUTED)).join('')
+      + chips.map((chip, i) => { const cx = x + 16 + (i % columns) * (width + 10), cy = top + Math.floor(i / columns) * 44; return `<rect x="${cx}" y="${cy}" width="${width}" height="35" rx="9" fill="${soft}"/>` + label(cx + width / 2, cy + 23, chip, 17); }).join('');
+  }
+  const arrow = (points, tone, {dashed, both} = {}) => `<path d="M${points.map(point => point.join(' ')).join(' L')}" fill="none" stroke="${TONES[tone][0]}" stroke-width="3" stroke-linejoin="round"${dashed ? ' stroke-dasharray="11 8"' : ''} marker-end="url(#schema-${tone})"${both ? ` marker-start="url(#schema-${tone})"` : ''}/>`;
+  function tag(cx, cy, rows, tone) {
+    const w = Math.max(...rows.map(row => row.length * 16 * 0.53)) + 20, h = rows.length * 21.6 + 10;
+    return `<rect x="${cx - w / 2}" y="${cy - h / 2}" width="${w}" height="${h}" rx="8" fill="#fff" stroke="${TONES[tone][0]}" stroke-opacity=".6"/>` + rows.map((row, i) => label(cx, cy - h / 2 + 21.8 + i * 21.6, row, 16)).join('');
+  }
+
+  function svg() {
+    const parts = [
+      '<rect width="2600" height="1980" fill="#f3f6fb"/>', label(48, 64, 'WolfGuard : la carte', 40, INK, true, 'start'),
+      label(48, 104, 'Qui parle à qui, comment, et ce que contient chaque élément. Trait plein : en service. Pointillés : publication.', 21, MUTED, false, 'start'),
+      zone(40, 140, 480, 1420, 'Chez toi', 'blue'), zone(700, 140, 1200, 395, 'GitHub', 'violet'), zone(700, 630, 1200, 930, 'Cloudflare (gratuit)', 'amber'),
+      zone(2090, 630, 470, 930, 'Parc', 'green'), zone(1100, 1650, 1460, 220, 'Services publics sur Internet', 'gray', true),
+
+      node(90, 220, 380, 280, 'code', 'PC de développement', ['construit et publie'], 'slate', ['build-web · tests', 'wrangler deploy', 'clé de signature agents']),
+      node(90, 720, 380, 485, 'screen', 'Navigateur', ['chiffre sur l’appareil'], 'blue', ['Mémo', 'Coffre-fort (bout en bout)', 'Outils', 'Sécurité', 'Site web : WaveTools · Boutique', 'Projet', 'Paramètres · Clés API · Schéma']),
+      node(90, 1280, 380, 160, 'screen', 'Téléphone', ['Authenticator'], 'blue'),
+      node(790, 220, 420, 280, 'code', 'Dépôt public', ['branche main'], 'violet', ['app · browser · server', 'agent · extension', 'tests et analyse sécurité']),
+      node(1400, 220, 420, 280, 'globe', 'GitHub Pages', ['wolfguard.wavetools.fr'], 'violet', ['site (docs/)', 'agents Windows · Linux · Mac', 'empreintes et signatures']),
+      node(1050, 720, 500, 420, 'server', 'Worker wolfguard-api', ['routes /api/*'], 'amber', ['Connexion', 'Comptes', 'Droits par section', 'Sessions', 'Coffre et partages', 'Postes', 'Prise en main', 'Scans · CERT-FR', 'Journal', 'Site web', 'État du service'], 2),
+      node(1050, 1230, 500, 290, 'base', 'Base D1 (wolfguard-db)', ['500 Mo gratuits'], 'amber', ['users · sessions', 'vault · objects', 'endpoint_*', 'scan_* · remote_*', 'app_logs · site_*'], 2),
+      node(2130, 720, 390, 610, 'screen', 'Postes (agent)', ['Windows · Linux · macOS'], 'green', ['Pare-feu et Defender', 'Anti-ransomware : règles, leurres, dossiers', 'Antivirus ClamAV', 'Filtre DNS, catégories et IP dangereuses', 'Clés USB bloquables', 'Quarantaine', 'Inventaire · clés BitLocker', 'Écran · terminal · fichiers', 'Maintenance : services, MAJ (tous OS)', 'Mise à jour automatique']),
+      node(1515, 1725, 370, 120, 'globe', 'CERT-FR · Spamhaus · OVH', ['alertes, listes, zone DNS'], 'gray'),
+      node(2190, 1725, 270, 120, 'globe', 'URLhaus · DROP', ['sites et IP dangereux'], 'gray'),
+
+      arrow([[470, 340], [790, 340]], 'violet', {dashed: true}), tag(610, 340, ['git push', 'HTTPS 443'], 'violet'),
+      arrow([[1210, 340], [1400, 340]], 'violet', {dashed: true}), tag(1305, 310, ['publie docs/'], 'violet'),
+      arrow([[470, 770], [610, 770], [610, 570], [1610, 570], [1610, 500]], 'blue'), tag(950, 570, ['pages · HTTPS 443'], 'blue'),
+      arrow([[470, 930], [1050, 930]], 'blue', {both: true}), tag(760, 930, ['/api · HTTPS 443', 'lien privé + code', 'données chiffrées'], 'blue'),
+      arrow([[280, 1242], [280, 1205]], 'blue'), tag(400, 1224, ['code à 6 chiffres'], 'blue'),
+      arrow([[2130, 880], [1550, 880]], 'green', {both: true}), tag(1900, 880, ['rapports ↔ consignes', 'HTTPS 443 · jeton'], 'green'),
+      arrow([[2130, 1060], [1550, 1060]], 'green', {both: true}), tag(1900, 1060, ['prise en main', 'directe (WebRTC)', 'ou relayée par l’API'], 'green'),
+      arrow([[2325, 682], [2325, 340], [1820, 340]], 'violet', {dashed: true}), tag(2090, 340, ['mises à jour signées', 'Ed25519 · HTTPS 443'], 'violet'),
+      arrow([[1300, 1140], [1300, 1192]], 'amber', {both: true}), tag(1370, 1165, ['SQL'], 'amber'),
+      arrow([[1550, 1120], [1700, 1120], [1700, 1687]], 'gray'), tag(1700, 1605, ['HTTPS'], 'gray'),
+      arrow([[2325, 1330], [2325, 1687]], 'gray'), tag(2325, 1605, ['HTTPS · toutes les 12 h'], 'gray'),
+      label(60, 1935, 'Sauvegarde : la base est copiée, chiffrée, sur le PC chaque dimanche ; restauration testée chaque mois ; copie de secours par mot de passe sur clé USB. Aucun secret dans le dépôt public.', 21, MUTED, false, 'start')
+    ];
+    const markers = Object.entries(TONES).map(([tone, [color]]) => `<marker id="schema-${tone}" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="${color}"/></marker>`).join('');
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2600 1980" role="img" aria-label="Schéma du projet WolfGuard"><defs>${markers}</defs>${parts.join('')}</svg>`;
+  }
+  function mount(host) {
+    host.innerHTML = '<div class="schema-tools"><button type="button" class="settings-btn" aria-pressed="false">Agrandir</button></div><div class="schema-view" tabindex="0" role="group" aria-label="Schéma, à faire défiler">' + svg() + '</div>';
+    const button = host.querySelector('button'), view = host.querySelector('.schema-view');
+    button.onclick = () => { const large = view.dataset.large !== 'true'; view.dataset.large = String(large); button.setAttribute('aria-pressed', String(large)); button.textContent = large ? 'Ajuster' : 'Agrandir'; };
+  }
+  return {mount, svg};
+})();
+
+;
+/* js/views/settings/settings.js */
 'use strict';
 
 async function saveWorkspaceFromSettings() {
@@ -18214,7 +18366,9 @@ async function setSettingsTab(name, focus = false) {
   workspaceJournal.unmount();
   if(name==='data'){loadSettingsStorageUsage(dialog);loadSettingsWeight(dialog);}
   if(name==='service')loadSettingsHealth(dialog);
-  if (name === 'github') loadAppScript('js/views/website.js').then(() => websiteWorkspace.mountGithub(dialog.querySelector('#settingsGithub'))).catch(error => { dialog.querySelector('#settingsGithub').textContent = error.message; });
+  if (name === 'github') loadAppScript('js/views/site/website.js').then(() => websiteWorkspace.mountGithub(dialog.querySelector('#settingsGithub'))).catch(error => { dialog.querySelector('#settingsGithub').textContent = error.message; });
+  if (name === 'keys') workspaceApiKeys.mount(dialog.querySelector('#settingsKeys'));
+  if (name === 'schema') workspaceSchema.mount(dialog.querySelector('#settingsSchema'));
   if (name === 'domain') renderDnsTool(dialog.querySelector('#settings-domain'));
   if (name === 'journal') workspaceJournal.mount(dialog.querySelector('#settings-journal'));
   if (name === 'access' || name === 'blocking') workspaceAccess.mount(dialog.querySelector('#settings-'+name),name);
@@ -18240,8 +18394,8 @@ async function openSettings(initialTab = 'account') {
   const totalLabel = totalBytes ? (totalBytes > 1048576 ? (totalBytes/1048576).toFixed(1)+' Mo' : Math.max(1,Math.round(totalBytes/1024))+' Ko') : '—';
   const filename = multipleDatabases ? 'Bases par section' : portableFileName || 'Bases par section';
   const admin=typeof WolfGuardCloud==='undefined'||WolfGuardCloud.isAdmin();
-  const canDomain=admin||WolfGuardCloud.can?.('domain.read'),canUsers=admin||WolfGuardCloud.can?.('users.read'),canAccess=admin||WolfGuardCloud.can?.('access.read'),canGithub=admin||WolfGuardCloud.can?.('website.publish');
-  const tabName = ['account', 'data', 'interface', 'modules', 'users', 'rights', 'access', 'blocking', 'journal', 'domain', 'github', 'service', 'about'].includes(initialTab)&&(initialTab==='github'?canGithub:initialTab==='users'?canUsers:['access','blocking'].includes(initialTab)?canAccess:initialTab==='domain'?canDomain:initialTab==='journal'?admin:initialTab==='rights'?WolfGuardCloud.can('users.permissions'):true) ? initialTab : 'account';
+  const canDomain=admin||WolfGuardCloud.can?.('domain.read'),canUsers=admin||WolfGuardCloud.can?.('users.read'),canAccess=admin||WolfGuardCloud.can?.('access.read'),canGithub=admin||WolfGuardCloud.can?.('github.read'),canSchema=admin||WolfGuardCloud.can?.('schema.read'),owner=typeof WolfGuardCloud==='undefined'||WolfGuardCloud.isAdmin();
+  const tabName = ['account', 'data', 'interface', 'modules', 'users', 'rights', 'access', 'blocking', 'journal', 'domain', 'github', 'keys', 'schema', 'service', 'about'].includes(initialTab)&&(initialTab==='github'?canGithub:initialTab==='keys'?owner:initialTab==='schema'?canSchema:initialTab==='users'?canUsers:['access','blocking'].includes(initialTab)?canAccess:initialTab==='domain'?canDomain:initialTab==='journal'?admin:initialTab==='rights'?WolfGuardCloud.can('users.permissions'):true) ? initialTab : 'account';
 
   modal('Paramètres', `
     <button type="button" class="settings-btn settings-btn-icon settings-close" id="closeSettingsBtn" title="Fermer les paramètres" aria-label="Fermer les paramètres">${settingsIcon('x')}</button>
@@ -18259,6 +18413,8 @@ async function openSettings(initialTab = 'account') {
           <button type="button" class="settings-tab" id="settings-tab-journal" data-settings-tab="journal" role="tab" aria-controls="settings-journal" aria-selected="false" tabindex="-1" ${admin?'':'disabled aria-disabled="true" title="Réservé à l’administrateur"'}>${settingsIcon('history')}<span>Journal</span></button>
           <button type="button" class="settings-tab" id="settings-tab-domain" data-settings-tab="domain" role="tab" aria-controls="settings-domain" aria-selected="false" tabindex="-1" ${canDomain&&typeof WolfGuardCloud!=='undefined'&&WolfGuardCloud.hasSession?.()?'':'disabled aria-disabled="true" title="Réservé aux comptes autorisés, avec l’espace en ligne"'}>${settingsIcon('globe')}<span>Domaine</span></button>
           <button type="button" class="settings-tab" id="settings-tab-github" data-settings-tab="github" role="tab" aria-controls="settings-github" aria-selected="false" tabindex="-1" ${canGithub?'':'disabled aria-disabled="true" title="Réservé aux comptes autorisés"'}>${settingsIcon('rotate-ccw')}<span>GitHub</span></button>
+          <button type="button" class="settings-tab" id="settings-tab-keys" data-settings-tab="keys" role="tab" aria-controls="settings-keys" aria-selected="false" tabindex="-1" ${owner?'':'disabled aria-disabled="true" title="Réservé au propriétaire"'}>${settingsIcon('key-round')}<span>Clés API</span></button>
+          <button type="button" class="settings-tab" id="settings-tab-schema" data-settings-tab="schema" role="tab" aria-controls="settings-schema" aria-selected="false" tabindex="-1" ${canSchema?'':'disabled aria-disabled="true" title="Réservé aux comptes autorisés"'}>${settingsIcon('layout-dashboard')}<span>Schéma</span></button>
           
           <button type="button" class="settings-tab" id="settings-tab-service" data-settings-tab="service" role="tab" aria-controls="settings-service" aria-selected="false" tabindex="-1">${settingsIcon('activity')}<span>État du service</span></button>
           <button type="button" class="settings-tab" id="settings-tab-about" data-settings-tab="about" role="tab" aria-controls="settings-about" aria-selected="false" tabindex="-1">${settingsIcon('info')}<span>À propos</span></button>
@@ -18302,6 +18458,14 @@ async function openSettings(initialTab = 'account') {
         <section class="settings-panel hidden" id="settings-github" data-settings-panel="github" role="tabpanel" aria-labelledby="settings-tab-github">
           <header class="settings-panel-head"><div class="settings-heading">${settingsIcon('rotate-ccw')}<h3>GitHub</h3></div></header>
           <div id="settingsGithub" aria-live="polite"><p class="settings-row-desc">Chargement des dépôts…</p></div>
+        </section>
+        <section class="settings-panel hidden" id="settings-keys" data-settings-panel="keys" role="tabpanel" aria-labelledby="settings-tab-keys">
+          <header class="settings-panel-head"><div class="settings-heading">${settingsIcon('key-round')}<h3>Clés API</h3></div></header>
+          <div id="settingsKeys"></div>
+        </section>
+        <section class="settings-panel hidden" id="settings-schema" data-settings-panel="schema" role="tabpanel" aria-labelledby="settings-tab-schema">
+          <header class="settings-panel-head"><div class="settings-heading">${settingsIcon('layout-dashboard')}<h3>Schéma du projet</h3></div></header>
+          <div id="settingsSchema"></div>
         </section>
         <section class="settings-panel hidden" id="settings-about" data-settings-panel="about" role="tabpanel" aria-labelledby="settings-tab-about">
           <header class="settings-panel-head"><div class="settings-heading">${settingsIcon('info')}<h3>À propos</h3></div></header>

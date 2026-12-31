@@ -19,10 +19,13 @@ export const PERMISSION_SECTIONS = [
   ['users', 'Utilisateurs et droits'],
   ['access', 'Connexions'],
   ['data', 'Données des espaces'],
-  ['website', 'Site web'],
+  ['website', 'Site web · WaveTools'],
+  ['shop', 'Site web · Boutique'],
+  ['ecommerce', 'Site web · Ventes'],
   ['projet', 'Projet'],
-  ['ecommerce', 'E-commerce'],
-  ['domain', 'Domaine']
+  ['domain', 'Domaine'],
+  ['github', 'GitHub'],
+  ['schema', 'Schéma']
 ];
 export const SECTION_LEVELS = [
   ['read', 'Lecture'],
@@ -57,8 +60,11 @@ const GROUP_ACTIONS = {
   data: ['read'],
   website: ['read', 'edit', 'publish'],
   projet: ['read', 'edit'],
-  ecommerce: ['read'],
-  domain: ['read', 'edit']
+  shop: ['read', 'edit', 'publish'],
+  ecommerce: ['read', 'edit'],
+  domain: ['read', 'edit'],
+  github: ['read', 'manage'],
+  schema: ['read']
 };
 export const PERMISSION_KEYS = Object.entries(GROUP_ACTIONS).flatMap(([group, actions]) =>
   actions.map(action => group + '.' + action)
@@ -93,6 +99,8 @@ const ACTION_LABELS = {
 export const PERMISSION_ACTIONS = PERMISSION_SECTIONS.flatMap(([section, label]) =>
   (GROUP_ACTIONS[section] || []).map(action => [section + '.' + action, ACTION_LABELS[action], section, label])
 );
+// Sections added after v2 shipped: policies saved without them still load, with these rights denied.
+const LATER_SECTIONS = ['data', 'website', 'shop', 'projet', 'ecommerce', 'domain', 'github', 'schema'];
 export const LEVEL_ACTIONS = { read: {}, write: {} };
 // A section at 'write' implies every action key of that group; 'read' keeps
 // only the read-side keys. Derived at load time so both stay in sync.
@@ -238,9 +246,7 @@ export function normalizePolicy(input) {
   if (!input || input.version !== 2 || typeof input.admin !== 'boolean') throw new Error('Liste de droits invalide.');
   const sections = {};
   for (const section of SECTION_IDS) {
-    // The storage, website, projet, ecommerce and domain sections were added after v2 shipped. Existing encrypted
-    // policies must still load, with these new permissions denied by default.
-    const level = ['data', 'website', 'projet', 'ecommerce', 'domain'].includes(section) && !own(input.sections || {}, section) ? 'deny' : input.sections?.[section];
+    const level = LATER_SECTIONS.includes(section) && !own(input.sections || {}, section) ? 'deny' : input.sections?.[section];
     if (!['read', 'write', 'deny'].includes(level)) throw new Error('Niveau de section invalide : ' + section);
     sections[section] = level;
   }

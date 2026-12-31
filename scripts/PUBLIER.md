@@ -9,7 +9,7 @@ Note écrite le 25 décembre 2026, pour la personne **et pour l'assistant** qui 
 
 ## Ce qui attend d'être publié
 - Section « Marché » retirée (écran, droit, route `/api/marche`). Le serveur ignore l'ancien droit `marche.read` encore enregistré dans des groupes.
-- E-commerce : « À faire aujourd'hui », commandes à traiter, TikTok, impôts et objectif, choix des produits, lien fournisseur.
+- Ventes (Site web > Boutique > Ventes) : « À faire aujourd'hui », commandes à traiter, TikTok, impôts et objectif, choix des produits, lien fournisseur.
 - Site web : entrée « Boutique » (produits du dépôt privé `boutique`).
 
 ## Publier
@@ -23,15 +23,14 @@ Le script n'a jamais tourné en entier. Seul son arrêt quand la clé manque a �
 
 ## Vérifier
 - `https://wolfguard.wavetools.fr/build-info.json` et le dépôt montrent un nouveau commit « Publication du site ».
-- WolfGuard : plus de section « Marché » ; les blocs E-commerce ci-dessus sont là ; « Site web » a l'entrée « Boutique ».
+- WolfGuard : plus de section « Marché » ; « Site web » a l'entrée « Boutique », avec les blocs de ventes ci-dessus dans « Ventes ».
 - Paramètres > État du service : pas d'erreur. Paramètres > Groupes s'ouvre (anciens droits Marché).
 
 ## Reste à faire après
-- `python scripts/schemas/build.py` (demande Playwright), puis commit et push de `schema.png`.
 - « Site web > Boutique » : le jeton GitHub doit avoir « Contents » en écriture sur le dépôt privé `boutique` aussi : jeton limité aux deux dépôts, avec date d'expiration.
 
 ## Ne pas faire
-- **Ne pas publier la boutique** (dépôt privé `boutique`) : pas de SIRET, pas de médiateur, produits non vérifiés, pas de liens Stripe. Toutes ses fiches sont en brouillon. Voir son `LANCEMENT.md`.
+- **Ne pas publier la boutique** (dépôt privé `boutique`) : pas de SIRET, pas de médiateur, produits non vérifiés, pas de liens Stripe. Toutes ses fiches sont en brouillon. Voir son `docs/lancement.md`.
 - Ne jamais modifier `docs/` à la main, ni régénérer la clé de signature des agents.
 - Dépôt public : aucun secret, aucune donnée personnelle. Pas de ligne co-auteur ni de mention d'outil d'IA dans les commits.
 

@@ -31,7 +31,6 @@
   --workspace-remote: #9eafff;
   --workspace-edr: #f3dc78;
   --workspace-website: #b79cff;
-  --workspace-ecommerce: #6fd3c2;
   --workspace-projet: #ffd166;
   --workspace-domain: #7cc4ff;
   --bg: var(--ui-page);
@@ -3793,6 +3792,11 @@ button {
 #settings-about .settings-group-title{margin:6px 0 0}#settings-about .settings-row{padding-top:8px;padding-bottom:8px}#settings-about .settings-row-desc{margin-top:0;line-height:1.4}
 @media (max-width:900px){#settings-about .settings-about-facts{grid-template-columns:minmax(0,1fr)}}
 #settingsGithub .settings-row{grid-template-columns:minmax(0,1fr) auto}#settingsGithub a{color:#b79cff}.settings-github-token{display:flex;gap:8px;flex-wrap:wrap}.settings-github-token input{flex:1;min-width:200px}
+.api-key-row{grid-template-columns:auto minmax(0,1fr) auto}.api-key-row a{color:#b79cff}.api-key-actions{display:flex;gap:6px;flex-wrap:wrap}
+.api-key-state{border:1px solid var(--ui-border);border-radius:999px;padding:2px 8px;font-size:.72rem;font-weight:500}.api-key-state[data-tone=good]{color:#69c9a1}.api-key-state[data-tone=warn]{color:#e6b45a}.api-key-state[data-tone=bad]{color:#f08a8a}
+.api-key-form{display:flex;flex-wrap:wrap;gap:10px;align-items:end}.api-key-form label{display:flex;flex-direction:column;gap:4px;flex:1;min-width:170px;font-size:.8rem;color:var(--ui-muted)}
+.schema-tools{display:flex;justify-content:flex-end;margin-bottom:8px}.schema-view{overflow:auto;max-height:72vh;border:1px solid var(--ui-border);border-radius:12px;background:#f3f6fb}.schema-view svg{display:block;width:100%;height:auto}.schema-view[data-large=true] svg{width:2200px}
+@media(max-width:640px){.api-key-row{grid-template-columns:auto minmax(0,1fr)}.api-key-actions{grid-column:1/-1}}
 
 /* css/workspace-access.css */
 .access-intro {margin:0 0 8px;line-height:1.6;color:var(--text)}
@@ -6926,8 +6930,6 @@ body::after {
 .workspace-section-button[data-section="website"] {--button-accent: var(--workspace-website)}
 .workspace-section-button[data-section="projet"] {--button-accent: var(--workspace-projet)}
 :root:has(#app[data-primary-section="projet"]:not(.hidden)), #app[data-primary-section="projet"] {--workspace-accent: var(--workspace-projet); --ui-accent: var(--workspace-projet); --ui-highlight: var(--workspace-projet)}
-.workspace-section-button[data-section="ecommerce"] {--button-accent: var(--workspace-ecommerce)}
-:root:has(#app[data-primary-section="ecommerce"]:not(.hidden)), #app[data-primary-section="ecommerce"] {--workspace-accent: var(--workspace-ecommerce); --ui-accent: var(--workspace-ecommerce); --ui-highlight: var(--workspace-ecommerce)}
 :root:has(#app[data-primary-section="website"]:not(.hidden)), #app[data-primary-section="website"] {--workspace-accent: var(--workspace-website); --ui-accent: var(--workspace-website); --ui-accent-hover: color-mix(in srgb, var(--workspace-website) 75%, white); --ui-accent-soft: color-mix(in srgb, var(--workspace-website) 15%, var(--ui-sidebar)); --ui-highlight: var(--workspace-website)}
 
 /* css/item-actions.css */
@@ -15277,12 +15279,16 @@ html:has(.agents-tool-panel[open]) {overflow: hidden}
 .ecom-curve circle{fill:var(--ui-text)}.ecom-curve .ecom-zero{stroke:var(--ui-border);stroke-dasharray:4 4}
 .ecom-table small{color:var(--ui-muted)}
 
-.content.explorer-content:has(>.ecommerce-workspace){overflow:auto}
 .ecom-gauge{display:flex;flex-direction:column;gap:4px;margin:12px 0}.ecom-gauge progress{width:100%}
 .ecom-form label:has(input[type=checkbox]){flex-direction:row;align-items:center;gap:6px}
 .ecom-todo{display:flex;flex-direction:column;gap:8px;margin:8px 0 0;padding:0;list-style:none}
 .ecom-table input{background:transparent;border:1px solid var(--ui-border);border-radius:6px;color:inherit;font:inherit;padding:4px 6px}
 .ecommerce-workspace a{color:var(--ui-accent,#9d8cff)}
+.ecommerce-workspace button,.ecommerce-workspace input:not([type=checkbox]),.ecommerce-workspace select,.api-key-form input{background:color-mix(in srgb,var(--ui-text) 6%,transparent);border:1px solid var(--ui-border);border-radius:8px;color:var(--ui-text);font:inherit;font-size:.82rem;padding:7px 10px;color-scheme:dark}
+.ecommerce-workspace select option{background:#17233a;color:#fff}
+.ecommerce-workspace button{cursor:pointer;font-weight:600}.ecommerce-workspace button:hover:not(:disabled){border-color:var(--ui-accent)}.ecommerce-workspace button:disabled{opacity:.5;cursor:default}
+.ecommerce-workspace .ecom-table button,.ecommerce-workspace .ecom-table input{padding:3px 8px;font-size:.78rem}
+:root[data-ui-theme=light] :is(.ecommerce-workspace,.api-key-form) :is(input,select){color-scheme:light}:root[data-ui-theme=light] .ecommerce-workspace select option{background:#fff;color:#111}
 
 /* css/agent-enrollment.css */
 .agents-modal.agent-enrollment-modal{display:flex;flex-direction:column;width:min(720px,calc(100vw - 32px));max-width:720px;height:auto;max-height:calc(100dvh - 40px);padding:24px;background:var(--ui-sidebar);border:1px solid var(--ui-border);border-radius:12px;overflow:hidden;box-sizing:border-box}

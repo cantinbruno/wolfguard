@@ -38,7 +38,7 @@ $maintenanceRoot = Get-CheckedPath (Join-Path $archiveRoot 'windows-original/gen
 $backupRoot = Get-CheckedPath (Join-Path $maintenanceRoot 'backups')
 $candidates = @(
     (Join-Path $projectRoot '.cache'),
-    (Join-Path $projectRoot 'tests/__pycache__'),
+    (Join-Path $projectRoot 'tests/browser/__pycache__'),
     (Join-Path $archiveRoot 'windows-original/general/.venv'),
     (Join-Path $archiveRoot 'previous-web/.cache')
 )

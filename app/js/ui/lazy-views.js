@@ -23,7 +23,7 @@ if (typeof window.websiteWorkspace === 'undefined')
   window.websiteWorkspace = {
     reset() {},
     async render(...args) {
-      await loadAppScript('js/views/website.js');
+      await loadAppScript('js/views/site/website.js');
       return window.websiteWorkspace.render(...args);
     }
   };

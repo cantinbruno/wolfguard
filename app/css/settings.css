@@ -948,3 +948,8 @@
 #settings-about .settings-group-title{margin:6px 0 0}#settings-about .settings-row{padding-top:8px;padding-bottom:8px}#settings-about .settings-row-desc{margin-top:0;line-height:1.4}
 @media (max-width:900px){#settings-about .settings-about-facts{grid-template-columns:minmax(0,1fr)}}
 #settingsGithub .settings-row{grid-template-columns:minmax(0,1fr) auto}#settingsGithub a{color:#b79cff}.settings-github-token{display:flex;gap:8px;flex-wrap:wrap}.settings-github-token input{flex:1;min-width:200px}
+.api-key-row{grid-template-columns:auto minmax(0,1fr) auto}.api-key-row a{color:#b79cff}.api-key-actions{display:flex;gap:6px;flex-wrap:wrap}
+.api-key-state{border:1px solid var(--ui-border);border-radius:999px;padding:2px 8px;font-size:.72rem;font-weight:500}.api-key-state[data-tone=good]{color:#69c9a1}.api-key-state[data-tone=warn]{color:#e6b45a}.api-key-state[data-tone=bad]{color:#f08a8a}
+.api-key-form{display:flex;flex-wrap:wrap;gap:10px;align-items:end}.api-key-form label{display:flex;flex-direction:column;gap:4px;flex:1;min-width:170px;font-size:.8rem;color:var(--ui-muted)}
+.schema-tools{display:flex;justify-content:flex-end;margin-bottom:8px}.schema-view{overflow:auto;max-height:72vh;border:1px solid var(--ui-border);border-radius:12px;background:#f3f6fb}.schema-view svg{display:block;width:100%;height:auto}.schema-view[data-large=true] svg{width:2200px}
+@media(max-width:640px){.api-key-row{grid-template-columns:auto minmax(0,1fr)}.api-key-actions{grid-column:1/-1}}

@@ -361,7 +361,7 @@ const webWorkspace = (() => {
           sessionStorage.setItem(agentChoiceKey(),choice);agentChoice=choice;settingsCache.set('scanAgentId',choice);return false;
         }
         if(cloud.enabled&&!cloud.isAdmin()&&operation.store==='activity')return false;
-        if(cloud.enabled&&!cloud.isAdmin()&&operation.store==='settings'){
+        if(cloud.enabled&&!cloud.isAdmin()&&operation.store==='settings'&&!(operation.record?.key==='ecommerce'&&WolfGuardAccess.can('ecommerce.edit'))){
           const id=operation.record?.key||operation.id;if(id){const value=operation.action==='delete'?null:operation.record?.value;settingsCache.set(id,value);try{sessionStorage.setItem('wolfguard-pref:'+cloud.currentUser().id+':'+id,JSON.stringify(value));}catch{}}return false;
         }
         return true;

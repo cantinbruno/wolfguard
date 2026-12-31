@@ -266,6 +266,7 @@ export async function projectWorkspace(source, user, master, delivery, now) {
       .filter(
         row =>
           user.role === 'admin' ||
+          (row.key === 'ecommerce' && can(user, 'ecommerce.read', now)) ||
           /^(?:memo-[a-z-]+-version|procedure-[a-z-]+-version|autoLockMinutes|theme|fontSize|density)$/.test(row.key)
       )
       .map(row => structuredClone(row)),
@@ -384,8 +385,17 @@ export async function mergeScopedWorkspace(source, visible, wanted, user, master
       else output[collection][index] = next;
     }
   }
-  // Preferences remain local for members. Shared settings are owner-controlled.
+  // Preferences remain local for members. Shared settings are owner-controlled, except the sales figures, which
+  // follow their own right. The API keys and the GitHub token never leave the owner's account.
   if (user.role === 'admin') output.settings = structuredClone(wanted.settings);
+  else {
+    const sales = rows => rows.find(row => row.key === 'ecommerce'),
+      after = sales(wanted.settings);
+    if (after && !same(sales(visible.settings), after)) {
+      if (!can(user, 'ecommerce.edit', now)) denied(fail);
+      output.settings = [...source.settings.filter(row => row.key !== 'ecommerce'), structuredClone(after)];
+    }
+  }
   const knownActivity = new Set(source.activity.map(row => row.id)),
     // Activity of a record created in this very save is kept too (it is in the output, the user just created it).
     createdIds = new Set(wanted.items.filter(row => !visibleIds.has(row.id) && output.items.some(item => item.id === row.id)).map(row => row.id));

@@ -69,7 +69,7 @@ for(const [name,globalName] of [['crypto','WolfGuardCrypto'],['storage','WolfGua
 }
 // All sections ship with the web application. Omit Windows module installation
 // before the settings dialog binds its tabs and keyboard navigation.
-const settingsFile=path.join(output,'js/views/settings.js');
+const settingsFile=path.join(output,'js/views/settings/settings.js');
 let settings=readFileSync(settingsFile,'utf8');
 settings=settings.replace(/<button\b[^>]*data-settings-tab="modules"[^>]*>[\s\S]*?<\/button>/g,'');
 settings=settings.replace(/[ \t]*<section\b[^>]*id="settings-modules"[^>]*>[\s\S]*?<\/section>/g,'');
@@ -96,7 +96,7 @@ html = html.replace(/<script src="js\/app\.js[^\"]*"><\/script>/, '<script src="
 // with LF line ends) is written into the loader before it is bundled.
 {
   const loader=path.join(output,'js','ui','lazy-views.js');
-  const onDemand=['js/views/website.js','js/data/aoe4-civilizations.js',...readdirSync(path.join(output,'vendor')).filter(name=>/^hash-wasm-.*\.min\.js$/.test(name)).map(name=>'vendor/'+name)];
+  const onDemand=['js/views/site/website.js','js/data/aoe4-civilizations.js',...readdirSync(path.join(output,'vendor')).filter(name=>/^hash-wasm-.*\.min\.js$/.test(name)).map(name=>'vendor/'+name)];
   const integrity=Object.fromEntries(onDemand.map(file=>[file,'sha384-'+createHash('sha384').update(readFileSync(path.join(output,file),'utf8').split(String.fromCharCode(13,10)).join(String.fromCharCode(10))).digest('base64')]));
   const text=readFileSync(loader,'utf8');
   if(!text.includes('const appScriptIntegrity = {};'))throw new Error('Chargeur à la demande introuvable.');
@@ -170,7 +170,7 @@ for (const directory of [path.join(output,'js'),path.join(output,'browser')]) {
   check(directory);
 }
 // Publish only what a page can load: the application and the public pages, every script or style they name, and the
-// paths the scripts load on demand (written as literals such as 'js/views/website.js'). The original files merged
+// paths the scripts load on demand (written as literals such as 'js/views/site/website.js'). The original files merged
 // into the bundles stay in app/ for the desktop edition but are not published again in docs/.
 {
   const needed=new Set(),pending=[];
@@ -182,7 +182,7 @@ for (const directory of [path.join(output,'js'),path.join(output,'browser')]) {
   let removed=0;
   const prune=folder=>{for(const entry of readdirSync(path.join(output,folder),{withFileTypes:true})){const relative=folder+'/'+entry.name;if(entry.isDirectory()){prune(relative);if(!readdirSync(path.join(output,relative)).length)rmSync(path.join(output,relative),{recursive:true});}else if(/\.(?:js|css)$/.test(entry.name)&&!needed.has(relative)){rmSync(path.join(output,relative));removed++;}}};
   for(const folder of ['js','css'])prune(folder);
-  if(!needed.has('js/views/website.js')||!needed.has('js/data/aoe4-civilizations.js'))throw new Error('Fichier chargé à la demande absent de la publication.');
+  if(!needed.has('js/views/site/website.js')||!needed.has('js/data/aoe4-civilizations.js'))throw new Error('Fichier chargé à la demande absent de la publication.');
   console.log(removed+' fichiers déjà regroupés retirés de la publication.');
 }
 // Only the private link can decrypt the live document. The key is never

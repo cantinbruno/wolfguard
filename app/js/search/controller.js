@@ -48,7 +48,9 @@ window.workspaceSearch = new WorkspaceSearch({
       can('access.read') && {tab: 'access', title: 'Connexions', keywords: 'connexions sessions appareils adresses ip'},
       can('access.read') && {tab: 'blocking', title: 'Blocage', keywords: 'blocage adresses ip spamhaus réputation'},
       admin && {tab: 'journal', title: 'Journal', keywords: 'journal logs événements erreurs connexions échecs'},
-      can('website.publish') && {tab: 'github', title: 'GitHub', keywords: 'github dépôts jeton tests mises à jour'},
+      can('github.read') && {tab: 'github', title: 'GitHub', keywords: 'github dépôts jeton tests mises à jour'},
+      (!cloud || cloud.isAdmin()) && {tab: 'keys', title: 'Clés API', keywords: 'clés api jetons tokens secrets stripe cloudflare cjdropshipping ovh expiration'},
+      can('schema.read') && {tab: 'schema', title: 'Schéma', keywords: 'schéma carte architecture projet'},
       {tab: 'service', title: 'État du service', keywords: 'état service serveur sauvegarde quotas santé'},
       {tab: 'about', title: 'À propos', keywords: 'à propos wolfguard'}
     ].filter(Boolean);
