@@ -425,7 +425,7 @@ window.websiteWorkspace = (() => {
   const SHOP_FLOW = '/repos/' + SHOP_REPO + '/actions/workflows/publier.yml';
   // Written by the shop build: they exist online but not in the repository.
   const SHOP_BUILT = ['contact.html', 'livraison.html', 'mentions.html', 'cgv.html', 'retours.html', 'merci.html'];
-  const SHOP_FIELDS = [['name', 'Nom'], ['price', 'Prix TTC (€)'], ['link', 'Lien de paiement Stripe'], ['image', 'Photo (adresse https)'], ['delivery', 'Délai de livraison'], ['description', 'Description']];
+  const SHOP_FIELDS = [['name', 'Nom'], ['price', 'Prix TTC (€)'], ['link', 'Prix Stripe (price_…) ou lien de paiement'], ['image', 'Photo (adresse https)'], ['delivery', 'Délai de livraison'], ['description', 'Description']];
   const SHOP_COLORS = [['bg', 'Fond'], ['card', 'Cartes'], ['ink', 'Texte'], ['soft', 'Texte discret'], ['a', 'Couleur 1'], ['b', 'Couleur 2'], ['c', 'Couleur 3']];
   const isShop = () => st.config?.repo === SHOP_REPO;
   const outside = (url, label) => '<a href="' + esc(url) + '" target="_blank" rel="noopener noreferrer">' + label + '</a>';
@@ -441,7 +441,7 @@ window.websiteWorkspace = (() => {
       if (!String(p.name || '').trim()) problems.push(where + 'nom manquant.');
       if (!(Number(p.price) > 0)) problems.push(where + 'prix manquant.');
       if (p.image && !/^https:\/\//.test(p.image)) problems.push(where + 'la photo doit commencer par https://');
-      if (!p.draft && p.stock !== false && !/^https:\/\/buy\.stripe\.com\/[A-Za-z0-9_\-/?=&%.]+$/.test(String(p.link || ''))) problems.push(where + 'lien Stripe manquant (ou laisse-le en brouillon).');
+      if (!p.draft && p.stock !== false && !/^(price_[A-Za-z0-9_]+|https:\/\/buy\.stripe\.com\/[A-Za-z0-9_\-/?=&%.]+)$/.test(String(p.link || ''))) problems.push(where + 'prix ou lien Stripe manquant (ou laisse-le en brouillon).');
     }
     return problems;
   }
@@ -464,7 +464,7 @@ window.websiteWorkspace = (() => {
       + '<button type="button" class="wb-btn wb-small" data-act="shop-del" data-index="' + index + '"' + locked + '>Supprimer</button></div></header><div class="wb-product-fields">' + SHOP_FIELDS.map(([field, label]) => input(p[field], label, field, index)).join('') + '</div></section>';
     return '<section class="wb-card"><header><h3>La boutique</h3><button type="button" class="wb-btn wb-small" data-act="shop-add"' + locked + '>' + ic('plus') + 'Ajouter un produit</button></header><div class="wb-product-fields">' + input(shop.data.name, 'Nom de la boutique', 'name', -1) + input(shop.data.intro, 'Phrase d’accroche', 'intro', -1) + '</div>'
       + '<div class="wb-product-fields">' + SHOP_COLORS.filter(([key]) => shopColor(shop.css, key)).map(([key, label]) => input(shopColor(shop.css, key), label, 'color', key)).join('') + '</div>'
-      + '<p class="wb-muted">Tes changements partent en ligne avec « Publier ». Avant la première mise en ligne, ajoute ' + outside('https://github.com/' + SHOP_REPO + '/settings/secrets/actions', 'les deux secrets du dépôt') + ' : CLOUDFLARE_API_TOKEN et BOUTIQUE_IDENTITE.</p></section>' + shop.data.products.map(product).join('');
+      + '<p class="wb-muted">Tes changements partent en ligne avec « Publier ». Avant la première mise en ligne, ajoute ' + outside('https://github.com/' + SHOP_REPO + '/settings/secrets/actions', 'les secrets du dépôt') + ' : CLOUDFLARE_API_TOKEN, BOUTIQUE_IDENTITE, STRIPE_SECRET_KEY et STRIPE_PUBLISHABLE_KEY.</p></section>' + shop.data.products.map(product).join('');
   }
   // What is typed becomes a draft; coming back to the published text removes it.
   async function shopDraft(path, text, plain = value => value) {

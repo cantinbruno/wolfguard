@@ -10,6 +10,7 @@ const {shopProblems} = context.window.websiteWorkspace;
 test('the editor refuses a bad payment link or photo, and lets a draft stay incomplete', () => {
   const current = {name: 'B', products: [{id: 'a', name: 'A', price: 10, link: 'https://buy.stripe.com/test_abc123'}]};
   assert.equal(shopProblems(current).length, 0);
+  assert.equal(shopProblems({name: 'B', products: [{...current.products[0], link: 'price_123'}]}).length, 0);
   const bad = {name: 'B', products: [{id: 'a', name: 'A', price: 10, link: 'https://evil.example', image: 'http://x'}]};
   assert.equal(shopProblems(bad).length, 2);
 
