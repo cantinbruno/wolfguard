@@ -65,7 +65,7 @@ window.websiteWorkspace = (() => {
   const branch = () => st.config.branch || st.info?.default_branch || 'main';
   const repoRoute = () => '/repos/' + st.config.repo;
   const live = () => !!$('#websiteRoot');
-  const tokenLink = () => 'https://github.com/settings/personal-access-tokens/new?name=' + encodeURIComponent('WolfGuard Site web') + '&description=' + encodeURIComponent('Gestion des sites et de GitHub depuis WolfGuard') + '&target_name=' + encodeURIComponent((st.config?.repo || DEFAULT_REPO).split('/')[0]) + '&expires_in=365&contents=write&actions=write&issues=write&pull_requests=write&pages=read&metadata=read';
+  const tokenLink = () => 'https://github.com/settings/personal-access-tokens/new?name=' + encodeURIComponent('WolfGuard Site web') + '&description=' + encodeURIComponent('Gestion des sites et de GitHub depuis WolfGuard') + '&target_name=' + encodeURIComponent((st.config?.repo || DEFAULT_REPO).split('/')[0]) + '&expires_in=365&contents=write&actions=write&issues=write&pull_requests=write&pages=read&secrets=read&metadata=read';
 
   // Colour, icon and label of a page tile, keyed by folder (tool pages by their subfolder).
   const KINDS = {'': ['#a78bfa', 'home', 'Site'], outils: ['#a78bfa', 'layers', 'Outils'], crypto: ['#f2c14e', 'lock', 'Crypto'], cyber: ['#ff7a8a', 'shield', 'Cyber'], dev: ['#3ecf8e', 'code', 'Dev'], reseau: ['#4cc3ff', 'globe', 'Réseau'], contact: ['#f58fd0', 'mail', 'Contact'], administratif: ['#9fb0c8', 'page', 'Légal']};
@@ -520,42 +520,84 @@ window.websiteWorkspace = (() => {
   }
 
   // ---------- GitHub (Paramètres): the token, the state of each repository, merge and run again ----------
-  let hub = {message: '', repos: null};
+  let hub = {message: '', repos: null, chosen: '', details: {}, tokenOpen: false};
   // The token is only kept in memory during the call when "Site web" is closed.
   async function withToken(work) {
     st ||= fresh(); st.config = await loadConfig();
     try { return await work(); } finally { if (!live()) st.token = ''; }
   }
   const canGithub = () => !st.config.readOnly && allowed('github.manage');
-  function githubHTML() {
-    const button = (act, repo, number, label) => '<button type="button" class="settings-btn" data-gh="' + act + '" data-repo="' + esc(repo.full_name) + '" data-number="' + Number(number) + '"' + (canGithub() ? '' : ' disabled') + '>' + label + '</button>';
-    const row = (title, detail, actions) => '<div class="settings-row"><div class="settings-row-copy"><div class="settings-row-title">' + title + '</div><div class="settings-row-desc">' + detail + '</div></div>' + actions + '</div>';
-    const state = run => !run ? 'aucun test automatique' : run.status !== 'completed' ? 'tests en cours' : run.conclusion === 'success' ? 'tests réussis' : run.conclusion === 'failure' ? 'tests en échec' : 'tests arrêtés';
-    return (hub.message ? '<p role="status" class="settings-row-desc">' + esc(hub.message) + '</p>' : '')
-      + (!hub.repos ? '<p class="settings-row-desc">' + (hub.message ? '' : 'Chargement des dépôts…') + '</p>' : hub.repos.map(({repo, run, pulls}) => row(outside(repo.html_url, esc(repo.name)), (repo.private ? 'Privé' : 'Public') + ' · ' + state(run) + ' · modifié ' + esc(ago(repo.pushed_at)), run?.conclusion === 'failure' ? button('rerun', repo, run.id, 'Relancer') : '')
-        + pulls.map(pull => row('↳ ' + outside(pull.html_url, esc(pull.title)), 'Mise à jour proposée n° ' + Number(pull.number) + ' par ' + esc(pull.user?.login || '?'), button('merge', repo, pull.number, 'Accepter'))).join('')).join(''))
-      + (allowed('github.manage') ? '<h4 class="settings-group-title">Jeton GitHub</h4><p class="settings-row-desc">' + (st.config.readOnly ? 'Aucun jeton enregistré. ' : 'Un jeton est enregistré. ') + outside(tokenLink(), 'Créer un jeton') + ' en choisissant « All repositories », puis colle-le ici.</p><form class="settings-github-token" autocomplete="off"><input type="password" name="token" required spellcheck="false" placeholder="github_pat_…" aria-label="Jeton GitHub"><button type="submit" class="settings-btn primary">Enregistrer</button></form>' : '');
+  // The automatic tests of the latest commit of a branch, as one answer: a failure first, then what still runs.
+  function testsOf(runs, head) {
+    const tests = (runs || []).filter(run => run.event !== 'dynamic' && run.event !== 'schedule' && run.head_branch === head), last = tests.filter(run => run.head_sha === tests[0].head_sha);
+    return last.find(run => run.conclusion === 'failure') || last.find(run => run.status !== 'completed') || last[0] || null;
   }
+  const pill = ([tone, text]) => '<span class="hub-pill" data-tone="' + tone + '">' + text + '</span>';
+  const testState = run => !run ? ['off', 'Aucun test'] : run.status !== 'completed' ? ['info', 'En cours'] : run.conclusion === 'success' ? ['ok', 'Réussis'] : run.conclusion === 'failure' ? ['bad', 'En échec'] : ['warn', 'Arrêtés'];
+  // No certificate for a custom domain: GitHub cannot reach it, so the address does not lead to the site.
+  const siteState = pages => !pages ? ['off', 'Pas de site'] : pages.unknown ? ['warn', 'État inconnu'] : pages.none ? ['warn', 'Pas publié'] : pages.status === 'errored' ? ['bad', 'Échec'] : pages.status === 'building' ? ['info', 'Mise en ligne'] : pages.cname && !pages.https_certificate && !pages.https_enforced && !pages.shop ? ['bad', 'Domaine à vérifier'] : ['ok', 'En ligne'];
+  function githubHTML() {
+    const chosen = hub.repos?.find(row => row.repo.full_name === hub.chosen) || hub.repos?.[0], write = canGithub();
+    const button = (act, repo, number, label, tone = '') => '<button type="button" class="settings-btn' + tone + '" data-gh="' + act + '" data-repo="' + esc(repo) + '" data-number="' + Number(number || 0) + '"' + (write || act === 'refresh' ? '' : ' disabled') + '>' + label + '</button>';
+    const line = (title, detail, actions) => '<li class="hub-row"><div><strong>' + title + '</strong><small>' + detail + '</small></div>' + actions + '</li>';
+    const list = !hub.repos ? '<p class="settings-row-desc">' + (hub.message ? '' : 'Chargement des dépôts…') + '</p>'
+      : hub.repos.map(row => '<button type="button" class="hub-repo" data-gh-repo="' + esc(row.repo.full_name) + '" aria-pressed="' + (row === chosen) + '"><strong>' + esc(row.repo.name) + '</strong><small>' + (row.repo.private ? 'Privé' : 'Public') + ' · ' + esc(ago(row.repo.pushed_at)) + '</small><span>' + pill(siteState(row.pages)) + (testState(row.run)[0] === 'bad' ? pill(['bad', 'Tests en échec']) : '') + (row.pulls.length ? pill(['info', row.pulls.length + ' à accepter']) : '') + '</span></button>').join('');
+    let detail = '';
+    if (chosen) {
+      const {repo, run, pulls, pages} = chosen, commits = hub.details[repo.full_name], address = pages && !pages.none && /^https:\/\//.test(pages.html_url || '') ? pages.html_url : '';
+      detail = '<header><div><h4>' + esc(repo.name) + '</h4><p>' + (repo.private ? 'Privé' : 'Public') + ' · branche ' + esc(repo.default_branch || 'main') + '</p></div><div class="actions">' + (run?.status === 'completed' ? button(run.conclusion === 'failure' ? 'rerun' : 'rerun-all', repo.full_name, run.id, 'Relancer les tests') : '') + (address ? '<a class="settings-btn" href="' + esc(address) + '" target="_blank" rel="noopener noreferrer">Voir le site</a>' : '') + '<a class="settings-btn" href="' + esc(repo.html_url) + '" target="_blank" rel="noopener noreferrer">Ouvrir sur GitHub</a></div></header>'
+        + '<div class="hub-tiles">' + [['Tests', testState(run)], ['Site', siteState(pages)], ['Mises à jour proposées', pulls.length ? ['info', pulls.length + ' à accepter'] : ['off', 'Aucune']]].map(([name, state]) => '<div><small>' + name + '</small>' + pill(state) + '</div>').join('') + '</div>'
+        + (pulls.length ? '<h5>Mises à jour proposées</h5><ul>' + pulls.map(pull => line(outside(pull.html_url, esc(pull.title)), 'n° ' + Number(pull.number) + ' par ' + esc(pull.user?.login || '?'), button('merge', repo.full_name, pull.number, 'Accepter'))).join('') + '</ul>' : '')
+        + '<h5>Derniers changements</h5>' + (!commits ? '<p class="settings-row-desc">Chargement…</p>' : commits.length ? '<ul>' + commits.map(({commit, run: tests}) => line(outside(commit.html_url, esc(String(commit.commit?.message || '').split('\n')[0])), esc(ago(commit.commit?.author?.date)), tests ? pill(testState(tests)) : '')).join('') + '</ul>' : '<p class="settings-row-desc">Aucun changement à afficher.</p>');
+    }
+    const token = allowed('github.manage') ? '<details class="hub-token"' + (hub.tokenOpen || st.config.readOnly ? ' open' : '') + '><summary>Jeton GitHub · ' + (st.config.readOnly ? 'absent' : 'enregistré') + '</summary><p class="settings-row-desc">' + outside(tokenLink(), 'Créer un jeton') + ' en choisissant « All repositories », puis colle-le ici.</p><form class="settings-github-token" autocomplete="off"><input type="password" name="token" required spellcheck="false" placeholder="github_pat_…" aria-label="Jeton GitHub"><button type="submit" class="settings-btn primary">Enregistrer</button></form></details>' : '';
+    return '<div class="hub-bar"><p role="status" class="settings-row-desc">' + esc(hub.message || (hub.repos ? hub.repos.length + ' dépôt' + (hub.repos.length > 1 ? 's' : '') : '')) + '</p>' + button('refresh', '', 0, 'Actualiser') + '</div><div class="hub-layout"><aside>' + list + token + '</aside>' + (detail ? '<section class="hub-detail">' + detail + '</section>' : '') + '</div>';
+  }
+  const paintGithub = host => { if (host.isConnected) host.innerHTML = githubHTML(); };
+  // A right missing on one repository must not hide the others.
+  const readOr = (route, other = null) => api(route).catch(error => { if (error.name === 'AbortError') throw error; return error.status === 404 ? null : other; });
   async function loadGithub(host) {
     try {
       hub.repos = await withToken(async () => {
         const list = await api(st.token ? '/user/repos?affiliation=owner&sort=pushed&per_page=100' : '/users/' + DEFAULT_REPO.split('/')[0] + '/repos?sort=pushed&per_page=100');
-        // A right missing on one repository must not hide the others.
-        const read = route => api(route).catch(error => { if (error.name === 'AbortError') throw error; return null; });
         return Promise.all(list.filter(repo => !repo.archived).map(async repo => {
-          const [runs, pulls] = await Promise.all([read('/repos/' + repo.full_name + '/actions/runs?per_page=1'), read('/repos/' + repo.full_name + '/pulls?state=open&per_page=20')]);
-          return {repo, run: runs?.workflow_runs?.[0], pulls: pulls || []};
+          const base = '/repos/' + repo.full_name, shop = repo.full_name === SHOP_REPO;
+          const [runs, pulls, pages] = await Promise.all([readOr(base + '/actions/runs?per_page=20'), readOr(base + '/pulls?state=open&per_page=20'),
+            shop ? shopStatus().then(({pages: state}) => state.status ? {...state, shop: true} : {none: true}, error => { if (error.name === 'AbortError') throw error; return {unknown: true}; }) : repo.has_pages ? readOr(base + '/pages', {unknown: true}) : null]);
+          return {repo, run: testsOf(runs?.workflow_runs, repo.default_branch), pulls: pulls || [], pages};
         }));
       });
     } catch (error) { if (error.name === 'AbortError') return; hub.message = error.message; }
-    if (host.isConnected) host.innerHTML = githubHTML();
+    paintGithub(host); await loadDetail(host);
+  }
+  async function loadDetail(host) {
+    const repo = (hub.repos?.find(row => row.repo.full_name === hub.chosen) || hub.repos?.[0])?.repo, name = repo?.full_name;
+    if (!name || hub.details[name]) return;
+    try {
+      const [commits, runs] = await withToken(() => Promise.all([readOr('/repos/' + name + '/commits?per_page=8'), readOr('/repos/' + name + '/actions/runs?per_page=50')]));
+      hub.details[name] = (commits || []).map(commit => ({commit, run: testsOf((runs?.workflow_runs || []).filter(run => run.head_sha === commit.sha), repo.default_branch)}));
+    } catch (error) { if (error.name === 'AbortError') return; hub.message = error.message; hub.details[name] = []; }
+    paintGithub(host);
+  }
+  // For Paramètres > Clés API: the names and dates of the secrets of each repository. GitHub never gives their value.
+  async function repoSecrets(repos) {
+    const before = st?.tokenProblem;
+    try {
+      return await withToken(async () => {
+        if (!st.token) return {token: 'missing', repos: {}};
+        let token = 'ok';
+        const rows = await Promise.all(repos.map(repo => api('/repos/' + repo + '/actions/secrets?per_page=100').then(data => [repo, data.secrets || []], error => { if (error.name === 'AbortError') throw error; if (error.status === 401) token = 'refused'; return [repo, null]; })));
+        return {token, repos: Object.fromEntries(rows)};
+      });
+    } finally { if (st) st.tokenProblem = before; }
   }
   async function githubAction(host, {gh, repo, number}) {
     const base = '/repos/' + repo;
     try {
       const done = await withToken(async () => {
-        if (!canGithub()) return '';
-        if (gh === 'rerun') { await api(base + '/actions/runs/' + number + '/rerun-failed-jobs', {method: 'POST'}); return 'Tests relancés sur ' + repo + '.'; }
+        if (gh !== 'refresh' && !canGithub()) return '';
+        if (gh === 'refresh') return ' ';
+        if (gh === 'rerun' || gh === 'rerun-all') { await api(base + '/actions/runs/' + number + (gh === 'rerun' ? '/rerun-failed-jobs' : '/rerun'), {method: 'POST'}); return 'Tests relancés sur ' + repo + '.'; }
         const pull = await api(base + '/pulls/' + number);
         const state = ({clean: 'Tests réussis, aucun conflit.', unstable: 'Attention : des tests échouent ou ne sont pas finis.', dirty: 'Attention : il y a un conflit, GitHub refusera.', blocked: 'Attention : GitHub bloque cette mise à jour.'})[pull.mergeable_state] || 'État des tests inconnu.';
         if (!await appConfirm('« ' + pull.title + ' »\n\n' + state + '\n\nLe code sera ajouté à la branche ' + pull.base.ref + ' de ' + repo + '.', {title: 'Accepter la mise à jour n° ' + number, confirmLabel: 'Accepter'})) return '';
@@ -565,7 +607,7 @@ window.websiteWorkspace = (() => {
         return 'Mise à jour n° ' + number + ' acceptée dans ' + repo + '.';
       });
       if (!done) return;
-      hub.message = done;
+      hub.message = done.trim(); hub.details = {};
     } catch (error) { if (error.name === 'AbortError') return; hub.message = error.message; }
     await loadGithub(host);
   }
@@ -577,15 +619,17 @@ window.websiteWorkspace = (() => {
         try { await api('/repos/' + repo); } catch (error) { st.token = previous; throw error; }
         await put('settings', {key: KEY, value: {repo, branch: published, tokenEnc: await encSecret(candidate)}});
       });
-      hub.message = 'Jeton enregistré.';
+      hub.message = 'Jeton enregistré.'; hub.details = {}; hub.tokenOpen = false;
     } catch (error) { if (error.name === 'AbortError') return; hub.message = error.message; }
     await loadGithub(host);
   }
   async function mountGithub(host) {
-    hub = {message: '', repos: null};
+    hub = {message: '', repos: null, chosen: '', details: {}, tokenOpen: !!host.dataset.token};
+    delete host.dataset.token;
     if (!host.dataset.bound) {
       host.dataset.bound = '1';
-      host.addEventListener('click', event => { const button = event.target.closest('[data-gh]'); if (button) githubAction(host, button.dataset); });
+      host.addEventListener('click', event => { const button = event.target.closest('[data-gh]'), row = event.target.closest('[data-gh-repo]'); if (button) githubAction(host, button.dataset); else if (row) { hub.chosen = row.dataset.ghRepo; hub.message = ''; paintGithub(host); loadDetail(host); } });
+      host.addEventListener('toggle', event => { if (event.target.matches('.hub-token')) hub.tokenOpen = event.target.open; }, true);
       host.addEventListener('submit', event => { event.preventDefault(); saveGithubToken(host, event.target.elements.token.value.trim()); });
     }
     await loadGithub(host);
@@ -1985,5 +2029,5 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
   }
   function reset() { if (previewListener) { window.removeEventListener('message', previewListener); previewListener = null; } controller?.abort(); controller = null; clearTimeout(pollTimer); clearTimeout(saveTimer); if (st) st.token = ''; }
   window.addEventListener('beforeunload', event => { if (st && st.drafts.size) { event.preventDefault(); event.returnValue = ''; } });
-  return {render, reset, shopProblems, mountGithub};
+  return {render, reset, shopProblems, mountGithub, testsOf, repoSecrets};
 })();

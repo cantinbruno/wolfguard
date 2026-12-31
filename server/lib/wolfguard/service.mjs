@@ -2,6 +2,7 @@
 // the free Cloudflare quotas. The quotas come from Cloudflare's analytics with a read-only token (CF_ANALYTICS_TOKEN
 // secret, CF_ACCOUNT_ID variable); without them the page explains how to add the token. Cached 5 minutes per isolate.
 import { administrator } from './agent-access.mjs';
+import { ovhConfigured } from './ovh.mjs';
 
 const LIMITS = { requests: 100000, rowsWritten: 100000, rowsRead: 5000000, databaseBytes: 500 * 1024 * 1024 };
 let usageCache = null;
@@ -62,5 +63,6 @@ export async function handleServiceAPI(request, env, now, session, { fail, json 
   } catch {
     backup = null;
   }
-  return json({ backup, usage: await cloudflareUsage(env, now) });
+  // Presence only, for Paramètres > Clés API: a secret of the Worker never leaves it.
+  return json({ backup, usage: await cloudflareUsage(env, now), keys: { analytics: !!env.CF_ANALYTICS_TOKEN, ovh: ovhConfigured(env) } });
 }

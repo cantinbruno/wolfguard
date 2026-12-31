@@ -17,7 +17,7 @@ SHOP={'worker.mjs':'','products.json':json.dumps({'name':'Essai','products':[{'i
  'index.html':'<html><head><meta http-equiv="Content-Security-Policy" content="default-src \'self\'"><link rel="stylesheet" href="boutique.css"></head><body><h1><span>Bon</span> <span class="glow">jour</span></h1><p id="nom"></p><h2>Nos produits</h2><i>Nos produits</i><b>1</b><script src="boutique.js"></script></body></html>',
  'boutique.css':':root{--bg:#070b16;--a:#22d3ee}p{color:red}','boutique.js':"(async()=>{document.getElementById('nom').textContent=(await (await fetch('products.json')).json()).products[0].name})()"}
 SENT=[]
-REPO={'full_name':'cantinbruno/essai','name':'essai','html_url':'https://github.com/cantinbruno/essai','private':True,'archived':False,'pushed_at':'2026-12-01T00:00:00Z'}
+REPO={'full_name':'cantinbruno/essai','name':'essai','html_url':'https://github.com/cantinbruno/essai','private':True,'archived':False,'default_branch':'main','has_pages':True,'pushed_at':'2026-12-01T00:00:00Z'}
 
 def github(route):
     path=route.request.url.split('api.github.com',1)[1].split('?')[0]
@@ -34,9 +34,11 @@ def github(route):
     elif shop and '/git/ref/' in path: body={'object':{'sha':'a'}}
     elif route.request.method=='POST': body={'sha':'n'}
     elif path=='/user/repos': body=[REPO]
-    elif path.endswith('/runs'): body={'workflow_runs':[{'id':7,'name':'CI','status':'completed','conclusion':'failure','created_at':'2026-12-01T00:00:00Z','html_url':'https://github.com/x'}]}
+    elif path.endswith('/runs'): body={'workflow_runs':[{'id':7,'name':'CI','head_branch':'main','head_sha':'c1','event':'push','status':'completed','conclusion':'failure','created_at':'2026-12-01T00:00:00Z','html_url':'https://github.com/x'}]}
     elif path.endswith('/pulls'): body=[{'number':3,'title':'Mise a jour <b>','html_url':'https://github.com/x','user':{'login':'bot'},'updated_at':'2026-12-01T00:00:00Z'}]
     elif path.endswith('/pulls/3'): body={'title':'Mise a jour','mergeable_state':'unstable','head':{'sha':'abc'},'base':{'ref':'main'}}
+    elif path.endswith('/actions/secrets'): body={'secrets':[{'name':'STRIPE_SECRET_KEY','updated_at':'2026-12-31T09:00:00Z'},{'name':'AUTRE_CLE','updated_at':'2026-12-31T09:00:00Z'}]}
+    elif path.endswith('/essai/commits'): body=[{'sha':'c1','html_url':'https://github.com/x','commit':{'message':'Un changement <i>\n\nsuite','author':{'date':'2026-12-01T00:00:00Z'}}}]
     if path.endswith('/pages'): body={'status':'built','html_url':'https://www.example.test/'}
     route.fulfill(status=200,content_type='application/json',headers={'access-control-allow-origin':'*'},body=json.dumps(body))
 
@@ -114,19 +116,19 @@ def run():
             page.locator('.wb-menu [data-view=shop]').click();expect(page.locator('[data-shop=price]')).to_be_visible(timeout=15000);page.locator('.wb-menu [data-view=sales]').click();expect(sales.locator('.ecom-table').last).to_contain_text('Webcam')
             page.locator('[data-site=main]').click();expect(page.locator('.wb-menu [data-view=home]')).to_be_visible(timeout=15000);expect(page.locator('.wb-menu [data-view=sales]')).to_have_count(0)
             # GitHub lives in the settings: titles are escaped, and merging warns about failing tests and pins the reviewed commit.
-            page.locator('#settingsBtn').click();page.locator('#settings-tab-github').click();hub=page.locator('#settingsGithub');expect(hub).to_contain_text('Mise a jour <b>',timeout=15000);page.wait_for_timeout(700);shot('github')
+            page.locator('#settingsBtn').click();page.locator('#settings-tab-github').click();hub=page.locator('#settingsGithub');expect(hub).to_contain_text('Mise a jour <b>',timeout=15000);expect(hub.locator('.hub-detail')).to_contain_text('Un changement <i>');expect(hub.locator('.hub-repo')).to_contain_text('Tests en échec');page.wait_for_timeout(700);shot('github')
             page.locator('[data-gh=merge]').click();expect(page.locator('.app-dialog')).to_contain_text('des tests échouent');page.locator('.app-dialog-submit').click()
             expect(hub.locator('[role=status]')).to_contain_text('acceptée');assert SENT[-1]==('PUT','/repos/cantinbruno/essai/pulls/3/merge',{'sha':'abc'}),SENT
             page.locator('[data-gh=rerun]').click();expect(hub.locator('[role=status]')).to_contain_text('relancés')
-            hub.locator('input[name=token]').fill('nouveau');hub.locator('button[type=submit]').click();expect(hub.locator('[role=status]')).to_contain_text('Jeton enregistré')
+            hub.locator('.hub-token summary').click();hub.locator('input[name=token]').fill('nouveau');hub.locator('button[type=submit]').click();expect(hub.locator('[role=status]')).to_contain_text('Jeton enregistré')
             # API keys: encrypted at rest, replaced and deleted from the same screen. The schema is drawn in the settings.
-            page.locator('#settings-tab-keys').click();keys=page.locator('#settingsKeys');form=keys.locator('form');form.locator('[name=service]').select_option('stripe');expect(keys).to_contain_text('Checkout Sessions')
+            page.locator('#settings-tab-keys').click();keys=page.locator('#settingsKeys');expect(keys.locator('.api-key-row',has_text='Paiements de la boutique')).to_contain_text('En place',timeout=15000);expect(keys.locator('.api-key-row',has_text='CLOUDFLARE_API_TOKEN').first).to_contain_text('Manquante');expect(keys).to_contain_text('AUTRE_CLE');page.wait_for_timeout(400);shot('cles');keys.locator('[data-key-act=add]').click();form=keys.locator('form');form.locator('[name=service]').select_option('stripe');expect(keys).to_contain_text('Checkout Sessions')
             form.locator('[name=name]').fill('Boutique <b>');form.locator('[name=key]').fill('valeur-secrete');form.locator('[name=until]').fill('2020-01-02');form.locator('button').click()
-            expect(keys.locator('.api-key-row')).to_contain_text('Boutique <b>');expect(keys.locator('.api-key-state')).to_contain_text('expirée')
-            saved=page.evaluate("async()=>JSON.stringify(await get('settings','api.keys'))");assert 'valeur-secrete' not in saved and 'stripe' in saved,saved;page.wait_for_timeout(500);shot('cles')
+            expect(keys.locator('.api-key-saved')).to_contain_text('Boutique <b>');expect(keys.locator('.api-key-saved .api-key-state')).to_contain_text('expirée')
+            saved=page.evaluate("async()=>JSON.stringify(await get('settings','api.keys'))");assert 'valeur-secrete' not in saved and 'stripe' in saved,saved;page.wait_for_timeout(100)
             keys.locator('[data-key-act=replace]').click();page.locator('.app-dialog-input').fill('autre-secret');page.locator('.app-dialog-submit').click();page.wait_for_timeout(400);page.locator('.app-dialog-submit').click();expect(keys.locator('[role=status]')).to_contain_text('remplacée')
             assert page.evaluate("async()=>decSecret((await get('settings','api.keys')).value.keys[0].enc)")=='autre-secret'
-            keys.locator('[data-key-act=delete]').click();page.locator('.app-dialog-submit').click();expect(keys).to_contain_text('Aucune clé enregistrée')
+            keys.locator('[data-key-act=delete]').click();page.locator('.app-dialog-submit').click();expect(keys.locator('.api-key-saved')).to_have_count(0)
             page.locator('#settings-tab-schema').click();expect(page.locator('#settingsSchema svg')).to_be_visible();page.wait_for_timeout(500);shot('schema')
             assert page.evaluate("()=>{const m=document.querySelector('.settings-main'),s=document.querySelector('#settingsSchema svg').getBoundingClientRect();return m.scrollHeight<=m.clientHeight&&s.width>innerWidth*.75&&s.bottom<=innerHeight}"),'the diagram fills the window without scrolling'
             assert not errors,errors

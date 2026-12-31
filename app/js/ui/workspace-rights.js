@@ -1,20 +1,21 @@
 'use strict';
 
-// "Droits" screen: pick one group, set what it can do in each section. Nothing else.
-// People receive their (single) group in the "Comptes" tab. The server model is unchanged.
+// Lower part of "Comptes et droits": pick one group, set what it can do in each section. Nothing else.
+// People receive their (single) group on their card just above. The server model is unchanged.
 const workspaceRights = (() => {
   let controller = null;
-  let canLeave = async () => true;
+  let canLeave = async () => true, show = async () => true, sync = () => {};
   const LEVELS = [['deny', 'Invisible'], ['read', 'Lecture'], ['write', 'Écriture']];
   const SECURITY = ['agents', 'scan.passive', 'scan.active', 'scan.map', 'scan.vulnerability', 'edr', 'remote'];
 
   function unmount() {
     controller?.abort();
     controller = null;
-    canLeave = async () => true;
+    canLeave = async () => true; show = async () => true; sync = () => {};
   }
 
-  async function mount(root) {
+  // first: the group shown when the screen opens ("owner", an id, or null for a person without a group).
+  async function mount(root, first) {
     unmount();
     controller = new AbortController();
     const signal = controller.signal;
@@ -23,7 +24,7 @@ const workspaceRights = (() => {
     const model = () => WolfGuardPermissions;
     const request = (path, value) => WolfGuardCloud.agentRequest(path, value, { signal });
     root.classList.add('users-manager', 'rights-manager');
-    root.innerHTML = `<header class="settings-panel-head users-manager-heading"><div><div class="settings-heading">${settingsIcon('shield-check')}<h3>Droits</h3></div><p>Choisis un groupe, puis règle ce qu’il peut faire dans chaque section. Chaque personne reçoit un seul groupe, dans l’onglet Comptes.</p></div></header>
+    root.innerHTML = `<header class="people-rights-head"><h4>Droits du groupe</h4><p>Ils valent pour tous ses membres. Chaque personne a un seul groupe.</p></header>
       <p id="wgRightsMessage" role="status" class="access-feedback"></p>
       <div class="rights-layout"><aside class="rights-groups" aria-label="Groupes"><div class="rights-groups-bar"><span>Groupes</span><button type="button" class="rights-tool" id="wgRightsNewGroup" aria-label="Nouveau groupe" title="Nouveau groupe">${settingsIcon('plus')}</button><details class="rights-menu" id="wgRightsMenu"><summary class="rights-tool" aria-label="Actions du groupe sélectionné" title="Actions du groupe sélectionné">⋮</summary><div><button type="button" class="settings-btn" data-rights-op="rename">Renommer</button><button type="button" class="settings-btn" data-rights-op="duplicate">Dupliquer</button><button type="button" class="settings-btn access-danger" data-rights-op="remove">Supprimer</button></div></details></div><div id="wgRightsList" class="rights-group-list"><p>Chargement…</p></div></aside>
       <section class="rights-detail" id="wgRightsDetail" aria-label="Droits du groupe" hidden>
@@ -105,7 +106,7 @@ const workspaceRights = (() => {
       let previous = null;
       find('#wgRightsRows').innerHTML = rows().map(row => {
         const kind = row.fleet ? 'Postes' : 'Application';
-        const band = kind !== previous ? `<h5 class="rights-band" data-kind="${kind}">${kind === 'Postes' ? 'Sections de postes · ce que le groupe voit de la flotte' : 'Groupe de droit'}</h5>` : '';
+        const band = kind !== previous ? `<h5 class="rights-band" data-kind="${kind}">${kind === 'Postes' ? 'Sections de postes · ce que le groupe voit de la flotte' : 'Sections de l’application'}</h5>` : '';
         previous = kind;
         const level = levelOf(row);
         return band + `<div class="rights-row" data-rights-row="${esc(row.id)}" data-kind="${kind}"><span class="rights-row-name">${esc(row.name)}${row.fleet ? `<small>${row.count} poste(s)</small>` : ''}</span><div class="rights-levels" role="group" aria-label="Niveau pour ${esc(row.name)}">${LEVELS.map(([value, label]) => `<button type="button" data-rights-row-id="${esc(row.id)}" data-rights-fleet="${row.fleet}" data-level="${value}" aria-pressed="${value === level}">${label}</button>`).join('')}</div></div>`;
@@ -132,16 +133,32 @@ const workspaceRights = (() => {
       for (const button of find('#wgRightsMenu').querySelectorAll('[data-rights-op]')) button.hidden = !!group.preset && (group.presetKind === 'owner' || button.dataset.rightsOp !== 'duplicate');
       find('#wgRightsName').textContent = label(group);
       const names = users.filter(user => group.memberIds.includes(user.id)).map(user => user.username);
-      find('#wgRightsMembers').textContent = names.length ? 'Membres : ' + names.join(', ') : 'Aucun membre. Attribue ce groupe à une personne dans l’onglet Comptes.';
+      find('#wgRightsMembers').textContent = names.length ? 'Membres : ' + names.join(', ') : 'Aucun membre. Attribue ce groupe à une personne sur sa fiche, juste au-dessus.';
       renderRows();
       refreshDirty();
     }
 
+    // The accounts above show the same groups: they are told of every change.
     function adopt(state, keep = selected) {
       groupsState = state;
+      root.dispatchEvent(new CustomEvent('wolfguard-groups', { bubbles: true, detail: state }));
       const groups = [...builtIn(), ...businessGroups()];
       select(groups.some(group => group.id === keep) ? keep : businessGroups()[0]?.id || groups[0]?.id || null);
     }
+
+    show = async id => {
+      if (!groupsState) { first = id; return true; }
+      if (id === selected) return true;
+      if (!await canLeave() || !live()) return false;
+      select(id);
+      return true;
+    };
+    // Someone changed group above: same list, new revision, and the levels being edited are kept.
+    sync = (state, people) => {
+      if (!groupsState || busy) return;
+      groupsState = state; users = people;
+      if (isDirty()) renderList(); else select(current() ? selected : null);
+    };
 
     async function load() {
       try {
@@ -155,7 +172,8 @@ const workspaceRights = (() => {
         users = accounts.users;
         catalog = permissionCatalog;
         fleet = sections;
-        adopt(state);
+        adopt(state, first);
+        if (first === null) select(null);
         message('');
       } catch (error) {
         message(error.message, true);
@@ -216,7 +234,7 @@ const workspaceRights = (() => {
         const name = await appPrompt('Nom de la copie', group.name + ' (copie)', { title: 'Dupliquer le groupe', confirmLabel: 'Créer' });
         if (name !== null) await structural('duplicate', { id: group.id, name }, 'Groupe dupliqué avec ses droits, sans membres.');
       } else if (op === 'remove') {
-        if (group.memberIds.length) { message('Ce groupe a encore des membres : change d’abord leur groupe dans l’onglet Comptes.', true); return; }
+        if (group.memberIds.length) { message('Ce groupe a encore des membres : change d’abord leur groupe sur leur fiche.', true); return; }
         if (await appConfirm('Supprimer le groupe « ' + group.name + ' » ?', { title: 'Supprimer le groupe', confirmLabel: 'Supprimer', danger: true })) await structural('remove', { id: group.id }, 'Groupe supprimé.');
       }
     }, { signal });
@@ -252,5 +270,5 @@ const workspaceRights = (() => {
     await load();
   }
 
-  return { mount, unmount, beforeLeave: () => canLeave() };
+  return { mount, unmount, beforeLeave: () => canLeave(), show: id => show(id), sync: (state, people) => sync(state, people) };
 })();

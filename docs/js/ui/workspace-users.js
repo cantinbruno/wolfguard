@@ -18,14 +18,15 @@ const workspaceUsers=(()=>{
     const accountState=user=>user.disabled?'disabled':user.credentialPending?'pending':'active';
     const STATE_LABEL={active:'Actif',pending:'À activer',disabled:'Désactivé'};
     const protectedAdmin=user=>user?.role==='admin';
+    let chosen='',rightsReady=false;
     let users=[],groups=null,groupsAt=0,filter='all',search='',busy=false,stale=true,editing=null,refreshing=null,confirming=false;
     root.classList.add('users-manager','accounts-manager');
-    root.innerHTML=`<header class="accounts-head-bar"><div class="accounts-title"><span class="accounts-title-icon" aria-hidden="true">${settingsIcon('users')}</span><div><h3>Comptes</h3><p id="wgUsersSummary">Chargement…</p></div></div><div class="actions"><button type="button" class="settings-btn settings-btn-icon" id="wgUsersRefresh" aria-label="Actualiser les comptes" title="Actualiser">${settingsIcon('refresh-cw')}</button><button type="button" class="settings-btn primary" id="wgUserAdd">${settingsIcon('plus')}Nouvel utilisateur</button></div></header>
+    root.innerHTML=`<header class="accounts-head-bar"><div class="accounts-title"><span class="accounts-title-icon" aria-hidden="true">${settingsIcon('users')}</span><div><h3>Comptes et droits</h3><p id="wgUsersSummary">Chargement…</p></div></div><div class="actions"><button type="button" class="settings-btn settings-btn-icon" id="wgUsersRefresh" aria-label="Actualiser les comptes" title="Actualiser">${settingsIcon('refresh-cw')}</button><button type="button" class="settings-btn primary" id="wgUserAdd">${settingsIcon('plus')}Nouvel utilisateur</button></div></header>
       <p id="wgUsersError" class="access-error" role="alert"></p><p id="wgUsersStatus" class="access-feedback" role="status"></p>
       <section id="wgUserInvitation" class="accounts-card accounts-invitation" aria-labelledby="wgUserInvitationTitle" hidden><header><div><span class="users-eyebrow">INVITATION · 24 H · USAGE UNIQUE</span><h4 id="wgUserInvitationTitle">Lien prêt à partager</h4></div><button type="button" class="settings-btn" id="wgUserInvitationClose">Fermer</button></header><p id="wgUserInvitationHelp"></p><textarea id="wgUserInvitationLink" rows="2" readonly aria-label="Lien personnel de connexion"></textarea><div class="actions"><button type="button" class="settings-btn primary" id="wgUserInvitationCopy">Copier le lien</button><a class="settings-btn" id="wgUserInvitationEmail">Préparer l’e-mail</a></div></section>
       <form id="wgUserForm" class="accounts-card accounts-form" hidden><h4 id="wgUserFormTitle"></h4><p class="accounts-hint" id="wgUserGuestHelp">Le nouveau compte n’a aucun groupe : il ne voit rien tant que tu ne lui en attribues pas un.</p><p class="accounts-hint" id="wgUserLinkHelp" hidden>Un lien personnel est créé, valable 24 h et à usage unique. La personne saisit elle-même son adresse e-mail et choisit son code en l’ouvrant.</p><div class="agent-seg accounts-mode" id="wgUserMode" role="group" aria-label="Mode d’invitation"><button type="button" data-user-mode="email" aria-pressed="true">Par adresse e-mail</button><button type="button" data-user-mode="link" aria-pressed="false">Copier un lien</button></div><label id="wgUserNameLabel">Adresse e-mail<input id="wgUserName" type="email" inputmode="email" maxlength="254" autocomplete="off" required></label><p id="wgUserFormError" class="access-error" role="alert"></p><div class="actions"><button type="submit" class="settings-btn primary" id="wgUserSave">Créer</button><button type="button" class="settings-btn" id="wgUserCancel">Annuler</button></div></form>
-      <div class="accounts-toolbar"><label class="users-search accounts-search">${settingsIcon('search')}<input id="wgUsersSearch" type="search" placeholder="Rechercher un compte ou un groupe" aria-label="Rechercher un compte ou un groupe"></label><div class="accounts-filters" id="wgUsersFilter" role="group" aria-label="Filtrer par état"></div></div>
-      <div id="wgUsersList" class="accounts-table" role="table" aria-label="Comptes"><p class="accounts-empty">Chargement…</p></div>`;
+      <div class="people-layout"><aside class="people-list" aria-label="Comptes"><label class="users-search accounts-search">${settingsIcon('search')}<input id="wgUsersSearch" type="search" placeholder="Rechercher un compte ou un groupe" aria-label="Rechercher un compte ou un groupe"></label><div class="accounts-filters" id="wgUsersFilter" role="group" aria-label="Filtrer par état"></div><div id="wgUsersList"><p class="accounts-empty">Chargement…</p></div></aside>
+      <div class="people-detail"><section id="wgUserCard" class="accounts-card people-card" aria-label="Compte choisi" hidden></section><div id="settings-rights" ${rights()?'':'hidden'}></div></div></div>`;
     const feedback=(message,error=false)=>{if(live())find(error?'#wgUsersError':'#wgUsersStatus').textContent=message;};
     canLeave=async()=>{
       if(busy){feedback('Enregistrement en cours.',true);return false;}
@@ -39,7 +40,7 @@ const workspaceUsers=(()=>{
       find('#wgUserInvitationHelp').textContent='Valable jusqu’au '+date(invitation.expiresAt)+'.';
       find('#wgUserInvitationEmail').hidden=!username;find('#wgUserInvitation').dataset.invitationId=invitation.id||'';find('#wgUserInvitation').hidden=false;find('#wgUserInvitation').scrollIntoView({block:'nearest'});find('#wgUserInvitationCopy').focus();
     }
-    // Group choices: the automatic administrator group, then the groups created in the Droits tab.
+    // Group choices: the automatic administrator group, then the groups created below.
     const choices=()=>{if(!groups)return [];return [...['admin','default'].map(kind=>groups.groups.find(group=>group.presetKind===kind)).filter(Boolean),...groups.groups.filter(group=>!group.preset)];}
     const presetLabel=group=>group.presetKind==='admin'?'Administrateur':group.presetKind==='default'?'Default':group.name;;
     const groupOf=user=>choices().find(group=>group.memberIds.includes(user.id));
@@ -48,19 +49,17 @@ const workspaceUsers=(()=>{
       if(protectedAdmin(user))return '<span class="accounts-badge" data-tone="owner">Propriétaire · accès complet</span>';
       if(!rights()||!groups)return '<span class="accounts-muted">'+esc(groupName(user)||'Aucun groupe')+'</span>';
       const current=groupOf(user),options=choices();
-      if(!options.length)return '<span class="accounts-muted">Crée un groupe dans Droits</span>';
+      if(!options.length)return '<span class="accounts-muted">Crée un groupe ci-dessous</span>';
       return '<select class="accounts-group-select" data-user-group="'+esc(user.id)+'" aria-label="Groupe de '+esc(user.username)+'" '+(busy||stale?'disabled':'')+'>'+(current?'':'<option value="" selected disabled>Aucun groupe</option>')+options.map(group=>'<option value="'+esc(group.id)+'" '+(current?.id===group.id?'selected':'')+'>'+esc(group.presetKind==='admin'?'Administrateur':group.name)+'</option>').join('')+'</select>';
     }
     function actionsMenu(user){
-      const off=busy||stale,item=(action,label,disabled=false,danger=false)=>'<button type="button" role="menuitem" class="accounts-menu-item'+(danger?' is-danger':'')+'" data-user-action="'+action+'" data-user-id="'+esc(user.id)+'" '+(off||disabled||(!manage(action)&&action!=='security')?'disabled':'')+'>'+label+'</button>';
-      const mfa=user.mfa?.complete;
-      return '<details class="accounts-menu"><summary aria-label="Actions pour '+esc(user.username)+'">⋯</summary><div role="menu">'
+      const off=busy||stale,button=(role,style)=>(action,label,disabled=false,danger=false)=>'<button type="button" '+role+' class="'+style+(danger?' is-danger':'')+'" data-user-action="'+action+'" data-user-id="'+esc(user.id)+'" '+(off||disabled||(!manage(action)&&action!=='security')?'disabled':'')+'>'+label+'</button>';
+      const mfa=user.mfa?.complete,item=button('role="menuitem"','accounts-menu-item'),direct=button('','settings-btn');
+      return direct('disconnect','Déconnecter',!user.sessions)+(protectedAdmin(user)?'':direct('toggle',user.disabled?'Activer':'Désactiver',false,!user.disabled))+'<details class="accounts-menu"><summary aria-label="Actions pour '+esc(user.username)+'">⋯</summary><div role="menu">'
         +item('edit','Renommer')
         +(user.current?item('security',mfa?'Gérer ma MFA':'Configurer ma MFA'):'')
-        +item('disconnect','Déconnecter les sessions')
         +item('reset',user.credentialPending?'Nouveau lien d’invitation':'Réinitialiser le code',user.current)
         +(!protectedAdmin(user)?item('reset-otp','Réinitialiser Authenticator'):'')
-        +item('toggle',user.disabled?'Activer le compte':'Désactiver le compte',protectedAdmin(user))
         +item('delete','Supprimer le compte',protectedAdmin(user),true)
         +'</div></details>';
     }
@@ -76,16 +75,25 @@ const workspaceUsers=(()=>{
       find('#wgUsersSummary').textContent=users.length?users.length+' compte'+(users.length>1?'s':'')+' · '+counts.active+' actif'+(counts.active>1?'s':'')+(counts.pending?' · '+counts.pending+' à activer':'')+(counts.disabled?' · '+counts.disabled+' désactivé'+(counts.disabled>1?'s':''):'')+(n=>n?' · '+n+' inactif'+(n>1?'s':'')+' depuis 90 jours':'')(users.filter(user=>idleDays(user)>=90).length):'Aucun compte';
       find('#wgUsersFilter').innerHTML=[['all','Tous'],['active','Actifs'],['pending','À activer'],['disabled','Désactivés']].map(([value,label])=>'<button type="button" data-filter="'+value+'" aria-pressed="'+(filter===value)+'">'+label+' <b>'+counts[value]+'</b></button>').join('');
       const list=visibleUsers(),openMenu=find('.accounts-menu[open] summary')?.getAttribute('aria-label');
-      find('#wgUsersList').innerHTML=list.length?'<div class="accounts-row accounts-head" role="row"><span role="columnheader">Utilisateur</span><span role="columnheader">Groupe</span><span role="columnheader">Statut</span><span role="columnheader">Dernière connexion</span><span role="columnheader"></span></div>'+list.map(user=>{
+      find('#wgUsersList').innerHTML=list.length?list.map(user=>'<button type="button" class="people-row" data-user-row="'+esc(user.id)+'" aria-pressed="'+(user.id===chosen)+'"><span class="user-avatar" aria-hidden="true">'+esc(user.username.slice(0,2).toUpperCase())+'</span><span class="accounts-identity"><strong title="'+esc(user.username)+'">'+esc(user.username)+'</strong><small>'+(user.current?'Mon compte · ':'')+esc(protectedAdmin(user)?'Propriétaire':groupName(user)||'Aucun groupe')+(accountState(user)==='active'?'':' · '+STATE_LABEL[accountState(user)])+'</small></span></button>').join(''):'<p class="accounts-empty">'+(users.length?'Aucun compte ne correspond.':'Aucun compte.')+'</p>';
+      const card=find('#wgUserCard'),user=users.find(row=>row.id===chosen);card.hidden=!user;
+      if(user){
         const status=accountState(user),mfa=user.mfa?.complete;
-        return '<div class="accounts-row" role="row" data-user-row="'+esc(user.id)+'"><div class="accounts-user" role="cell"><span class="user-avatar" aria-hidden="true">'+esc(user.username.slice(0,2).toUpperCase())+'</span><span class="accounts-identity"><strong>'+esc(user.username)+'</strong>'+(user.current?'<small>Mon compte</small>':'')+'</span></div>'
-          +'<div class="accounts-cell" role="cell" data-label="Groupe">'+groupCell(user)+'</div>'
-          +'<div class="accounts-cell" role="cell" data-label="Statut"><span class="accounts-badge" data-tone="'+status+'">'+STATE_LABEL[status]+'</span><span class="accounts-badge" data-tone="'+(mfa?'mfa-on':'mfa-off')+'" data-mfa-state="'+(mfa?'complete':'missing')+'">MFA '+(mfa?'active':'à configurer')+'</span>'+(idleDays(user)>=90?'<span class="accounts-badge" data-tone="pending" title="Désactive ce compte s’il ne sert plus">Inactif depuis '+idleDays(user)+' j</span>':'')+'</div>'
-          +'<div class="accounts-cell accounts-muted" role="cell" data-label="Dernière connexion">'+esc(date(user.lastLogin))+(user.sessions?' · '+user.sessions+' session'+(user.sessions>1?'s':''):'')+'</div>'
-          +'<div class="accounts-actions" role="cell">'+actionsMenu(user)+'</div></div>';
-      }).join(''):'<p class="accounts-empty">'+(users.length?'Aucun compte ne correspond.':'Aucun compte.')+'</p>';
+        card.innerHTML='<header><div class="accounts-user"><span class="user-avatar" aria-hidden="true">'+esc(user.username.slice(0,2).toUpperCase())+'</span><div class="accounts-identity"><h4>'+esc(user.username)+'</h4><small class="accounts-muted">Dernière connexion : '+esc(date(user.lastLogin))+(user.sessions?' · '+user.sessions+' session'+(user.sessions>1?'s':''):'')+'</small></div></div><div class="actions accounts-actions">'+actionsMenu(user)+'</div></header>'
+          +'<div class="accounts-cell"><span class="accounts-badge" data-tone="'+status+'">'+STATE_LABEL[status]+'</span><span class="accounts-badge" data-tone="'+(mfa?'mfa-on':'mfa-off')+'" data-mfa-state="'+(mfa?'complete':'missing')+'">MFA '+(mfa?'active':'à configurer')+'</span>'+(idleDays(user)>=90?'<span class="accounts-badge" data-tone="pending" title="Désactive ce compte s’il ne sert plus">Inactif depuis '+idleDays(user)+' j</span>':'')+'</div>'
+          +'<div class="people-group"><strong>Groupe</strong>'+groupCell(user)+'</div>';
+      }
       if(openMenu)[...root.querySelectorAll('.accounts-menu summary')].find(node=>node.getAttribute('aria-label')===openMenu)?.parentElement.setAttribute('open','');
     }
+    // The rights below follow the chosen person: they are those of their group.
+    const rightsOf=user=>protectedAdmin(user)?'owner':groupOf(user)?.id||null;
+    async function choose(id){
+      const user=users.find(row=>row.id===id);if(!user||id===chosen)return;
+      if(rightsReady&&!await workspaceRights.show(rightsOf(user))||!live())return;
+      chosen=id;render();
+    }
+    find('#wgUsersList').addEventListener('click',event=>{const row=event.target.closest('[data-user-row]');if(row)choose(row.dataset.userRow);},{signal});
+    root.addEventListener('wolfguard-groups',event=>{groups=event.detail;groupsAt=Date.now();render();},{signal});
     async function loadGroups(){
       if(!rights()||!live())return;
       try{groups=await workspaceGroups.ensure(signal);groupsAt=Date.now();}catch(error){if(!signal.aborted)groups=null;}
@@ -97,6 +105,10 @@ const workspaceUsers=(()=>{
       refreshing=(async()=>{try{
         const recovered=stale,result=await request('');if(!live())return;users=result.users;stale=false;
         if(reloadGroups||!groups||Date.now()-groupsAt>60000)await loadGroups();
+        if(!live())return;if(!users.some(user=>user.id===chosen))chosen=(users.find(user=>user.current)||users[0])?.id||'';
+        // Mounted once the groups exist, so that both parts never initialise them at the same time.
+        if(rights()&&!rightsReady){rightsReady=true;workspaceRights.mount(find('#settings-rights'),rightsOf(users.find(user=>user.id===chosen)));}
+        else if(rightsReady&&reloadGroups&&groups)workspaceRights.sync(groups,users);
         render();if(recovered)feedback('',true);
       }catch(error){stale=true;feedback(error.message,true);render();}finally{if(live())find('#wgUsersRefresh').disabled=false;}})();
       try{await refreshing;}finally{refreshing=null;}
@@ -137,13 +149,13 @@ const workspaceUsers=(()=>{
     find('#wgUserAdd').onclick=async()=>{if(await canLeave()&&live())editor();};
     find('#wgUsersRefresh').onclick=()=>refresh({reloadGroups:true});
     // One group per person: the selector applies the choice after a confirmation and signs the person out.
-    find('#wgUsersList').addEventListener('change',async event=>{
+    find('#wgUserCard').addEventListener('change',async event=>{
       const select=event.target.closest('[data-user-group]');if(!select||busy||stale||!groups)return;
       const user=users.find(row=>row.id===select.dataset.userGroup);if(!user||!select.value)return;
       const target=choices().find(group=>group.id===select.value);
       if(!await appConfirm('Attribuer le groupe « '+presetLabel(target)+' » à '+user.username+' ? Ses sessions seront déconnectées.',{title:'Changer de groupe',confirmLabel:'Attribuer'})||!live()){render();return;}
       busy=true;render();feedback('');feedback('',true);
-      try{const result=await cloud().agentRequest('users/groups/memberships',{userId:user.id,groupIds:[select.value],revision:groups.revision},{signal});if(!live())return;if(result.reconnect){await lockApplication();return;}groups=result;groupsAt=Date.now();feedback('Groupe enregistré pour '+user.username+'. Ses sessions ont été déconnectées.');}
+      try{const result=await cloud().agentRequest('users/groups/memberships',{userId:user.id,groupIds:[select.value],revision:groups.revision},{signal});if(!live())return;if(result.reconnect){await lockApplication();return;}groups=result;groupsAt=Date.now();if(rightsReady){workspaceRights.sync(result,users);await workspaceRights.show(select.value);}feedback('Groupe enregistré pour '+user.username+'. Ses sessions ont été déconnectées.');}
       catch(error){feedback(error.message,true);await loadGroups();}
       finally{busy=false;if(live())await refresh({reloadGroups:true});}
     },{signal});

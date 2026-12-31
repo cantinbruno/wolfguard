@@ -8,7 +8,7 @@ const workspaceGroups=(()=>{
     let state=await request('',undefined,signal);
     if(!state.initialized&&WolfGuardCloud.isAdmin())state=await request('/bootstrap',{},signal);
     if(state.initialized&&!state.prepared&&WolfGuardCloud.isAdmin())state=await request('/prepare',{revision:state.revision},signal);
-    if(!state.initialized)throw new Error('Le propriétaire doit ouvrir les paramètres Droits pour initialiser les autorisations.');
+    if(!state.initialized)throw new Error('Le propriétaire doit ouvrir Paramètres > Comptes et droits pour initialiser les autorisations.');
     return state;
   }
   return {ensure,mount(){},unmount(){},beforeLeave:async()=>true};

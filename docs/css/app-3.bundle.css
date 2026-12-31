@@ -3792,7 +3792,6 @@ button {
 #settings-about .settings-group-title{margin:6px 0 0}#settings-about .settings-row{padding-top:8px;padding-bottom:8px}#settings-about .settings-row-desc{margin-top:0;line-height:1.4}
 @media (max-width:900px){#settings-about .settings-about-facts{grid-template-columns:minmax(0,1fr)}}
 #settingsGithub .settings-row{grid-template-columns:minmax(0,1fr) auto}#settingsGithub a{color:#b79cff}.settings-github-token{display:flex;gap:8px;flex-wrap:wrap}.settings-github-token input{flex:1;min-width:200px}
-.api-key-row{grid-template-columns:auto minmax(0,1fr) auto}.api-key-row a{color:#b79cff}.api-key-actions{display:flex;gap:6px;flex-wrap:wrap}
 .api-key-state{border:1px solid var(--ui-border);border-radius:999px;padding:2px 8px;font-size:.72rem;font-weight:500}.api-key-state[data-tone=good]{color:#69c9a1}.api-key-state[data-tone=warn]{color:#e6b45a}.api-key-state[data-tone=bad]{color:#f08a8a}
 .api-key-form{display:flex;flex-wrap:wrap;gap:10px;align-items:end}.api-key-form label{display:flex;flex-direction:column;gap:4px;flex:1;min-width:170px;font-size:.8rem;color:var(--ui-muted)}
 /* The diagram takes the whole window and always fits in it. */
@@ -3801,7 +3800,31 @@ button {
 .settings-main:has(#settings-schema:not(.hidden)){padding:12px;overflow:hidden}
 #settings-schema:not(.hidden){height:100%}#settings-schema .settings-panel-head{display:none}#settingsSchema,.schema-view{height:100%}
 .schema-view{border-radius:12px;background:#0b1625}.settings-modal .schema-view>svg{display:block;width:100%;height:100%}
-@media(max-width:640px){.settings-main:has(#settings-schema:not(.hidden)){overflow:auto}.settings-modal .schema-view>svg{width:1100px;height:auto}.api-key-row{grid-template-columns:auto minmax(0,1fr)}.api-key-actions{grid-column:1/-1}}
+@media(max-width:640px){.settings-main:has(#settings-schema:not(.hidden)){overflow:auto}.settings-modal .schema-view>svg{width:1100px;height:auto}}
+.api-key-form[hidden]{display:none}.api-key-form{padding:16px;margin-bottom:14px;border:1px solid var(--ui-border);border-radius:12px;background:var(--ui-sidebar)}.api-key-form>p{flex-basis:100%;margin:0}
+.api-key-form input{padding:9px 11px;border:1px solid var(--ui-border);border-radius:8px;background:var(--ui-page);color:var(--ui-text);font:inherit}
+.api-key-blind{padding:10px 14px;border:1px solid #6d5a26;border-radius:10px;color:#e6b45a}
+.api-key-table{width:100%;border-collapse:collapse;margin:6px 0 14px;font-size:.8125rem}.api-key-table th{padding:8px 10px;text-align:left;font-size:.75rem;color:var(--ui-muted);border-bottom:1px solid var(--ui-border)}
+.api-key-table td{padding:10px;border-bottom:1px solid var(--ui-border);vertical-align:middle}.api-key-name{display:flex;align-items:center;gap:12px}.api-key-table strong{display:block;font-size:.875rem;overflow-wrap:anywhere}.api-key-table small{color:var(--ui-muted)}.api-key-table small a{color:#b79cff}
+.api-key-logo{display:grid;place-items:center;flex:none;width:34px;height:34px;border-radius:9px;background:#94a3b8;color:#0b1220;font-weight:800}.api-key-logo[data-service=github]{background:#a98bff}.api-key-logo[data-service=cloudflare]{background:#f0b344}.api-key-logo[data-service=stripe]{background:#8f9bff}.api-key-logo[data-service=ovh]{background:#5b9dff}.api-key-logo[data-service=cj]{background:#ff9c6b}
+.api-key-state{white-space:nowrap}.api-key-actions{display:flex;justify-content:flex-end;gap:6px;flex-wrap:wrap}
+.settings-modal .settings-panel a.settings-btn,#settingsGithub a.settings-btn{color:var(--ui-text);text-decoration:none}
+/* GitHub: repositories on the left, the chosen one on the right. */
+.settings-modal:has(:is(#settings-users,#settings-github,#settings-keys):not(.hidden)){width:min(1500px,calc(100vw - 96px));height:min(980px,calc(100dvh - 48px));max-height:none}
+.settings-main:has(:is(#settings-users,#settings-github,#settings-keys):not(.hidden)){padding:20px 28px}
+.hub-bar{margin-top:14px;display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}.hub-bar p{margin:0}
+.hub-layout{display:grid;grid-template-columns:270px minmax(0,1fr);gap:18px;align-items:start}.hub-layout aside{display:grid;gap:4px}
+.hub-repo,.people-row{width:100%;border:1px solid transparent;border-radius:11px;background:transparent;color:var(--ui-text);font:inherit;text-align:left;cursor:pointer;transition:background .18s,border-color .18s}
+.hub-repo{display:grid;gap:4px;padding:11px 13px}.hub-repo small{color:var(--ui-muted)}.hub-repo span{display:flex;flex-wrap:wrap;gap:5px}
+:is(.hub-repo,.people-row):hover{background:rgba(127,127,127,.12)}:is(.hub-repo,.people-row)[aria-pressed=true]{background:#1d3150;border-color:#8f7bff}
+.hub-pill{display:inline-block;padding:2px 9px;border-radius:99px;font-size:.72rem;font-weight:600;white-space:nowrap;background:#1d2b3d;color:#a9b8ca}.hub-pill[data-tone=ok]{background:#123b30;color:#5fe0ab}.hub-pill[data-tone=bad]{background:#451c22;color:#ff9a9a}.hub-pill[data-tone=warn]{background:#41330f;color:#ffcf6a}.hub-pill[data-tone=info]{background:#1b3356;color:#8ec1ff}
+.hub-detail{padding:18px;border:1px solid var(--ui-border);border-radius:14px;background:var(--ui-sidebar);min-width:0}.hub-detail header{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;margin-bottom:16px}.hub-detail h4{margin:0;font-size:1.3rem}.hub-detail h5{margin:18px 0 4px;font-size:.875rem}.hub-detail header p{margin:2px 0 0;color:var(--ui-muted);font-size:.8125rem}.hub-detail .actions{display:flex;flex-wrap:wrap;gap:8px}
+.hub-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.hub-tiles>div{display:grid;justify-items:start;gap:5px;padding:12px 14px;border:1px solid var(--ui-border);border-radius:11px}.hub-tiles small{color:var(--ui-muted)}
+.api-key-tiles{grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:12px}.api-key-tiles b{font-size:1.5rem;line-height:1.1}.api-key-tiles b[data-tone=good]{color:#5fe0ab}.api-key-tiles b[data-tone=bad]{color:#ff9a9a}.api-key-tiles b[data-tone=warn]{color:#ffcf6a}
+.hub-detail ul{margin:0;padding:0;list-style:none}.hub-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid var(--ui-border)}.hub-row strong{display:block;font-size:.875rem;font-weight:600;overflow-wrap:anywhere}.hub-row small{color:var(--ui-muted)}#settingsGithub .hub-row a{color:var(--ui-text)}
+.hub-token{margin-top:12px;padding:10px 13px;border:1px solid var(--ui-border);border-radius:11px}.hub-token summary{cursor:pointer;font-size:.8125rem}.hub-token input{padding:9px 11px;border:1px solid var(--ui-border);border-radius:8px;background:var(--ui-page);color:var(--ui-text);font:inherit}
+@media(max-width:850px){.hub-layout{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:640px){.settings-modal:has(:is(#settings-users,#settings-github,#settings-keys):not(.hidden)){width:100vw;height:100dvh}.hub-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.api-key-table thead{display:none}.api-key-table tr{display:block;padding:8px 0;border-bottom:1px solid var(--ui-border)}.api-key-table td{display:block;padding:4px 0;border:0}.api-key-table td[data-label]::before{content:attr(data-label) " : ";color:var(--ui-muted)}.api-key-actions{justify-content:flex-start}}
 
 /* css/workspace-access.css */
 .access-intro {margin:0 0 8px;line-height:1.6;color:var(--text)}
@@ -19974,7 +19997,7 @@ html:has(.agents-tool-panel[open]) {overflow: hidden}
 .accounts-mode{margin:4px 0 12px;width:fit-content}.accounts-mode button{min-height:34px}
 
 /* css/rights-matrix.css */
-/* Écran « Droits » : liste des groupes à gauche, niveaux par section à droite. */
+/* Droits du groupe : les groupes sur une ligne, puis les niveaux par section sur deux colonnes. */
 .rights-manager{--rights-line:var(--ui-border,#2c4056);padding-bottom:12px}
 .rights-layout{display:grid;grid-template-columns:minmax(190px,26%) minmax(0,1fr);gap:18px;align-items:start;min-width:0}
 .rights-groups{position:sticky;top:0;min-width:0}
@@ -20026,9 +20049,15 @@ html:has(.agents-tool-panel[open]) {overflow: hidden}
 @media(max-width:850px){.rights-layout{grid-template-columns:minmax(0,1fr)}.rights-groups{position:static}.rights-group-list{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:560px){.rights-levels{width:100%}.rights-levels button{flex:1;padding:7px 6px}.rights-group-list{grid-template-columns:1fr}}
 .rights-detail[data-locked=true] .rights-rows{pointer-events:none;opacity:.8}.rights-detail[data-locked=true] .rights-legend::after{content:"Groupe intégré : tout est invisible, non modifiable. Il sert de point de départ.";margin-left:12px;color:var(--ui-muted)}.rights-detail[data-kind=owner] .rights-legend::after{content:"Propriétaire : tous les droits, toujours. Ce groupe ne peut pas être modifié.";margin-left:12px;color:var(--ui-muted)}.rights-detail[data-kind=admin] .rights-legend::after{content:"Groupe Administrateur modifiable. Le propriétaire garde toujours tous les droits.";margin-left:12px;color:var(--ui-muted)}
+.people-detail .rights-layout{grid-template-columns:minmax(0,1fr);gap:10px}.people-detail .rights-groups{position:static;display:flex;flex-wrap:wrap;align-items:center}.people-detail .rights-groups-bar{order:2;margin-left:auto;border:0;padding:6px}.people-detail .rights-groups-bar>span{display:none}
+.people-detail .rights-detail{padding:14px 18px}.people-detail .rights-detail-head{padding-bottom:0;border:0}.people-detail .rights-detail-head .users-eyebrow,.people-detail .rights-detail:not([data-locked=true]) .rights-legend{display:none}.people-detail .rights-band{margin-top:10px}
+.people-detail .rights-group-list{display:flex;flex-wrap:wrap;gap:4px}.people-detail .rights-group-row{width:auto;padding:7px 11px}
+.people-detail .rights-rows{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:26px}.people-detail .rights-band{grid-column:1/-1}.people-detail .rights-row{flex-wrap:nowrap}.people-detail .rights-row-name{min-width:0}.people-detail .rights-levels{flex:none}.people-detail .rights-levels button{padding:6px 10px;font-size:.78rem}
+@media(max-width:1200px){.people-detail .rights-rows{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:560px){.people-detail .rights-row{flex-wrap:wrap}}
 
 /* css/accounts.css */
-/* Onglet Comptes : un tableau net, un groupe par personne, un menu d'actions discret. */
+/* Comptes et droits : les personnes à gauche ; à droite la fiche choisie, puis les droits de son groupe. */
 .accounts-manager{--acc-line:var(--ui-border,#2c4056);--acc-accent:var(--users-accent,#adc8e8);min-width:0}
 .accounts-manager [hidden]{display:none!important}
 .accounts-head-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px;padding-bottom:18px;margin-bottom:16px;border-bottom:1px solid var(--acc-line)}
@@ -20048,18 +20077,12 @@ html:has(.agents-tool-panel[open]) {overflow: hidden}
 .accounts-form{display:grid;gap:12px;max-width:520px}
 .accounts-form label{display:grid;gap:6px;font-size:.8125rem}
 .accounts-hint{margin:0;font-size:.8125rem;color:var(--ui-muted,#8793a8)}
-.accounts-toolbar{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin:0 0 14px}
 .accounts-search{flex:1 1 260px;max-width:380px}
 .accounts-filters{display:inline-flex;flex-wrap:wrap;gap:6px}
 .accounts-filters button{display:inline-flex;align-items:center;gap:7px;padding:6px 12px;border:1px solid var(--acc-line);border-radius:999px;background:transparent;color:var(--ui-muted,#8793a8);font:inherit;font-size:.8125rem;cursor:pointer}
 .accounts-filters button b{font-weight:600;color:var(--ui-text,#e6edf6)}
 .accounts-filters button[aria-pressed=true]{border-color:var(--acc-accent);background:color-mix(in srgb,var(--acc-accent) 12%,transparent);color:var(--ui-text,#e6edf6)}
 .accounts-filters button:focus-visible{outline:2px solid var(--acc-accent);outline-offset:2px}
-.accounts-table{border:1px solid var(--acc-line);border-radius:14px;background:var(--ui-sidebar,#101c2b)}
-.accounts-row{display:grid;grid-template-columns:minmax(200px,2.2fr) minmax(170px,1.5fr) minmax(150px,1.3fr) minmax(130px,1.1fr) 44px;gap:14px;align-items:center;padding:12px 16px;border-bottom:1px solid color-mix(in srgb,var(--acc-line) 70%,transparent)}
-.accounts-row:last-child{border-bottom:0}
-.accounts-row:not(.accounts-head):hover{background:color-mix(in srgb,var(--acc-accent) 5%,transparent)}
-.accounts-head{padding-top:10px;padding-bottom:10px;font-size:.75rem;text-transform:uppercase;letter-spacing:.05em;color:var(--ui-muted,#8793a8);border-radius:14px 14px 0 0}
 .accounts-user{display:flex;align-items:center;gap:12px;min-width:0}
 .accounts-manager .user-avatar{display:grid;place-items:center;flex:none;width:38px;height:38px;border-radius:50%;border:1px solid var(--acc-line);background:var(--ui-surface,#162538);color:var(--acc-accent);font-size:.8125rem;font-weight:650}
 .accounts-identity{display:grid;gap:2px;min-width:0}
@@ -20089,14 +20112,13 @@ html:has(.agents-tool-panel[open]) {overflow: hidden}
 .accounts-menu-item:disabled{opacity:.4;cursor:default}
 .accounts-menu-item.is-danger{color:#ff9aa4}
 .accounts-empty{margin:0;padding:28px 16px;text-align:center;color:var(--ui-muted,#8793a8)}
-@media(max-width:900px){
-  .accounts-head{display:none}
-  .accounts-row{grid-template-columns:minmax(0,1fr) 44px;grid-template-areas:"user actions" "group group" "status status" "login login";gap:10px 12px;padding:14px}
-  .accounts-user{grid-area:user}.accounts-actions{grid-area:actions}
-  .accounts-row>.accounts-cell:nth-child(2){grid-area:group}.accounts-row>.accounts-cell:nth-child(3){grid-area:status}.accounts-row>.accounts-cell:nth-child(4){grid-area:login}
-  .accounts-cell[data-label]::before{content:attr(data-label);flex:0 0 100%;font-size:.6875rem;text-transform:uppercase;letter-spacing:.05em;color:var(--ui-muted,#8793a8)}
-  .accounts-group-select{max-width:none}
-}
+.people-layout{display:grid;grid-template-columns:270px minmax(0,1fr);gap:18px;align-items:start}
+.people-list{display:grid;gap:10px;min-width:0}.people-list .accounts-search{max-width:none}.people-list .accounts-filters button{padding:4px 9px;font-size:.75rem}.people-list #wgUsersList{display:grid;gap:4px}
+.people-row{display:flex;align-items:center;gap:11px;padding:10px 11px}.people-row .accounts-identity small{color:var(--ui-muted,#8793a8)}
+.people-detail{min-width:0}.people-card{display:grid;gap:12px}.people-card header{flex-wrap:wrap;align-items:center}.people-card h4{margin:0;font-size:1.125rem;overflow-wrap:anywhere}
+.people-group{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding-top:12px;border-top:1px solid var(--acc-line)}.people-card .is-danger{color:#ff9aa4}
+.people-rights-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;margin-bottom:8px}.people-rights-head h4{margin:0;font-size:1rem}.people-rights-head p{margin:0;font-size:.8125rem;color:var(--ui-muted,#8793a8)}
+@media(max-width:850px){.people-layout{grid-template-columns:minmax(0,1fr)}.accounts-group-select{max-width:none}}
 
 /* css/security-ui.css */
 /* Shared rhythm for the security workspace, its tools and agent management. */

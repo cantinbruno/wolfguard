@@ -1,4 +1,4 @@
-/* Écran « Droits » : liste des groupes à gauche, niveaux par section à droite. */
+/* Droits du groupe : les groupes sur une ligne, puis les niveaux par section sur deux colonnes. */
 .rights-manager{--rights-line:var(--ui-border,#2c4056);padding-bottom:12px}
 .rights-layout{display:grid;grid-template-columns:minmax(190px,26%) minmax(0,1fr);gap:18px;align-items:start;min-width:0}
 .rights-groups{position:sticky;top:0;min-width:0}
@@ -50,3 +50,9 @@
 @media(max-width:850px){.rights-layout{grid-template-columns:minmax(0,1fr)}.rights-groups{position:static}.rights-group-list{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:560px){.rights-levels{width:100%}.rights-levels button{flex:1;padding:7px 6px}.rights-group-list{grid-template-columns:1fr}}
 .rights-detail[data-locked=true] .rights-rows{pointer-events:none;opacity:.8}.rights-detail[data-locked=true] .rights-legend::after{content:"Groupe intégré : tout est invisible, non modifiable. Il sert de point de départ.";margin-left:12px;color:var(--ui-muted)}.rights-detail[data-kind=owner] .rights-legend::after{content:"Propriétaire : tous les droits, toujours. Ce groupe ne peut pas être modifié.";margin-left:12px;color:var(--ui-muted)}.rights-detail[data-kind=admin] .rights-legend::after{content:"Groupe Administrateur modifiable. Le propriétaire garde toujours tous les droits.";margin-left:12px;color:var(--ui-muted)}
+.people-detail .rights-layout{grid-template-columns:minmax(0,1fr);gap:10px}.people-detail .rights-groups{position:static;display:flex;flex-wrap:wrap;align-items:center}.people-detail .rights-groups-bar{order:2;margin-left:auto;border:0;padding:6px}.people-detail .rights-groups-bar>span{display:none}
+.people-detail .rights-detail{padding:14px 18px}.people-detail .rights-detail-head{padding-bottom:0;border:0}.people-detail .rights-detail-head .users-eyebrow,.people-detail .rights-detail:not([data-locked=true]) .rights-legend{display:none}.people-detail .rights-band{margin-top:10px}
+.people-detail .rights-group-list{display:flex;flex-wrap:wrap;gap:4px}.people-detail .rights-group-row{width:auto;padding:7px 11px}
+.people-detail .rights-rows{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:26px}.people-detail .rights-band{grid-column:1/-1}.people-detail .rights-row{flex-wrap:nowrap}.people-detail .rights-row-name{min-width:0}.people-detail .rights-levels{flex:none}.people-detail .rights-levels button{padding:6px 10px;font-size:.78rem}
+@media(max-width:1200px){.people-detail .rights-rows{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:560px){.people-detail .rights-row{flex-wrap:wrap}}

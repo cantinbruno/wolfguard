@@ -948,7 +948,6 @@
 #settings-about .settings-group-title{margin:6px 0 0}#settings-about .settings-row{padding-top:8px;padding-bottom:8px}#settings-about .settings-row-desc{margin-top:0;line-height:1.4}
 @media (max-width:900px){#settings-about .settings-about-facts{grid-template-columns:minmax(0,1fr)}}
 #settingsGithub .settings-row{grid-template-columns:minmax(0,1fr) auto}#settingsGithub a{color:#b79cff}.settings-github-token{display:flex;gap:8px;flex-wrap:wrap}.settings-github-token input{flex:1;min-width:200px}
-.api-key-row{grid-template-columns:auto minmax(0,1fr) auto}.api-key-row a{color:#b79cff}.api-key-actions{display:flex;gap:6px;flex-wrap:wrap}
 .api-key-state{border:1px solid var(--ui-border);border-radius:999px;padding:2px 8px;font-size:.72rem;font-weight:500}.api-key-state[data-tone=good]{color:#69c9a1}.api-key-state[data-tone=warn]{color:#e6b45a}.api-key-state[data-tone=bad]{color:#f08a8a}
 .api-key-form{display:flex;flex-wrap:wrap;gap:10px;align-items:end}.api-key-form label{display:flex;flex-direction:column;gap:4px;flex:1;min-width:170px;font-size:.8rem;color:var(--ui-muted)}
 /* The diagram takes the whole window and always fits in it. */
@@ -957,4 +956,28 @@
 .settings-main:has(#settings-schema:not(.hidden)){padding:12px;overflow:hidden}
 #settings-schema:not(.hidden){height:100%}#settings-schema .settings-panel-head{display:none}#settingsSchema,.schema-view{height:100%}
 .schema-view{border-radius:12px;background:#0b1625}.settings-modal .schema-view>svg{display:block;width:100%;height:100%}
-@media(max-width:640px){.settings-main:has(#settings-schema:not(.hidden)){overflow:auto}.settings-modal .schema-view>svg{width:1100px;height:auto}.api-key-row{grid-template-columns:auto minmax(0,1fr)}.api-key-actions{grid-column:1/-1}}
+@media(max-width:640px){.settings-main:has(#settings-schema:not(.hidden)){overflow:auto}.settings-modal .schema-view>svg{width:1100px;height:auto}}
+.api-key-form[hidden]{display:none}.api-key-form{padding:16px;margin-bottom:14px;border:1px solid var(--ui-border);border-radius:12px;background:var(--ui-sidebar)}.api-key-form>p{flex-basis:100%;margin:0}
+.api-key-form input{padding:9px 11px;border:1px solid var(--ui-border);border-radius:8px;background:var(--ui-page);color:var(--ui-text);font:inherit}
+.api-key-blind{padding:10px 14px;border:1px solid #6d5a26;border-radius:10px;color:#e6b45a}
+.api-key-table{width:100%;border-collapse:collapse;margin:6px 0 14px;font-size:.8125rem}.api-key-table th{padding:8px 10px;text-align:left;font-size:.75rem;color:var(--ui-muted);border-bottom:1px solid var(--ui-border)}
+.api-key-table td{padding:10px;border-bottom:1px solid var(--ui-border);vertical-align:middle}.api-key-name{display:flex;align-items:center;gap:12px}.api-key-table strong{display:block;font-size:.875rem;overflow-wrap:anywhere}.api-key-table small{color:var(--ui-muted)}.api-key-table small a{color:#b79cff}
+.api-key-logo{display:grid;place-items:center;flex:none;width:34px;height:34px;border-radius:9px;background:#94a3b8;color:#0b1220;font-weight:800}.api-key-logo[data-service=github]{background:#a98bff}.api-key-logo[data-service=cloudflare]{background:#f0b344}.api-key-logo[data-service=stripe]{background:#8f9bff}.api-key-logo[data-service=ovh]{background:#5b9dff}.api-key-logo[data-service=cj]{background:#ff9c6b}
+.api-key-state{white-space:nowrap}.api-key-actions{display:flex;justify-content:flex-end;gap:6px;flex-wrap:wrap}
+.settings-modal .settings-panel a.settings-btn,#settingsGithub a.settings-btn{color:var(--ui-text);text-decoration:none}
+/* GitHub: repositories on the left, the chosen one on the right. */
+.settings-modal:has(:is(#settings-users,#settings-github,#settings-keys):not(.hidden)){width:min(1500px,calc(100vw - 96px));height:min(980px,calc(100dvh - 48px));max-height:none}
+.settings-main:has(:is(#settings-users,#settings-github,#settings-keys):not(.hidden)){padding:20px 28px}
+.hub-bar{margin-top:14px;display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}.hub-bar p{margin:0}
+.hub-layout{display:grid;grid-template-columns:270px minmax(0,1fr);gap:18px;align-items:start}.hub-layout aside{display:grid;gap:4px}
+.hub-repo,.people-row{width:100%;border:1px solid transparent;border-radius:11px;background:transparent;color:var(--ui-text);font:inherit;text-align:left;cursor:pointer;transition:background .18s,border-color .18s}
+.hub-repo{display:grid;gap:4px;padding:11px 13px}.hub-repo small{color:var(--ui-muted)}.hub-repo span{display:flex;flex-wrap:wrap;gap:5px}
+:is(.hub-repo,.people-row):hover{background:rgba(127,127,127,.12)}:is(.hub-repo,.people-row)[aria-pressed=true]{background:#1d3150;border-color:#8f7bff}
+.hub-pill{display:inline-block;padding:2px 9px;border-radius:99px;font-size:.72rem;font-weight:600;white-space:nowrap;background:#1d2b3d;color:#a9b8ca}.hub-pill[data-tone=ok]{background:#123b30;color:#5fe0ab}.hub-pill[data-tone=bad]{background:#451c22;color:#ff9a9a}.hub-pill[data-tone=warn]{background:#41330f;color:#ffcf6a}.hub-pill[data-tone=info]{background:#1b3356;color:#8ec1ff}
+.hub-detail{padding:18px;border:1px solid var(--ui-border);border-radius:14px;background:var(--ui-sidebar);min-width:0}.hub-detail header{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;margin-bottom:16px}.hub-detail h4{margin:0;font-size:1.3rem}.hub-detail h5{margin:18px 0 4px;font-size:.875rem}.hub-detail header p{margin:2px 0 0;color:var(--ui-muted);font-size:.8125rem}.hub-detail .actions{display:flex;flex-wrap:wrap;gap:8px}
+.hub-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.hub-tiles>div{display:grid;justify-items:start;gap:5px;padding:12px 14px;border:1px solid var(--ui-border);border-radius:11px}.hub-tiles small{color:var(--ui-muted)}
+.api-key-tiles{grid-template-columns:repeat(4,minmax(0,1fr));margin-bottom:12px}.api-key-tiles b{font-size:1.5rem;line-height:1.1}.api-key-tiles b[data-tone=good]{color:#5fe0ab}.api-key-tiles b[data-tone=bad]{color:#ff9a9a}.api-key-tiles b[data-tone=warn]{color:#ffcf6a}
+.hub-detail ul{margin:0;padding:0;list-style:none}.hub-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-top:1px solid var(--ui-border)}.hub-row strong{display:block;font-size:.875rem;font-weight:600;overflow-wrap:anywhere}.hub-row small{color:var(--ui-muted)}#settingsGithub .hub-row a{color:var(--ui-text)}
+.hub-token{margin-top:12px;padding:10px 13px;border:1px solid var(--ui-border);border-radius:11px}.hub-token summary{cursor:pointer;font-size:.8125rem}.hub-token input{padding:9px 11px;border:1px solid var(--ui-border);border-radius:8px;background:var(--ui-page);color:var(--ui-text);font:inherit}
+@media(max-width:850px){.hub-layout{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:640px){.settings-modal:has(:is(#settings-users,#settings-github,#settings-keys):not(.hidden)){width:100vw;height:100dvh}.hub-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}.api-key-table thead{display:none}.api-key-table tr{display:block;padding:8px 0;border-bottom:1px solid var(--ui-border)}.api-key-table td{display:block;padding:4px 0;border:0}.api-key-table td[data-label]::before{content:attr(data-label) " : ";color:var(--ui-muted)}.api-key-actions{justify-content:flex-start}}
