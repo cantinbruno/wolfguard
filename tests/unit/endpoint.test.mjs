@@ -191,6 +191,17 @@ test('the web filter reaches the hosts file only when the DNS filter is not carr
   assert.deepEqual(without.hosts[0].domains,['bad.com'],'hosts file takes over when the DNS filter is not running');
 });
 
+test('a web filter failure is reported only when it lasts, and once',async()=>{
+  const run=async(failures)=>{
+    const controller=new AbortController(),events=[];let calls=0,reports=0;
+    const client={origin:'https://wolfguard-api.example.workers.dev',async post(path,body){events.push(...(body.events||[]).filter(row=>row.title==='Filtrage web : réglages non appliqués'));if(++reports>=6)controller.abort();return {revision:1,policy:{mode:'protect',realtime:true,firewall:true,webFilter:{enabled:true,dns:true,domains:[],addresses:['203.0.113.7']}}};}};
+    await runEndpointProtection(client,{signal:controller.signal,intervalMs:1,collect:async()=>snapshot(Date.now()),execute:async()=>({ok:true}),webfilter:async()=>++calls<=failures?{ok:false,code:'WEBFILTER_FAILED',message:'pare-feu non confirmé'}:{ok:true}});
+    return new Set(events.map(row=>row.id)).size;
+  };
+  assert.equal(await run(1),0,'the retry worked');
+  assert.equal(await run(9),1);
+});
+
 test('the web filter is on for every poste and can be switched off one poste at a time', async () => {
   const s=await fixture();try{
     const agent=await s.pair(),other=await s.pair('linux');

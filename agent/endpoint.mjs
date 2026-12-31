@@ -209,7 +209,7 @@ async function writeRunState(file,clean){
   try{await mkdir(path.dirname(file),{recursive:true});await writeFile(file,JSON.stringify({lastAt:Date.now(),clean}),{mode:0o600});}catch{}
 }
 export async function runEndpointProtection(client,{signal,wakeHandler=null,baseline=false,onStatus=()=>{},collect=collectEndpoint,execute=executeEndpointAction,intervalMs=30000,onReport=()=>{},antivirus=process.platform==='win32'&&collect===collectEndpoint&&execute===executeEndpointAction?getAntivirusManager():null,software=collect===collectEndpoint?collectSoftware:null,recovery=collect===collectEndpoint&&process.platform==='win32'?collectRecoveryKeys:null,stateFile=collect===collectEndpoint?runStatePath():null,webfilter=collect===collectEndpoint&&execute===executeEndpointAction?applyWebFilter:null,dns=webfilter===applyWebFilter&&stateFile?new DnsFilterController({run:fixedProcess,stateFile:path.join(path.dirname(stateFile),'dns-filter.json')}):null}={}){
-  let webFilterReport=null,dnsCode='',hostsCode='',webFilterDone='',dnsNote='',webFilterAt=0,webFilterNote='',softwareAt=0,softwareDigest='',softwareSentAt=0,inventorySentAt=0,baselineAt=0,baselineNote='',recoveryAt=0,recoverySent='',recoverySentAt=0,asrApplied=null,firewallApplied=null,engineApplied=null;
+  let webFilterReport=null,dnsCode='',hostsCode='',webFilterDone='',dnsNote='',webFilterAt=0,webFilterNote='',webFilterFails=0,softwareAt=0,softwareDigest='',softwareSentAt=0,inventorySentAt=0,baselineAt=0,baselineNote='',recoveryAt=0,recoverySent='',recoverySentAt=0,asrApplied=null,firewallApplied=null,engineApplied=null;
   // The platform baseline (firewall, Defender, hardening, updates…) is applied on start and re-applied every 6 hours when the poste is in protect mode.
   const baselineAuto=baseline===true;
   let policy={...DEFAULT_ENDPOINT_POLICY},revision=0,appliedRevision=0,lastAttempt=0;const sent=new Map();
@@ -305,8 +305,10 @@ export async function runEndpointProtection(client,{signal,wakeHandler=null,base
             const result=await webfilter(effective,{run:fixedProcess,signal,extraAddresses,protectedHosts:[origin,'wolfguard.wavetools.fr','github.com','githubusercontent.com']});
             hostsCode=result.ok?'':result.code||'FAILED';
             if(result.ok||result.code==='ADMIN_REQUIRED')webFilterDone=digest;
+            webFilterFails=result.ok?0:webFilterFails+1;
             if(result.ok)webFilterNote='';
-            else if(result.code!=='ADMIN_REQUIRED'&&result.message&&result.message!==webFilterNote){
+            // The next pass retries: only a failure that lasts is reported.
+            else if(webFilterFails>1&&result.code!=='ADMIN_REQUIRED'&&result.message&&result.message!==webFilterNote){
               webFilterNote=result.message;
               alerts.push({id:createHash('sha256').update('webfilter:'+webFilterAt).digest('hex'),occurredAt:webFilterAt,provider:'WolfGuard · filtrage web',title:'Filtrage web : réglages non appliqués',detail:result.message.slice(0,500),resource:'',status:'alert',severity:'low'});
             }
@@ -317,7 +319,7 @@ export async function runEndpointProtection(client,{signal,wakeHandler=null,base
         const wf=policy.webFilter||{},counts=dns?.counts||{};
         const state=!wf.enabled?'disabled':!dns&&!webfilter?'unsupported':dnsActive?'active':dnsCode==='ADMIN_REQUIRED'||hostsCode==='ADMIN_REQUIRED'?'admin-required':!hostsCode&&webfilter?'hosts':'dns-failed';
         webFilterReport={state,domains:state==='active'?counts.domains||0:(wf.domains||[]).length,threats:state==='active'?counts.threats||0:0,phishing:state==='active'?counts.phishing||0:0,addresses:(wf.addresses||[]).length,listAt:counts.listAt||0,
-          message:state==='admin-required'?'Droits administrateur nécessaires sur le poste : le filtrage n’est pas appliqué.':state==='hosts'?'Filtre DNS non démarré : seuls les domaines ajoutés sont bloqués (fichier hosts), sans les listes publiques ni journal.':state==='dns-failed'?(dnsNote||webFilterNote||'Filtrage non appliqué.'):''};
+          message:state==='admin-required'?'Droits administrateur nécessaires sur le poste : le filtrage n’est pas appliqué.':state==='hosts'?'Filtre DNS non démarré : seuls les domaines ajoutés sont bloqués (fichier hosts), sans les listes publiques ni journal.':state==='dns-failed'?(dnsNote||webFilterNote||'Filtrage non appliqué.'):state==='active'?webFilterNote:''};
       }
       await antivirus?.setPolicy(policy.mode==='protect'&&policy.realtime?'protect':'observe');
       onStatus('Relevé de protection reçu par WolfGuard.',{state:'protection-connected'});

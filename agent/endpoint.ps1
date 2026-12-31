@@ -215,11 +215,18 @@ if($Operation -eq 'webfilter'){
     $inputText=[Console]::In.ReadToEnd();if($inputText.Length -gt 200000){throw 'INVALID_POLICY'}
     $data=$inputText|ConvertFrom-Json
     $group='WolfGuard Web Filter'
-    Get-NetFirewallRule -Group $group -ErrorAction SilentlyContinue|Remove-NetFirewallRule
+    # New rules first, old ones after: a failure never leaves the poste without its blocked addresses.
+    $old=@(Get-NetFirewallRule -Group $group -ErrorAction SilentlyContinue)
     $list=@($data.addresses|Where-Object{[string]$_ -match '^[0-9a-f:./]+$'}|Select-Object -First 5500)
     for($i=0;$i -lt $list.Count;$i+=100){
       $chunk=@($list[$i..([math]::Min($i+99,$list.Count-1))])
       New-NetFirewallRule -DisplayName ('WolfGuard Web Filter '+([int]($i/100)+1)) -Group $group -Direction Outbound -Action Block -RemoteAddress $chunk -Profile Any|Out-Null
+    }
+    if($old.Count){
+      # A rule that is already gone is fine; one that stays is not.
+      $old|Remove-NetFirewallRule -ErrorAction SilentlyContinue
+      $names=@($old|ForEach-Object{$_.Name})
+      if(@(Get-NetFirewallRule -Group $group -ErrorAction SilentlyContinue|Where-Object{$names -contains $_.Name}).Count){throw 'anciennes regles non retirees'}
     }
     @{ok=$true;count=$list.Count}|ConvertTo-Json -Compress
   }catch{@{ok=$false;code=if($_.Exception.Message -eq 'ADMIN_REQUIRED'){'ADMIN_REQUIRED'}else{'WEBFILTER_FAILED'};message=('Le blocage des adresses IP a echoue : '+([string]$_.Exception.Message -replace '\s+',' '))}|ConvertTo-Json -Compress}
