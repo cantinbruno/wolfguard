@@ -14,8 +14,8 @@ FILES={
  'includes/footer.html':'<footer><div class="footer-links"><a href="/">Mentions</a></div><p class="footer-copy">Copie</p></footer>'}
 
 SHOP={'products.json':json.dumps({'name':'Essai','products':[{'id':'a','name':'Lampe </script> lune','price':10,'link':'https://buy.stripe.com/test_a'}]}),
- 'index.html':'<html><head><meta http-equiv="Content-Security-Policy" content="default-src \'self\'"><link rel="stylesheet" href="boutique.css"></head><body><p id="nom"></p><script src="boutique.js"></script></body></html>',
- 'boutique.css':'p{color:red}','boutique.js':"(async()=>{document.getElementById('nom').textContent=(await (await fetch('products.json')).json()).products[0].name})()"}
+ 'index.html':'<html><head><meta http-equiv="Content-Security-Policy" content="default-src \'self\'"><link rel="stylesheet" href="boutique.css"></head><body><h1><span>Bon</span> <span class="glow">jour</span></h1><p id="nom"></p><h2>Nos produits</h2><i>Nos produits</i><b>1</b><script src="boutique.js"></script></body></html>',
+ 'boutique.css':':root{--bg:#070b16;--a:#22d3ee}p{color:red}','boutique.js':"(async()=>{document.getElementById('nom').textContent=(await (await fetch('products.json')).json()).products[0].name})()"}
 SENT=[]
 REPO={'full_name':'cantinbruno/essai','name':'essai','html_url':'https://github.com/cantinbruno/essai','private':True,'archived':False,'pushed_at':'2026-12-01T00:00:00Z'}
 
@@ -28,7 +28,7 @@ def github(route):
     elif path.endswith('/pages'): body={'status':'built'}
     else: body={'default_branch':'main'}
     if route.request.method in ('POST','PUT','PATCH'): SENT.append((route.request.method,path,route.request.post_data_json if route.request.post_data else None))
-    if '/boutique/contents/' in path: body={'sha':'s','content':base64.b64encode(SHOP[path.rsplit('/',1)[1]].encode()).decode()}
+    if '/boutique/contents/' in path: body={'sha':'s','content':{'sha':'n'}} if route.request.method=='PUT' else {'sha':'s','content':base64.b64encode(SHOP[path.rsplit('/',1)[1]].encode()).decode()}
     elif path=='/user/repos': body=[REPO]
     elif path.endswith('/runs'): body={'workflow_runs':[{'id':7,'name':'CI','status':'completed','conclusion':'failure','created_at':'2026-12-01T00:00:00Z','html_url':'https://github.com/x'}]}
     elif path.endswith('/issues'): body=[{'number':3,'title':'Mise a jour <b>','html_url':'https://github.com/x','user':{'login':'bot'},'updated_at':'2026-12-01T00:00:00Z','pull_request':{}}]
@@ -90,7 +90,14 @@ def run():
             # The shop: isolated preview of the products on screen, and publication only once everything is saved.
             page.locator('.wb-menu [data-view=shop]').click();expect(page.locator('#websiteShopRun')).to_contain_text('en échec',timeout=15000)
             page.locator('[data-act=shop-preview]').click();expect(page.frame_locator('iframe#websiteShopFrame').frame_locator('iframe').locator('#nom')).to_have_text('Lampe </script> lune',timeout=15000);shot('boutique')
-            page.locator('[data-shop=price]').fill('12');page.locator('[data-act=shop-publish]').click();expect(page.locator('.wb-card [role=status]')).to_contain_text('Enregistre d’abord');assert not SENT,SENT
+            # Texts and colours: shown at once in the preview, the same words change everywhere, and the rest of the file is kept.
+            page.locator('[data-act=shop-look]').click();inside=page.frame_locator('iframe#websiteShopFrame').frame_locator('iframe')
+            expect(page.locator('[data-look=text]')).to_have_count(1);page.locator('[data-look=text]').fill('Mes <objets> & co');page.locator('[data-look=title]').fill('Un tout nouveau titre');page.locator('[data-look=color][data-key=bg]').fill('#112233');page.locator('[data-look=color][data-key=bg]').dispatch_event('change')
+            expect(inside.locator('h2')).to_have_text('Mes <objets> & co',timeout=15000);expect(inside.locator('h1 .glow')).to_have_count(2);shot('apparence')
+            page.locator('[data-act=shop-save]').click();expect(page.locator('.wb-card [role=status]')).to_contain_text('Enregistré');sent={path.rsplit('/',1)[1]:base64.b64decode(body['content']).decode() for _,path,body in SENT}
+            assert sent['index.html'].count('Mes &lt;objets&gt; &amp; co')==2 and 'boutique.js' in sent['index.html'] and '--bg:#112233;--a:#22d3ee' in sent['boutique.css'],sent
+            SENT.clear();page.locator('[data-act=shop-save]').click();expect(page.locator('.wb-card [role=status]')).to_contain_text('Enregistré');page.wait_for_timeout(300);assert [path.rsplit('/',1)[1] for _,path,_ in SENT]==['products.json'],SENT
+            SENT.clear();page.locator('[data-shop=price]').fill('12');page.locator('[data-act=shop-publish]').click();expect(page.locator('.wb-card [role=status]')).to_contain_text('Enregistre d’abord');assert not SENT,SENT
             page.evaluate("()=>websiteWorkspace.render()");page.locator('.wb-menu [data-view=shop]').click();page.locator('[data-act=shop-publish]').click();page.locator('.app-dialog-submit').click()
             expect(page.locator('.wb-card [role=status]')).to_contain_text('Publication lancée');assert SENT[-1][1].endswith('/publier.yml/dispatches') and SENT[-1][2]=={'ref':'main'},SENT
             # GitHub: titles are escaped, and merging warns about failing tests and pins the reviewed commit.

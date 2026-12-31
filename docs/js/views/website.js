@@ -461,15 +461,63 @@ window.websiteWorkspace = (() => {
     if (!shop.run) return '<p class="wb-muted">La boutique n’a jamais été publiée depuis WolfGuard.</p>';
     return '<p class="wb-muted">Dernière publication : ' + runState(shop.run) + ' · ' + esc(ago(shop.run.created_at)) + ' · ' + outside(shop.run.html_url, 'détail') + '</p>';
   }
+  // Texts and colours of the shop page. Its source is edited in place: only the words and the :root colours change.
+  const SHOP_COLORS = [['bg', 'Fond'], ['card', 'Cartes'], ['ink', 'Texte'], ['soft', 'Texte discret'], ['a', 'Couleur 1'], ['b', 'Couleur 2'], ['c', 'Couleur 3']];
+  const SHOP_TEXT = />([^<>]*[^<>\s][^<>]*)</g, SHOP_TITLE = /<h1>([\s\S]*?)<\/h1>/;
+  const decode = raw => { const box = document.createElement('textarea'); box.innerHTML = raw; return box.value; };
+  function shopLook([page, css]) {
+    const body = page.slice(page.indexOf('<body')).replace(SHOP_TITLE, '').replace(/<script[\s\S]*?<\/script>/g, '').replace(/(id="shopName">)[^<]*/, '$1');
+    // The same words written twice (the moving banner) are one text; the numbers of the steps are not texts.
+    const texts = [...new Set([...body.matchAll(SHOP_TEXT)].map(match => match[1].trim()))].filter(raw => !/^\d+$/.test(raw)).map(raw => ({raw, value: decode(raw)}));
+    const title = decode((SHOP_TITLE.exec(page)?.[1] || '').replace(/<[^>]*>/g, '')).trim();
+    return {title, first: title, texts, colors: Object.fromEntries(SHOP_COLORS.map(([key]) => [key, new RegExp('--' + key + ':(#[0-9a-fA-F]{6})').exec(css)?.[1]]).filter(entry => entry[1]))};
+  }
+  function applyLook([page, css], look) {
+    const start = page.indexOf('<body'), changed = new Map(look.texts.filter(text => text.value.trim() && text.value.trim() !== decode(text.raw)).map(text => [text.raw, esc(text.value.trim())]));
+    let body = page.slice(start).replace(SHOP_TEXT, (whole, raw) => changed.has(raw.trim()) ? whole.replace(raw.trim(), () => changed.get(raw.trim())) : whole);
+    const words = look.title.trim().split(/\s+/).filter(Boolean);
+    // As in the original, the last two words of the title shine.
+    if (words.length && look.title.trim() !== look.first) body = body.replace(SHOP_TITLE, () => '<h1>' + words.map((word, i) => '<span' + (i >= words.length - 2 ? ' class="glow"' : '') + '>' + esc(word) + '</span>').join(' ') + '</h1>');
+    for (const [key, value] of Object.entries(look.colors)) if (/^#[0-9a-f]{6}$/i.test(value)) css = css.replace(new RegExp('--' + key + ':#[0-9a-fA-F]{6}'), '--' + key + ':' + value);
+    return [page.slice(0, start) + body, css];
+  }
+  async function loadShopFiles(shop) {
+    if (shop.files) return;
+    const files = await Promise.all(['index.html', 'boutique.css', 'boutique.js'].map(name => api(SHOP_REPO + '/contents/' + name)));
+    shop.shas = files.map(file => file.sha); shop.files = files.map(file => base64ToText(file.content)); shop.look = shopLook(shop.files);
+  }
+  async function saveShopLook(shop) {
+    if (!shop.files) return;
+    const next = applyLook(shop.files, shop.look);
+    for (const [index, name] of ['index.html', 'boutique.css'].entries()) {
+      if (next[index] === shop.files[index]) continue;
+      const saved = await api(SHOP_REPO + '/contents/' + name, {method: 'PUT', body: {message: 'Boutique : ' + (index ? 'couleurs' : 'textes') + ' mis à jour', content: textToBase64(next[index]), sha: shop.shas[index]}});
+      shop.files[index] = next[index]; shop.shas[index] = saved.content.sha;
+    }
+    shop.look = shopLook(shop.files);
+  }
+  function shopLookHTML(shop, locked) {
+    if (!shop.lookOpen) return '';
+    if (!shop.look) return '<section class="wb-card"><h3>Textes et couleurs</h3><p class="wb-muted">Chargement…</p></section>';
+    const field = (kind, key, label, value) => '<label>' + label + (kind === 'text' && value.length > 60 ? '<textarea rows="3" data-look="text" data-key="' + key + '"' + locked + '>' + esc(value) + '</textarea>' : '<input' + (kind === 'color' ? ' type="color"' : '') + ' data-look="' + kind + '" data-key="' + key + '" value="' + esc(value) + '"' + locked + '>') + '</label>';
+    return '<section class="wb-card"><h3>Textes et couleurs</h3><div class="wb-product-fields">' + SHOP_COLORS.filter(([key]) => shop.look.colors[key]).map(([key, label]) => field('color', key, label, shop.look.colors[key])).join('') + '</div><div class="wb-product-fields">'
+      + field('title', 0, 'Grand titre', shop.look.title) + shop.look.texts.map((text, index) => field('text', index, 'Texte ' + (index + 1), text.value)).join('') + '</div></section>';
+  }
+  function lookEdit({dataset: {look: kind, key}, value}) {
+    const look = st.shop?.look;
+    if (!look || readOnlyEditing()) return;
+    st.shop.dirty = true;
+    if (kind === 'title') look.title = value; else if (kind === 'color') look.colors[key] = value; else look.texts[Number(key)].value = value;
+  }
   // The shop page with the products on screen, saved or not, in the isolated frame of the site preview.
   async function mountShopPreview(shop) {
     const old = $('#websiteShopFrame');
     if (!old) return;
     try {
-      shop.files ||= await Promise.all(['index.html', 'boutique.css', 'boutique.js'].map(async name => base64ToText((await api(SHOP_REPO + '/contents/' + name)).content)));
+      await loadShopFiles(shop);
     } catch (error) { if (error.name !== 'AbortError' && old.isConnected) old.textContent = 'Aperçu impossible : ' + error.message; return; }
     if (!old.isConnected) return;
-    const [page, css, script] = shop.files, doc = new DOMParser().parseFromString(page, 'text/html');
+    const [page, css] = applyLook(shop.files, shop.look), script = shop.files[2], doc = new DOMParser().parseFromString(page, 'text/html');
     for (const node of doc.querySelectorAll('meta[http-equiv], link[rel=stylesheet], script[src]')) node.remove();
     const add = (tag, text, parent) => { const node = doc.createElement(tag); node.textContent = text; parent.append(node); };
     add('style', css, doc.head);
@@ -494,11 +542,11 @@ window.websiteWorkspace = (() => {
       + '<button type="button" class="wb-btn wb-small" data-act="shop-del" data-index="' + index + '"' + locked + '>Supprimer</button></div></header><div class="wb-product-fields">' + SHOP_FIELDS.map(([field, label]) => input(p[field], label, field, index)).join('') + '</div></section>';
     return '<section class="wb-card"><h3>Boutique</h3><div class="wb-product-fields">' + input(shop.data.name, 'Nom de la boutique', 'name', -1) + input(shop.data.intro, 'Phrase d’accroche', 'intro', -1) + '</div>'
       + '<div class="wb-row"><button type="button" class="wb-btn wb-primary" data-act="shop-save"' + locked + '>Enregistrer</button><button type="button" class="wb-btn" data-act="shop-add"' + locked + '>Ajouter un produit</button>'
-      + '<button type="button" class="wb-btn" data-act="shop-preview">' + ic('eye') + (shop.preview ? 'Fermer l’aperçu' : 'Voir l’aperçu') + '</button><button type="button" class="wb-btn" data-act="shop-publish"' + locked + '>' + ic('rocket') + 'Publier la boutique</button></div>'
+      + '<button type="button" class="wb-btn" data-act="shop-preview">' + ic('eye') + (shop.preview ? 'Fermer l’aperçu' : 'Voir l’aperçu') + '</button><button type="button" class="wb-btn" data-act="shop-look">' + ic('type') + (shop.lookOpen ? 'Fermer les textes et couleurs' : 'Textes et couleurs') + '</button><button type="button" class="wb-btn" data-act="shop-publish"' + locked + '>' + ic('rocket') + 'Publier la boutique</button></div>'
       + (shop.message ? '<p role="status">' + esc(shop.message) + '</p>' : '')
       + '<div id="websiteShopRun">' + shopRunHTML(shop) + '</div>'
       + '<p class="wb-muted">Enregistrer garde les changements sur GitHub. La boutique en ligne ne change qu’avec « Publier ». Avant la première publication, ajoute ' + outside(SHOP_SECRETS, 'les deux secrets du dépôt') + ' : CLOUDFLARE_API_TOKEN et BOUTIQUE_IDENTITE.</p></section>'
-      + (shop.preview ? '<section class="wb-card"><h3>Aperçu</h3><p class="wb-muted">Produits affichés à l’écran, brouillons compris. Les photos et les pages produit n’y figurent pas.</p><div id="websiteShopFrame" class="wb-shopframe">Préparation de l’aperçu…</div></section>' : '') + shop.data.products.map(product).join('');
+      + (shop.preview ? '<section class="wb-card"><h3>Aperçu</h3><p class="wb-muted">Produits affichés à l’écran, brouillons compris. Les photos et les pages produit n’y figurent pas.</p><div id="websiteShopFrame" class="wb-shopframe">Préparation de l’aperçu…</div></section>' : '') + shopLookHTML(shop, locked) + shop.data.products.map(product).join('');
   }
   function shopEdit(field) {
     const data = st.shop?.data, index = Number(field.dataset.index);
@@ -513,6 +561,14 @@ window.websiteWorkspace = (() => {
     const shop = st.shop;
     if (action === 'shop-reload') { st.shop = null; paintKeep(); return; }
     if (action === 'shop-preview' && shop?.data) { shop.preview = !shop.preview; paintKeep(); return; }
+    if (action === 'shop-look' && shop?.data) {
+      shop.lookOpen = !shop.lookOpen; paintKeep();
+      if (shop.lookOpen && !shop.look) {
+        try { await loadShopFiles(shop); } catch (error) { if (error.name === 'AbortError') return; shop.lookOpen = false; shop.message = error.message; }
+        if (st?.shop === shop && live() && st.view === 'shop') paintKeep();
+      }
+      return;
+    }
     if (!shop?.data || readOnly() || readOnlyEditing()) return;
     const products = shop.data.products;
     if (action === 'shop-publish') { await publishShop(shop); return; }
@@ -526,6 +582,7 @@ window.websiteWorkspace = (() => {
         try {
           const saved = await api(SHOP_FILE, {method: 'PUT', body: {message: 'Boutique : produits mis à jour', content: textToBase64(JSON.stringify(shop.data, null, 2) + '\n'), sha: shop.sha}});
           shop.sha = saved.content.sha;
+          await saveShopLook(shop);
           shop.message = 'Enregistré.'; shop.dirty = false;
           logSite('publish', 'Produits de la boutique', 1);
         } catch (error) { shop.message = error.message; }
@@ -1821,6 +1878,7 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
     root.addEventListener('input', event => {
       const field = event.target, id = field.id;
       if (field.dataset.shop !== undefined) { shopEdit(field); return; }
+      if (field.dataset.look) { lookEdit(field); return; }
       if (id === 'websiteFilter') { st.filter = field.value.trim(); const caret = field.selectionStart; paintKeep(); const box = $('#websiteFilter'); box?.setSelectionRange(caret, caret); return; }
       if (id === 'websiteNote') { st.note = field.value; return; }
       if (id === 'websiteFind' || id === 'websiteReplace') {
@@ -1836,7 +1894,7 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
     });
     root.addEventListener('change', event => {
       const field = event.target;
-      if (field.dataset.shop !== undefined) { shopEdit(field); return; }
+      if (field.dataset.shop !== undefined || field.dataset.look) { field.dataset.look ? lookEdit(field) : shopEdit(field); if (st.shop?.preview) mountShopPreview(st.shop); return; }
       if (field.id === 'websiteCodePage') { st.page = field.value; st.sel = -1; st.scrollY = 0; paint(); return; }
       if (field.id === 'websitePreviewPage') { st.page = field.value; st.sel = -1; st.scrollY = 0; mountStudioPreview(); refreshHistoryButtons(); refreshPanel(true); return; }
       if (field.dataset.selTag !== undefined) { setTag(field.value); return; }
@@ -1977,5 +2035,5 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
   }
   function reset() { if (previewListener) { window.removeEventListener('message', previewListener); previewListener = null; } controller?.abort(); controller = null; clearTimeout(pollTimer); clearTimeout(saveTimer); if (st) st.token = ''; }
   window.addEventListener('beforeunload', event => { if (st && st.drafts.size) { event.preventDefault(); event.returnValue = ''; } });
-  return {render, reset, shopProblems};
+  return {render, reset, shopProblems, shopLook, applyLook};
 })();
