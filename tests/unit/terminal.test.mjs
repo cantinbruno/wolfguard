@@ -52,6 +52,9 @@ test('terminal relay binds session, lease and owner, encrypts commands/output an
     assert.equal((await s.api('remote/terminal/command',{id,seq:1,command:'synthetic-command'},s.user)).status,201);
     assert.deepEqual(await (await s.api('remote/terminal/command',{id,seq:1,command:'not-replayed'},s.user)).json(),{accepted:false});
     assert.equal((await s.api('remote/terminal/command',{id,seq:2,command:'overlap'},s.user)).status,409);
+    const logged=(await(await s.api('logs?kind=terminal-command',undefined,s.user)).json()).events.map(event=>[event.details.poste,event.details.command]);
+    assert.deepEqual(logged,[['Synthetic terminal','synthetic-command']],'only accepted commands reach the journal');
+    assert.ok(!JSON.stringify(s.env.DB.db.prepare('SELECT * FROM app_logs').all()).includes('synthetic-command'),'encrypted at rest');
     assert.equal((await s.exchange({result:{...result,stdout:'synthetic-output'}})).status,200);
     const stored=s.env.DB.db.prepare('SELECT * FROM terminal_commands').get();assert.ok(!stored.spec_cipher.includes('synthetic-command'));assert.ok(!stored.result_cipher.includes('synthetic-output'));
     let view=await s.view();assert.equal(view.commands[0].command,'synthetic-command');assert.equal(view.commands[0].stdout,'synthetic-output');

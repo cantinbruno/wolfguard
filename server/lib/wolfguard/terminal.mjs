@@ -1,4 +1,5 @@
 import { terminalCommand, terminalResult } from './terminal-spec.mjs';
+import { logEvent } from './journal.mjs';
 const liveSQL = "('requested','preparing','active')";
 export async function terminalView(env, row, h) {
   const rows = await env.DB.prepare('SELECT * FROM terminal_commands WHERE session_id=? ORDER BY seq DESC LIMIT 20')
@@ -44,6 +45,9 @@ export async function handleTerminalAPI(path, data, env, row, now, h) {
       ).bind(data.seq, now + 120000, row.id, data.seq - 1, row.id, data.seq)
     ]);
     if (!Number(inserted?.meta?.changes)) fail(409, 'Une commande est déjà en cours. Attends sa fin ou interromps-la.');
+    // Kept one year, encrypted with the other journal details; the output is not kept.
+    const who = (row.who_cipher && (await open(row.who_cipher, row.id + ':remote-who'))) || {};
+    await logEvent(env, now, { level: 'warning', kind: 'terminal-command', details: { ...who, command } });
     await env.DB.prepare('DELETE FROM terminal_commands WHERE session_id=? AND seq<?')
       .bind(row.id, Math.max(1, data.seq - 19))
       .run();

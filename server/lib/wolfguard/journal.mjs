@@ -20,6 +20,7 @@ const KINDS = new Set([
   'account',
   'poste',
   'protection',
+  'terminal-command',
   'dns-change',
   'remote-session',
   'client-error',

@@ -6,7 +6,7 @@ const workspaceJournal=(()=>{
   const LABELS={
     'login':'Connexion','login-failed':'Code ou OTP incorrect','logout':'Déconnexion',
     'ip-blocked':'Adresse IP bloquée','ip-unblocked':'Adresse IP débloquée',
-    'session-revoked':'Session déconnectée','share-created':'Lien de partage créé','share-opened':'Lien de partage ouvert','website':'Site web','access-refused':'Accès refusé','remote-session':'Prise en main','emergency-stop':'Arrêt d’urgence','key-rotated':'Clé de l’espace changée','account':'Compte modifié','poste':'Poste associé ou retiré','protection':'Protection d’un poste modifiée','dns-change':'Zone DNS modifiée','recovery-key':'Clé BitLocker affichée','error':'Erreur du serveur','client-error':'Erreur dans un navigateur'
+    'session-revoked':'Session déconnectée','share-created':'Lien de partage créé','share-opened':'Lien de partage ouvert','website':'Site web','access-refused':'Accès refusé','remote-session':'Prise en main','emergency-stop':'Arrêt d’urgence','key-rotated':'Clé de l’espace changée','account':'Compte modifié','poste':'Poste associé ou retiré','protection':'Protection d’un poste modifiée','terminal-command':'Commande du terminal','dns-change':'Zone DNS modifiée','recovery-key':'Clé BitLocker affichée','error':'Erreur du serveur','client-error':'Erreur dans un navigateur'
   };
   const LEVELS={info:'Information',warning:'Avertissement',error:'Erreur'};
   let generation=0,controller=null,mountedRoot=null;
@@ -28,7 +28,7 @@ const workspaceJournal=(()=>{
     if(d.path)parts.push(d.path);
     if(d.message)parts.push((d.name&&d.name!=='Error'?d.name+' : ':'')+d.message);
     if(d.action){const names={publish:'a publié le site',restore:'est revenu à une version précédente',rename:'a renommé une version','counter-on':'a activé le compteur de visites','counter-off':'a désactivé le compteur de visites',create:'compte créé',invite:'invitation créée','revoke-invitation':'invitation annulée',update:'adresse du compte modifiée',disable:'compte désactivé',enable:'compte réactivé','reset-code':'code personnel réinitialisé','reset-otp':'Authenticator réinitialisé',disconnect:'sessions fermées','delete':'compte supprimé','change-code':'code personnel changé',activate:'compte activé par invitation','otp/enable':'Authenticator activé','otp/disable':'Authenticator désactivé','otp/recovery':'nouveaux codes de secours','otp/replace/confirm':'téléphone Authenticator changé','recovery-used':'connexion avec un code de secours','poste-add':'poste associé','poste-remove':'poste retiré'};parts.push(names[d.action]||d.action);}
-    if(d.summary)parts.push(d.summary);
+    if(d.summary)parts.push(d.summary);if(d.command)parts.push(d.command);
     if(Number.isSafeInteger(d.pages)&&d.pages)parts.push(d.pages+' fichier'+(d.pages>1?'s':''));
     return parts.join(' · ');
   }
@@ -60,7 +60,9 @@ const workspaceJournal=(()=>{
         const row=document.createElement('li');row.className='journal-row';row.dataset.level=event.level;
         const when=document.createElement('time');when.dateTime=date.toISOString();when.textContent=date.toLocaleTimeString('fr-FR');
         const title=document.createElement('strong');title.textContent=LABELS[event.kind]||event.kind;title.title=LEVELS[event.level]||event.level;
-        const details=document.createElement('span');details.textContent=describe(event)||'—';
+        const details=document.createElement('span');text=describe(event)||'—';
+        // A long script stays complete in the tooltip and in the CSV export.
+        details.textContent=text.length>300?text.slice(0,300)+'…':text;if(text.length>300)details.title=text;
         row.append(when,title,details);rows.append(row);
       }
       find('#wgJournalCount').textContent=events.length?events.length+' événement'+(events.length>1?'s':'')+' affiché'+(events.length>1?'s':''):'';
