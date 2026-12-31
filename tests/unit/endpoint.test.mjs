@@ -221,6 +221,8 @@ test('the web filter is on for every poste and can be switched off one poste at 
     assert.equal((await read(other.id)).enabled,true);
     assert.equal((await s.api('edr/protection',{agentId:agent.id,enabled:true},s.owner.token)).status,200);
     assert.equal(await served(),true);
+    const logged=(await(await s.api('logs?kind=protection',undefined,s.owner.token)).json()).events.map(event=>event.details.summary);
+    for(const line of ['protection du poste : désactivé','protection du poste : activé','filtrage web : désactivé'])assert.ok(logged.includes(line),line);
     // Common to all postes: one switch, and lists that leave the rest of the policy alone.
     const common=change=>s.api('edr/webfilter',{agentId:agent.id,all:true,...change},s.owner.token);
     assert.equal((await common({enabled:false})).status,200);

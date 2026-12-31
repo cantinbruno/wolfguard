@@ -429,7 +429,7 @@ export async function handleEndpointAPI(request, env, now, h) {
     const row = await env.DB.prepare('SELECT * FROM endpoint_recovery_keys WHERE agent_id=?').bind(agent.id).first();
     if (!row) return json({ keys: [] });
     const { name } = await open(agent.name_cipher, agent.id + ':name');
-    await logEvent(env, now, { level: 'warning', kind: 'recovery-key', details: { poste: name, user: user.email || user.id } });
+    await logEvent(env, now, { level: 'warning', kind: 'recovery-key', details: { poste: name, user: user.username } });
     return json({ receivedAt: row.received_at, keys: await open(row.keys_cipher, agent.id + ':endpoint-recovery') });
   }
   if (path === '/api/edr/vulnerabilities' && request.method === 'GET') {
@@ -578,6 +578,13 @@ export async function handleEndpointAPI(request, env, now, h) {
   if (request.method !== 'POST') fail(404, 'Adresse de protection inconnue.');
   const data = await body(),
     agent = await permit(data.agentId, path === '/api/edr/acknowledge' ? 'edr.acknowledge' : 'edr.manage');
+  // Whoever weakens the protection of a poste, or removes its alerts, leaves a line in the journal.
+  const logProtection = async (summary, everyPoste = false) =>
+    logEvent(env, now, {
+      level: 'warning',
+      kind: 'protection',
+      details: { poste: everyPoste ? '(tous)' : (await open(agent.name_cipher, agent.id + ':name')).name, by: user.username, summary }
+    });
   if (path === '/api/edr/acknowledge') {
     requirePermission(user, 'edr.acknowledge', fail, now);
     if (!/^[a-f0-9]{64}$/.test(data.key || '')) fail(400, 'Alerte invalide.');
@@ -598,6 +605,7 @@ export async function handleEndpointAPI(request, env, now, h) {
     )
       .bind(agent.id, ...keys)
       .run();
+    await logProtection(keys.length + ' événement(s) supprimé(s)');
     return json({ ok: true, deleted: keys.length });
   }
   if (path === '/api/edr/ignore/remove') {
@@ -606,6 +614,7 @@ export async function handleEndpointAPI(request, env, now, h) {
     const rule = await env.DB.prepare("SELECT agent_id FROM endpoint_ignore_rules WHERE id=? AND agent_id IN (?, '*')").bind(data.id, agent.id).first();
     if (rule?.agent_id === '*') await manageEveryPoste();
     await env.DB.prepare("DELETE FROM endpoint_ignore_rules WHERE id=? AND agent_id IN (?, '*')").bind(data.id, agent.id).run();
+    if (rule) await logProtection('exclusion d’alerte retirée', rule.agent_id === '*');
     return json({ ok: true });
   }
   if (path === '/api/edr/ignore') {
@@ -641,6 +650,7 @@ export async function handleEndpointAPI(request, env, now, h) {
         .run();
       acknowledged++;
     }
+    await logProtection('alerte exclue : ' + String(event.title || '').slice(0, 120), scope === 'all');
     return json({ ok: true, acknowledged });
   }
   requirePermission(user, 'edr.manage', fail, now);
@@ -655,6 +665,7 @@ export async function handleEndpointAPI(request, env, now, h) {
         env.DB.prepare('INSERT OR REPLACE INTO endpoint_protection_off(agent_id,updated_by,updated_at) VALUES(?,?,?)').bind(agent.id, user.id || '', now),
         env.DB.prepare("UPDATE endpoint_commands SET status='cancelled' WHERE agent_id=? AND action IN ('enable-protection','harden') AND status IN ('queued','running')").bind(agent.id)
       ]);
+    await logProtection('protection du poste : ' + (data.enabled ? 'activé' : 'désactivé'));
     return json({ ok: true, enabled: data.enabled });
   }
   if (path === '/api/edr/asr') {
@@ -664,6 +675,7 @@ export async function handleEndpointAPI(request, env, now, h) {
       await env.DB.prepare('INSERT OR REPLACE INTO endpoint_asr_off(agent_id,updated_by,updated_at) VALUES(?,?,?)')
         .bind(agent.id, user.id || '', now)
         .run();
+    await logProtection('règles anti-ransomware : ' + (data.enabled ? 'activé' : 'désactivé'));
     return json({ ok: true, enabled: data.enabled });
   }
   if (path === '/api/edr/function') {
@@ -673,6 +685,7 @@ export async function handleEndpointAPI(request, env, now, h) {
       await env.DB.prepare('INSERT OR REPLACE INTO endpoint_function_off(agent_id,name,updated_by,updated_at) VALUES(?,?,?,?)')
         .bind(agent.id, data.name, user.id || '', now)
         .run();
+    await logProtection((data.name === 'firewall' ? 'pare-feu : ' : 'antivirus : ') + (data.enabled ? 'activé' : 'désactivé'));
     return json({ ok: true, enabled: data.enabled });
   }
   if (path === '/api/edr/webfilter') {
@@ -694,6 +707,7 @@ export async function handleEndpointAPI(request, env, now, h) {
       )
         .bind(await seal({ ...shared.policy, webFilter }, 'global:endpoint-policy'), user.id || '', now)
         .run();
+      await logProtection('listes du filtrage web modifiées', true);
       return json({ ok: true, webFilter });
     }
     if (typeof data.enabled !== 'boolean') fail(400, 'Réglage de filtrage invalide.');
@@ -703,6 +717,7 @@ export async function handleEndpointAPI(request, env, now, h) {
       await env.DB.prepare('INSERT OR REPLACE INTO endpoint_filter_off(agent_id,updated_by,updated_at) VALUES(?,?,?)')
         .bind(target, user.id || '', now)
         .run();
+    await logProtection('filtrage web : ' + (data.enabled ? 'activé' : 'désactivé'), everyPoste);
     return json({ ok: true, enabled: data.enabled });
   }
   if (path === '/api/edr/policy') {
@@ -736,6 +751,7 @@ export async function handleEndpointAPI(request, env, now, h) {
     await env.DB.prepare(
       "UPDATE endpoint_commands SET status='cancelled' WHERE action='enable-protection' AND status IN ('queued','running')"
     ).run();
+    await logProtection('politique de protection modifiée', true);
     return json({ ok: true, revision: data.revision + 1, policy });
   }
   if (path === '/api/edr/command') {
@@ -803,6 +819,8 @@ export async function handleEndpointAPI(request, env, now, h) {
         .run();
     if (!insert.meta.changes)
       fail(409, 'Le poste, les droits ou les actions en attente ont changé. Actualise avant de réessayer.');
+    // Reading actions change nothing on the poste.
+    if (!/^(tool-|refresh$|collect-logs$|quick-scan$)/.test(data.action)) await logProtection('action demandée : ' + data.action);
     return json({ id, status: 'queued' }, 201);
   }
   fail(404, 'Adresse de protection inconnue.');

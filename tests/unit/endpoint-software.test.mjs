@@ -104,6 +104,8 @@ test('BitLocker recovery keys are kept encrypted, older ones too, and read only 
     await send([key(2)]);
     const read = await (await s.api('edr/recovery?id=' + agent.id, undefined, owner.token)).json();
     assert.deepEqual(read.keys.map(row => row.key), [key(2).key, key(1).key]);
+    const shown = (await (await s.api('logs?kind=recovery-key', undefined, owner.token)).json()).events[0].details;
+    assert.deepEqual([shown.poste, shown.user], ['Poste chiffré', 'owner@example.test'], 'the journal names who saw the key');
     assert.equal((await s.api('edr/recovery?id=' + agent.id, undefined, null)).status, 401);
   } finally { await s.close?.(); }
 });

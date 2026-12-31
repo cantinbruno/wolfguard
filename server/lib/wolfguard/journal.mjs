@@ -19,6 +19,7 @@ const KINDS = new Set([
   'key-rotated',
   'account',
   'poste',
+  'protection',
   'dns-change',
   'remote-session',
   'client-error',
