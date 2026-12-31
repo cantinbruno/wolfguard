@@ -412,10 +412,10 @@ window.websiteWorkspace = (() => {
     }
     return warnings;
   }
-  // ---------- Boutique: the products of the shop, kept in boutique/products.json of its repository ----------
-  const SHOP_FILE = '/repos/cantinbruno/wolfguard/contents/boutique/products.json';
+  // ---------- Boutique: the products of the shop, kept in products.json of its own private repository ----------
+  const SHOP_FILE = '/repos/cantinbruno/boutique/contents/products.json';
   const SHOP_FIELDS = [['name', 'Nom'], ['price', 'Prix TTC (€)'], ['link', 'Lien de paiement Stripe'], ['image', 'Photo (adresse https)'], ['delivery', 'Délai de livraison'], ['description', 'Description']];
-  // What would stop the shop from being built: the same rules as boutique/build.mjs.
+  // What would stop the shop from being built: the same rules as build.mjs in the shop repository.
   function shopProblems(catalogue) {
     const problems = [], ids = new Set();
     if (!String(catalogue.name || '').trim()) problems.push('Donne un nom à la boutique.');
@@ -443,7 +443,7 @@ window.websiteWorkspace = (() => {
   function shopHTML() {
     const shop = st.shop;
     if (!shop || shop.loading) return '<section class="wb-card"><h3>Boutique</h3><p class="wb-muted">Chargement des produits…</p></section>';
-    if (!shop.data) return '<section class="wb-card"><h3>Boutique</h3><p class="wb-error" role="alert">' + esc(shop.message) + '</p><p class="wb-muted">Le jeton GitHub doit aussi avoir accès au dépôt wolfguard.</p><button type="button" class="wb-btn" data-act="shop-reload">Réessayer</button></section>';
+    if (!shop.data) return '<section class="wb-card"><h3>Boutique</h3><p class="wb-error" role="alert">' + esc(shop.message) + '</p><p class="wb-muted">Le jeton GitHub doit aussi avoir accès au dépôt boutique.</p><button type="button" class="wb-btn" data-act="shop-reload">Réessayer</button></section>';
     const locked = readOnly() || readOnlyEditing() ? ' disabled' : '';
     const input = (value, label, field, index) => '<label>' + label + (field === 'description' ? '<textarea rows="2" data-shop="' + field + '" data-index="' + index + '"' + locked + '>' + esc(value || '') + '</textarea>' : '<input data-shop="' + field + '" data-index="' + index + '" value="' + esc(value ?? '') + '"' + locked + '>') + '</label>';
     const product = (p, index) => '<section class="wb-card wb-product"><header><h3>' + esc(p.name || 'Nouveau produit') + (index === 0 ? ' · vedette' : '') + '</h3><div class="wb-row">'
@@ -453,7 +453,7 @@ window.websiteWorkspace = (() => {
     return '<section class="wb-card"><h3>Boutique</h3><div class="wb-product-fields">' + input(shop.data.name, 'Nom de la boutique', 'name', -1) + input(shop.data.intro, 'Phrase d’accroche', 'intro', -1) + '</div>'
       + '<div class="wb-row"><button type="button" class="wb-btn wb-primary" data-act="shop-save"' + locked + '>Enregistrer</button><button type="button" class="wb-btn" data-act="shop-add"' + locked + '>Ajouter un produit</button></div>'
       + (shop.message ? '<p role="status">' + esc(shop.message) + '</p>' : '')
-      + '<p class="wb-muted">Enregistrer garde les changements sur GitHub. La boutique en ligne change après sa publication (boutique/LANCEMENT.md). Ce dépôt est public : n’écris rien de privé ici.</p></section>' + shop.data.products.map(product).join('');
+      + '<p class="wb-muted">Enregistrer garde les changements sur GitHub. La boutique en ligne change après sa publication (LANCEMENT.md du dépôt boutique).</p></section>' + shop.data.products.map(product).join('');
   }
   function shopEdit(field) {
     const data = st.shop?.data, index = Number(field.dataset.index);

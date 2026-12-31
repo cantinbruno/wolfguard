@@ -10,7 +10,7 @@ Note écrite le 25 décembre 2026, pour la personne **et pour l'assistant** qui 
 ## Ce qui attend d'être publié
 - Section « Marché » retirée (écran, droit, route `/api/marche`). Le serveur ignore l'ancien droit `marche.read` encore enregistré dans des groupes.
 - E-commerce : « À faire aujourd'hui », commandes à traiter, TikTok, impôts et objectif, choix des produits, lien fournisseur.
-- Site web : entrée « Boutique » (produits de `boutique/products.json`).
+- Site web : entrée « Boutique » (produits du dépôt privé `boutique`).
 
 ## Publier
 1. Dans le dossier du projet : `git pull`.
@@ -28,10 +28,10 @@ Le script n'a jamais tourné en entier. Seul son arrêt quand la clé manque a �
 
 ## Reste à faire après
 - `python scripts/schemas/build.py` (demande Playwright), puis commit et push de `schema.png`.
-- « Site web > Boutique » : le jeton GitHub doit avoir « Contents » en écriture sur `wolfguard` aussi. Ce droit permet de modifier le code : jeton limité aux deux dépôts, avec date d'expiration.
+- « Site web > Boutique » : le jeton GitHub doit avoir « Contents » en écriture sur le dépôt privé `boutique` aussi : jeton limité aux deux dépôts, avec date d'expiration.
 
 ## Ne pas faire
-- **Ne pas publier la boutique** (`boutique/`) : pas de SIRET, pas de médiateur, produits non vérifiés, pas de liens Stripe. Toutes ses fiches sont en brouillon. Voir `boutique/LANCEMENT.md`.
+- **Ne pas publier la boutique** (dépôt privé `boutique`) : pas de SIRET, pas de médiateur, produits non vérifiés, pas de liens Stripe. Toutes ses fiches sont en brouillon. Voir son `LANCEMENT.md`.
 - Ne jamais modifier `docs/` à la main, ni régénérer la clé de signature des agents.
 - Dépôt public : aucun secret, aucune donnée personnelle. Pas de ligne co-auteur ni de mention d'outil d'IA dans les commits.
 
