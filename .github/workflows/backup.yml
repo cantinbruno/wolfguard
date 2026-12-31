@@ -4,7 +4,7 @@
 #   CLOUDFLARE_ACCOUNT_ID  the Cloudflare account id
 #   D1_DATABASE_ID         id of wolfguard-db
 #   BACKUP_PASSPHRASE      at least 20 characters, kept outside GitHub
-# Without them the job only prints a notice. The copy is an artifact kept 35 days, encrypted with the passphrase
+# Without them the job fails, so a missing backup is seen. The copy is an artifact kept 35 days, encrypted with the passphrase
 # (openssl AES-256, PBKDF2 600 000 rounds). To open it:
 #   openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -in wolfguard-db.sql.enc -out wolfguard-db.sql
 name: Sauvegarde hebdomadaire
@@ -28,7 +28,7 @@ jobs:
       D1_DATABASE_ID: ${{ secrets.D1_DATABASE_ID }}
       BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
     steps:
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: 24
 
@@ -36,7 +36,7 @@ jobs:
         id: export
         run: |
           if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$D1_DATABASE_ID" ] || [ ${#BACKUP_PASSPHRASE} -lt 20 ]; then
-            echo "::notice::Secrets de sauvegarde absents : rien n'est fait."; exit 0
+            echo "::error::Secrets de sauvegarde absents : aucune copie n'a ete faite."; exit 1
           fi
           mkdir -p "$RUNNER_TEMP/d1" && cd "$RUNNER_TEMP/d1"
           printf 'name = "wolfguard-backup"\n[[d1_databases]]\nbinding = "DB"\ndatabase_name = "wolfguard-db"\ndatabase_id = "%s"\n' "$D1_DATABASE_ID" > wrangler.toml
@@ -48,7 +48,7 @@ jobs:
           npx --yes wrangler@latest d1 execute wolfguard-db --remote --command "$sql" || true
           echo "done=1" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: steps.export.outputs.done == '1'
         with:
           name: wolfguard-db-${{ github.run_id }}

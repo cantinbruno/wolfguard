@@ -141,7 +141,7 @@ function memoBlocksToMarkdown(blocks, title = '') {
     else if (block.type === 'rule') out.push('---', '');
     else if (block.type === 'table') {
       const width = Math.max(...block.rows.map(row => row.length));
-      const line = row => '| ' + Array.from({length: width}, (_, i) => String(row[i] || '').replace(/\|/g, '\\|')).join(' | ') + ' |';
+      const line = row => '| ' + Array.from({length: width}, (_, i) => String(row[i] || '').replace(/[\\|]/g, '\\$&')).join(' | ') + ' |';
       out.push(line(block.rows[0]), '| ' + Array.from({length: width}, () => '---').join(' | ') + ' |', ...block.rows.slice(1).map(line), '');
     }
   }

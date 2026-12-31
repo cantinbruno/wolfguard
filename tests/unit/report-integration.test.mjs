@@ -10,7 +10,7 @@ import {workspaceUsage} from '../../server/lib/wolfguard/storage-usage.mjs';
 import {profilePolicy,normalizePolicy,vaultHomeId} from '../../server/lib/wolfguard/permissions.mjs';
 import {endpointSnapshot,endpointHealth} from '../../server/lib/wolfguard/endpoint-spec.mjs';
 import {seal} from '../../server/lib/wolfguard/access.mjs';
-import {retainRecentLogs,LOG_RETENTION_MS} from '../../server/lib/wolfguard/retention.mjs';
+import {retainRecentLogs,AUDIT_RETENTION_MS} from '../../server/lib/wolfguard/retention.mjs';
 import {AntivirusManager} from '../../agent/antivirus.mjs';
 
 const source=readFileSync(new URL('../../app/js/ui/fleet-groups.js',import.meta.url),'utf8');
@@ -51,19 +51,19 @@ test('Defender states cannot masquerade as WolfGuard coverage; inventory is boun
   raw.wolfguardAntivirus={...raw.wolfguardAntivirus,installed:true,enabled:true,state:'ready',signatureAt:now,signatureVersion:'own'};raw.antivirus='disabled';value=endpointSnapshot(raw,now);assert.equal(value.antivirus,'enabled');assert.equal(value.signatureVersion,'own');
 });
 
-test('retention removes logs older than 30 days and preserves recent and active work',async()=>{
+test('retention removes rights changes older than one year and preserves recent and active work',async()=>{
   const s=await setup();try{
-    const cutoff=s.clock()-LOG_RETENTION_MS,db=s.env.DB.db;
+    const cutoff=s.clock()-AUDIT_RETENTION_MS,db=s.env.DB.db;
     for(const [id,at]of [['old',cutoff-1],['boundary',cutoff],['recent',s.clock()]])db.prepare('INSERT INTO permission_audit(id,created_at,details_cipher) VALUES (?,?,?)').run(id,at,'synthetic');
     await retainRecentLogs(s.env,s.clock());assert.deepEqual(db.prepare('SELECT id FROM permission_audit ORDER BY id').all().map(row=>row.id),['boundary','recent']);
   }finally{s.env.DB.db.close();}
 });
 
-test('rights changes preserve more than 2000 recent audit events for the full thirty days',async()=>{
+test('rights changes preserve more than 2000 recent audit events for the full year',async()=>{
   const s=await setup();try{
     await s.initialize();const owner=await s.login('owner@example.test','09876543'),member=await s.createMember('audit-volume@example.test','12345678',owner.token),db=s.env.DB.db;
     const insert=db.prepare('INSERT INTO permission_audit(id,created_at,details_cipher) VALUES (?,?,?)');
-    db.exec('BEGIN');for(let i=0;i<2100;i++)insert.run('recent-'+i,s.clock(),'synthetic-preserved-ciphertext');insert.run('too-old',s.clock()-LOG_RETENTION_MS-1,'expired');db.exec('COMMIT');
+    db.exec('BEGIN');for(let i=0;i<2100;i++)insert.run('recent-'+i,s.clock(),'synthetic-preserved-ciphertext');insert.run('too-old',s.clock()-AUDIT_RETENTION_MS-1,'expired');db.exec('COMMIT');
     s.advance(3600001);
     let response=await s.api('users/permissions',{id:member.user.id,revision:1,policy:profilePolicy('observer')},owner.token);assert.equal(response.status,200,await response.clone().text());
     assert.equal(db.prepare("SELECT COUNT(*) n FROM permission_audit WHERE id LIKE 'recent-%'").get().n,2100,'individual compatibility route must not truncate recent history');
@@ -96,21 +96,28 @@ test('Windows antivirus ACL can be secured without requesting audit privileges',
   const base=path.resolve('.cache'),root=await mkdtemp(path.join(base,'report-acl-'));try{execFileSync('powershell.exe',['-NoLogo','-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',path.resolve('agent/antivirus-windows.ps1'),'-Operation','secure','-Directory',root],{windowsHide:true,timeout:15000,stdio:'pipe'});}finally{assert.ok(root.startsWith(base+path.sep));await rm(root,{recursive:true,force:true});}
 });
 
-test('the application journal records logins, failures and IP blocks, is readable by administrators only and keeps 30 days',async()=>{
+test('the application journal records logins, failures and IP blocks, is readable by administrators only and keeps one year',async()=>{
   const s=await setup();try{
     await s.initialize();
     assert.equal((await s.api('login',{code:'00000000'})).status,401);s.advance(5001);
     const owner=await s.login('owner@example.test','09876543'),member=(await s.createMember('journal-member@example.test','12345678',owner.token),await s.login('journal-member@example.test','12345678'));
+    const target=await s.createMember('journal-target@example.test','23456781',owner.token);
+    assert.equal((await s.api('users/reset-code',{id:target.user.id},owner.token)).status,200);assert.equal((await s.api('users/delete',{id:target.user.id},owner.token)).status,200);
+    const pairing=await(await s.api('agents/pair',{},owner.token)).json(),poste=await(await s.api('agent/enroll',{code:pairing.code,name:'Poste journal',platform:'win32'})).json();
+    assert.equal((await s.api('agents/revoke',{id:poste.id},owner.token)).status,200);
     assert.equal((await s.api('access/block',{ip:'198.51.100.77'},owner.token)).status,200);
     assert.equal((await s.api('logs',undefined,member.token)).status,403);
     const response=await s.api('logs',undefined,owner.token);assert.equal(response.status,200);
     const {events}=await response.json(),kinds=events.map(event=>event.kind);
     for(const kind of ['login','login-failed','ip-blocked'])assert.ok(kinds.includes(kind),kind);
+    const removed=events.find(event=>event.kind==='account'&&event.details.action==='delete').details;assert.equal(removed.user,'journal-target@example.test');assert.equal(removed.by,'owner@example.test');
+    assert.ok(events.some(event=>event.details.action==='reset-code'));
+    assert.deepEqual(events.filter(event=>event.kind==='poste').map(event=>[event.details.poste,event.details.action]).sort(),[['Poste journal','poste-add'],['Poste journal','poste-remove']]);
     assert.equal(events.find(event=>event.kind==='ip-blocked').details.ip,'198.51.100.77');
     assert.ok(!JSON.stringify(s.env.DB.db.prepare('SELECT * FROM app_logs').all()).includes('198.51.100.77'),'details are encrypted at rest');
-    s.advance(LOG_RETENTION_MS+3600001);
+    s.advance(AUDIT_RETENTION_MS+3600001);
     const later=await s.login('owner@example.test','09876543');
     const recent=(await(await s.api('logs',undefined,later.token)).json()).events;
-    assert.ok(recent.every(event=>event.createdAt>=s.clock()-LOG_RETENTION_MS),'events older than 30 days are removed');
+    assert.ok(recent.every(event=>event.createdAt>=s.clock()-AUDIT_RETENTION_MS),'events older than one year are removed');
   }finally{s.env.DB.db.close();}
 });

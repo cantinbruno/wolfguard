@@ -1,12 +1,12 @@
 'use strict';
 
 // Settings → Journal: connections, failed codes, IP blocks and server errors of
-// the last 30 days. Reserved to administrators; the server enforces it too.
+// the last year. Reserved to administrators; the server enforces it too.
 const workspaceJournal=(()=>{
   const LABELS={
     'login':'Connexion','login-failed':'Code ou OTP incorrect','logout':'Déconnexion',
     'ip-blocked':'Adresse IP bloquée','ip-unblocked':'Adresse IP débloquée',
-    'session-revoked':'Session déconnectée','share-created':'Lien de partage créé','share-opened':'Lien de partage ouvert','website':'Site web','access-refused':'Accès refusé','remote-session':'Prise en main','emergency-stop':'Arrêt d’urgence','key-rotated':'Clé de l’espace changée','dns-change':'Zone DNS modifiée','recovery-key':'Clé BitLocker affichée','error':'Erreur du serveur','client-error':'Erreur dans un navigateur'
+    'session-revoked':'Session déconnectée','share-created':'Lien de partage créé','share-opened':'Lien de partage ouvert','website':'Site web','access-refused':'Accès refusé','remote-session':'Prise en main','emergency-stop':'Arrêt d’urgence','key-rotated':'Clé de l’espace changée','account':'Compte modifié','poste':'Poste associé ou retiré','dns-change':'Zone DNS modifiée','recovery-key':'Clé BitLocker affichée','error':'Erreur du serveur','client-error':'Erreur dans un navigateur'
   };
   const LEVELS={info:'Information',warning:'Avertissement',error:'Erreur'};
   let generation=0,controller=null,mountedRoot=null;
@@ -27,7 +27,7 @@ const workspaceJournal=(()=>{
     if(d.reference)parts.push('référence '+d.reference);
     if(d.path)parts.push(d.path);
     if(d.message)parts.push((d.name&&d.name!=='Error'?d.name+' : ':'')+d.message);
-    if(d.action){const names={publish:'a publié le site',restore:'est revenu à une version précédente',rename:'a renommé une version','counter-on':'a activé le compteur de visites','counter-off':'a désactivé le compteur de visites'};parts.push(names[d.action]||d.action);}
+    if(d.action){const names={publish:'a publié le site',restore:'est revenu à une version précédente',rename:'a renommé une version','counter-on':'a activé le compteur de visites','counter-off':'a désactivé le compteur de visites',create:'compte créé',invite:'invitation créée','revoke-invitation':'invitation annulée',update:'adresse du compte modifiée',disable:'compte désactivé',enable:'compte réactivé','reset-code':'code personnel réinitialisé','reset-otp':'Authenticator réinitialisé',disconnect:'sessions fermées','delete':'compte supprimé','change-code':'code personnel changé',activate:'compte activé par invitation','otp/enable':'Authenticator activé','otp/disable':'Authenticator désactivé','otp/recovery':'nouveaux codes de secours','otp/replace/confirm':'téléphone Authenticator changé','recovery-used':'connexion avec un code de secours','poste-add':'poste associé','poste-remove':'poste retiré'};parts.push(names[d.action]||d.action);}
     if(d.summary)parts.push(d.summary);
     if(Number.isSafeInteger(d.pages)&&d.pages)parts.push(d.pages+' fichier'+(d.pages>1?'s':''));
     return parts.join(' · ');
@@ -39,7 +39,7 @@ const workspaceJournal=(()=>{
     let kind='',events=[],done=false,busy=false;
     root.innerHTML='<header class="settings-panel-head"><div class="settings-heading">'+settingsIcon('history')+'<h3>Journal</h3></div>'
       +'<button type="button" class="settings-btn settings-btn-icon" id="wgJournalRefresh" aria-label="Actualiser le journal" title="Actualiser le journal">'+settingsIcon('refresh-cw')+'</button></header>'
-      +'<p class="access-intro">Connexions, codes incorrects, blocages d’adresses et erreurs du serveur. Les événements sont supprimés automatiquement après 30 jours.</p>'
+      +'<p class="access-intro">Connexions, codes incorrects, comptes, postes, blocages d’adresses et erreurs du serveur. Les événements sont supprimés automatiquement après un an.</p>'
       +'<label class="reputation-search" for="wgJournalKind">Type d’événement<select id="wgJournalKind"><option value="">Tous</option>'
       +Object.entries(LABELS).map(([value,label])=>'<option value="'+value+'">'+esc(label)+'</option>').join('')+'</select></label>'
       +'<p class="journal-integrity" id="wgJournalIntegrity" role="status"></p><p class="access-error" id="wgJournalError" role="alert"></p><div class="journal-list" id="wgJournalList" aria-live="polite"></div>'

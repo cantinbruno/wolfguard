@@ -1,4 +1,5 @@
 import { retainRecentLogs } from './retention.mjs';
+import { logEvent } from './journal.mjs';
 import { addressContext } from './access.mjs';
 import { fleetGroupAPI, fleetState } from './fleet-groups.mjs';
 import { accessibleAgent, administrator } from './agent-access.mjs';
@@ -98,6 +99,8 @@ export async function handleAgentAPI(request, env, now, h) {
     return handleEndpointAPI(request, env, now, remoteHelpers);
   if (path.startsWith('/api/remote/') || path.startsWith('/api/agent/remote/'))
     return handleRemoteAPI(request, env, now, remoteHelpers);
+  const logPoste = (poste, action, by) =>
+    logEvent(env, now, { level: 'warning', kind: 'poste', details: { poste, by, action } });
   const changed = result => Number(result?.meta?.changes || 0) > 0;
   async function expire() {
     await retainRecentLogs(env, now);
@@ -247,6 +250,7 @@ export async function handleAgentAPI(request, env, now, h) {
       )
       .first();
     if (!inserted) fail(409, 'Maximum 200 postes associés. Retire un ancien agent depuis le site.');
+    await logPoste(name.trim(), 'poste-add');
     return json({ id, token, pollSeconds: 4 });
   }
   if (path.startsWith('/api/agent/')) {
@@ -515,6 +519,7 @@ export async function handleAgentAPI(request, env, now, h) {
       await env.DB.prepare('UPDATE scan_enroll_requests SET agent_id=?,token_cipher=? WHERE id=?')
         .bind(keep.id, await seal({ token }, id + ':enroll'), id)
         .run();
+      await logPoste(claimed.name, 'poste-add', session.user.username);
       return json({ ok: true, agentId: keep.id, replaced: same.length });
     }
     const agentId = random(16),
@@ -539,6 +544,7 @@ export async function handleAgentAPI(request, env, now, h) {
     await env.DB.prepare('UPDATE scan_enroll_requests SET agent_id=?,token_cipher=? WHERE id=?')
       .bind(agentId, await seal({ token }, id + ':enroll'), id)
       .run();
+    await logPoste(claimed.name, 'poste-add', session.user.username);
     return json({ ok: true, agentId });
   }
   if (path === '/api/agents/enroll-window' && request.method === 'POST') {
@@ -588,7 +594,7 @@ export async function handleAgentAPI(request, env, now, h) {
     if (!validId(id)) fail(400, 'Agent invalide.');
     await permitAgent(id, 'agents.revoke');
     const row = await env.DB.prepare(
-      'UPDATE scan_agents SET revoked_at=? WHERE id=? AND generation=? AND revoked_at IS NULL RETURNING id'
+      'UPDATE scan_agents SET revoked_at=? WHERE id=? AND generation=? AND revoked_at IS NULL RETURNING id,name_cipher'
     )
       .bind(now, id, session.generation)
       .first();
@@ -600,6 +606,7 @@ export async function handleAgentAPI(request, env, now, h) {
       .bind(now, id)
       .run();
     await forgetEndpointData(id);
+    await logPoste((await open(row.name_cipher, id + ':name')).name, 'poste-remove', session.user.username);
     return json({ ok: true });
   }
   if (path === '/api/scans' && request.method === 'POST') {

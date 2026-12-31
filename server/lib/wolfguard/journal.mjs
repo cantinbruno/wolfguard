@@ -1,5 +1,5 @@
 // Application journal: security and error events shown in Settings → Journal.
-// Details are encrypted at rest; retention.mjs removes rows after 30 days.
+// Details are encrypted at rest; retention.mjs removes rows after one year.
 import { seal, open } from './access.mjs';
 
 const LEVELS = new Set(['info', 'warning', 'error']);
@@ -17,6 +17,8 @@ const KINDS = new Set([
   'recovery-key',
   'emergency-stop',
   'key-rotated',
+  'account',
+  'poste',
   'dns-change',
   'remote-session',
   'client-error',
@@ -51,7 +53,7 @@ export async function logEvent(env, now, { level = 'info', kind, details = {} })
 
 // Each entry carries a number that follows the previous one and a seal (HMAC) over the whole row. Without the
 // server key, nobody can edit an entry or delete one in the middle without it showing. Only the oldest entries
-// leave, by the one-month retention.
+// leave, by the one-year retention.
 async function sealRow(env, row) {
   const key = await crypto.subtle.importKey('raw', new TextEncoder().encode('WolfGuard journal seal v1:' + env.STORAGE_KEY), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
   const text = [row.seq, row.id, row.created_at, row.level, row.kind, row.details_cipher].join('\n');

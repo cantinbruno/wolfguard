@@ -64,6 +64,22 @@ const equal = (a, b) => {
   for (let i = 0; i < Math.max(a.length, b.length); i++) diff |= (a.charCodeAt(i) || 0) ^ (b.charCodeAt(i) || 0);
   return diff === 0;
 };
+// Account actions written in the journal; rights and groups have their own history (permission_audit).
+const ACCOUNT_ACTIONS = new Set([
+  'create',
+  'invite',
+  'revoke-invitation',
+  'update',
+  'reset-code',
+  'reset-otp',
+  'disconnect',
+  'delete',
+  'change-code',
+  'otp/enable',
+  'otp/disable',
+  'otp/recovery',
+  'otp/replace/confirm'
+]);
 class Failure extends Error {
   constructor(status, message, extra = {}) {
     super(message);
@@ -934,6 +950,8 @@ export async function handleAPI(request, env, clock = Date.now) {
           pinHash,
           random
         });
+        if (response.ok && path === '/api/account/complete')
+          await logEvent(env, now, { kind: 'account', details: { action: 'activate', ip: access.ip } });
       } else if (path.startsWith('/api/duo/') || path.startsWith('/api/push/') || path.startsWith('/api/mfa/phone/')) {
         // Duo and phone notifications are retired: the Authenticator code is the only second factor.
         fail(410, 'La connexion utilise le code de ton Authenticator.');
@@ -1014,6 +1032,13 @@ export async function handleAPI(request, env, clock = Date.now) {
             response = json({ otpRequired: true });
           } else {
             if (row.recoveryCodes) await revokeUserSessions(env, user.id, now);
+            // Sixteen characters: a recovery code replaced the Authenticator.
+            if (typeof otp === 'string' && otp.length === 16)
+              await logEvent(env, now, {
+                level: 'warning',
+                kind: 'account',
+                details: { user: (await publicUser(user, env)).username, action: 'recovery-used', ip: access.ip }
+              });
             response = await finishLogin(
               request,
               env,
@@ -1061,7 +1086,7 @@ export async function handleAPI(request, env, clock = Date.now) {
         });
       } else {
         const session = await authorize(request, env, now);
-        if (path === '/api/me' || path === '/api/users' || path.startsWith('/api/users/'))
+        if (path === '/api/me' || path === '/api/users' || path.startsWith('/api/users/')) {
           response = await handleUsersAPI(request, env, now, session, {
             fail,
             json,
@@ -1077,7 +1102,14 @@ export async function handleAPI(request, env, clock = Date.now) {
             digest,
             purgeVault: id => purgePersonalVault(id, env)
           });
-        else if (path === '/api/website/stats' || path === '/api/website/origins' || path === '/api/website/log')
+          const action = path.slice('/api/users/'.length);
+          if (response.ok && request.method === 'POST' && ACCOUNT_ACTIONS.has(action))
+            await logEvent(env, now, {
+              level: 'warning',
+              kind: 'account',
+              details: { user: session.auditTarget, by: session.user.username, action: session.auditAction || action, ip: session.access.ip }
+            });
+        } else if (path === '/api/website/stats' || path === '/api/website/origins' || path === '/api/website/log')
           response = await handleWebsiteAPI(request, env, now, session, { fail, json, body: () => smallJSON(request, 2048) });
         else if (path === '/api/service/usage') response = await handleServiceAPI(request, env, now, session, { fail, json });
         else if (path === '/api/access' || path.startsWith('/api/access/'))

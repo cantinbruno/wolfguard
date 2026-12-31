@@ -450,12 +450,15 @@ export async function handleUsersAPI(request, env, now, session, h) {
       )
       .first();
     if (!added) fail(409, 'Ce nom est déjà utilisé ou la limite de 100 comptes est atteinte.');
+    session.auditTarget = name;
     return json({ user: await publicUser(added, env, session.user), invitation: { ticket, expiresAt } }, 201);
   }
   if (typeof data.id !== 'string' || !/^[a-f0-9]{32}$/.test(data.id)) fail(400, 'Utilisateur invalide.');
   const target = await env.DB.prepare('SELECT * FROM users WHERE id=?').bind(data.id).first();
   if (!target) fail(404, 'Utilisateur introuvable.');
   const isOwner = target.id === vault.owner_user_id;
+  // Read by core.mjs, which writes the journal entry once the action has succeeded.
+  session.auditTarget = await open(target.name_cipher, 'WolfGuard users v1:name:' + target.id, env);
   if (session.user.role !== 'admin' && (isOwner || target.id === session.user.id))
     fail(403, 'Un gestionnaire ne peut pas modifier son propre compte ni le propriétaire.');
   if (!canManagePolicy(session.user, await userPolicy(target, env), now))
@@ -487,6 +490,7 @@ export async function handleUsersAPI(request, env, now, session, h) {
       )
       .first();
     if (!updated) fail(409, 'Il faut conserver au moins un administrateur actif.');
+    if (disabled !== (target.disabled_at !== null)) session.auditAction = disabled ? 'disable' : 'enable';
     if (disabled || target.role !== role) await revokeUserSessions(env, target.id, now);
     return json({
       user: await publicUser(updated, env, session.user),
