@@ -17,10 +17,8 @@ def run():
             browser=p.chromium.launch(headless=True);context=browser.new_context(viewport={'width':1440,'height':1000},reduced_motion='reduce')
             page=context.new_page();errors=[];page.on('pageerror',lambda error:errors.append(str(error)))
             page.goto(origin+'/');enter_code(page,CODE,creating=True);expect(page.locator('#app')).to_be_visible(timeout=20000);page.wait_for_function('()=>!document.querySelector("#app").inert')
-            vault=page.locator('[data-open-vault]:not(.is-open)');expect(vault).to_contain_text('Coffre-fort');assert page.locator('.workspace-section-button').count()==5
-            vault.click();expect(page.locator('#unifiedTree .tree-vault-row.is-open, #unifiedTree .tree-group-body').first).to_be_visible();expect(page.locator('.catalog-vault')).to_have_count(0) # unfolding stays in place, like a Mémo folder
-            page.evaluate('enterVault()');page.wait_for_function('()=>!sectionTransition.active');expect(page.locator('.catalog-vault h2')).to_have_text('Coffre-fort')
-            assert page.locator('#unifiedTree .tree-folder-row .tree-caret:not(.empty)').count()>0,'Mémo folders keep their unfold caret inside the vault'
+            vault=page.locator('.workspace-section-button[data-section=vault]');expect(vault).to_contain_text('Coffre-fort');assert page.locator('.workspace-section-button').count()==6
+            vault.click();page.wait_for_function('()=>!sectionTransition.active');expect(page.locator('.catalog-vault h2')).to_have_text('Coffre-fort')
             page.get_by_role('button',name='Nouveau dossier',exact=True).click();page.locator('#folderName').fill('Services internes');page.locator('#saveFolder').click();expect(page.locator('#modalRoot')).to_be_empty()
             page.get_by_role('button',name='Nouvel accès',exact=True).click();expect(page.locator('#fTitle')).to_be_visible()
             page.get_by_role('button',name='Générer',exact=False).click();expect(page.locator('#pgOut')).to_be_visible();generated=page.locator('#pgOut').inner_text();assert len(generated)==24
@@ -41,20 +39,12 @@ def run():
             page.locator('#workspaceBack').click();expect(page.locator('#workspaceLocalSearch')).to_be_visible();page.locator('#workspaceLocalSearch').fill(password);expect(page.locator('#workspaceCatalogItems article')).to_have_count(0)
             page.locator('#workspaceLocalSearch').fill('Portail');expect(page.locator('#workspaceCatalogItems article')).to_have_count(1);assert password not in page.locator('body').inner_text()
             page.locator('.workspace-item-title').click();expect(page.locator('#passMask')).to_be_visible()
-            # The left bar keeps its shape whatever is clicked: both groups are drawn the same way from either section.
-            shape="()=>[...document.querySelectorAll('#unifiedTree .tree-row')].map(r=>[r.querySelector('.tree-label')?.textContent.trim(),r.style.paddingLeft,!!r.querySelector('.tree-caret.empty'),r.querySelector('.tree-folder-count')?.textContent||'',!!r.querySelector('.tree-actions')])"
-            in_vault=page.evaluate(shape);assert any(row[0]=='Portail interne' for row in in_vault) and any(row[0]=='Services internes' for row in in_vault),in_vault
-            # The folder menu of the other group opens in place, for its own section.
-            jeux=page.locator('#unifiedTree .tree-folder-row',has_text='Jeux').first;jeux.hover();jeux.locator('.tree-actions button').click();expect(page.locator('#folderRename')).to_have_value('Jeux');page.locator('#modalRoot .secondary',has_text='Fermer').click();expect(page.locator('#modalRoot')).to_be_empty()
+            # Two separate sections: each tree only lists its own folders and entries.
+            labels="()=>[...document.querySelectorAll('#unifiedTree .tree-label')].map(node=>node.textContent.trim())"
+            in_vault=page.evaluate(labels);assert 'Portail interne' in in_vault and 'Services internes' in in_vault and 'Jeux' not in in_vault,in_vault
             page.locator('.workspace-section-button[data-section=library]').click();page.wait_for_function('()=>!sectionTransition.active');expect(page.locator('.catalog-vault')).to_have_count(0)
-            in_memo=page.evaluate(shape);assert in_memo==in_vault,[row for row in zip(in_memo,in_vault) if row[0]!=row[1]][:3]
-            # A vault entry listed in the Mémo tree opens in the vault (same bar, no reset).
-            svc=page.locator('#unifiedTree .tree-folder-row',has_text='Services internes').first;svc.hover();svc.locator('.tree-actions button').click();expect(page.locator('#folderRename')).to_have_value('Services internes');page.locator('#modalRoot .secondary',has_text='Fermer').click();expect(page.locator('#modalRoot')).to_be_empty()
-            page.locator('#unifiedTree .tree-folder-row',has_text='Services internes').locator('.tree-caret').click()
-            page.locator('#unifiedTree .tree-item-row',has_text='Portail interne').click();page.wait_for_function('()=>!sectionTransition.active');expect(page.locator('#passMask')).to_be_visible()
-            # Back in the vault view, a Mémo card of the other group opens in Mémo.
-            page.evaluate("document.querySelector('#unifiedTree [data-wg-click^=openMemoItem]').click()");page.wait_for_function('()=>!sectionTransition.active&&state.section==="library"&&!!state.item')
-            page.locator('#unifiedTree .tree-item-row',has_text='Portail interne').click();page.wait_for_function('()=>!sectionTransition.active');expect(page.locator('#passMask')).to_be_visible()
+            in_memo=page.evaluate(labels);assert 'Jeux' in in_memo and 'Portail interne' not in in_memo and 'Services internes' not in in_memo and 'Coffre-fort' not in in_memo,in_memo
+            vault.click();page.wait_for_function('()=>!sectionTransition.active');expect(page.locator('#passMask')).to_be_visible()
             for width in [1440,390,320]:
                 page.set_viewport_size({'width':width,'height':1000 if width==1440 else 844})
                 page.screenshot(path=str(ROOT/f'.cache/vault-detail-{width}.png'),animations='disabled')

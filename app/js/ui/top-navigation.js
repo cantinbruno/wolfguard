@@ -1,8 +1,8 @@
 'use strict';
 
 const topNavigation = (() => {
-  let permissionSignature = null, resizeObserver = null, navigation, paired = false;
-  const labels = {library:'Bibliothèque', vault:'Coffre-fort', tools:'Outils', security:'S\u00e9curit\u00e9', website:'Site web', projet:'Projet', ecommerce:'E-commerce'};
+  let permissionSignature = null, resizeObserver = null, navigation;
+  const labels = {library:'Mémo', vault:'Coffre-fort', tools:'Outils', security:'S\u00e9curit\u00e9', website:'Site web', projet:'Projet', ecommerce:'E-commerce'};
   const signature = () => availablePrimarySections().join(',');
   function positionIndicator() {
     const button = navigation.querySelector('.workspace-section-button.active');
@@ -18,12 +18,10 @@ const topNavigation = (() => {
   function setActive(section) {
     if (!navigation) return;
     const active = primarySectionFor(section);
-    // The Coffre-fort is a locked folder inside Bibliothèque: it has no tab, Bibliothèque stays lit and the page keeps the vault accent.
-    const tab = paired && active === 'vault' ? 'library' : active;
     navigation.dataset.activeSection = active;
-    $('#app').dataset.primarySection = tab;
+    $('#app').dataset.primarySection = active;
     for (const button of navigation.querySelectorAll('[data-section]')) {
-      const selected = button.dataset.section === tab;
+      const selected = button.dataset.section === active;
       button.classList.toggle('active', selected);
       button.setAttribute('aria-pressed', String(selected));
     }
@@ -38,9 +36,7 @@ const topNavigation = (() => {
     permissionSignature = signature();
     $('#agentsBtn')?.remove();
     $('#securityNavigation')?.remove();
-    const all = availablePrimarySections();
-    paired = all.includes('library') && all.includes('vault');
-    const sections = paired ? all.filter(section => section !== 'vault') : all;
+    const sections = availablePrimarySections();
     navigation.classList.add('section-navigation');
     navigation.setAttribute('aria-label', 'Espaces de travail');
     const buttons = sections.map(section => {
