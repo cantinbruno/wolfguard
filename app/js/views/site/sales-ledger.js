@@ -115,7 +115,7 @@ window.salesLedger = (() => {
   }
   function textsPanel(state) {
     const texts = state.products.map(p => [p, tiktokText(p)]), missing = texts.filter(([, text]) => !text).length;
-    return '<section class="ecom-panel"><h2>Textes TikTok</h2>' + texts.filter(([, text]) => text).map(([p, text]) => '<details><summary>' + esc(p.name) + '</summary><pre class="ecom-text">' + esc(text) + '</pre>' + button('copy-text', 'Copier', p.id) + '</details>').join('') + (missing ? '<p>' + missing + ' produit(s) sans points forts : « Reprendre les produits de la boutique » les remplit.</p>' : '') + '<p>Active « contenu commercial ». Sans avoir reçu le produit, montre le problème ou les photos de la fiche, jamais un faux essai.</p></section>';
+    return '<section class="ecom-panel"><h2>Textes TikTok</h2>' + texts.filter(([, text]) => text).map(([p, text]) => '<details><summary>' + esc(p.name) + '</summary><pre class="ecom-text">' + esc(text) + '</pre>' + button('copy-text', 'Copier', p.id) + '</details>').join('') + (missing ? '<p>' + missing + ' produit(s) sans points forts : « Reprendre les produits de la boutique » les remplit.</p>' : '') + '<p>Active « contenu commercial ». Sans avoir reçu le produit, filme le problème avec tes propres images : CJ n’autorise pas ses photos dans une vidéo montée ou une publicité. Jamais de faux essai.</p></section>';
   }
   const panels = ({state, compute, today}) => cjPanel(state, state.fees, compute) + returnsPanel(state, today()) + bookPanel(state, state.fees, today()) + promoPanel(today()) + textsPanel(state);
 
