@@ -16,11 +16,14 @@ const vaultFieldName = (kind, field) => VAULT_KINDS[vaultKind(kind)].names?.[fie
 const vaultFieldHidden = (kind, field) => !!VAULT_KINDS[vaultKind(kind)].hide?.includes(field);
 // Standard Wi-Fi QR payload read by phone cameras: special characters are escaped with a backslash.
 const wifiQRText = (ssid, key) => { const q = value => String(value).replace(/([\\;,:"])/g, '\\$1'); return 'WIFI:T:' + (key ? 'WPA' : 'nopass') + ';S:' + q(ssid) + ';' + (key ? 'P:' + q(key) + ';' : '') + ';'; };
-function openWifiQR(ssid, key) {
-  const qr = qrcodegen.QrCode.encodeText(wifiQRText(ssid, key), qrcodegen.QrCode.Ecc.MEDIUM), border = 4, size = qr.size + border * 2;
+function qrSVG(text, label) {
+  const qr = qrcodegen.QrCode.encodeText(text, qrcodegen.QrCode.Ecc.MEDIUM), border = 4, size = qr.size + border * 2;
   let path = '';
   for (let y = 0; y < qr.size; y++) for (let x = 0; x < qr.size; x++) if (qr.getModule(x, y)) path += 'M' + (x + border) + ' ' + (y + border) + 'h1v1h-1z';
-  modal('QR code Wi-Fi', '<div class="wifi-qr-card"><svg viewBox="0 0 ' + size + ' ' + size + '" role="img" aria-label="QR code du réseau ' + esc(ssid) + '"><rect width="100%" height="100%" fill="#fff"/><path d="' + path + '" fill="#000"/></svg><strong>' + esc(ssid) + '</strong><span>Scanner avec l’appareil photo du téléphone pour se connecter.</span></div><div class="actions"><button class="primary" id="wifiQRPrint">Imprimer</button><button class="secondary" data-wg-click="closeModal()">Fermer</button></div>');
+  return '<svg viewBox="0 0 ' + size + ' ' + size + '" role="img" aria-label="' + esc(label) + '"><rect width="100%" height="100%" fill="#fff"/><path d="' + path + '" fill="#000"/></svg>';
+}
+function openWifiQR(ssid, key) {
+  modal('QR code Wi-Fi', '<div class="wifi-qr-card">' + qrSVG(wifiQRText(ssid, key), 'QR code du réseau ' + ssid) + '<strong>' + esc(ssid) + '</strong><span>Scanner avec l’appareil photo du téléphone pour se connecter.</span></div><div class="actions"><button class="primary" id="wifiQRPrint">Imprimer</button><button class="secondary" data-wg-click="closeModal()">Fermer</button></div>');
   $('#wifiQRPrint').onclick = () => {
     document.documentElement.classList.add('wg-print-modal');
     addEventListener('afterprint', () => document.documentElement.classList.remove('wg-print-modal'), {once: true});

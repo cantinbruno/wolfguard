@@ -1758,7 +1758,7 @@ function ready(){send({wgReady:true});}if(document.readyState==='loading')docume
   function paintPanelOnly() { const hostBusy = $('#websiteMain'); if (hostBusy) paint(); }
   async function afterPaint() {
     if (!st.config || st.setup) return;
-    if (st.view === 'sales') { ecommerceWorkspace.render($('#websiteSales')); return; }
+    if (st.view === 'sales') { ecommerceWorkspace.render($('#websiteSales'), {shopProducts: async () => JSON.parse(await readText('products.json')).products}); return; }
     if (st.view === 'menu' && !st.docs.get('includes/header.html')) {
       await Promise.all([sharedDoc('header.html'), sharedDoc('footer.html')]);
       if (st.view === 'menu') paintKeep();

@@ -12,7 +12,7 @@ window.workspaceSchema = (() => {
     globe: '<circle cx="24" cy="24" r="20"/><path d="M4 24h40M24 4c-12 12-12 28 0 40M24 4c12 12 12 28 0 40"/>',
     base: '<ellipse cx="24" cy="10" rx="18" ry="7"/><path d="M6 10v28c0 4 8 7 18 7s18-3 18-7V10M6 24c0 4 8 7 18 7s18-3 18-7"/>'
   };
-  const W = 1760, H = 890, CARD = 440, X = [20, 660, 1300], ROWS = [[20, 165], [255, 360], [685, 160]];
+  const W = 1760, H = 930, CARD = 440, X = [20, 660, 1300], ROWS = [[20, 165], [255, 360], [685, 200]];
   const safe = text => String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const label = (x, y, text, size, color = INK, bold = false, anchor = 'middle') => `<text x="${x}" y="${y}" ${FONT} font-size="${size}"${bold ? ' font-weight="700"' : ''} fill="${color}" text-anchor="${anchor}">${safe(text)}</text>`;
   function card(column, row, icon, title, place, tone, chips, columns = 2) {
@@ -31,10 +31,10 @@ window.workspaceSchema = (() => {
       card(2, 0, 'globe', 'GitHub Pages', 'wolfguard.wavetools.fr', 'violet', ['le site', 'agents Windows', 'agents Linux, Mac', 'signatures']),
       card(0, 1, 'screen', 'Navigateur', 'Chez toi · chiffre sur l’appareil', 'blue', ['Mémo', 'Coffre-fort (bout en bout)', 'Outils · Projet', 'Sécurité', 'Site web : WaveTools, Boutique', 'Comptes et droits', 'GitHub · Clés API'], 1),
       card(1, 1, 'server', 'API wolfguard-api', 'Cloudflare · gratuit', 'amber', ['Connexion', 'Sessions', 'Comptes', 'Droits par section', 'Coffre', 'Partages', 'Postes', 'Prise en main', 'Scans', 'CERT-FR', 'Site web', 'Journal', 'État du service', 'Domaine OVH']),
-      card(2, 1, 'screen', 'Postes (agent)', 'Windows · Linux · macOS', 'green', ['Pare-feu', 'Defender', 'Antivirus ClamAV', 'Anti-ransomware', 'Filtrage web', 'IP dangereuses', 'Clés USB', 'Quarantaine', 'Inventaire', 'Clés BitLocker', 'Écran, terminal', 'Fichiers', 'Maintenance, isolement', 'Relevé du réseau', 'Mise à jour auto']),
+      card(2, 1, 'screen', 'Postes (agent)', 'Windows · Linux · macOS', 'green', ['Pare-feu, Defender', 'Antivirus ClamAV', 'Anti-ransomware', 'Filtrage web', 'IP dangereuses', 'Clés USB', 'Quarantaine', 'Inventaire', 'Clés BitLocker', 'Écran, terminal', 'Fichiers', 'Maintenance, isolement', 'Relevé du réseau', 'Mise à jour auto']),
       card(0, 2, 'screen', 'Téléphone', 'Chez toi · Authenticator', 'blue', ['code à 6 chiffres'], 1),
       card(1, 2, 'base', 'Base D1', 'Cloudflare · 500 Mo gratuits', 'amber', ['comptes', 'coffre', 'postes', 'scans', 'journal', 'site web'], 3),
-      card(2, 2, 'globe', 'Services publics', 'Internet · gratuits', 'gray', ['CERT-FR', 'CISA et EPSS', 'OVH', 'URLhaus', 'Spamhaus', 'GreyNoise, SANS']),
+      card(2, 2, 'globe', 'Services publics', 'Internet · gratuits', 'gray', ['CERT-FR', 'CISA, EPSS', 'OVH', 'URLhaus', 'Spamhaus', 'GreyNoise', 'SANS', 'CJ, Stripe', 'ntfy'], 3),
 
       arrow([[460, 102], [660, 102]], 'violet', {dashed: true}), note(560, 88, ['git push']),
       arrow([[1100, 102], [1300, 102]], 'violet', {dashed: true}), note(1200, 88, ['publie le site']),
@@ -47,7 +47,7 @@ window.workspaceSchema = (() => {
       arrow([[880, 615], [880, 685]], 'amber', {both: true}), note(866, 656, ['données'], 'end'),
       arrow([[1040, 615], [1040, 650], [1420, 650], [1420, 685]], 'gray'), note(1200, 640, ['alertes, zone DNS']),
       arrow([[1540, 615], [1540, 685]], 'gray'), note(1554, 656, ['listes de blocage'], 'start'),
-      label(W / 2, 876, 'Trait plein : en service. Pointillés : publication. La base est copiée, chiffrée, sur le PC chaque dimanche.', 17, MUTED)
+      label(W / 2, 914, 'Trait plein : en service. Pointillés : publication. La base est copiée, chiffrée, sur le PC chaque dimanche.', 17, MUTED)
     ];
     const markers = Object.entries(TONES).map(([tone, color]) => `<marker id="schema-${tone}" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="20" markerHeight="20" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="${color}"/></marker>`).join('');
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Schéma du projet WolfGuard"><defs>${markers}</defs>${parts.join('')}</svg>`;

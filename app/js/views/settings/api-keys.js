@@ -8,7 +8,7 @@ window.workspaceApiKeys = (() => {
   const SERVICES = {
     github: ['GitHub', 'https://github.com/settings/personal-access-tokens', 'Site web, Boutique et GitHub', 'Contents, Actions et Pull requests en écriture, sur tes dépôts seulement'],
     cloudflare: ['Cloudflare', 'https://dash.cloudflare.com/profile/api-tokens', 'API, sauvegarde et mise en ligne de la boutique', 'Une clé par usage : « Workers Scripts : Edit » pour la boutique, « D1 : Edit » pour la sauvegarde, « Account Analytics : Read » pour les quotas'],
-    stripe: ['Stripe', 'https://dashboard.stripe.com/apikeys', 'Paiements de la boutique', 'Clé restreinte : « Checkout Sessions » en écriture, rien d’autre'],
+    stripe: ['Stripe', 'https://dashboard.stripe.com/apikeys', 'Paiements de la boutique, codes promo', 'Une clé restreinte par usage : « Checkout Sessions » en écriture pour la boutique ; « Coupons » et « Promotion Codes » en écriture pour les codes promo'],
     cj: ['CJdropshipping', 'https://www.cjdropshipping.com/', 'Recherche de produits et de prix', 'Aucun réglage possible : cette clé peut aussi commander, ne la partage pas'],
     ovh: ['OVH', 'https://api.ovh.com/console/', 'Domaine et zone DNS', '« /domain/zone/ » seulement'],
     other: ['Autre', '', '', '']

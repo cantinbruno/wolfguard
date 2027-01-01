@@ -167,7 +167,7 @@ const textInspect = (() => {
   const derName = node => node.kids.flatMap(set => set.kids).map(pair => oid(pair.kids[0]) + ' = ' + derText(pair.kids[1])).join(', ') || '(vide)';
   function derDate(node) {
     const t = derText(node), full = node.tag === 23 ? (Number(t.slice(0, 2)) < 50 ? '20' : '19') + t : t;
-    return Date.UTC(+full.slice(0, 4), full.slice(4, 6) - 1, +full.slice(6, 8), +full.slice(8, 10), +full.slice(10, 12), +full.slice(12, 14) || 0);
+    return Date.UTC(+full.slice(0, 4), +full.slice(4, 6) - 1, +full.slice(6, 8), +full.slice(8, 10), +full.slice(10, 12), +full.slice(12, 14) || 0);
   }
   const hexText = bytes => [...bytes].map(b => b.toString(16).padStart(2, '0')).join(':').toUpperCase();
   function extensions(list) {

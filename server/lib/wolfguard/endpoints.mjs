@@ -27,6 +27,7 @@ import { retainRecentLogs, LOG_RETENTION_MS } from './retention.mjs';
 import { consultCERTFR, findingOrder } from './certfr.mjs';
 import { requestIP } from './access.mjs';
 import { logEvent } from './journal.mjs';
+import { phoneAlert } from './outside.mjs';
 
 const idOK = value => typeof value === 'string' && /^[a-f0-9]{32}$/.test(value);
 export const canReadEndpoints = (user, now) =>
@@ -307,6 +308,7 @@ export async function handleEndpointAPI(request, env, now, h) {
     }
     const result = await env.DB.batch(statements),
       policy = await policyFor();
+    await phoneAlert(env, snapshot.events.map(event => ({ ...event, id: agent.id + ':' + event.id })), now).catch(() => {});
     policy.policy = postePolicy(policy.policy, (await filterOff()).has(agent.id), (await protectionOff()).has(agent.id), (await asrOff()).has(agent.id), await functionsOff(), agent.id);
     const claimed = await claim(
       agent,

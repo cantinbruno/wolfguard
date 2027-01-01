@@ -9051,11 +9051,14 @@ const vaultFieldName = (kind, field) => VAULT_KINDS[vaultKind(kind)].names?.[fie
 const vaultFieldHidden = (kind, field) => !!VAULT_KINDS[vaultKind(kind)].hide?.includes(field);
 // Standard Wi-Fi QR payload read by phone cameras: special characters are escaped with a backslash.
 const wifiQRText = (ssid, key) => { const q = value => String(value).replace(/([\\;,:"])/g, '\\$1'); return 'WIFI:T:' + (key ? 'WPA' : 'nopass') + ';S:' + q(ssid) + ';' + (key ? 'P:' + q(key) + ';' : '') + ';'; };
-function openWifiQR(ssid, key) {
-  const qr = qrcodegen.QrCode.encodeText(wifiQRText(ssid, key), qrcodegen.QrCode.Ecc.MEDIUM), border = 4, size = qr.size + border * 2;
+function qrSVG(text, label) {
+  const qr = qrcodegen.QrCode.encodeText(text, qrcodegen.QrCode.Ecc.MEDIUM), border = 4, size = qr.size + border * 2;
   let path = '';
   for (let y = 0; y < qr.size; y++) for (let x = 0; x < qr.size; x++) if (qr.getModule(x, y)) path += 'M' + (x + border) + ' ' + (y + border) + 'h1v1h-1z';
-  modal('QR code Wi-Fi', '<div class="wifi-qr-card"><svg viewBox="0 0 ' + size + ' ' + size + '" role="img" aria-label="QR code du réseau ' + esc(ssid) + '"><rect width="100%" height="100%" fill="#fff"/><path d="' + path + '" fill="#000"/></svg><strong>' + esc(ssid) + '</strong><span>Scanner avec l’appareil photo du téléphone pour se connecter.</span></div><div class="actions"><button class="primary" id="wifiQRPrint">Imprimer</button><button class="secondary" data-wg-click="closeModal()">Fermer</button></div>');
+  return '<svg viewBox="0 0 ' + size + ' ' + size + '" role="img" aria-label="' + esc(label) + '"><rect width="100%" height="100%" fill="#fff"/><path d="' + path + '" fill="#000"/></svg>';
+}
+function openWifiQR(ssid, key) {
+  modal('QR code Wi-Fi', '<div class="wifi-qr-card">' + qrSVG(wifiQRText(ssid, key), 'QR code du réseau ' + ssid) + '<strong>' + esc(ssid) + '</strong><span>Scanner avec l’appareil photo du téléphone pour se connecter.</span></div><div class="actions"><button class="primary" id="wifiQRPrint">Imprimer</button><button class="secondary" data-wg-click="closeModal()">Fermer</button></div>');
   $('#wifiQRPrint').onclick = () => {
     document.documentElement.classList.add('wg-print-modal');
     addEventListener('afterprint', () => document.documentElement.classList.remove('wg-print-modal'), {once: true});
@@ -12227,7 +12230,7 @@ const textInspect = (() => {
   const derName = node => node.kids.flatMap(set => set.kids).map(pair => oid(pair.kids[0]) + ' = ' + derText(pair.kids[1])).join(', ') || '(vide)';
   function derDate(node) {
     const t = derText(node), full = node.tag === 23 ? (Number(t.slice(0, 2)) < 50 ? '20' : '19') + t : t;
-    return Date.UTC(+full.slice(0, 4), full.slice(4, 6) - 1, +full.slice(6, 8), +full.slice(8, 10), +full.slice(10, 12), +full.slice(12, 14) || 0);
+    return Date.UTC(+full.slice(0, 4), +full.slice(4, 6) - 1, +full.slice(6, 8), +full.slice(8, 10), +full.slice(10, 12), +full.slice(12, 14) || 0);
   }
   const hexText = bytes => [...bytes].map(b => b.toString(16).padStart(2, '0')).join(':').toUpperCase();
   function extensions(list) {
@@ -16599,7 +16602,7 @@ const agentsWorkspace = (() => {
 const appScriptRevision = new URL(document.currentScript?.src || location.href).searchParams.get('wg') || '';
 const appScriptLoads = new Map();
 // Filled by the build with the SHA-384 of every file loaded on demand: the browser refuses a file that differs.
-const appScriptIntegrity = {"js/views/site/website.js":"sha384-9o4SdY2KwWUVITaYjVx9yZSrU7ndvcFa64Dte2ex1HXN2BgJbIQJaJMrLlN2LIs2","js/data/aoe4-civilizations.js":"sha384-bgFoVvcWhPezKDbPrftDJZ66tcy/phOnaJXRLhUq8ez17hDFHkOX0PPj57ObiFLr","vendor/hash-wasm-4.12.0-md5.min.js":"sha384-jn7ABecBE192vLooQu4ESl94lGm9VZq8dPxZCl0zlaqx/hxcLKhfEW9mpy8G4j1s","vendor/hash-wasm-4.12.0-sha1.min.js":"sha384-sjYIO4kzgsgPCRLx+UkW0gDaXDBAEDPhwequJyreYGCdgGvIIHMk+cSQjVkhauMc","vendor/hash-wasm-4.12.0-sha256.min.js":"sha384-Wgjx+8tLxXJSOx0qsuYHWUruquWEGSmkfn24UY1UGLJpwzCAMKZ3kbRI89jpYIVm","vendor/hash-wasm-4.12.0-sha384.min.js":"sha384-JHuNIlLKalxbeggacbO/uNYfaZsp9waYHDn3DOhIZ9QtiEgg8pZcFoRAskf+H3JF","vendor/hash-wasm-4.12.0-sha512.min.js":"sha384-+wVluXb6shQ1JDZWaQ+1XjXfYY4cr9Xc7apPl6+OivKfZLo/6gZ+23C5zRTDXhXQ","vendor/jsqr-1.4.0.js":"sha384-b5Ya4Bq3qCyz39m2ISh+4DxjAIljdeFwK/BsXLuj9gugaNwAcj/ia15fxNZL9Nlx"};
+const appScriptIntegrity = {"js/views/site/website.js":"sha384-8umsqc788vbom/jslAgzsbi+WEDSyX+RHva0eG8+KHbxwLsXCK2sTn8fHYQaWKj6","js/data/aoe4-civilizations.js":"sha384-bgFoVvcWhPezKDbPrftDJZ66tcy/phOnaJXRLhUq8ez17hDFHkOX0PPj57ObiFLr","vendor/hash-wasm-4.12.0-md5.min.js":"sha384-jn7ABecBE192vLooQu4ESl94lGm9VZq8dPxZCl0zlaqx/hxcLKhfEW9mpy8G4j1s","vendor/hash-wasm-4.12.0-sha1.min.js":"sha384-sjYIO4kzgsgPCRLx+UkW0gDaXDBAEDPhwequJyreYGCdgGvIIHMk+cSQjVkhauMc","vendor/hash-wasm-4.12.0-sha256.min.js":"sha384-Wgjx+8tLxXJSOx0qsuYHWUruquWEGSmkfn24UY1UGLJpwzCAMKZ3kbRI89jpYIVm","vendor/hash-wasm-4.12.0-sha384.min.js":"sha384-JHuNIlLKalxbeggacbO/uNYfaZsp9waYHDn3DOhIZ9QtiEgg8pZcFoRAskf+H3JF","vendor/hash-wasm-4.12.0-sha512.min.js":"sha384-+wVluXb6shQ1JDZWaQ+1XjXfYY4cr9Xc7apPl6+OivKfZLo/6gZ+23C5zRTDXhXQ","vendor/jsqr-1.4.0.js":"sha384-b5Ya4Bq3qCyz39m2ISh+4DxjAIljdeFwK/BsXLuj9gugaNwAcj/ia15fxNZL9Nlx"};
 function loadAppScript(path) {
   if (!appScriptLoads.has(path))
     appScriptLoads.set(path, new Promise((resolve, reject) => {
@@ -18160,6 +18163,254 @@ document.addEventListener('keydown', event => {
 });
 
 ;
+/* js/views/site/sales-ledger.js */
+'use strict';
+
+// Sales paperwork, shown inside the sales tracker: CJ prices, returns, receipts book, invoices, Urssaf amount, promotion
+// codes and TikTok texts. Everything is kept in the « ecommerce » setting; the CJ and Stripe keys come from Paramètres > Clés API.
+window.salesLedger = (() => {
+  const RISE = 0.05, DAY = 864e5, REFUND_DAYS = 14, RETURN_STEPS = ['Demandé', 'Colis reçu', 'Remboursé'], RETURN_NEXT = ['Colis reçu', 'Remboursé au client'];
+  const euro = value => value.toLocaleString('fr-FR', {style: 'currency', currency: 'EUR'});
+  const cents = value => Math.round(value * 100) / 100;
+  const date = value => value ? value.split('-').reverse().join('/') : '';
+  const shift = (day, n) => new Date(Date.parse(day) + n * DAY).toISOString().slice(0, 10);
+
+  // ---- pure rules, tested in tests/unit/ecommerce.test.mjs ----
+  // 14 digits and the Luhn key used by INSEE.
+  const siretOK = value => { const digits = String(value || '').replace(/\s/g, ''); return /^\d{14}$/.test(digits) && !/^0+$/.test(digits) && [...digits].reverse().reduce((sum, c, i) => { const n = c * (i % 2 ? 2 : 1); return sum + (n > 9 ? n - 9 : n); }, 0) % 10 === 0; };
+  // One unbroken series per year, invoices and credit notes together.
+  const nextNumber = (invoices, day) => { const year = day.slice(0, 4); return year + '-' + String(1 + Math.max(0, ...invoices.filter(i => i.number.startsWith(year + '-')).map(i => Number(i.number.slice(5))))).padStart(4, '0'); };
+  const vatMention = day => day >= '2027-01-01' ? 'TVA non applicable, art. L. 233-3 du CIBS (ancien art. 293 B du CGI)' : 'TVA non applicable, art. 293 B du CGI';
+  // What is left to refund on a receipt.
+  const remaining = (receipts, receipt) => cents(receipt.amount + receipts.filter(r => r.of === receipt.id).reduce((sum, r) => sum + r.amount, 0));
+  // The Urssaf period holding `day`, and the last day to declare it: the end of the following month.
+  function period(day, rhythm = 'month') {
+    const year = Number(day.slice(0, 4)), month = Number(day.slice(5, 7)) - 1, size = rhythm === 'quarter' ? 3 : 1, first = month - month % size;
+    const iso = (m, d) => new Date(Date.UTC(year, m, d)).toISOString().slice(0, 10);
+    return {from: iso(first, 1), to: iso(first + size, 0), due: iso(first + size + 1, 0)};
+  }
+  const turnover = (receipts, {from, to}) => Math.max(0, cents(receipts.filter(r => r.date >= from && r.date <= to).reduce((sum, r) => sum + r.amount, 0)));
+  // What CJ changed since the cost the margin is computed with.
+  function cjAlert(p) {
+    if (!p.sku || !p.cj) return null;
+    if (!p.cj.found) return ['bad', 'introuvable chez CJ'];
+    if (p.cj.stock === 0) return ['bad', 'en rupture chez CJ'];
+    if (p.cj.cost === null) return ['bad', 'plus livré en France par CJ'];
+    return p.cost > 0 && p.cj.cost > p.cost * (1 + RISE) ? ['warn', 'plus cher chez CJ : ' + euro(p.cj.cost) + ' au lieu de ' + euro(p.cost)] : null;
+  }
+  const trackingOK = value => /^[A-Za-z0-9]{6,40}$/.test(value);
+  const trackingURL = code => 'https://t.17track.net/fr#nums=' + encodeURIComponent(code);
+  const parcelMessage = order => 'Bonjour,\n\nVotre commande « ' + order.name + ' » est partie. Vous pouvez la suivre ici :\n' + trackingURL(order.tracking) + '\n\nLe suivi peut mettre quelques jours à s’afficher. Répondez à ce message si vous avez une question.\n\nBonne journée';
+  // Says only what the product page says: never that the product was tried.
+  function tiktokText(p) {
+    const points = (p.points || []).slice(0, 3);
+    if (!points.length) return '';
+    return 'À L’ÉCRAN (2 premières secondes)\n' + p.name + '\n\nÀ DIRE\n' + (points.length > 1 ? points.length + ' choses à savoir. ' : '') + points.map(point => point.replace(/\.$/, '')).join('. ') + '. Le lien est en bio.\n\nLÉGENDE\n' + p.name + ' : ' + points[0].replace(/\.$/, '') + '. ' + euro(p.price) + ', lien en bio. Je vends ce produit.\n#cybersecurite #vieprivee #securite #conseil';
+  }
+  const HEAD = ['Date d’encaissement', 'Référence', 'Client', 'Nature', 'Montant (€)', 'Règlement', 'Facture'];
+  const registerRows = state => [...state.receipts].sort((a, b) => a.date.localeCompare(b.date)).map(r => [date(r.date), r.ref, r.client, r.nature, r.amount.toFixed(2).replace('.', ','), r.means, state.invoices.find(i => i.receipt === r.id)?.number || '']);
+  function registerCsv(state) {
+    // A text starting like a formula would be run by the spreadsheet; an amount may start with a minus.
+    const cell = (value, column) => '"' + (column !== 4 && /^[=+\-@\t]/.test(value) ? '\'' : '') + String(value).replaceAll('"', '""') + '"';
+    return '\ufeff' + [HEAD, ...registerRows(state)].map(row => row.map(cell).join(';')).join('\r\n');
+  }
+  const base = (title, content) => ({pageSize: 'A4', pageMargins: [40, 44, 40, 48], compress: true, info: {title}, defaultStyle: {font: 'Roboto', fontSize: 10, color: '#152638'}, footer: (page, total) => ({text: page + ' / ' + total, alignment: 'right', fontSize: 7, margin: [40, 14, 40, 0]}), content});
+  function invoiceDefinition(i) {
+    const credit = !!i.of, title = (credit ? 'Avoir ' : 'Facture ') + i.number, right = text => ({text, alignment: 'right'}), bold = text => ({text, bold: true});
+    return base(title, [
+      {columns: [[bold(i.seller.name + ' EI'), i.seller.address, 'SIRET : ' + i.seller.siret, i.seller.email], {alignment: 'right', stack: [{text: title, fontSize: 18, bold: true}, 'Émise le ' + date(i.date), credit ? 'Annule tout ou partie de la facture ' + i.of : 'Vente du ' + date(i.saleDate)]}]},
+      {margin: [0, 28, 0, 20], stack: [bold('Client'), i.client, i.address]},
+      {layout: 'lightHorizontalLines', table: {headerRows: 1, widths: ['*', 50, 80, 80], body: [[bold('Désignation'), bold('Quantité'), {...right('Prix unitaire'), bold: true}, {...right('Total'), bold: true}], [credit ? 'Remboursement : ' + i.nature : i.nature, '1', right(euro(i.amount)), right(euro(i.amount))]]}},
+      {margin: [0, 14, 0, 0], alignment: 'right', fontSize: 13, bold: true, text: (credit ? 'Total remboursé : ' : 'Total payé : ') + euro(Math.abs(i.amount))},
+      {margin: [0, 24, 0, 0], fontSize: 9, stack: ['Opération : livraison de biens.', i.vat + '.', (credit ? 'Remboursé le ' : 'Payé le ') + date(i.saleDate) + ' par ' + i.means + '.', 'Référence : ' + i.ref]}
+    ]);
+  }
+  const registerDefinition = (state, day) => base('Livre des recettes', [{text: 'Livre des recettes', fontSize: 18, bold: true}, {text: (state.seller.name ? state.seller.name + ' EI · SIRET ' + state.seller.siret + ' · ' : '') + 'édité le ' + date(day), margin: [0, 4, 0, 14]},
+    {layout: 'lightHorizontalLines', fontSize: 8, table: {headerRows: 1, widths: [58, 80, 70, '*', 50, 55, 48], body: [HEAD.map(text => ({text, bold: true})), ...registerRows(state)]}},
+    {text: 'Total : ' + euro(cents(state.receipts.reduce((sum, r) => sum + r.amount, 0))), bold: true, alignment: 'right', margin: [0, 10, 0, 0]}]);
+
+  // ---- screen ----
+  let promos = null, reading = '';
+  const option = (value, label, chosen) => '<option value="' + esc(value) + '"' + (value === chosen ? ' selected' : '') + '>' + esc(label) + '</option>';
+  const button = (act, label, id = '') => '<button type="button" data-led="' + act + '"' + (id ? ' data-id="' + esc(id) + '"' : '') + '>' + label + '</button>';
+  const table = (head, rows) => '<div class="ecom-scroll"><table class="ecom-table"><thead><tr>' + head.map(text => '<th scope="col">' + text + '</th>').join('') + '</tr></thead><tbody>' + rows.join('') + '</tbody></table></div>';
+  const badge = (tone, text) => '<span class="ecom-verdict" data-tone="' + tone + '">' + esc(text) + '</span>';
+
+  function cjPanel(state, fees, compute) {
+    const rows = state.products.filter(p => p.sku).map(p => {
+      const now = p.cj?.found && p.cj.cost !== null ? p.cj.cost : null, unit = now === null ? null : compute({...p, cost: now}, fees).unit, alert = cjAlert(p);
+      return '<tr><th scope="row">' + esc(p.name) + '<br><small>' + esc(p.sku) + '</small></th><td>' + euro(p.cost) + '</td><td>' + (now === null ? '—' : euro(now)) + '</td><td>' + euro(p.price) + '</td><td' + (unit === null ? '>—' : ' data-tone="' + (unit > 0 ? 'good' : 'bad') + '">' + euro(unit) + ' (' + Math.round(unit / p.price * 100) + ' %)') + '</td><td>' + esc(p.cj?.days ? p.cj.days + ' j' : '—') + '</td><td>' + (alert ? badge(...alert) : p.cj ? badge('good', 'rien à signaler') : badge('info', 'pas encore relevé')) + '</td><td>' + button('sku', 'Référence', p.id) + (now !== null && now !== p.cost ? ' ' + button('cost', 'Utiliser ce coût', p.id) : '') + '</td></tr>';
+    });
+    const bare = state.products.filter(p => !p.sku), last = Math.max(0, ...state.products.map(p => p.cj?.at || 0));
+    return '<section class="ecom-panel"><h2>Prix et stock chez CJ</h2><div class="ecom-actions">' + button('cj', 'Relever les prix') + button('shop', 'Reprendre les produits de la boutique') + '</div><p role="status" data-led-status>' + esc(reading || (last ? 'Dernier relevé : ' + new Date(last).toLocaleString('fr-FR', {dateStyle: 'short', timeStyle: 'short'}) + '. Refait une fois par jour à l’ouverture de cette page.' : 'Jamais relevé.')) + '</p>'
+      + (rows.length ? table(['Produit', 'Coût compté', 'Coût CJ du jour', 'Vente', 'Marge réelle', 'Délai', 'Alerte', ''], rows) : '')
+      + (bare.length ? '<p>Sans référence CJ : ' + bare.map(p => esc(p.name) + ' ' + button('sku', 'Ajouter', p.id)).join(' · ') + '</p>' : '')
+      + '<p>Coût = produit + port vers la France, au cours du jour. Les droits de douane éventuels ne sont comptés que si CJ les inclut dans le port.</p></section>';
+  }
+  function returnsPanel(state, today) {
+    const open = state.returns.filter(r => r.status < 2), from = shift(today, -400);
+    const sold = state.receipts.filter(r => r.amount > 0 && r.date >= from && remaining(state.receipts, r) > 0 && !open.some(o => o.receipt === r.id)).sort((a, b) => b.date.localeCompare(a.date));
+    const rows = [...state.returns].sort((a, b) => a.status - b.status || b.date.localeCompare(a.date)).slice(0, 50).map(r => {
+      const left = Math.round((Date.parse(shift(r.date, REFUND_DAYS)) - Date.parse(today)) / DAY);
+      return '<tr><th scope="row">' + esc(r.name) + '<br><small>' + esc(r.reason) + '</small></th><td>' + date(r.date) + '</td><td>' + euro(r.amount) + '</td><td>' + (r.status === 2 ? badge('good', 'Remboursé le ' + date(r.refunded)) : badge(left < 0 ? 'bad' : left < 5 ? 'warn' : 'info', RETURN_STEPS[r.status] + (left < 0 ? ' · en retard' : ' · encore ' + left + ' j'))) + '</td><td>' + (r.status < 2 ? button('return-next', RETURN_NEXT[r.status], r.id) + ' ' + button('return-drop', 'Retirer', r.id) : '') + '</td></tr>';
+    });
+    return '<section class="ecom-panel"><h2>Retours et remboursements (' + open.length + ' en cours)</h2>' + (rows.length ? table(['Produit', 'Demandé le', 'Montant', 'État', ''], rows) : '')
+      + (sold.length ? '<form class="ecom-form" data-led-form="return"><label>Vente<select name="receipt" required>' + sold.map(r => option(r.id, date(r.date) + ' · ' + r.nature + ' · ' + euro(remaining(state.receipts, r)))).join('') + '</select></label><label>Raison<input name="reason" maxlength="120" required></label><label>Montant à rendre (€)<input name="amount" inputmode="decimal" placeholder="tout"></label><label>Demandé le<input name="date" type="date" required value="' + today + '"></label><button type="submit">Ajouter le retour</button></form>' : '<p>Un retour se crée à partir d’une vente du livre des recettes.</p>')
+      + '<p>Pour une rétractation, tu as 14 jours après la demande pour rembourser ; tu peux attendre le colis ou sa preuve d’envoi. Le remboursement se fait dans Stripe : ici il est seulement noté.</p></section>';
+  }
+  function bookPanel(state, fees, today) {
+    const now = period(today, state.rhythm), before = period(shift(now.from, -1), state.rhythm), seller = state.seller, ready = siretOK(seller.siret) && seller.name && seller.address;
+    const tile = (value, label) => '<div class="ecom-card"><strong>' + esc(value) + '</strong><span>' + esc(label) + '</span></div>';
+    const due = turnover(state.receipts, before), span = p => date(p.from) + ' au ' + date(p.to);
+    const rows = [...state.receipts].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 50).map(r => {
+      const invoice = state.invoices.find(i => i.receipt === r.id), original = r.amount < 0 && state.invoices.find(i => i.receipt === r.of);
+      return '<tr><td>' + date(r.date) + '</td><th scope="row">' + esc(r.nature) + '<br><small>' + esc([r.client, r.ref].filter(Boolean).join(' · ')) + '</small></th><td data-tone="' + (r.amount < 0 ? 'bad' : '') + '">' + euro(r.amount) + '</td><td>' + esc(r.means) + '</td><td>' + (invoice ? button('invoice-open', (invoice.of ? 'Avoir ' : 'Facture ') + esc(invoice.number), r.id) : (r.amount > 0 || original ? button('invoice', r.amount > 0 ? 'Faire la facture' : 'Faire l’avoir', r.id) : '') + ' ' + button('receipt-drop', 'Retirer', r.id)) + '</td></tr>';
+    });
+    const field = (name, label, value = '', more = '') => '<label>' + label + '<input name="' + name + '" value="' + esc(value) + '" ' + more + '></label>';
+    return '<section class="ecom-panel"><h2>Livre des recettes, factures et Urssaf</h2><div class="ecom-cards">' + tile(euro(Math.round(due)), 'À déclarer à l’Urssaf avant le ' + date(before.due) + ' (' + span(before) + ')') + tile(euro(due * fees.cotis / 100), 'Cotisations sur cette période') + tile(euro(turnover(state.receipts, now)), 'Encaissé sur la période en cours') + '</div>'
+      + '<div class="ecom-actions"><label>Déclaration <select data-led-rhythm>' + option('month', 'chaque mois', state.rhythm) + option('quarter', 'chaque trimestre', state.rhythm) + '</select></label>' + button('csv', 'Livre en CSV') + button('pdf', 'Livre en PDF') + '</div>'
+      + (rows.length ? table(['Encaissé le', 'Vente', 'Montant', 'Règlement', 'Pièce'], rows) : '<p>Vide. « Importer les ventes Stripe » le remplit ; une vente encaissée autrement s’ajoute ici.</p>') + (state.receipts.length > 50 ? '<p>Les 50 plus récentes sont affichées, les exports contiennent tout.</p>' : '')
+      + '<details><summary>Ajouter une recette à la main</summary><form class="ecom-form" data-led-form="receipt">' + field('date', 'Encaissée le', today, 'type="date" required') + field('nature', 'Produit vendu', '', 'required maxlength="80"') + field('client', 'Client', '', 'maxlength="80"') + field('ref', 'Référence', '', 'required maxlength="60"') + field('amount', 'Montant (€)', '', 'required inputmode="decimal"') + field('means', 'Règlement', 'Carte', 'required maxlength="30"') + '<button type="submit">Ajouter</button></form></details>'
+      + '<details' + (ready ? '' : ' open') + '><summary>Ton identité sur les factures' + (ready ? '' : ' (à remplir avant la première facture)') + '</summary><form class="ecom-form" data-led-form="seller">' + field('name', 'Nom et prénom', seller.name, 'required maxlength="80"') + field('address', 'Adresse', seller.address, 'required maxlength="160"') + field('siret', 'SIRET', seller.siret, 'required maxlength="20"') + field('email', 'E-mail de contact', seller.email, 'type="email" maxlength="80"') + '<button type="submit">Enregistrer</button></form></details>'
+      + '<p>Une facture émise ne se modifie pas : un remboursement donne un avoir. Garde le livre et les factures 10 ans. La première déclaration peut avoir une autre date : suis ton espace Urssaf.</p></section>';
+  }
+  function promoPanel(today) {
+    const rows = (promos?.codes || []).map(c => '<tr><th scope="row">' + esc(c.code) + '</th><td>' + (c.percent ? '−' + c.percent + ' %' : '—') + '</td><td>' + c.used + (c.max ? ' sur ' + c.max : '') + '</td><td>' + (c.until ? new Date(c.until).toLocaleDateString('fr-FR') : 'sans fin') + '</td><td>' + badge(c.active ? 'good' : 'info', c.active ? 'Actif' : 'Arrêté') + '</td><td>' + (c.active ? button('promo-stop', 'Arrêter', c.id) : '') + '</td></tr>');
+    return '<section class="ecom-panel"><h2>Codes promo</h2><div class="ecom-actions">' + button('promo-list', 'Voir mes codes Stripe') + '</div>' + (promos ? (promos.live ? '' : '<p>Clé de test : ces codes ne marchent pas pour de vrais clients.</p>') + (rows.length ? table(['Code', 'Remise', 'Utilisé', 'Fin', 'État', ''], rows) : '<p>Aucun code.</p>') : '')
+      + '<form class="ecom-form" data-led-form="promo"><label>Code<input name="code" required maxlength="30" pattern="[A-Za-z0-9]{3,30}" placeholder="BIENVENUE10"></label><label>Remise (%)<input name="percent" type="number" min="1" max="90" required></label><label>Nombre d’utilisations<input name="uses" type="number" min="1" placeholder="sans limite"></label><label>Dernier jour<input name="until" type="date" min="' + today + '"></label><button type="submit">Créer dans Stripe</button></form></section>';
+  }
+  function textsPanel(state) {
+    const texts = state.products.map(p => [p, tiktokText(p)]), missing = texts.filter(([, text]) => !text).length;
+    return '<section class="ecom-panel"><h2>Textes TikTok</h2>' + texts.filter(([, text]) => text).map(([p, text]) => '<details><summary>' + esc(p.name) + '</summary><pre class="ecom-text">' + esc(text) + '</pre>' + button('copy-text', 'Copier', p.id) + '</details>').join('') + (missing ? '<p>' + missing + ' produit(s) sans points forts : « Reprendre les produits de la boutique » les remplit.</p>' : '') + '<p>Active « contenu commercial ». Sans avoir reçu le produit, montre le problème ou les photos de la fiche, jamais un faux essai.</p></section>';
+  }
+  const panels = ({state, compute, today}) => cjPanel(state, state.fees, compute) + returnsPanel(state, today()) + bookPanel(state, state.fees, today()) + promoPanel(today()) + textsPanel(state);
+
+  async function apiKey(service, shape) {
+    for (const key of ((await get('settings', 'api.keys'))?.value?.keys || []).filter(key => key.service === service)) { const value = await decSecret(key.enc); if (shape.test(value)) return value; }
+    throw new Error(service === 'cj' ? 'Ajoute ta clé CJ dans Paramètres > Clés API.' : 'Ajoute dans Paramètres > Clés API une clé Stripe restreinte : « Coupons » et « Promotion Codes » en écriture.');
+  }
+  const ask = (path, body) => WolfGuardCloud.agentRequest('outside/' + path, body);
+  function download(name, type, content) {
+    const url = URL.createObjectURL(new Blob([content], {type})), link = document.createElement('a');
+    link.href = url; link.download = name; link.click(); setTimeout(() => URL.revokeObjectURL(url), 60000);
+  }
+  const pdf = async (name, definition) => download(name, 'application/pdf', await webScanPDF.render(() => definition));
+  // One product after the other: CJ accepts one call a second.
+  async function readCJ(ctx, box) {
+    if (reading) return;
+    const todo = ctx.state.products.filter(p => p.sku), say = text => { reading = text; const line = box.querySelector('[data-led-status]'); if (line) line.textContent = text; };
+    say('Relevé en cours…');
+    try {
+      const key = await apiKey('cj', /./);
+      for (const [index, {id, sku}] of todo.entries()) {
+        say('Relevé en cours : ' + (index + 1) + ' sur ' + todo.length + '…');
+        const quote = await ask('cj', {sku, key}), p = ctx.current().products.find(item => item.id === id);
+        if (!p || p.sku !== sku) continue;
+        p.cj = {...quote, at: Date.now()};
+        if (!p.cost && quote.cost) p.cost = quote.cost;
+      }
+      await ctx.save();
+    } catch (error) { say('Relevé arrêté : ' + error.message); throw error; } finally { reading = ''; }
+    // What is being typed is kept: the new prices then show at the next refresh.
+    if (box.isConnected && !box.contains(document.activeElement?.closest('input,select'))) ctx.render();
+  }
+  async function makeInvoice(ctx, receipt) {
+    const {state, today} = ctx, seller = state.seller, original = receipt.amount < 0 ? state.invoices.find(i => i.receipt === receipt.of) : null;
+    if (!siretOK(seller.siret) || !seller.name || !seller.address) throw new Error('Remplis d’abord ton identité (nom, adresse, SIRET).');
+    if (state.fees.vat) throw new Error('Ces factures sont prévues pour la franchise de TVA : avec la TVA, il faut un autre modèle.');
+    let {client, address} = original || {client: receipt.client, address: ''};
+    if (!original) {
+      client = String(await appPrompt('Nom du client', client, {title: 'Facture', confirmLabel: 'Suivant'}) || '').trim().slice(0, 80);
+      if (!client) return;
+      address = String(await appPrompt('Adresse du client', '', {title: 'Facture', confirmLabel: 'Créer la facture'}) || '').trim().slice(0, 200);
+      if (!address) return;
+    }
+    const day = today(), number = nextNumber(state.invoices, day);
+    const invoice = {number, date: day, saleDate: receipt.date, receipt: receipt.id, ref: receipt.ref, client, address, nature: receipt.nature, amount: receipt.amount, means: receipt.means, vat: vatMention(day), seller: {...seller}, ...(original ? {of: original.number} : {})};
+    state.invoices.push(invoice); if (!original) receipt.client = client;
+    await ctx.save();
+    await pdf((original ? 'Avoir-' : 'Facture-') + number + '.pdf', invoiceDefinition(invoice));
+  }
+
+  function bind(box, ctx) {
+    const {state} = ctx, run = async work => { try { await work(); } catch (error) { appNotify(error.message || 'Action impossible.', {kind: 'error'}); } };
+    const done = async () => { await ctx.save(); ctx.render(); };
+    box.addEventListener('click', event => {
+      const target = event.target.closest('[data-led]'); if (!target) return;
+      const {led, id} = target.dataset, p = state.products.find(item => item.id === id), receipt = state.receipts.find(item => item.id === id), back = state.returns.find(item => item.id === id);
+      run(async () => {
+        if (led === 'cj') return state.products.some(item => item.sku) ? readCJ(ctx, box) : appNotify('Ajoute d’abord une référence CJ à un produit.');
+        if (led === 'shop') {
+          const shop = await ctx.shopProducts(); let added = 0;
+          for (const item of shop) {
+            let known = state.products.find(product => product.name === item.name);
+            if (!known) { known = {id: crypto.randomUUID(), name: String(item.name).slice(0, 80), cost: 0, price: Number(item.price) || 0, days: {}}; state.products.push(known); added++; }
+            known.points = (item.highlights || []).map(String).slice(0, 3); known.sku ||= String(item.sku || '');
+          }
+          await done(); return appNotify(added + ' produit(s) ajouté(s), textes mis à jour.', {kind: 'success'});
+        }
+        if (led === 'sku') {
+          const typed = await appPrompt('Référence CJ de « ' + p.name + ' » (variante après une espace, si besoin)', p.sku || ''); if (typed === null || typed === undefined) return;
+          if (typed.trim() && !/^[A-Z0-9-]{6,40}( [\w .,/+-]{1,80})?$/i.test(typed.trim())) throw new Error('Référence invalide.');
+          p.sku = typed.trim(); delete p.cj; return done();
+        }
+        if (led === 'cost') { p.cost = p.cj.cost; return done(); }
+        if (led === 'copy-text') { await copyText(tiktokText(p)); return; }
+        if (led === 'return-drop') { if (await appConfirm('Retirer ce retour de la liste ?')) { state.returns = state.returns.filter(item => item !== back); await done(); } return; }
+        if (led === 'return-next') {
+          if (back.status === 1) {
+            const sale = state.receipts.find(item => item.id === back.receipt), left = sale ? remaining(state.receipts, sale) : 0;
+            if (left > 0) {
+              const amount = Math.min(back.amount, left); state.receipts.push({...sale, id: crypto.randomUUID(), of: sale.id, date: ctx.today(), amount: -amount});
+              const product = state.products.find(item => item.name === sale.nature); if (product) (product.days[ctx.today()] ||= [0, 0, 0])[1]++;
+            }
+            back.refunded = ctx.today();
+          }
+          back.status++; return done();
+        }
+        if (led === 'receipt-drop') { if (state.receipts.some(r => r.of === id)) throw new Error('Cette vente a un remboursement : retire-le d’abord.'); if (await appConfirm('Retirer cette ligne du livre des recettes ? À faire seulement pour corriger une erreur.')) { state.receipts = state.receipts.filter(item => item !== receipt); await done(); } return; }
+        if (led === 'invoice') { await makeInvoice(ctx, receipt); return ctx.render(); }
+        if (led === 'invoice-open') { const invoice = state.invoices.find(item => item.receipt === id); return pdf((invoice.of ? 'Avoir-' : 'Facture-') + invoice.number + '.pdf', invoiceDefinition(invoice)); }
+        if (led === 'csv') return download('Livre-des-recettes-' + ctx.today() + '.csv', 'text/csv;charset=utf-8', registerCsv(state));
+        if (led === 'pdf') return pdf('Livre-des-recettes-' + ctx.today() + '.pdf', registerDefinition(state, ctx.today()));
+        if (led === 'promo-stop' && !(await appConfirm('Arrêter ce code ? Les clients ne pourront plus l’utiliser.'))) return;
+        if (led.startsWith('promo-')) { promos = await ask('promo', {action: led.slice(6), id, key: await apiKey('stripe', /^[rs]k_/)}); ctx.render(); }
+      });
+    });
+    box.querySelector('[data-led-rhythm]').onchange = event => { state.rhythm = event.target.value; done(); };
+    for (const form of box.querySelectorAll('[data-led-form]')) form.onsubmit = event => {
+      event.preventDefault();
+      const data = new FormData(form), text = name => String(data.get(name) || '').trim();
+      run(async () => {
+        const kind = form.dataset.ledForm;
+        if (kind === 'seller') {
+          if (!siretOK(text('siret'))) throw new Error('SIRET invalide : 14 chiffres, clé comprise.');
+          state.seller = {name: text('name'), address: text('address'), siret: text('siret').replace(/\s/g, ''), email: text('email')};
+        } else if (kind === 'receipt') {
+          const amount = cents(ctx.num(text('amount'))); if (!amount) throw new Error('Montant invalide.');
+          state.receipts.push({id: crypto.randomUUID(), date: text('date'), nature: text('nature'), client: text('client'), ref: text('ref'), amount, means: text('means')});
+        } else if (kind === 'return') {
+          const sale = state.receipts.find(r => r.id === text('receipt')), left = remaining(state.receipts, sale), amount = text('amount') ? cents(ctx.num(text('amount'))) : left;
+          if (!(amount > 0 && amount <= left)) throw new Error('Montant invalide : ' + euro(left) + ' au plus.');
+          state.returns.push({id: crypto.randomUUID(), receipt: sale.id, name: sale.nature, reason: text('reason'), amount, date: text('date'), status: 0});
+        } else {
+          const code = text('code').toUpperCase(), key = await apiKey('stripe', /^[rs]k_/);
+          if (!(await appConfirm('Créer le code ' + code + ' (−' + text('percent') + ' %) dans ' + (key.includes('_live_') ? 'ton compte Stripe réel' : 'Stripe, en mode test') + ' ?', {title: 'Code promo', confirmLabel: 'Créer'}))) return;
+          promos = await ask('promo', {action: 'create', code, percent: text('percent'), uses: text('uses'), until: text('until'), key});
+          return ctx.render();
+        }
+        await done();
+      });
+    };
+    // Once a day, and only when a reference and a key are there: nothing is said when the key is missing.
+    const old = state.products.filter(p => p.sku && !(Date.now() - p.cj?.at < DAY));
+    if (ctx.editable && old.length && !reading && typeof WolfGuardCloud !== 'undefined' && WolfGuardCloud.enabled && Date.now() - tried > 36e5) { tried = Date.now(); readCJ(ctx, box).catch(() => {}); }
+  }
+  let tried = 0;
+  return {panels, bind, siretOK, nextNumber, vatMention, remaining, period, turnover, cjAlert, trackingOK, trackingURL, parcelMessage, tiktokText, registerCsv, invoiceDefinition};
+})();
+
+;
 /* js/views/site/ecommerce.js */
 'use strict';
 
@@ -18176,7 +18427,9 @@ window.ecommerceWorkspace = (() => {
   const euro = value => value.toLocaleString('fr-FR', {style: 'currency', currency: 'EUR'});
   const num = value => { const n = Number(String(value).replace(',', '.').trim()); return Number.isFinite(n) && n >= 0 ? n : 0; };
   const today = () => new Date().toISOString().slice(0, 10);
-  let state = {products: [], orders: [], candidates: [], videos: [], account: '', fees: {...DEFAULTS}}, sort = 'profit', period = 0;
+  // Paperwork kept beside the products: see sales-ledger.js.
+  const papers = saved => { const list = key => Array.isArray(saved?.[key]) ? saved[key].filter(row => row && typeof row === 'object') : []; return {receipts: list('receipts'), invoices: list('invoices'), returns: list('returns'), seller: {name: '', address: '', siret: '', email: '', ...saved?.seller}, rhythm: saved?.rhythm === 'quarter' ? 'quarter' : 'month'}; };
+  let state = {products: [], orders: [], candidates: [], videos: [], account: '', fees: {...DEFAULTS}, ...papers()}, sort = 'profit', period = 0;
 
   // A product keeps per-day lines {date: [orders, refunds, ads]}; totals are their sum.
   const totals = p => Object.values(p.days || {}).reduce((t, [o, r, a]) => ({orders: t.orders + o, refunds: t.refunds + r, ads: t.ads + a}), {orders: 0, refunds: 0, ads: 0});
@@ -18191,11 +18444,11 @@ window.ecommerceWorkspace = (() => {
 
   async function load() {
     const saved = await setting(SETTING, null);
-    if (saved && Array.isArray(saved.products)) return {products: saved.products.filter(clean), orders: (saved.orders || []).filter(clean), candidates: (saved.candidates || []).filter(clean), videos: (saved.videos || []).filter(v => v && typeof v.id === 'string' && typeof v.title === 'string'), account: String(saved.account || ''), fees: {...DEFAULTS, ...saved.fees}};
+    if (saved && Array.isArray(saved.products)) return {products: saved.products.filter(clean), orders: (saved.orders || []).filter(clean), candidates: (saved.candidates || []).filter(clean), videos: (saved.videos || []).filter(v => v && typeof v.id === 'string' && typeof v.title === 'string'), account: String(saved.account || ''), fees: {...DEFAULTS, ...saved.fees}, ...papers(saved)};
     // First open after the move: take over what was kept in this browser only.
     let old = [];
     try { old = JSON.parse(localStorage.getItem(OLD_KEY)) || []; } catch {}
-    const next = {products: Array.isArray(old) ? old.filter(clean).map(fromOld) : [], orders: [], candidates: [], videos: [], account: '', fees: {...DEFAULTS}};
+    const next = {products: Array.isArray(old) ? old.filter(clean).map(fromOld) : [], orders: [], candidates: [], videos: [], account: '', fees: {...DEFAULTS}, ...papers()};
     if (next.products.length) { await setSetting(SETTING, next); try { localStorage.removeItem(OLD_KEY); } catch {} }
     return next;
   }
@@ -18274,6 +18527,9 @@ window.ecommerceWorkspace = (() => {
     const late = orders.filter(o => o.status < 3 && waiting(o, now).tone === 'bad').length, buy = orders.filter(o => o.status === 0).length;
     if (late) lines.push(['bad', late + ' commande(s) en retard : prévenir le client ou rembourser']);
     if (buy) lines.push(['warn', buy + ' commande(s) à passer chez le fournisseur']);
+    for (const p of data.products || []) { const alert = window.salesLedger?.cjAlert(p); if (alert) lines.push([alert[0], p.name + ' : ' + alert[1]]); }
+    const owed = (data.returns || []).filter(r => r.status < 2).length;
+    if (owed) lines.push(['warn', owed + ' retour(s) à rembourser']);
     const due = videos.filter(v => v.status < 2 && v.date <= now).length;
     if (due) lines.push(['warn', due + ' vidéo(s) à publier']);
     if (videos.length && !videos.some(v => v.status < 2)) lines.push(['info', 'Plus de vidéo prévue : en préparer une']);
@@ -18343,19 +18599,37 @@ window.ecommerceWorkspace = (() => {
     row.push(cell); if (row.some(Boolean)) rows.push(row);
     return rows;
   }
-  function fromStripe(text, products) {
+  // Every settled line also goes to the receipts book, even without a product of that name: the book must hold everything cashed in.
+  function fromStripe(text, products, receipts = []) {
     const [head = [], ...lines] = parseTable(text), name = value => value.trim().toLowerCase();
     const col = (...names) => head.findIndex(title => names.includes(name(title)));
     const at = {id: col('id'), what: col('description'), date: col('created (utc)', 'created date (utc)', 'créé (utc)', 'date de création (utc)'),
       amount: col('amount', 'montant'), back: col('amount refunded', 'montant remboursé'), status: col('status', 'statut')};
+    const extra = {back: col('refunded date (utc)', 'date de remboursement (utc)'), client: col('customer name', 'nom du client'), currency: col('currency', 'devise')};
     if (Object.values(at).includes(-1)) throw new Error('Ce fichier ne ressemble pas à l’export « Paiements » de Stripe (colonnes id, description, date, montant, remboursé, statut).');
-    const money = value => num(String(value ?? '').replace(/\s/g, '').replace(/,(\d{1,2})$/, '.$1'));
-    const next = products.map(p => ({...p, days: {...p.days}, seen: [...(p.seen || [])]})), result = {products: next, orders: 0, refunds: 0, unmatched: 0, skipped: 0, todo: []};
+    const money = value => num(String(value ?? '').replace(/\s/g, '').replace(/,(?=\d{3}(\D|$))/g, '').replace(/,(\d{1,2})$/, '.$1'));
+    const next = products.map(p => ({...p, days: {...p.days}, seen: [...(p.seen || [])]})), result = {products: next, orders: 0, refunds: 0, unmatched: 0, skipped: 0, todo: [], receipts: [...receipts]};
+    // Adds the payment, then what was refunded and not written yet. Returns the refund day when the payment was already in the book.
+    function record(line, p, date) {
+      const id = line[at.id], amount = money(line[at.amount]), euros = extra.currency < 0 || name(line[extra.currency] || '') === 'eur';
+      if (!id || !amount || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return '';
+      if (!euros) { result.foreign = (result.foreign || 0) + 1; return ''; }
+      const known = result.receipts.find(r => r.ref === id && r.amount > 0);
+      const receipt = known || {id, ref: id, date, client: String(line[extra.client] || '').slice(0, 80), nature: p?.name || String(line[at.what] || 'Vente').slice(0, 80), amount, means: 'carte (Stripe)'};
+      if (!known) result.receipts.push(receipt);
+      const before = result.receipts.filter(r => r.of === receipt.id).reduce((sum, r) => sum - r.amount, 0), more = Math.round((money(line[at.back]) - before) * 100) / 100;
+      if (!(more > 0)) return '';
+      const typed = String(line[extra.back] || '').slice(0, 10), day = /^\d{4}-\d{2}-\d{2}$/.test(typed) ? typed : today();
+      result.receipts.push({...receipt, id: id + ':' + result.receipts.length, of: receipt.id, date: day, amount: -more});
+      return known && !before ? day : '';
+    }
     for (const line of lines) {
-      if (!['paid', 'payé', 'succeeded', 'réussi'].includes(name(line[at.status] || ''))) { result.skipped++; continue; }
+      if (!['paid', 'payé', 'succeeded', 'réussi', 'refunded', 'remboursé', 'partially refunded', 'partial refund', 'partiellement remboursé', 'remboursement partiel'].includes(name(line[at.status] || ''))) { result.skipped++; continue; }
       const what = name(line[at.what] || ''), p = next.filter(item => what.includes(name(item.name))).sort((a, b) => b.name.length - a.name.length)[0], date = String(line[at.date] || '').slice(0, 10);
+      const late = record(line, p, date);
       if (!p || !/^\d{4}-\d{2}-\d{2}$/.test(date)) { result.unmatched++; continue; }
       const id = line[at.id];
+      if (id && late && p.seen.includes(id)) { (p.days[late] ||= [0, 0, 0])[1]++; result.refunds++; continue; }
       if (!id || p.seen.includes(id)) { result.skipped++; continue; }
       const day = (p.days[date] ||= [0, 0, 0]);
       day[0]++; result.orders++;
@@ -18367,10 +18641,10 @@ window.ecommerceWorkspace = (() => {
   }
 
   // Shown inside Site web > Boutique: `host` is the box given by the editor.
-  let host = null;
+  let host = null, tools = {};
   const editable = () => !window.WolfGuardAccess || WolfGuardAccess.can('ecommerce.edit');
-  async function render(target = host) {
-    host = target; state = await load();
+  async function render(target = host, given = tools) {
+    host = target; tools = given; state = await load();
     if (!target?.isConnected) return;
     const fees = state.fees, shown = state.products.map(p => within(p, period)), rows = shown.map(p => ({p, c: compute(p, fees)}));
     const by = {profit: (a, b) => b.c.profit - a.c.profit, refunds: (a, b) => a.c.rate - b.c.rate, name: (a, b) => a.p.name.localeCompare(b.p.name, 'fr')};
@@ -18388,13 +18662,13 @@ window.ecommerceWorkspace = (() => {
       + '<td><button type="button" data-act="delete" aria-label="Supprimer ' + esc(p.name) + '">Supprimer</button></td></tr>';
     const month = figures(state.products, fees), goal = fees.goal || 0;
     const gauge = (value, max, label) => '<label class="ecom-gauge">' + esc(label) + '<progress max="' + max + '" value="' + Math.max(0, Math.min(value, max)) + '"></progress></label>';
-    const taxPanel = '<section class="ecom-panel"><h2>Ce mois-ci : impôts et objectif</h2><div class="ecom-cards">' + tile(euro(month.turnover), 'Chiffre d’affaires du mois, à déclarer') + tile(euro(month.contributions), 'Cotisations à mettre de côté') + tile(euro(month.profit), 'Bénéfice du mois', month.profit >= 0 ? 'good' : 'bad') + '</div>'
+    const taxPanel = '<section class="ecom-panel"><h2>Ce mois-ci : impôts et objectif</h2><div class="ecom-cards">' + tile(euro(month.turnover), 'Chiffre d’affaires du mois, d’après le tableau') + tile(euro(month.contributions), 'Cotisations à mettre de côté') + tile(euro(month.profit), 'Bénéfice du mois', month.profit >= 0 ? 'good' : 'bad') + '</div>'
       + (goal ? gauge(month.profit, goal, 'Objectif du mois : ' + euro(month.profit) + ' sur ' + euro(goal)) : '')
       + gauge(month.year, LIMITS.vat, 'Franchise de TVA : ' + euro(month.year) + ' sur ' + euro(LIMITS.vat) + ' cette année')
       + gauge(month.year, LIMITS.micro, 'Plafond micro-entreprise : ' + euro(month.year) + ' sur ' + euro(LIMITS.micro))
       + '<p>Seuils 2026 pour la vente de marchandises, à vérifier sur service-public.fr. La déclaration se fait sur autoentrepreneur.urssaf.fr. L’impôt sur le revenu n’est pas compté.</p></section>';
     const open = state.orders.filter(order => order.status < 3).sort((a, b) => a.date.localeCompare(b.date));
-    const orderLine = order => { const wait = waiting(order); return '<tr data-order="' + esc(order.id) + '"><th scope="row">' + esc(order.name) + (order.ref ? ' <small>' + esc(order.ref) + '</small>' : '') + (order.status === 0 ? '<br><small>' + supplierLink(state.products.find(p => p.name === order.name)?.supplier, 'Commander chez le fournisseur ↗') + '</small>' : '') + '</th><td>' + esc(order.date) + '</td><td><span class="ecom-verdict" data-tone="' + wait.tone + '">' + wait.days + ' j' + (wait.tone === 'bad' ? ' · en retard' : '') + '</span></td><td>' + STEPS[order.status] + '</td><td><button type="button" data-act="next">' + NEXT[order.status] + '</button> <button type="button" data-act="drop" aria-label="Retirer la commande ' + esc(order.name) + '">Retirer</button></td></tr>'; };
+    const orderLine = order => { const wait = waiting(order); return '<tr data-order="' + esc(order.id) + '"><th scope="row">' + esc(order.name) + (order.ref ? ' <small>' + esc(order.ref) + '</small>' : '') + (order.tracking ? '<br><small>' + supplierLink(salesLedger.trackingURL(order.tracking), 'Colis ' + esc(order.tracking) + ' ↗') + ' <button type="button" data-act="message">Copier le message au client</button></small>' : '') + (order.status === 0 ? '<br><small>' + supplierLink(state.products.find(p => p.name === order.name)?.supplier, 'Commander chez le fournisseur ↗') + '</small>' : '') + '</th><td>' + esc(order.date) + '</td><td><span class="ecom-verdict" data-tone="' + wait.tone + '">' + wait.days + ' j' + (wait.tone === 'bad' ? ' · en retard' : '') + '</span></td><td>' + STEPS[order.status] + '</td><td><button type="button" data-act="next">' + NEXT[order.status] + '</button> <button type="button" data-act="tracking">' + (order.tracking ? 'Changer le n° de colis' : 'N° de colis') + '</button> <button type="button" data-act="drop" aria-label="Retirer la commande ' + esc(order.name) + '">Retirer</button></td></tr>'; };
     const late = open.filter(order => waiting(order).tone === 'bad').length;
     const ordersPanel = '<section class="ecom-panel"><h2>Commandes à traiter (' + open.length + ')</h2>'
       + (late ? '<p class="ecom-alert" role="alert">' + late + ' commande(s) de plus de 30 jours : préviens le client ou rembourse.</p>' : '')
@@ -18421,11 +18695,12 @@ window.ecommerceWorkspace = (() => {
     const choosePanel = '<section class="ecom-panel"><h2>Choisir un produit</h2><form class="ecom-form" data-ecom-candidate><label>Nom<input name="name" required maxlength="80"></label><label>Achat + livraison (€)<input name="cost" inputmode="decimal" required></label><label>Prix de vente envisagé (€)<input name="price" inputmode="decimal" required></label><label>Délai de livraison (jours)<input name="delivery" inputmode="numeric" required></label>' + check('fragile', 'Fragile') + check('norms', 'Électrique, jouet, cosmétique ou enfant') + check('sizes', 'Tailles') + '<button type="submit">Évaluer</button></form>'
       + (candidates.length ? '<div class="ecom-scroll"><table class="ecom-table"><thead><tr><th scope="col">Candidat</th><th scope="col">Vente</th><th scope="col">Marge / vente</th><th scope="col">Pub maximum par vente</th><th scope="col">À surveiller</th><th scope="col">Avis</th><th scope="col"></th></tr></thead><tbody>' + candidates.map(candidateLine).join('') + '</tbody></table></div>' : '')
       + '<p>L’avis juge les chiffres et les risques saisis, pas la demande : teste avec un petit budget.</p></section>';
+    const context = {state, current: () => state, compute, today, num, save, render: () => render(), editable: editable(), shopProducts: tools.shopProducts || (async () => { throw new Error('Boutique indisponible.'); })};
     const field = (key, label) => '<label>' + label + '<input name="' + key + '" inputmode="decimal" value="' + String(fees[key]).replace('.', ',') + '" size="5"></label>';
     target.innerHTML = '<div class="ecommerce-workspace"><header class="ecom-head"><h1>Ventes</h1><div class="ecom-actions"><button type="button" data-ecom-export>Exporter (CSV)</button><button type="button" data-ecom-import>Importer</button><input type="file" accept=".csv,text/csv" data-ecom-file hidden><button type="button" data-ecom-stripe>Importer les ventes Stripe</button><input type="file" accept=".csv,text/csv" data-ecom-stripe-file hidden></div></header>'
       + '<section class="ecom-cards">' + tile(euro(total), 'Bénéfice réel, après frais et cotisations', total >= 0 ? 'good' : 'bad') + tile(euro(sum('ads')), 'Publicité dépensée') + tile(sum('ads') ? (revenue / sum('ads')).toFixed(1).replace('.', ',') + ' ×' : '—', 'Ventes pour 1 € de pub', sum('ads') && revenue < sum('ads') ? 'bad' : '') + tile(String(orders), 'Commandes') + tile(orders ? Math.round(refunds / orders * 100) + ' %' : '—', 'Remboursées', orders >= 5 && refunds / orders > REFUND_STOP ? 'bad' : '') + '</section>'
       + (total <= -fees.lossLimit ? '<p class="ecom-alert" role="alert">Tu as atteint ta limite de perte (' + euro(fees.lossLimit) + '). Arrête de dépenser tant que tu n’as pas compris pourquoi ça ne vend pas.</p>' : '')
-      + todoPanel + ordersPanel + tiktokPanel + taxPanel
+      + todoPanel + ordersPanel + salesLedger.panels(context) + tiktokPanel + taxPanel
       + '<section class="ecom-panel"><h2>Bénéfice cumulé</h2>' + curve(daily(shown, fees)) + '</section>'
       + '<section class="ecom-panel"><h2>Ajouter un produit</h2><form class="ecom-form" data-ecom-form><label>Nom<input name="name" required maxlength="80"></label><label>Prix d’achat + livraison fournisseur (€)<input name="cost" inputmode="decimal" required></label><label>Prix de vente TTC (€)<input name="price" inputmode="decimal" required></label><button type="submit">Ajouter</button></form></section>'
       + '<section class="ecom-panel">' + (rows.length ? '<div class="ecom-sort"><label>Trier par <select data-ecom-sort><option value="profit">Bénéfice</option><option value="refunds">Taux de remboursement</option><option value="name">Nom</option></select></label><label>Période <select data-ecom-period><option value="0">Tout</option><option value="30">30 derniers jours</option><option value="7">7 derniers jours</option></select></label><small>Les + et − comptent pour aujourd’hui.</small></div><div class="ecom-scroll"><table class="ecom-table"><thead><tr><th scope="col">Produit</th><th scope="col">Achat</th><th scope="col">Vente</th><th scope="col">Marge / vente</th><th scope="col">Commandes</th><th scope="col">Remboursées</th><th scope="col">Pub</th><th scope="col">Rentable après</th><th scope="col">Bénéfice</th><th scope="col">Décision</th><th scope="col"></th></tr></thead><tbody>' + rows.map(line).join('') + '</tbody></table></div>' : '<h2>Aucun produit</h2><p>Ajoute tes 3 produits candidats ci-dessus. Règle : arrête un produit si plus de 1 commande sur 10 est remboursée, et ne dépasse pas ' + euro(fees.lossLimit) + ' de perte.</p>') + '</section>'
@@ -18506,9 +18781,9 @@ window.ecommerceWorkspace = (() => {
     box.querySelector('[data-ecom-stripe]').onclick = () => stripeFile.click();
     stripeFile.onchange = async () => {
       try {
-        const result = fromStripe(await stripeFile.files[0].text(), state.products);
-        state.products = result.products; state.orders = [...state.orders, ...result.todo].slice(-500); await save();
-        appNotify(result.orders + ' vente(s) ajoutée(s), ' + result.refunds + ' remboursement(s)' + (result.unmatched ? ', ' + result.unmatched + ' ligne(s) sans produit du même nom' : '') + '.', {kind: result.orders ? 'success' : 'info'});
+        const result = fromStripe(await stripeFile.files[0].text(), state.products, state.receipts);
+        state.products = result.products; state.receipts = result.receipts; state.orders = [...state.orders, ...result.todo].slice(-500); await save();
+        appNotify(result.orders + ' vente(s) ajoutée(s), ' + result.refunds + ' remboursement(s)' + (result.unmatched ? ', ' + result.unmatched + ' ligne(s) sans produit du même nom' : '') + (result.foreign ? ', ' + result.foreign + ' paiement(s) dans une autre monnaie à noter à la main' : '') + '.', {kind: result.orders ? 'success' : 'info'});
         render();
       } catch (error) { appNotify(error.message || 'Fichier illisible.', {kind: 'error'}); }
       stripeFile.value = '';
@@ -18527,7 +18802,14 @@ window.ecommerceWorkspace = (() => {
       if (orderId) {
         const order = state.orders.find(item => item.id === orderId);
         if (!order) return;
-        if (button.dataset.act === 'next') order.status = Math.min(3, order.status + 1);
+        if (button.dataset.act === 'message') { await copyText(salesLedger.parcelMessage(order)); return; }
+        if (button.dataset.act === 'tracking') {
+          const typed = await appPrompt('Numéro de suivi du colis « ' + order.name + ' »', order.tracking || '');
+          if (typed === null || typed === undefined) return;
+          const code = typed.replace(/\s/g, '');
+          if (code && !salesLedger.trackingOK(code)) return appNotify('Numéro de suivi invalide.', {kind: 'error'});
+          order.tracking = code; if (code) order.status = Math.max(2, order.status);
+        } else if (button.dataset.act === 'next') order.status = Math.min(3, order.status + 1);
         else if (await appConfirm('Retirer cette commande de la liste ?')) state.orders = state.orders.filter(item => item !== order);
         else return;
         await save(); return render();
@@ -18558,7 +18840,8 @@ window.ecommerceWorkspace = (() => {
       if (!day[0] && !day[1] && !day[2]) delete p.days[today()];
       await save(); render();
     };
-    if (!editable()) for (const control of box.querySelectorAll('button,input,select')) if (!control.matches('[data-ecom-export],[data-ecom-sort],[data-ecom-period]')) control.disabled = true;
+    salesLedger.bind(box, context);
+    if (!editable()) for (const control of box.querySelectorAll('button,input,select')) if (!control.matches('[data-ecom-export],[data-ecom-sort],[data-ecom-period],[data-led=csv],[data-led=pdf],[data-led=invoice-open],[data-led=copy-text]')) control.disabled = true;
   }
   return {render, tiktokStats, todo, handle, supplierURL, within, compute, assess, figures, waiting, daily, toCsv, fromCsv, fromStripe, DEFAULTS};
 })();
@@ -18575,7 +18858,7 @@ window.workspaceApiKeys = (() => {
   const SERVICES = {
     github: ['GitHub', 'https://github.com/settings/personal-access-tokens', 'Site web, Boutique et GitHub', 'Contents, Actions et Pull requests en écriture, sur tes dépôts seulement'],
     cloudflare: ['Cloudflare', 'https://dash.cloudflare.com/profile/api-tokens', 'API, sauvegarde et mise en ligne de la boutique', 'Une clé par usage : « Workers Scripts : Edit » pour la boutique, « D1 : Edit » pour la sauvegarde, « Account Analytics : Read » pour les quotas'],
-    stripe: ['Stripe', 'https://dashboard.stripe.com/apikeys', 'Paiements de la boutique', 'Clé restreinte : « Checkout Sessions » en écriture, rien d’autre'],
+    stripe: ['Stripe', 'https://dashboard.stripe.com/apikeys', 'Paiements de la boutique, codes promo', 'Une clé restreinte par usage : « Checkout Sessions » en écriture pour la boutique ; « Coupons » et « Promotion Codes » en écriture pour les codes promo'],
     cj: ['CJdropshipping', 'https://www.cjdropshipping.com/', 'Recherche de produits et de prix', 'Aucun réglage possible : cette clé peut aussi commander, ne la partage pas'],
     ovh: ['OVH', 'https://api.ovh.com/console/', 'Domaine et zone DNS', '« /domain/zone/ » seulement'],
     other: ['Autre', '', '', '']
@@ -18704,7 +18987,7 @@ window.workspaceSchema = (() => {
     globe: '<circle cx="24" cy="24" r="20"/><path d="M4 24h40M24 4c-12 12-12 28 0 40M24 4c12 12 12 28 0 40"/>',
     base: '<ellipse cx="24" cy="10" rx="18" ry="7"/><path d="M6 10v28c0 4 8 7 18 7s18-3 18-7V10M6 24c0 4 8 7 18 7s18-3 18-7"/>'
   };
-  const W = 1760, H = 890, CARD = 440, X = [20, 660, 1300], ROWS = [[20, 165], [255, 360], [685, 160]];
+  const W = 1760, H = 930, CARD = 440, X = [20, 660, 1300], ROWS = [[20, 165], [255, 360], [685, 200]];
   const safe = text => String(text).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const label = (x, y, text, size, color = INK, bold = false, anchor = 'middle') => `<text x="${x}" y="${y}" ${FONT} font-size="${size}"${bold ? ' font-weight="700"' : ''} fill="${color}" text-anchor="${anchor}">${safe(text)}</text>`;
   function card(column, row, icon, title, place, tone, chips, columns = 2) {
@@ -18723,10 +19006,10 @@ window.workspaceSchema = (() => {
       card(2, 0, 'globe', 'GitHub Pages', 'wolfguard.wavetools.fr', 'violet', ['le site', 'agents Windows', 'agents Linux, Mac', 'signatures']),
       card(0, 1, 'screen', 'Navigateur', 'Chez toi · chiffre sur l’appareil', 'blue', ['Mémo', 'Coffre-fort (bout en bout)', 'Outils · Projet', 'Sécurité', 'Site web : WaveTools, Boutique', 'Comptes et droits', 'GitHub · Clés API'], 1),
       card(1, 1, 'server', 'API wolfguard-api', 'Cloudflare · gratuit', 'amber', ['Connexion', 'Sessions', 'Comptes', 'Droits par section', 'Coffre', 'Partages', 'Postes', 'Prise en main', 'Scans', 'CERT-FR', 'Site web', 'Journal', 'État du service', 'Domaine OVH']),
-      card(2, 1, 'screen', 'Postes (agent)', 'Windows · Linux · macOS', 'green', ['Pare-feu', 'Defender', 'Antivirus ClamAV', 'Anti-ransomware', 'Filtrage web', 'IP dangereuses', 'Clés USB', 'Quarantaine', 'Inventaire', 'Clés BitLocker', 'Écran, terminal', 'Fichiers', 'Maintenance, isolement', 'Relevé du réseau', 'Mise à jour auto']),
+      card(2, 1, 'screen', 'Postes (agent)', 'Windows · Linux · macOS', 'green', ['Pare-feu, Defender', 'Antivirus ClamAV', 'Anti-ransomware', 'Filtrage web', 'IP dangereuses', 'Clés USB', 'Quarantaine', 'Inventaire', 'Clés BitLocker', 'Écran, terminal', 'Fichiers', 'Maintenance, isolement', 'Relevé du réseau', 'Mise à jour auto']),
       card(0, 2, 'screen', 'Téléphone', 'Chez toi · Authenticator', 'blue', ['code à 6 chiffres'], 1),
       card(1, 2, 'base', 'Base D1', 'Cloudflare · 500 Mo gratuits', 'amber', ['comptes', 'coffre', 'postes', 'scans', 'journal', 'site web'], 3),
-      card(2, 2, 'globe', 'Services publics', 'Internet · gratuits', 'gray', ['CERT-FR', 'CISA et EPSS', 'OVH', 'URLhaus', 'Spamhaus', 'GreyNoise, SANS']),
+      card(2, 2, 'globe', 'Services publics', 'Internet · gratuits', 'gray', ['CERT-FR', 'CISA, EPSS', 'OVH', 'URLhaus', 'Spamhaus', 'GreyNoise', 'SANS', 'CJ, Stripe', 'ntfy'], 3),
 
       arrow([[460, 102], [660, 102]], 'violet', {dashed: true}), note(560, 88, ['git push']),
       arrow([[1100, 102], [1300, 102]], 'violet', {dashed: true}), note(1200, 88, ['publie le site']),
@@ -18739,7 +19022,7 @@ window.workspaceSchema = (() => {
       arrow([[880, 615], [880, 685]], 'amber', {both: true}), note(866, 656, ['données'], 'end'),
       arrow([[1040, 615], [1040, 650], [1420, 650], [1420, 685]], 'gray'), note(1200, 640, ['alertes, zone DNS']),
       arrow([[1540, 615], [1540, 685]], 'gray'), note(1554, 656, ['listes de blocage'], 'start'),
-      label(W / 2, 876, 'Trait plein : en service. Pointillés : publication. La base est copiée, chiffrée, sur le PC chaque dimanche.', 17, MUTED)
+      label(W / 2, 914, 'Trait plein : en service. Pointillés : publication. La base est copiée, chiffrée, sur le PC chaque dimanche.', 17, MUTED)
     ];
     const markers = Object.entries(TONES).map(([tone, color]) => `<marker id="schema-${tone}" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="20" markerHeight="20" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="${color}"/></marker>`).join('');
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Schéma du projet WolfGuard"><defs>${markers}</defs>${parts.join('')}</svg>`;
@@ -19206,6 +19489,18 @@ function showChangeCodeForm() {
 }
 
 // Service health, checked live from this browser: nothing here is stored.
+// Alert on the phone for a grave event, through ntfy.sh: off until the owner turns it on.
+async function mountPhoneAlert(host,action='read'){
+  try{
+    const {topic}=await WolfGuardCloud.agentRequest('outside/phone',{action});
+    if(!host.isConnected)return;
+    const button=(name,label)=>'<button type="button" class="settings-btn" data-phone="'+name+'">'+label+'</button>';
+    host.innerHTML='<h4>Alerte sur ton téléphone</h4><p class="settings-row-desc">'+(topic?'Installe l’application gratuite ntfy, puis abonne-toi à ce sujet (ou scanne le code). Garde-le secret : qui le connaît peut lire et envoyer ces messages.':'Pour une menace grave, ntfy.sh (service extérieur gratuit, sans compte) envoie « Alerte grave sur un de tes postes ». Ni nom de poste ni détail n’est transmis.')+'</p>'
+      +(topic?'<div class="wifi-qr-card">'+qrSVG('https://ntfy.sh/'+topic,'QR code du sujet ntfy')+'<strong>'+esc(topic)+'</strong></div><div class="actions">'+button('test','Envoyer un essai')+button('enable','Changer de sujet')+button('disable','Désactiver')+'</div>':'<div class="actions">'+button('enable','Activer')+'</div>');
+    host.onclick=async event=>{const name=event.target.closest('[data-phone]')?.dataset.phone;if(!name)return;if(topic&&name!=='test'&&!await appConfirm(name==='enable'?'Changer de sujet ? Ton téléphone devra s’abonner au nouveau.':'Ne plus envoyer d’alerte sur ton téléphone ?'))return;if(await mountPhoneAlert(host,name)&&name==='test')appNotify('Essai envoyé.');};
+    return true;
+  }catch(error){if(action==='read')host.innerHTML='<p class="settings-row-desc">Alerte sur téléphone indisponible : '+esc(error.message)+'</p>';else appNotify(error.message,{kind:'error'});}
+}
 async function loadSettingsHealth(dialog){
   const host=dialog.querySelector('#settingsHealth');if(!host)return;
   const rows=[];const add=(label,state,detail)=>rows.push('<div class="settings-health-row" data-state="'+state+'"><i aria-hidden="true"></i><span>'+esc(label)+'</span><b>'+esc(detail)+'</b></div>');
@@ -19245,8 +19540,13 @@ async function loadSettingsHealth(dialog){
       }
     }
   }catch{}
+  const admin=cloud?.enabled&&cloud.isAdmin?.();
+  if(admin)try{
+    for(const service of (await cloud.agentRequest('outside/status',{})).services)add(service.name,{ok:'ok',problem:'warn',unknown:'warn'}[service.state],[service.detail,...service.incidents].join(' · '));
+  }catch{add('Cloudflare, GitHub, OVH et Stripe','warn','État indisponible');}
   if(!host.isConnected)return;
-  host.innerHTML=rows.join('');
+  host.innerHTML=rows.join('')+(admin?'<div id="phoneAlertPanel"></div>':'');
+  if(admin)mountPhoneAlert(host.querySelector('#phoneAlertPanel'));
 }
 
 // What weighs the workspace down: computed here, in the browser, from the decrypted data. Each enregistrement

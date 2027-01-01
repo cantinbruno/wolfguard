@@ -51,6 +51,7 @@ import { administrator } from './agent-access.mjs';
 import { can } from './permissions.mjs';
 import { domainCheck, domainName } from './domain-check.mjs';
 import { checkAddress, checkLink, scanPublicPorts } from './web-tools.mjs';
+import { handleOutsideAPI } from './outside.mjs';
 import { handleDomainZoneAPI } from './ovh.mjs';
 import { d1ObjectStore } from './object-store.mjs';
 const encoder = new TextEncoder();
@@ -1174,6 +1175,17 @@ export async function handleAPI(request, env, clock = Date.now) {
           } catch (error) {
             fail(400, error instanceof TypeError ? 'Lien ou adresse invalide.' : error.message);
           }
+        } else if (path.startsWith('/api/outside/') && request.method === 'POST') {
+          const data = await smallJSON(request, 4096);
+          let result;
+          try {
+            result = await handleOutsideAPI(path, data, env, session.user, administrator(session.user, now), now, fail);
+          } catch (error) {
+            if (error.status) throw error;
+            fail(502, error.name === 'TimeoutError' ? 'Le service extérieur ne répond pas.' : error.message);
+          }
+          if (!result) fail(404, 'Route inconnue.');
+          response = json(result);
         } else if (path === '/api/touch' && request.method === 'POST')
           response = json({ ok: true, user: session.user });
         else if (path === '/api/storage/usage' && request.method === 'GET') {

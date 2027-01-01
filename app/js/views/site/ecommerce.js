@@ -13,7 +13,9 @@ window.ecommerceWorkspace = (() => {
   const euro = value => value.toLocaleString('fr-FR', {style: 'currency', currency: 'EUR'});
   const num = value => { const n = Number(String(value).replace(',', '.').trim()); return Number.isFinite(n) && n >= 0 ? n : 0; };
   const today = () => new Date().toISOString().slice(0, 10);
-  let state = {products: [], orders: [], candidates: [], videos: [], account: '', fees: {...DEFAULTS}}, sort = 'profit', period = 0;
+  // Paperwork kept beside the products: see sales-ledger.js.
+  const papers = saved => { const list = key => Array.isArray(saved?.[key]) ? saved[key].filter(row => row && typeof row === 'object') : []; return {receipts: list('receipts'), invoices: list('invoices'), returns: list('returns'), seller: {name: '', address: '', siret: '', email: '', ...saved?.seller}, rhythm: saved?.rhythm === 'quarter' ? 'quarter' : 'month'}; };
+  let state = {products: [], orders: [], candidates: [], videos: [], account: '', fees: {...DEFAULTS}, ...papers()}, sort = 'profit', period = 0;
 
   // A product keeps per-day lines {date: [orders, refunds, ads]}; totals are their sum.
   const totals = p => Object.values(p.days || {}).reduce((t, [o, r, a]) => ({orders: t.orders + o, refunds: t.refunds + r, ads: t.ads + a}), {orders: 0, refunds: 0, ads: 0});
@@ -28,11 +30,11 @@ window.ecommerceWorkspace = (() => {
 
   async function load() {
     const saved = await setting(SETTING, null);
-    if (saved && Array.isArray(saved.products)) return {products: saved.products.filter(clean), orders: (saved.orders || []).filter(clean), candidates: (saved.candidates || []).filter(clean), videos: (saved.videos || []).filter(v => v && typeof v.id === 'string' && typeof v.title === 'string'), account: String(saved.account || ''), fees: {...DEFAULTS, ...saved.fees}};
+    if (saved && Array.isArray(saved.products)) return {products: saved.products.filter(clean), orders: (saved.orders || []).filter(clean), candidates: (saved.candidates || []).filter(clean), videos: (saved.videos || []).filter(v => v && typeof v.id === 'string' && typeof v.title === 'string'), account: String(saved.account || ''), fees: {...DEFAULTS, ...saved.fees}, ...papers(saved)};
     // First open after the move: take over what was kept in this browser only.
     let old = [];
     try { old = JSON.parse(localStorage.getItem(OLD_KEY)) || []; } catch {}
-    const next = {products: Array.isArray(old) ? old.filter(clean).map(fromOld) : [], orders: [], candidates: [], videos: [], account: '', fees: {...DEFAULTS}};
+    const next = {products: Array.isArray(old) ? old.filter(clean).map(fromOld) : [], orders: [], candidates: [], videos: [], account: '', fees: {...DEFAULTS}, ...papers()};
     if (next.products.length) { await setSetting(SETTING, next); try { localStorage.removeItem(OLD_KEY); } catch {} }
     return next;
   }
@@ -111,6 +113,9 @@ window.ecommerceWorkspace = (() => {
     const late = orders.filter(o => o.status < 3 && waiting(o, now).tone === 'bad').length, buy = orders.filter(o => o.status === 0).length;
     if (late) lines.push(['bad', late + ' commande(s) en retard : prévenir le client ou rembourser']);
     if (buy) lines.push(['warn', buy + ' commande(s) à passer chez le fournisseur']);
+    for (const p of data.products || []) { const alert = window.salesLedger?.cjAlert(p); if (alert) lines.push([alert[0], p.name + ' : ' + alert[1]]); }
+    const owed = (data.returns || []).filter(r => r.status < 2).length;
+    if (owed) lines.push(['warn', owed + ' retour(s) à rembourser']);
     const due = videos.filter(v => v.status < 2 && v.date <= now).length;
     if (due) lines.push(['warn', due + ' vidéo(s) à publier']);
     if (videos.length && !videos.some(v => v.status < 2)) lines.push(['info', 'Plus de vidéo prévue : en préparer une']);
@@ -180,19 +185,37 @@ window.ecommerceWorkspace = (() => {
     row.push(cell); if (row.some(Boolean)) rows.push(row);
     return rows;
   }
-  function fromStripe(text, products) {
+  // Every settled line also goes to the receipts book, even without a product of that name: the book must hold everything cashed in.
+  function fromStripe(text, products, receipts = []) {
     const [head = [], ...lines] = parseTable(text), name = value => value.trim().toLowerCase();
     const col = (...names) => head.findIndex(title => names.includes(name(title)));
     const at = {id: col('id'), what: col('description'), date: col('created (utc)', 'created date (utc)', 'créé (utc)', 'date de création (utc)'),
       amount: col('amount', 'montant'), back: col('amount refunded', 'montant remboursé'), status: col('status', 'statut')};
+    const extra = {back: col('refunded date (utc)', 'date de remboursement (utc)'), client: col('customer name', 'nom du client'), currency: col('currency', 'devise')};
     if (Object.values(at).includes(-1)) throw new Error('Ce fichier ne ressemble pas à l’export « Paiements » de Stripe (colonnes id, description, date, montant, remboursé, statut).');
-    const money = value => num(String(value ?? '').replace(/\s/g, '').replace(/,(\d{1,2})$/, '.$1'));
-    const next = products.map(p => ({...p, days: {...p.days}, seen: [...(p.seen || [])]})), result = {products: next, orders: 0, refunds: 0, unmatched: 0, skipped: 0, todo: []};
+    const money = value => num(String(value ?? '').replace(/\s/g, '').replace(/,(?=\d{3}(\D|$))/g, '').replace(/,(\d{1,2})$/, '.$1'));
+    const next = products.map(p => ({...p, days: {...p.days}, seen: [...(p.seen || [])]})), result = {products: next, orders: 0, refunds: 0, unmatched: 0, skipped: 0, todo: [], receipts: [...receipts]};
+    // Adds the payment, then what was refunded and not written yet. Returns the refund day when the payment was already in the book.
+    function record(line, p, date) {
+      const id = line[at.id], amount = money(line[at.amount]), euros = extra.currency < 0 || name(line[extra.currency] || '') === 'eur';
+      if (!id || !amount || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return '';
+      if (!euros) { result.foreign = (result.foreign || 0) + 1; return ''; }
+      const known = result.receipts.find(r => r.ref === id && r.amount > 0);
+      const receipt = known || {id, ref: id, date, client: String(line[extra.client] || '').slice(0, 80), nature: p?.name || String(line[at.what] || 'Vente').slice(0, 80), amount, means: 'carte (Stripe)'};
+      if (!known) result.receipts.push(receipt);
+      const before = result.receipts.filter(r => r.of === receipt.id).reduce((sum, r) => sum - r.amount, 0), more = Math.round((money(line[at.back]) - before) * 100) / 100;
+      if (!(more > 0)) return '';
+      const typed = String(line[extra.back] || '').slice(0, 10), day = /^\d{4}-\d{2}-\d{2}$/.test(typed) ? typed : today();
+      result.receipts.push({...receipt, id: id + ':' + result.receipts.length, of: receipt.id, date: day, amount: -more});
+      return known && !before ? day : '';
+    }
     for (const line of lines) {
-      if (!['paid', 'payé', 'succeeded', 'réussi'].includes(name(line[at.status] || ''))) { result.skipped++; continue; }
+      if (!['paid', 'payé', 'succeeded', 'réussi', 'refunded', 'remboursé', 'partially refunded', 'partial refund', 'partiellement remboursé', 'remboursement partiel'].includes(name(line[at.status] || ''))) { result.skipped++; continue; }
       const what = name(line[at.what] || ''), p = next.filter(item => what.includes(name(item.name))).sort((a, b) => b.name.length - a.name.length)[0], date = String(line[at.date] || '').slice(0, 10);
+      const late = record(line, p, date);
       if (!p || !/^\d{4}-\d{2}-\d{2}$/.test(date)) { result.unmatched++; continue; }
       const id = line[at.id];
+      if (id && late && p.seen.includes(id)) { (p.days[late] ||= [0, 0, 0])[1]++; result.refunds++; continue; }
       if (!id || p.seen.includes(id)) { result.skipped++; continue; }
       const day = (p.days[date] ||= [0, 0, 0]);
       day[0]++; result.orders++;
@@ -204,10 +227,10 @@ window.ecommerceWorkspace = (() => {
   }
 
   // Shown inside Site web > Boutique: `host` is the box given by the editor.
-  let host = null;
+  let host = null, tools = {};
   const editable = () => !window.WolfGuardAccess || WolfGuardAccess.can('ecommerce.edit');
-  async function render(target = host) {
-    host = target; state = await load();
+  async function render(target = host, given = tools) {
+    host = target; tools = given; state = await load();
     if (!target?.isConnected) return;
     const fees = state.fees, shown = state.products.map(p => within(p, period)), rows = shown.map(p => ({p, c: compute(p, fees)}));
     const by = {profit: (a, b) => b.c.profit - a.c.profit, refunds: (a, b) => a.c.rate - b.c.rate, name: (a, b) => a.p.name.localeCompare(b.p.name, 'fr')};
@@ -225,13 +248,13 @@ window.ecommerceWorkspace = (() => {
       + '<td><button type="button" data-act="delete" aria-label="Supprimer ' + esc(p.name) + '">Supprimer</button></td></tr>';
     const month = figures(state.products, fees), goal = fees.goal || 0;
     const gauge = (value, max, label) => '<label class="ecom-gauge">' + esc(label) + '<progress max="' + max + '" value="' + Math.max(0, Math.min(value, max)) + '"></progress></label>';
-    const taxPanel = '<section class="ecom-panel"><h2>Ce mois-ci : impôts et objectif</h2><div class="ecom-cards">' + tile(euro(month.turnover), 'Chiffre d’affaires du mois, à déclarer') + tile(euro(month.contributions), 'Cotisations à mettre de côté') + tile(euro(month.profit), 'Bénéfice du mois', month.profit >= 0 ? 'good' : 'bad') + '</div>'
+    const taxPanel = '<section class="ecom-panel"><h2>Ce mois-ci : impôts et objectif</h2><div class="ecom-cards">' + tile(euro(month.turnover), 'Chiffre d’affaires du mois, d’après le tableau') + tile(euro(month.contributions), 'Cotisations à mettre de côté') + tile(euro(month.profit), 'Bénéfice du mois', month.profit >= 0 ? 'good' : 'bad') + '</div>'
       + (goal ? gauge(month.profit, goal, 'Objectif du mois : ' + euro(month.profit) + ' sur ' + euro(goal)) : '')
       + gauge(month.year, LIMITS.vat, 'Franchise de TVA : ' + euro(month.year) + ' sur ' + euro(LIMITS.vat) + ' cette année')
       + gauge(month.year, LIMITS.micro, 'Plafond micro-entreprise : ' + euro(month.year) + ' sur ' + euro(LIMITS.micro))
       + '<p>Seuils 2026 pour la vente de marchandises, à vérifier sur service-public.fr. La déclaration se fait sur autoentrepreneur.urssaf.fr. L’impôt sur le revenu n’est pas compté.</p></section>';
     const open = state.orders.filter(order => order.status < 3).sort((a, b) => a.date.localeCompare(b.date));
-    const orderLine = order => { const wait = waiting(order); return '<tr data-order="' + esc(order.id) + '"><th scope="row">' + esc(order.name) + (order.ref ? ' <small>' + esc(order.ref) + '</small>' : '') + (order.status === 0 ? '<br><small>' + supplierLink(state.products.find(p => p.name === order.name)?.supplier, 'Commander chez le fournisseur ↗') + '</small>' : '') + '</th><td>' + esc(order.date) + '</td><td><span class="ecom-verdict" data-tone="' + wait.tone + '">' + wait.days + ' j' + (wait.tone === 'bad' ? ' · en retard' : '') + '</span></td><td>' + STEPS[order.status] + '</td><td><button type="button" data-act="next">' + NEXT[order.status] + '</button> <button type="button" data-act="drop" aria-label="Retirer la commande ' + esc(order.name) + '">Retirer</button></td></tr>'; };
+    const orderLine = order => { const wait = waiting(order); return '<tr data-order="' + esc(order.id) + '"><th scope="row">' + esc(order.name) + (order.ref ? ' <small>' + esc(order.ref) + '</small>' : '') + (order.tracking ? '<br><small>' + supplierLink(salesLedger.trackingURL(order.tracking), 'Colis ' + esc(order.tracking) + ' ↗') + ' <button type="button" data-act="message">Copier le message au client</button></small>' : '') + (order.status === 0 ? '<br><small>' + supplierLink(state.products.find(p => p.name === order.name)?.supplier, 'Commander chez le fournisseur ↗') + '</small>' : '') + '</th><td>' + esc(order.date) + '</td><td><span class="ecom-verdict" data-tone="' + wait.tone + '">' + wait.days + ' j' + (wait.tone === 'bad' ? ' · en retard' : '') + '</span></td><td>' + STEPS[order.status] + '</td><td><button type="button" data-act="next">' + NEXT[order.status] + '</button> <button type="button" data-act="tracking">' + (order.tracking ? 'Changer le n° de colis' : 'N° de colis') + '</button> <button type="button" data-act="drop" aria-label="Retirer la commande ' + esc(order.name) + '">Retirer</button></td></tr>'; };
     const late = open.filter(order => waiting(order).tone === 'bad').length;
     const ordersPanel = '<section class="ecom-panel"><h2>Commandes à traiter (' + open.length + ')</h2>'
       + (late ? '<p class="ecom-alert" role="alert">' + late + ' commande(s) de plus de 30 jours : préviens le client ou rembourse.</p>' : '')
@@ -258,11 +281,12 @@ window.ecommerceWorkspace = (() => {
     const choosePanel = '<section class="ecom-panel"><h2>Choisir un produit</h2><form class="ecom-form" data-ecom-candidate><label>Nom<input name="name" required maxlength="80"></label><label>Achat + livraison (€)<input name="cost" inputmode="decimal" required></label><label>Prix de vente envisagé (€)<input name="price" inputmode="decimal" required></label><label>Délai de livraison (jours)<input name="delivery" inputmode="numeric" required></label>' + check('fragile', 'Fragile') + check('norms', 'Électrique, jouet, cosmétique ou enfant') + check('sizes', 'Tailles') + '<button type="submit">Évaluer</button></form>'
       + (candidates.length ? '<div class="ecom-scroll"><table class="ecom-table"><thead><tr><th scope="col">Candidat</th><th scope="col">Vente</th><th scope="col">Marge / vente</th><th scope="col">Pub maximum par vente</th><th scope="col">À surveiller</th><th scope="col">Avis</th><th scope="col"></th></tr></thead><tbody>' + candidates.map(candidateLine).join('') + '</tbody></table></div>' : '')
       + '<p>L’avis juge les chiffres et les risques saisis, pas la demande : teste avec un petit budget.</p></section>';
+    const context = {state, current: () => state, compute, today, num, save, render: () => render(), editable: editable(), shopProducts: tools.shopProducts || (async () => { throw new Error('Boutique indisponible.'); })};
     const field = (key, label) => '<label>' + label + '<input name="' + key + '" inputmode="decimal" value="' + String(fees[key]).replace('.', ',') + '" size="5"></label>';
     target.innerHTML = '<div class="ecommerce-workspace"><header class="ecom-head"><h1>Ventes</h1><div class="ecom-actions"><button type="button" data-ecom-export>Exporter (CSV)</button><button type="button" data-ecom-import>Importer</button><input type="file" accept=".csv,text/csv" data-ecom-file hidden><button type="button" data-ecom-stripe>Importer les ventes Stripe</button><input type="file" accept=".csv,text/csv" data-ecom-stripe-file hidden></div></header>'
       + '<section class="ecom-cards">' + tile(euro(total), 'Bénéfice réel, après frais et cotisations', total >= 0 ? 'good' : 'bad') + tile(euro(sum('ads')), 'Publicité dépensée') + tile(sum('ads') ? (revenue / sum('ads')).toFixed(1).replace('.', ',') + ' ×' : '—', 'Ventes pour 1 € de pub', sum('ads') && revenue < sum('ads') ? 'bad' : '') + tile(String(orders), 'Commandes') + tile(orders ? Math.round(refunds / orders * 100) + ' %' : '—', 'Remboursées', orders >= 5 && refunds / orders > REFUND_STOP ? 'bad' : '') + '</section>'
       + (total <= -fees.lossLimit ? '<p class="ecom-alert" role="alert">Tu as atteint ta limite de perte (' + euro(fees.lossLimit) + '). Arrête de dépenser tant que tu n’as pas compris pourquoi ça ne vend pas.</p>' : '')
-      + todoPanel + ordersPanel + tiktokPanel + taxPanel
+      + todoPanel + ordersPanel + salesLedger.panels(context) + tiktokPanel + taxPanel
       + '<section class="ecom-panel"><h2>Bénéfice cumulé</h2>' + curve(daily(shown, fees)) + '</section>'
       + '<section class="ecom-panel"><h2>Ajouter un produit</h2><form class="ecom-form" data-ecom-form><label>Nom<input name="name" required maxlength="80"></label><label>Prix d’achat + livraison fournisseur (€)<input name="cost" inputmode="decimal" required></label><label>Prix de vente TTC (€)<input name="price" inputmode="decimal" required></label><button type="submit">Ajouter</button></form></section>'
       + '<section class="ecom-panel">' + (rows.length ? '<div class="ecom-sort"><label>Trier par <select data-ecom-sort><option value="profit">Bénéfice</option><option value="refunds">Taux de remboursement</option><option value="name">Nom</option></select></label><label>Période <select data-ecom-period><option value="0">Tout</option><option value="30">30 derniers jours</option><option value="7">7 derniers jours</option></select></label><small>Les + et − comptent pour aujourd’hui.</small></div><div class="ecom-scroll"><table class="ecom-table"><thead><tr><th scope="col">Produit</th><th scope="col">Achat</th><th scope="col">Vente</th><th scope="col">Marge / vente</th><th scope="col">Commandes</th><th scope="col">Remboursées</th><th scope="col">Pub</th><th scope="col">Rentable après</th><th scope="col">Bénéfice</th><th scope="col">Décision</th><th scope="col"></th></tr></thead><tbody>' + rows.map(line).join('') + '</tbody></table></div>' : '<h2>Aucun produit</h2><p>Ajoute tes 3 produits candidats ci-dessus. Règle : arrête un produit si plus de 1 commande sur 10 est remboursée, et ne dépasse pas ' + euro(fees.lossLimit) + ' de perte.</p>') + '</section>'
@@ -343,9 +367,9 @@ window.ecommerceWorkspace = (() => {
     box.querySelector('[data-ecom-stripe]').onclick = () => stripeFile.click();
     stripeFile.onchange = async () => {
       try {
-        const result = fromStripe(await stripeFile.files[0].text(), state.products);
-        state.products = result.products; state.orders = [...state.orders, ...result.todo].slice(-500); await save();
-        appNotify(result.orders + ' vente(s) ajoutée(s), ' + result.refunds + ' remboursement(s)' + (result.unmatched ? ', ' + result.unmatched + ' ligne(s) sans produit du même nom' : '') + '.', {kind: result.orders ? 'success' : 'info'});
+        const result = fromStripe(await stripeFile.files[0].text(), state.products, state.receipts);
+        state.products = result.products; state.receipts = result.receipts; state.orders = [...state.orders, ...result.todo].slice(-500); await save();
+        appNotify(result.orders + ' vente(s) ajoutée(s), ' + result.refunds + ' remboursement(s)' + (result.unmatched ? ', ' + result.unmatched + ' ligne(s) sans produit du même nom' : '') + (result.foreign ? ', ' + result.foreign + ' paiement(s) dans une autre monnaie à noter à la main' : '') + '.', {kind: result.orders ? 'success' : 'info'});
         render();
       } catch (error) { appNotify(error.message || 'Fichier illisible.', {kind: 'error'}); }
       stripeFile.value = '';
@@ -364,7 +388,14 @@ window.ecommerceWorkspace = (() => {
       if (orderId) {
         const order = state.orders.find(item => item.id === orderId);
         if (!order) return;
-        if (button.dataset.act === 'next') order.status = Math.min(3, order.status + 1);
+        if (button.dataset.act === 'message') { await copyText(salesLedger.parcelMessage(order)); return; }
+        if (button.dataset.act === 'tracking') {
+          const typed = await appPrompt('Numéro de suivi du colis « ' + order.name + ' »', order.tracking || '');
+          if (typed === null || typed === undefined) return;
+          const code = typed.replace(/\s/g, '');
+          if (code && !salesLedger.trackingOK(code)) return appNotify('Numéro de suivi invalide.', {kind: 'error'});
+          order.tracking = code; if (code) order.status = Math.max(2, order.status);
+        } else if (button.dataset.act === 'next') order.status = Math.min(3, order.status + 1);
         else if (await appConfirm('Retirer cette commande de la liste ?')) state.orders = state.orders.filter(item => item !== order);
         else return;
         await save(); return render();
@@ -395,7 +426,8 @@ window.ecommerceWorkspace = (() => {
       if (!day[0] && !day[1] && !day[2]) delete p.days[today()];
       await save(); render();
     };
-    if (!editable()) for (const control of box.querySelectorAll('button,input,select')) if (!control.matches('[data-ecom-export],[data-ecom-sort],[data-ecom-period]')) control.disabled = true;
+    salesLedger.bind(box, context);
+    if (!editable()) for (const control of box.querySelectorAll('button,input,select')) if (!control.matches('[data-ecom-export],[data-ecom-sort],[data-ecom-period],[data-led=csv],[data-led=pdf],[data-led=invoice-open],[data-led=copy-text]')) control.disabled = true;
   }
   return {render, tiktokStats, todo, handle, supplierURL, within, compute, assess, figures, waiting, daily, toCsv, fromCsv, fromStripe, DEFAULTS};
 })();

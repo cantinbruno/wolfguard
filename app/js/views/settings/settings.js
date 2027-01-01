@@ -455,6 +455,18 @@ function showChangeCodeForm() {
 }
 
 // Service health, checked live from this browser: nothing here is stored.
+// Alert on the phone for a grave event, through ntfy.sh: off until the owner turns it on.
+async function mountPhoneAlert(host,action='read'){
+  try{
+    const {topic}=await WolfGuardCloud.agentRequest('outside/phone',{action});
+    if(!host.isConnected)return;
+    const button=(name,label)=>'<button type="button" class="settings-btn" data-phone="'+name+'">'+label+'</button>';
+    host.innerHTML='<h4>Alerte sur ton téléphone</h4><p class="settings-row-desc">'+(topic?'Installe l’application gratuite ntfy, puis abonne-toi à ce sujet (ou scanne le code). Garde-le secret : qui le connaît peut lire et envoyer ces messages.':'Pour une menace grave, ntfy.sh (service extérieur gratuit, sans compte) envoie « Alerte grave sur un de tes postes ». Ni nom de poste ni détail n’est transmis.')+'</p>'
+      +(topic?'<div class="wifi-qr-card">'+qrSVG('https://ntfy.sh/'+topic,'QR code du sujet ntfy')+'<strong>'+esc(topic)+'</strong></div><div class="actions">'+button('test','Envoyer un essai')+button('enable','Changer de sujet')+button('disable','Désactiver')+'</div>':'<div class="actions">'+button('enable','Activer')+'</div>');
+    host.onclick=async event=>{const name=event.target.closest('[data-phone]')?.dataset.phone;if(!name)return;if(topic&&name!=='test'&&!await appConfirm(name==='enable'?'Changer de sujet ? Ton téléphone devra s’abonner au nouveau.':'Ne plus envoyer d’alerte sur ton téléphone ?'))return;if(await mountPhoneAlert(host,name)&&name==='test')appNotify('Essai envoyé.');};
+    return true;
+  }catch(error){if(action==='read')host.innerHTML='<p class="settings-row-desc">Alerte sur téléphone indisponible : '+esc(error.message)+'</p>';else appNotify(error.message,{kind:'error'});}
+}
 async function loadSettingsHealth(dialog){
   const host=dialog.querySelector('#settingsHealth');if(!host)return;
   const rows=[];const add=(label,state,detail)=>rows.push('<div class="settings-health-row" data-state="'+state+'"><i aria-hidden="true"></i><span>'+esc(label)+'</span><b>'+esc(detail)+'</b></div>');
@@ -494,8 +506,13 @@ async function loadSettingsHealth(dialog){
       }
     }
   }catch{}
+  const admin=cloud?.enabled&&cloud.isAdmin?.();
+  if(admin)try{
+    for(const service of (await cloud.agentRequest('outside/status',{})).services)add(service.name,{ok:'ok',problem:'warn',unknown:'warn'}[service.state],[service.detail,...service.incidents].join(' · '));
+  }catch{add('Cloudflare, GitHub, OVH et Stripe','warn','État indisponible');}
   if(!host.isConnected)return;
-  host.innerHTML=rows.join('');
+  host.innerHTML=rows.join('')+(admin?'<div id="phoneAlertPanel"></div>':'');
+  if(admin)mountPhoneAlert(host.querySelector('#phoneAlertPanel'));
 }
 
 // What weighs the workspace down: computed here, in the browser, from the decrypted data. Each enregistrement
