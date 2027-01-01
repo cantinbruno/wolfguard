@@ -96,6 +96,8 @@ function htmlToMemoBlocks(html) {
       if (node.nodeType !== 1) continue;
       const tag = node.tagName.toLowerCase();
       if (/^h[1-6]$/.test(tag)) { flush(); pushText('h', memoInlineText(node), {level: Number(tag[1])}); }
+      else if (tag === 'details') { flush(); walk(node, depth); }
+      else if (tag === 'summary') { flush(); pushText('h', memoInlineText(node), {level: 3}); }
       else if (tag === 'p' || tag === 'div') { flush(); if (node.querySelector('p,div,ul,ol,table,pre,h1,h2,h3,h4,h5,h6,blockquote')) walk(node, depth); else pushText('p', memoInlineText(node)); }
       else if (tag === 'pre') { flush(); const value = node.textContent.replace(/\s+$/g, ''); if (value.trim()) blocks.push({type: 'code', text: value}); }
       else if (tag === 'ul' || tag === 'ol') {

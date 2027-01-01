@@ -16,6 +16,7 @@ import {hostname,userInfo,homedir} from 'node:os';
 import {collectAgentLogs} from './recent-log.mjs';
 import {AGENT_VERSION} from './version.mjs';
 import {SystemWatch} from './watch.mjs';
+import {runLanTool} from './lan.mjs';
 import {snapshotFile,within} from './antivirus-store.mjs';
 
 // Slow Windows checks (BitLocker, TPM, updates, SMB) run about once an hour; their last values are reused between runs.
@@ -81,8 +82,8 @@ async function diagnose({platform,run,signal,antivirus}){
   const bad=rows.filter(row=>!row.ok).length;
   return {ok:true,code:'DONE',message:bad?bad+' point(s) à regarder.':'Aucun problème trouvé.',rows};
 }
-const TOOL_DONE={'tool-services':'Services lus.','tool-processes':'Processus lus.','tool-events':'Journal Windows lu.','tool-updates':'Mises à jour recherchées.','tool-admins':'Administrateurs lus.','svc-start':'Service démarré.','svc-stop':'Service arrêté.','svc-restart':'Service redémarré.','proc-kill':'Processus arrêté.','winget-upgrade':'Logiciel mis à jour.','winget-install':'Logiciel installé.','winget-uninstall':'Logiciel désinstallé.','windows-update':'Mises à jour Windows installées.'};
-const TOOL_FAILED={ADMIN_REQUIRED:'Droits administrateur requis : relance l’agent en administrateur.',PROTECTED_PROCESS:'Ce processus fait tourner Windows ou l’agent : il n’est pas arrêté.',NO_WINGET:'winget (App Installer) est absent de ce poste.'};
+const TOOL_DONE={'tool-services':'Services lus.','tool-processes':'Processus lus.','tool-events':'Journal Windows lu.','tool-updates':'Mises à jour recherchées.','tool-admins':'Administrateurs lus.','svc-start':'Service démarré.','svc-stop':'Service arrêté.','svc-restart':'Service redémarré.','proc-kill':'Processus arrêté.','winget-upgrade':'Logiciel mis à jour.','winget-fix':'Logiciel mis à jour.','winget-install':'Logiciel installé.','winget-uninstall':'Logiciel désinstallé.','windows-update':'Mises à jour Windows installées.'};
+const TOOL_FAILED={ADMIN_REQUIRED:'Droits administrateur requis : relance l’agent en administrateur.',PROTECTED_PROCESS:'Ce processus fait tourner Windows ou l’agent : il n’est pas arrêté.',NO_WINGET:'winget (App Installer) est absent de ce poste.',NO_UPDATE:'winget ne propose aucune mise à jour pour ce logiciel. Mets-le à jour depuis son propre menu ou le site de l’éditeur.',AMBIGUOUS:'Plusieurs logiciels portent ce nom : choisis-le dans « Mises à jour disponibles ».'};
 export function toolMessage(name,out){
   const detail=String(out?.detail||'');
   if(!out?.ok)return TOOL_FAILED[detail]||'Échec'+(detail?' : '+detail:'.');
@@ -144,6 +145,7 @@ async function runResponse({name,arg},{platform,run,signal,antivirus,origin}){
 }
 async function runTool(tool,{platform,run,signal,antivirus,origin}){
   if(RESPONSE_TOOLS.includes(tool.name))return runResponse(tool,{platform,run,signal,antivirus,origin});
+  if(tool.name.startsWith('lan-')){const out=await runLanTool(tool,{signal});return {...out,rows:boundedRows(out.rows)};}
   if(tool.name==='tool-diagnose')return diagnose({platform,run,signal,antivirus});
   if(platform!=='win32')return runPosixTool(tool,{platform,run,signal});
   // Under the 20 minutes an action stays assigned to the poste (WAKE_MS on the server).

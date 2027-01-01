@@ -13,6 +13,7 @@
     editorObjectClick: event => editorObjectClick(event), insertImageFromFile: input => insertImageFromFile(input),
     importWorkspaceModule: (button, id) => importWorkspaceModule(button, id),
     newVault: () => newVault(), newFolder: () => newFolder(), openVaultImport: () => openVaultImport(),
+    openSecretShare: () => openSecretShare(), openTwoFactorAudit: () => openTwoFactorAudit(), insertFoldBlock: () => insertFoldBlock(),
     applyEditorBlockStyle: value => applyEditorBlockStyle(value),
     syncRichEditorSelection: () => syncRichEditorSelection(), applyEditorTextColor: value => applyEditorTextColor(value),
     fmt: (command, value) => fmt(command, value), insertEditorLink: () => insertEditorLink(),

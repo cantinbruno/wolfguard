@@ -96,7 +96,7 @@ html = html.replace(/<script src="js\/app\.js[^\"]*"><\/script>/, '<script src="
 // with LF line ends) is written into the loader before it is bundled.
 {
   const loader=path.join(output,'js','ui','lazy-views.js');
-  const onDemand=['js/views/site/website.js','js/data/aoe4-civilizations.js',...readdirSync(path.join(output,'vendor')).filter(name=>/^hash-wasm-.*\.min\.js$/.test(name)).map(name=>'vendor/'+name)];
+  const onDemand=['js/views/site/website.js','js/data/aoe4-civilizations.js',...readdirSync(path.join(output,'vendor')).filter(name=>/^(?:hash-wasm-.*\.min|jsqr-.*)\.js$/.test(name)).map(name=>'vendor/'+name)];
   const integrity=Object.fromEntries(onDemand.map(file=>[file,'sha384-'+createHash('sha384').update(readFileSync(path.join(output,file),'utf8').split(String.fromCharCode(13,10)).join(String.fromCharCode(10))).digest('base64')]));
   const text=readFileSync(loader,'utf8');
   if(!text.includes('const appScriptIntegrity = {};'))throw new Error('Chargeur à la demande introuvable.');

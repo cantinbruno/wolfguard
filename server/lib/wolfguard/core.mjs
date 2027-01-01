@@ -3,6 +3,7 @@ import { handleAgentAPI } from './agents.mjs';
 import { scanSpec } from './scan-spec.mjs';
 import {
   addressContext,
+  requestIP,
   throttleKey,
   throttleScope,
   assertAddressAllowed,
@@ -49,6 +50,7 @@ import { handleServiceAPI } from './service.mjs';
 import { administrator } from './agent-access.mjs';
 import { can } from './permissions.mjs';
 import { domainCheck, domainName } from './domain-check.mjs';
+import { checkAddress, checkLink, scanPublicPorts } from './web-tools.mjs';
 import { handleDomainZoneAPI } from './ovh.mjs';
 import { d1ObjectStore } from './object-store.mjs';
 const encoder = new TextEncoder();
@@ -1162,6 +1164,16 @@ export async function handleAPI(request, env, clock = Date.now) {
           const name = domainName(new URL(request.url).searchParams.get('name'));
           if (!name) fail(400, 'Nom de domaine invalide.');
           response = json(await domainCheck(name));
+        } else if (['/api/link-check', '/api/ip-check', '/api/public-scan'].includes(path) && request.method === 'POST') {
+          const data = await smallJSON(request, 4096);
+          if (path === '/api/public-scan' && !can(session.user, 'edr.manage', now)) fail(403, 'Le scan de l’adresse publique est réservé aux comptes qui gèrent la protection.');
+          try {
+            if (path === '/api/link-check') response = json(await checkLink(String(data.value || '').slice(0, 2000), env, now));
+            else if (path === '/api/ip-check') response = json(await checkAddress(data.value, env, now));
+            else response = json(await scanPublicPorts(requestIP(request), env.TCP_CONNECT || (await import('cloudflare:sockets')).connect));
+          } catch (error) {
+            fail(400, error instanceof TypeError ? 'Lien ou adresse invalide.' : error.message);
+          }
         } else if (path === '/api/touch' && request.method === 'POST')
           response = json({ ok: true, user: session.user });
         else if (path === '/api/storage/usage' && request.method === 'GET') {

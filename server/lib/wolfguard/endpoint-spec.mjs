@@ -7,7 +7,8 @@ export const ENDPOINT_COMMANDS = ['enable-protection', 'harden', 'quick-scan', '
 // Maintenance tools (Windows). A tool reads (tool-*) or changes one thing; its single argument rides in the action
 // name ('svc-stop:Spooler') and must match the strict pattern below, checked by the server and again by the agent.
 const SERVICE = /^[A-Za-z0-9_.-]{1,80}$/,
-  PACKAGE = /^[A-Za-z0-9][A-Za-z0-9_.+-]{0,99}$/;
+  PACKAGE = /^[A-Za-z0-9][A-Za-z0-9_.+-]{0,99}$/,
+  PRIVATE = /^(?:10(?:\.\d{1,3}){3}|192\.168(?:\.\d{1,3}){2}|172\.(?:1[6-9]|2\d|3[01])(?:\.\d{1,3}){2})$/;
 export const ENDPOINT_TOOLS = {
   'tool-diagnose': null,
   'tool-services': null,
@@ -38,8 +39,16 @@ export const ENDPOINT_TOOLS = {
   // The identifier of the BitLocker recovery key WolfGuard holds, added by the server: without one the action is refused.
   'lost-mode': /^[0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}$/,
   // Path of the file, in base64url.
-  'file-quarantine': /^[A-Za-z0-9_-]{6,900}$/
+  'file-quarantine': /^[A-Za-z0-9_-]{6,900}$/,
+  // Name of an installed program, in base64url: updated through winget when it knows that name.
+  'winget-fix': /^[A-Za-z0-9_-]{4,100}$/,
+  // Survey of the local network (agent/lan.mjs). The address must be one of the local network, checked by the agent.
+  'lan-devices': null,
+  'lan-upnp': null,
+  'lan-snmp': PRIVATE,
+  'lan-defaults': PRIVATE
 };
+export const NETWORK_TOOLS = ['winget-fix', 'lan-devices', 'lan-upnp', 'lan-snmp', 'lan-defaults'];
 export const RESPONSE_TOOLS = ['tool-hunt', 'tool-evidence', 'tool-drivers', 'tool-shares', 'tool-wifi', 'tool-dns', 'tool-search', 'net-isolate', 'net-release', 'harden-on', 'harden-off', 'lost-mode', 'file-quarantine'];
 export function endpointTool(value) {
   if (typeof value !== 'string' || value.length > (value.startsWith('file-quarantine:') ? 920 : value.startsWith('tool-search:') ? 270 : 130)) return null;

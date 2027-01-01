@@ -1,4 +1,4 @@
-param([ValidateSet('collect','software','recovery','clean','fix','tool','enable-protection','harden','quick-scan','webfilter','dns')][string]$Operation='collect',[ValidateSet('','smb1','rdp','guest','autologon','asr-audit','asr-block','asr-off','firewall-off','firewall-on','bitlocker','cfa-on','usb-block','usb-allow')][string]$Fix='',[ValidateSet('','services','processes','events','updates','admins','svc-start','svc-stop','svc-restart','proc-kill','winget-upgrade','winget-install','winget-uninstall','windows-update')][string]$Tool='',[ValidatePattern('^[A-Za-z0-9_.+-]{0,100}$')][string]$Arg='',[switch]$Deep,[switch]$NoAsr,[switch]$NoFirewall)
+param([ValidateSet('collect','software','recovery','clean','fix','tool','enable-protection','harden','quick-scan','webfilter','dns')][string]$Operation='collect',[ValidateSet('','smb1','rdp','guest','autologon','asr-audit','asr-block','asr-off','firewall-off','firewall-on','bitlocker','cfa-on','usb-block','usb-allow')][string]$Fix='',[ValidateSet('','services','processes','events','updates','admins','svc-start','svc-stop','svc-restart','proc-kill','winget-upgrade','winget-install','winget-uninstall','winget-fix','windows-update')][string]$Tool='',[ValidatePattern('^[A-Za-z0-9_.+-]{0,100}$')][string]$Arg='',[switch]$Deep,[switch]$NoAsr,[switch]$NoFirewall)
 $ErrorActionPreference='Stop'
 $ProgressPreference='SilentlyContinue'
 [Console]::OutputEncoding=New-Object Text.UTF8Encoding($false)
@@ -178,6 +178,13 @@ if($Operation -eq 'tool'){
       {$_ -like 'winget-*'}{
         $winget=Find-Winget;if(-not $winget){throw 'NO_WINGET'}
         $verb=$Tool.Substring(7);$ErrorActionPreference='Continue'
+        if($verb -eq 'fix'){
+          # The argument is the name of the program in base64url (cut at 60 bytes): winget gives the identifier.
+          $name=[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($Arg.Replace('-','+').Replace('_','/').PadRight([math]::Ceiling($Arg.Length/4)*4,'='))).TrimEnd([char]0xFFFD).Trim()
+          $found=@(Read-WingetTable (& $winget upgrade --include-unknown --accept-source-agreements --disable-interactivity 2>$null)|Where-Object{$short=$_.name.TrimEnd([char]0x2026).Trim();$short.Length -ge 3 -and ($name.StartsWith($short,'OrdinalIgnoreCase') -or $short.StartsWith($name,'OrdinalIgnoreCase'))})
+          if($found.Count -ne 1){throw $(if($found.Count){'AMBIGUOUS'}else{'NO_UPDATE'})}
+          $verb='upgrade';$Arg=$found[0].id
+        }
         $extra=if($verb -eq 'uninstall'){@()}else{@('--accept-package-agreements')}
         $output=@(& $winget $verb --id $Arg --exact --silent --accept-source-agreements --disable-interactivity @extra 2>&1)
         $detail=Get-Short ((@($output|ForEach-Object{([string]$_ -split "`r")[-1]}|Where-Object{$_ -match '\w'})|Select-Object -Last 2) -join ' ') 280

@@ -84,5 +84,5 @@ window.WolfGuardThreatResponse = (() => {
       setTimeout(() => URL.revokeObjectURL(url), 60000);
     } catch (error) { if (!signal.aborted) appNotify(error.message || 'PDF indisponible.', {kind: 'error'}); }
   }
-  return {openSearch, report, indicator, reportDefinition};
+  return {openSearch, answer, report, indicator, reportDefinition};
 })();

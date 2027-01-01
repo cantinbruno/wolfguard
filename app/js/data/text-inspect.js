@@ -144,5 +144,95 @@ const textInspect = (() => {
       '', 'Trajet (' + hops.length + ' serveur(s), du premier au dernier) :', ...hops].join('\n');
   }
 
-  return Object.freeze({jwt, time, cron, chmod, regex, mail});
+  // X.509 certificate or PKCS#10 request. Only what is read below is decoded; the signature is not verified.
+  const OIDS = {'2.5.4.3': 'CN', '2.5.4.6': 'C', '2.5.4.7': 'L', '2.5.4.8': 'ST', '2.5.4.10': 'O', '2.5.4.11': 'OU', '1.2.840.113549.1.9.1': 'E-mail', '1.2.840.113549.1.1.1': 'RSA', '1.2.840.10045.2.1': 'Courbe elliptique', '1.3.101.112': 'Ed25519', '1.2.840.113549.1.1.5': 'SHA-1 avec RSA', '1.2.840.113549.1.1.11': 'SHA-256 avec RSA', '1.2.840.113549.1.1.12': 'SHA-384 avec RSA', '1.2.840.113549.1.1.13': 'SHA-512 avec RSA', '1.2.840.113549.1.1.10': 'RSA-PSS', '1.2.840.10045.4.3.2': 'SHA-256 avec ECDSA', '1.2.840.10045.4.3.3': 'SHA-384 avec ECDSA', '1.2.840.10045.3.1.7': 'P-256', '1.3.132.0.34': 'P-384', '1.3.132.0.35': 'P-521', '1.3.6.1.5.5.7.3.1': 'serveur web', '1.3.6.1.5.5.7.3.2': 'client', '1.3.6.1.5.5.7.3.3': 'signature de code', '1.3.6.1.5.5.7.3.4': 'e-mail'};
+  function der(bytes, at = 0, depth = 0) {
+    const tag = bytes[at]; let size = bytes[at + 1], start = at + 2;
+    if (size & 128) { const count = size & 127; if (!count || count > 4) throw new Error('longueur'); size = 0; for (let i = 0; i < count; i++) size = size * 256 + bytes[start++]; }
+    const end = start + size;
+    if (!(end <= bytes.length) || depth > 30) throw new Error('structure');
+    const node = {tag, bytes: bytes.subarray(start, end), kids: []};
+    if (tag & 32) for (let next = start; next < end;) { const kid = der(bytes, next, depth + 1); node.kids.push(kid); next = kid.end; }
+    node.end = end;
+    return node;
+  }
+  function oid(node) {
+    const b = node.bytes, parts = [Math.min(2, Math.floor(b[0] / 40))]; parts.push(b[0] - parts[0] * 40);
+    let n = 0;
+    for (const byte of b.subarray(1)) { n = n * 128 + (byte & 127); if (!(byte & 128)) { parts.push(n); n = 0; } }
+    const text = parts.join('.');
+    return OIDS[text] || text;
+  }
+  const derText = node => node.tag === 30 ? new TextDecoder('utf-16be').decode(node.bytes) : new TextDecoder().decode(node.bytes);
+  const derName = node => node.kids.flatMap(set => set.kids).map(pair => oid(pair.kids[0]) + ' = ' + derText(pair.kids[1])).join(', ') || '(vide)';
+  function derDate(node) {
+    const t = derText(node), full = node.tag === 23 ? (Number(t.slice(0, 2)) < 50 ? '20' : '19') + t : t;
+    return Date.UTC(+full.slice(0, 4), full.slice(4, 6) - 1, +full.slice(6, 8), +full.slice(8, 10), +full.slice(10, 12), +full.slice(12, 14) || 0);
+  }
+  const hexText = bytes => [...bytes].map(b => b.toString(16).padStart(2, '0')).join(':').toUpperCase();
+  function extensions(list) {
+    const lines = [];
+    for (const row of list) {
+      const id = oid(row.kids[0]), value = der(row.kids.at(-1).bytes);
+      if (id === '2.5.29.17') lines.push('Noms couverts : ' + value.kids.map(n => n.tag === 0x87 ? (n.bytes.length === 4 ? [...n.bytes].join('.') : hexText(n.bytes)) : n.tag === 0xa4 ? derName(n.kids[0]) : derText(n)).join(', '));
+      else if (id === '2.5.29.19') lines.push('Autorité de certification : ' + (value.kids[0]?.tag === 1 && value.kids[0].bytes[0] ? 'oui' : 'non'));
+      else if (id === '2.5.29.37') lines.push('Usage : ' + value.kids.map(oid).join(', '));
+    }
+    return lines;
+  }
+  function cert(text, now = Date.now()) {
+    if (/PRIVATE KEY/.test(text)) throw new Error('C’est une clé privée : ne la colle nulle part. Si elle est déjà partie ailleurs, remplace-la.');
+    const blocks = [...text.matchAll(/-----BEGIN ([A-Z0-9 ]+)-----([\s\S]+?)-----END/g)].map(m => [m[1], m[2]]);
+    if (!blocks.length) blocks.push(['', text]);
+    return blocks.slice(0, 20).map(([label, body]) => {
+      let root, info;
+      try { root = der(Uint8Array.from(atob(body.replace(/\s+/g, '')), c => c.charCodeAt(0))); info = root.kids[0].kids; if (info.length < 3) throw new Error(); }
+      catch { throw new Error('Certificat illisible : colle tout le texte, de -----BEGIN à -----END.'); }
+      try {
+        // A request starts with its version, then the subject and the key; a certificate has its dates before the subject.
+        const request = /REQUEST/.test(label) || info[0].tag === 2 && info[1].tag === 48 && info[3]?.tag !== 48, out = [request ? 'Demande de certificat (CSR)' : 'Certificat', ''];
+        let key, ext;
+        if (request) {
+          out.push('Demandé pour : ' + derName(info[1])); key = info[2];
+          ext = info[3]?.kids.find(a => oid(a.kids[0]) === '1.2.840.113549.1.9.14')?.kids[1].kids[0].kids;
+        } else {
+          const f = info[0].tag === 0xa0 ? info.slice(1) : info, [from, to] = f[3].kids.map(derDate);
+          out.push('Délivré à : ' + derName(f[4]), 'Délivré par : ' + derName(f[2]), 'Valable du ' + local(new Date(from)), 'Jusqu’au ' + local(new Date(to)) + ' (' + ago(now - to) + ')',
+            'État : ' + (now > to ? 'EXPIRÉ' : now < from ? 'pas encore valable' : 'dans ses dates'), 'Numéro de série : ' + hexText(f[0].bytes));
+          if (derName(f[4]) === derName(f[2])) out.push('Auto-signé : aucun navigateur ne lui fait confiance sans réglage.');
+          key = f[5]; ext = f.find(n => n.tag === 0xa3)?.kids[0].kids;
+        }
+        const kind = oid(key.kids[0].kids[0]), param = key.kids[0].kids[1];
+        let bits = '';
+        if (kind === 'RSA') { const n = der(key.kids[1].bytes.subarray(1)).kids[0].bytes; const size = (n.length - (n[0] ? 0 : 1)) * 8; bits = ' ' + size + ' bits' + (size < 2048 ? ' (trop courte)' : ''); }
+        else if (param?.tag === 6) bits = ' ' + oid(param);
+        const signature = oid(root.kids[1].kids[0]);
+        out.push('Clé : ' + kind + bits, 'Signature : ' + signature + (/SHA-1/.test(signature) ? ' (dépassée)' : ''), ...extensions(ext || []));
+        return out.join('\n');
+      } catch { throw new Error('Ce fichier n’a pas la forme d’un certificat ou d’une demande.'); }
+    }).join('\n\n———\n\n');
+  }
+
+  // Same value, same marker everywhere, so the log stays readable.
+  function anon(text) {
+    const marks = new Map(), totals = {};
+    const mark = (kind, value) => { const id = kind + '|' + value.toLowerCase(); if (!marks.has(id)) marks.set(id, kind + '-' + (totals[kind] = (totals[kind] || 0) + 1)); return marks.get(id); };
+    const first = /^\s*masquer\s*:\s*(.+)\r?\n/i.exec(text), names = first ? first[1].split(/[,;]/).map(n => n.trim()).filter(n => n.length > 1) : [];
+    let out = first ? text.slice(first[0].length) : text;
+    out = out.replace(/\beyJ[\w-]+\.[\w-]+\.[\w-]*/g, 'JETON').replace(/\b(Bearer|Basic)\s+[\w.+/=-]{8,}/gi, '$1 JETON')
+      .replace(/\b(password|passwd|pwd|mot de passe|secret|token|api[_-]?key|apikey)(["']?\s*[:=]\s*)("[^"]*"|'[^']*'|[^\s,;&]+)/gi, '$1$2SECRET')
+      .replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, v => mark('MAIL', v))
+      .replace(/\bS-1-5-21(?:-\d+){3,}/g, v => mark('SID', v))
+      .replace(/\b[0-9a-f]{2}(?:([:-])[0-9a-f]{2})(?:\1[0-9a-f]{2}){4}\b/gi, v => mark('MAC', v))
+      .replace(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g, v => v.split('.').every(n => n < 256) ? mark('IP', v) : v)
+      .replace(/(?<![\w:])(?:[0-9a-f]{1,4}:){2,7}[0-9a-f]{1,4}(?![\w:])|(?<![\w:])(?:[0-9a-f]{1,4}:){1,6}:(?:[0-9a-f]{1,4}(?::[0-9a-f]{1,4}){0,5})?(?![\w:])/gi, v => /^\d\d:\d\d:\d\d$/.test(v) ? v : mark('IP', v))
+      .replace(/(\\Users\\|\/home\/|\/Users\/)([^\\/\s"':;,]+)/gi, (all, path, v) => path + mark('COMPTE', v))
+      .replace(/\b(user(?:name)?|utilisateur|login|account(?: name)?|compte|nom du compte)(["']?\s*[:=]\s*["']?)([\w.\\$-]+)/gi, (all, label, sep, v) => label + sep + mark('COMPTE', v))
+      .replace(/\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:local|lan|internal|corp|home|intra)\b/gi, v => mark('MACHINE', v));
+    for (const name of names) out = out.replace(new RegExp(name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), () => mark('NOM', name));
+    const count = Object.entries(totals).map(([kind, n]) => n + ' ' + kind).join(', ');
+    return '# Masqué : ' + (count || 'rien trouvé') + '. Relis avant d’envoyer : un nom écrit librement peut rester.\n' + out;
+  }
+
+  return Object.freeze({jwt, time, cron, chmod, regex, mail, cert, anon});
 })();

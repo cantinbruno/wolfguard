@@ -114,7 +114,7 @@ function workspaceToolbarHTML(section, layout) {
     </div>
     ${section==='library'?'':`<button type="button" class="primary workspace-icon" title="${create[1]}" aria-label="${create[1]}" data-wg-click="${create[0]}()">${PROTOCOL_ICONS.plus}</button>`}
     <button type="button" class="secondary workspace-icon" title="Nouveau dossier" aria-label="Nouveau dossier" data-wg-click="newFolder()">${PROTOCOL_ICONS.folder}</button>
-    ${section==='vault'?`<button type="button" class="secondary workspace-icon" title="Importer des accès (CSV)" aria-label="Importer des accès (CSV)" data-wg-click="openVaultImport()">${settingsIcon('upload')}</button>`:''}
+    ${section==='vault'?`<button type="button" class="secondary workspace-icon" title="Importer des accès (CSV)" aria-label="Importer des accès (CSV)" data-wg-click="openVaultImport()">${settingsIcon('upload')}</button><button type="button" class="secondary workspace-icon" title="Secret à lecture unique" aria-label="Secret à lecture unique" data-wg-click="openSecretShare()">${settingsIcon('link')}</button><button type="button" class="secondary workspace-icon" title="Double authentification disponible" aria-label="Double authentification disponible" data-wg-click="openTwoFactorAudit()">${settingsIcon('shield-check')}</button>`:''}
   </div>`;
 }
 async function setWorkspaceLayout(layout) {

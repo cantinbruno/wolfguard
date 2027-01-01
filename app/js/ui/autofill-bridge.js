@@ -14,13 +14,19 @@ async function autofillAnswer(request){
   if(!state.vaultKey)return {error:'Déverrouille WolfGuard pour remplir.'};
   const host=String(request?.host||'').toLowerCase(),protocol=request?.protocol==='http:'?'http:':'https:';
   if(!/^[a-z0-9.-]{1,253}$/.test(host))return {error:'Site invalide.'};
-  const entries=[];
+  const save=request?.save,entries=[];
   for(const item of await all('items')){
     if(item.type!=='vault'||isDeleted(item)||item.secretsRestricted)continue;
     const data=await vaultData(item,false);
     if(!autofillHostMatches(data.url,host,protocol))continue;
+    if(save&&data.username===String(save.username||''))return {error:'Ce compte est déjà dans le coffre. Change son mot de passe dans WolfGuard.'};
     if(request.id===item.id)return data.locked?{error:'Accès protégé de bout en bout : ouvre-le d’abord dans WolfGuard.'}:{username:data.username,password:data.password};
     entries.push({id:item.id,title:item.title||'Sans titre',username:data.username});
+  }
+  if(save){
+    const username=String(save.username||'').slice(0,300),password=String(save.password||'').slice(0,1000);if(!password)return {error:'Aucun mot de passe saisi.'};
+    await put('items',{id:uid(),type:'vault',title:String(save.title||'').trim().slice(0,120)||host,vaultBlobEnc:await encSecret(JSON.stringify({username,password,url:protocol+'//'+host,host:'',notes:'',totp:'',custom:[]})),encryptionVersion:2,tags:[],folderId:workspaceRootFolder('vault'),favorite:false,createdAt:now(),updatedAt:now()});
+    return {saved:'Compte enregistré dans le coffre.'};
   }
   return request.id?{error:'Accès introuvable pour ce site.'}:{entries};
 }

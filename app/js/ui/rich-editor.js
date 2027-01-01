@@ -9,7 +9,7 @@ function richTextToolbar() {
     <div class="group"><button type="button" title="Annuler la dernière action" aria-label="Annuler la dernière action" data-wg-click="fmt('undo')">↶</button><button type="button" title="Rétablir la dernière action" aria-label="Rétablir la dernière action" data-wg-click="fmt('redo')">↷</button></div>
     <div class="group"><button type="button" title="Gras" aria-label="Gras" data-wg-click="fmt('bold')"><b>G</b></button><button type="button" title="Italique" aria-label="Italique" data-wg-click="fmt('italic')"><i>I</i></button><button type="button" title="Souligné" aria-label="Souligné" data-wg-click="fmt('underline')"><u>S</u></button><button type="button" title="Barré" aria-label="Barré" data-wg-click="fmt('strikeThrough')"><s>S</s></button></div>
     <div class="group"><button type="button" title="Liste à puces" data-wg-click="fmt('insertUnorderedList')">• Liste</button><button type="button" title="Liste numérotée" data-wg-click="fmt('insertOrderedList')">1. Liste</button><button type="button" data-wg-click="insertEditorLink()">Lien</button><button type="button" data-wg-click="document.querySelector('#richEditorImagePicker').click()">Image</button></div>
-    <div class="group"><button type="button" data-wg-click="insertTable()">Tableau</button><button type="button" data-wg-click="fmt('formatBlock','blockquote')">Citation</button><button type="button" data-wg-click="insertHTML('<hr><p><br></p>')">Séparateur</button></div>
+    <div class="group"><button type="button" data-wg-click="insertTable()">Tableau</button><button type="button" data-wg-click="fmt('formatBlock','blockquote')">Citation</button><button type="button" data-wg-click="insertHTML('<hr><p><br></p>')">Séparateur</button><button type="button" title="Bloc que le lecteur ouvre d’un clic" data-wg-click="insertFoldBlock()">Bloc repliable</button></div>
     <div class="group"><button type="button" title="Aligner à gauche" data-wg-click="fmt('justifyLeft')">Gauche</button><button type="button" title="Centrer le texte" data-wg-click="fmt('justifyCenter')">Centrer</button><button type="button" title="Aligner à droite" data-wg-click="fmt('justifyRight')">Droite</button><button type="button" title="Justifier le texte" data-wg-click="fmt('justifyFull')">Justifier</button></div>
     <div class="group"><button type="button" title="Diminuer le retrait" data-wg-click="fmt('outdent')">− Retrait</button><button type="button" title="Augmenter le retrait" data-wg-click="fmt('indent')">+ Retrait</button><button type="button" data-wg-click="fmt('removeFormat')">Effacer le format</button></div>
   </div><div class="editor-table-tools" role="group" aria-label="Modifier le tableau" hidden data-wg-mousedown="if(event.target.closest('button'))event.preventDefault()">
@@ -75,6 +75,13 @@ function insertHTML(html) {
   if (!ed) return;
   if (document.execCommand('insertHTML', false, html)) ed.dispatchEvent(new Event('input', {bubbles: true}));
   syncRichEditorSelection();
+}
+
+// The selected text goes inside the block; it stays open while editing and is closed when the note is read.
+function insertFoldBlock() {
+  const range = focusRichEditor()?.savedSelection, holder = document.createElement('div');
+  if (range) holder.append(range.cloneContents());
+  insertHTML('<details open><summary>Titre du bloc</summary>' + (holder.textContent.trim() ? documentHTML(holder.innerHTML) : '<p>Contenu du bloc</p>') + '</details><p><br></p>');
 }
 
 async function insertEditorLink() {

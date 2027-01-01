@@ -927,3 +927,6 @@
 .reader-code .sh-option{color:#1d5fbf}
 .reader-code .sh-command{color:#7a3fc2}
 .reader-code .sh-keyword{color:#b42318}
+.reader-rich-content details,#richEditor details {margin:12px 0;padding:8px 14px;border:1px solid var(--ui-border);border-radius:10px}
+.reader-rich-content details>summary,#richEditor details>summary {cursor:pointer;font-weight:600;padding:4px 0}
+.reader-rich-content details[open]>summary,#richEditor details[open]>summary {margin-bottom:6px}

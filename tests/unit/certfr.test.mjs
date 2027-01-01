@@ -9,7 +9,7 @@ const now=Date.parse('2026-11-06T12:00:00Z');
 function fixture({description='OpenSSH versions 8.5p1 à 9.7p1',count=1}={}){
   const objects=new Map(),calls=[];
   const env={LOCAL_TEST_ORIGIN:'http://localhost',BUCKET:{async get(key){const value=objects.get(key);return value?{body:new Response(value).body}:null;},async put(key,body){objects.set(key,body);}},CERTFR_FETCH:async(url)=>{
-    calls.push(url);const path=new URL(url).pathname;
+    calls.push(url);if(/cisagov/.test(url))return new Response('"cveID": "CVE-2024-6387"');if(/first\.org/.test(url))return Response.json({data:[]});const path=new URL(url).pathname;
     if(path==='/avis/json/')return Response.json(Array.from({length:count},(_,i)=>({reference:'CERTFR-2026-AVI-'+String(i+1).padStart(4,'0'),title:'Vulnérabilité dans OpenSSH',last_revision_date:'2026-11-05'})));
     if(path==='/alerte/json/')return Response.json([]);
     const reference=/CERTFR-[^/]+/.exec(path)?.[0];return Response.json({reference,title:'Vulnérabilité dans OpenSSH',summary:'Conditions de compilation et de configuration à vérifier.',content:'Installer le correctif de l’éditeur.',affected_systems:[{product:{name:'OpenSSH',vendor:{name:'OpenSSH'}},description}],cves:[{name:'CVE-2024-6387'},{name:'javascript:alert(1)'}],risks:[{description:'Exécution de code à distance'}]});
@@ -42,7 +42,7 @@ test('official API references and CVEs are retained, with public-only cache and 
   assert.equal(result.status,'ready');assert.equal(result.findings.length,1);assert.equal(result.findings[0].applicability,'version-in-range');
   assert.equal(result.findings[0].url,'https://cert.cyber.gouv.fr/avis/CERTFR-2026-AVI-0001/');assert.deepEqual(result.findings[0].cves,['CVE-2024-6387']);
   assert.equal(result.bulletinsExamined,1);assert.equal(result.findings[0].affected[0],'OpenSSH versions 8.5p1 à 9.7p1');
-  assert.ok(f.calls.every(url=>url.startsWith('https://cert.cyber.gouv.fr/')&&!url.includes('192.0.2.1')&&!url.includes('9.7p1')));
+  assert.ok(f.calls.every(url=>/^https:..(?:cert\.cyber\.gouv\.fr|raw\.githubusercontent\.com.cisagov|api\.first\.org.data.v1.epss\?limit=100&cve=CVE-)/.test(url)&&!url.includes('192.0.2.1')&&!url.includes('9.7p1')));
   assert.ok([...f.objects.values()].every(value=>!value.includes('192.0.2.1')&&!value.includes('Ubuntu-1')));
   const count=f.calls.length;await consultCERTFR(report,f.env,now+1000);assert.equal(f.calls.length,count);
 });

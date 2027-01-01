@@ -117,7 +117,9 @@ const TEXT_TOOL_FORMATS = {
   cron: {label: 'Cron', help: 'Cinq champs (minute heure jour mois jour-de-semaine) ou @daily, @hourly… Explication et prochaines exécutions.', actions: {inspect: 'Expliquer'}},
   chmod: {label: 'chmod', help: 'Mode en chiffres (755, 4755) ou en lettres (rwxr-xr-x) : traduction et explication.', actions: {inspect: 'Expliquer'}},
   regex: {label: 'Regex', help: 'Première ligne : l’expression (ou /expression/drapeaux). Lignes suivantes : le texte à tester.', actions: {inspect: 'Tester'}},
-  mail: {label: 'En-têtes mail', help: 'Colle les en-têtes d’un message (Afficher l’original) : expéditeur réel, SPF, DKIM, DMARC, trajet et signes d’hameçonnage.', actions: {inspect: 'Analyser'}}
+  mail: {label: 'En-têtes mail', help: 'Colle les en-têtes d’un message (Afficher l’original) : expéditeur réel, SPF, DKIM, DMARC, trajet et signes d’hameçonnage.', actions: {inspect: 'Analyser'}},
+  cert: {label: 'Certificat', help: 'Colle un certificat ou une demande (CSR) au format PEM. Lu dans ton navigateur. Ne colle jamais une clé privée.', actions: {inspect: 'Lire'}},
+  anon: {label: 'Masquer un journal', help: 'Remplace adresses IP, e-mails, comptes, cartes réseau et mots de passe par des repères (IP-1, MAIL-1…). Pour masquer aussi des noms, écris-les en première ligne : « masquer: Dupont, SRV01 ».', actions: {inspect: 'Masquer'}}
 };
 const textToolState = {format: 'base64', action: 'encode', indentation: '2', input: '', output: '', hasResult: false, error: ''};
 
@@ -131,7 +133,7 @@ function resetTextTools() {
 function renderTextTools() {
   const model = textToolState, format = TEXT_TOOL_FORMATS[model.format], key = state.vaultKey;
   $('#content').innerHTML = '<div class="toolbox-network-workspace"><div id="detailHost"><section class="network-tools-page text-tools-page" aria-labelledby="textToolTitle">' +
-    '<header class="network-tool-heading"><span class="toolbox-page-symbol" aria-hidden="true">' + networkToolIcon('code') + '</span><div><h2 id="textToolTitle">Décodeur et formateur</h2><p>Base64, URL, JSON, XML, JWT, dates, cron, chmod, regex et en-têtes de mail.</p></div><button type="button" class="secondary workspace-icon" id="textToolReset" title="Effacer les textes" aria-label="Effacer les textes">' + networkToolIcon('reset') + '</button></header>' +
+    '<header class="network-tool-heading"><span class="toolbox-page-symbol" aria-hidden="true">' + networkToolIcon('code') + '</span><div><h2 id="textToolTitle">Décodeur et formateur</h2><p>Base64, URL, JSON, XML, JWT, dates, cron, chmod, regex, en-têtes de mail, certificats et journaux à masquer.</p></div><button type="button" class="secondary workspace-icon" id="textToolReset" title="Effacer les textes" aria-label="Effacer les textes">' + networkToolIcon('reset') + '</button></header>' +
     '<form id="textToolForm" novalidate><div class="text-tool-controls"><div class="text-tool-formats" role="group" aria-label="Format du texte">' +
     Object.entries(TEXT_TOOL_FORMATS).map(([id, entry]) => '<button type="button" data-text-format="' + id + '" aria-pressed="' + (model.format === id) + '">' + entry.label + '</button>').join('') +
     '</div><label class="text-tool-choice" for="textToolAction">Opération<select id="textToolAction">' + Object.entries(format.actions).map(([id, label]) => '<option value="' + id + '" ' + (model.action === id ? 'selected' : '') + '>' + label + '</option>').join('') +

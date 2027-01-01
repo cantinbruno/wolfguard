@@ -4431,6 +4431,8 @@ function htmlToMemoBlocks(html) {
       if (node.nodeType !== 1) continue;
       const tag = node.tagName.toLowerCase();
       if (/^h[1-6]$/.test(tag)) { flush(); pushText('h', memoInlineText(node), {level: Number(tag[1])}); }
+      else if (tag === 'details') { flush(); walk(node, depth); }
+      else if (tag === 'summary') { flush(); pushText('h', memoInlineText(node), {level: 3}); }
       else if (tag === 'p' || tag === 'div') { flush(); if (node.querySelector('p,div,ul,ol,table,pre,h1,h2,h3,h4,h5,h6,blockquote')) walk(node, depth); else pushText('p', memoInlineText(node)); }
       else if (tag === 'pre') { flush(); const value = node.textContent.replace(/\s+$/g, ''); if (value.trim()) blocks.push({type: 'code', text: value}); }
       else if (tag === 'ul' || tag === 'ol') {
@@ -5598,7 +5600,7 @@ function workspaceToolbarHTML(section, layout) {
     </div>
     ${section==='library'?'':`<button type="button" class="primary workspace-icon" title="${create[1]}" aria-label="${create[1]}" data-wg-click="${create[0]}()">${PROTOCOL_ICONS.plus}</button>`}
     <button type="button" class="secondary workspace-icon" title="Nouveau dossier" aria-label="Nouveau dossier" data-wg-click="newFolder()">${PROTOCOL_ICONS.folder}</button>
-    ${section==='vault'?`<button type="button" class="secondary workspace-icon" title="Importer des accès (CSV)" aria-label="Importer des accès (CSV)" data-wg-click="openVaultImport()">${settingsIcon('upload')}</button>`:''}
+    ${section==='vault'?`<button type="button" class="secondary workspace-icon" title="Importer des accès (CSV)" aria-label="Importer des accès (CSV)" data-wg-click="openVaultImport()">${settingsIcon('upload')}</button><button type="button" class="secondary workspace-icon" title="Secret à lecture unique" aria-label="Secret à lecture unique" data-wg-click="openSecretShare()">${settingsIcon('link')}</button><button type="button" class="secondary workspace-icon" title="Double authentification disponible" aria-label="Double authentification disponible" data-wg-click="openTwoFactorAudit()">${settingsIcon('shield-check')}</button>`:''}
   </div>`;
 }
 async function setWorkspaceLayout(layout) {
@@ -7074,8 +7076,8 @@ async function openSection(section, itemId = null, options = {}) {
     closeContextMenu();
     hideSearch();
     rememberPrimaryWorkspace(section);
-    if (options.tool && ['ip', 'hash', 'text', 'domain'].includes(options.tool)) networkToolsView.tool = options.tool;
-    if (options.resume?.section === 'tools') networkToolsView.tool = ['ip', 'hash', 'text', 'domain'].includes(options.resume.tool) ? options.resume.tool : 'ip';
+    if (options.tool && ['ip', 'hash', 'text', 'domain', 'suspect'].includes(options.tool)) networkToolsView.tool = options.tool;
+    if (options.resume?.section === 'tools') networkToolsView.tool = ['ip', 'hash', 'text', 'domain', 'suspect'].includes(options.resume.tool) ? options.resume.tool : 'ip';
     if(isScanSection(state.section)&&state.section!==section)webScanHistory.unmount();
     if (isSecurityWorkspace(state.section) && !isSecurityWorkspace(section)) agentsWorkspace.reset();
     if (state.section === 'website' && section !== 'website') websiteWorkspace.reset();
@@ -7928,7 +7930,7 @@ function richTextToolbar() {
     <div class="group"><button type="button" title="Annuler la dernière action" aria-label="Annuler la dernière action" data-wg-click="fmt('undo')">↶</button><button type="button" title="Rétablir la dernière action" aria-label="Rétablir la dernière action" data-wg-click="fmt('redo')">↷</button></div>
     <div class="group"><button type="button" title="Gras" aria-label="Gras" data-wg-click="fmt('bold')"><b>G</b></button><button type="button" title="Italique" aria-label="Italique" data-wg-click="fmt('italic')"><i>I</i></button><button type="button" title="Souligné" aria-label="Souligné" data-wg-click="fmt('underline')"><u>S</u></button><button type="button" title="Barré" aria-label="Barré" data-wg-click="fmt('strikeThrough')"><s>S</s></button></div>
     <div class="group"><button type="button" title="Liste à puces" data-wg-click="fmt('insertUnorderedList')">• Liste</button><button type="button" title="Liste numérotée" data-wg-click="fmt('insertOrderedList')">1. Liste</button><button type="button" data-wg-click="insertEditorLink()">Lien</button><button type="button" data-wg-click="document.querySelector('#richEditorImagePicker').click()">Image</button></div>
-    <div class="group"><button type="button" data-wg-click="insertTable()">Tableau</button><button type="button" data-wg-click="fmt('formatBlock','blockquote')">Citation</button><button type="button" data-wg-click="insertHTML('<hr><p><br></p>')">Séparateur</button></div>
+    <div class="group"><button type="button" data-wg-click="insertTable()">Tableau</button><button type="button" data-wg-click="fmt('formatBlock','blockquote')">Citation</button><button type="button" data-wg-click="insertHTML('<hr><p><br></p>')">Séparateur</button><button type="button" title="Bloc que le lecteur ouvre d’un clic" data-wg-click="insertFoldBlock()">Bloc repliable</button></div>
     <div class="group"><button type="button" title="Aligner à gauche" data-wg-click="fmt('justifyLeft')">Gauche</button><button type="button" title="Centrer le texte" data-wg-click="fmt('justifyCenter')">Centrer</button><button type="button" title="Aligner à droite" data-wg-click="fmt('justifyRight')">Droite</button><button type="button" title="Justifier le texte" data-wg-click="fmt('justifyFull')">Justifier</button></div>
     <div class="group"><button type="button" title="Diminuer le retrait" data-wg-click="fmt('outdent')">− Retrait</button><button type="button" title="Augmenter le retrait" data-wg-click="fmt('indent')">+ Retrait</button><button type="button" data-wg-click="fmt('removeFormat')">Effacer le format</button></div>
   </div><div class="editor-table-tools" role="group" aria-label="Modifier le tableau" hidden data-wg-mousedown="if(event.target.closest('button'))event.preventDefault()">
@@ -7994,6 +7996,13 @@ function insertHTML(html) {
   if (!ed) return;
   if (document.execCommand('insertHTML', false, html)) ed.dispatchEvent(new Event('input', {bubbles: true}));
   syncRichEditorSelection();
+}
+
+// The selected text goes inside the block; it stays open while editing and is closed when the note is read.
+function insertFoldBlock() {
+  const range = focusRichEditor()?.savedSelection, holder = document.createElement('div');
+  if (range) holder.append(range.cloneContents());
+  insertHTML('<details open><summary>Titre du bloc</summary>' + (holder.textContent.trim() ? documentHTML(holder.innerHTML) : '<p>Contenu du bloc</p>') + '</details><p><br></p>');
 }
 
 async function insertEditorLink() {
@@ -8489,6 +8498,39 @@ const WolfGuardVaultTools = (() => {
     return {secret, digits, period, algorithm, issuer, label};
   }
 
+  // Google Authenticator export: the link of its QR code carries a small protobuf message with every account.
+  function parseMigration(link) {
+    let data;
+    try { data = new URL(link).searchParams.get('data'); } catch { return null; }
+    if (!/^otpauth-migration:\/\/offline/i.test(link) || !data) return null;
+    const fields = bytes => {
+      const list = []; let at = 0;
+      const number = () => { let value = 0, scale = 1, byte; do { if (at >= bytes.length || scale > 2 ** 49) throw new Error('protobuf'); byte = bytes[at++]; value += (byte & 127) * scale; scale *= 128; } while (byte & 128); return value; };
+      while (at < bytes.length) {
+        const key = number(), type = key & 7;
+        if (type === 0) list.push([key >> 3, number()]);
+        else if (type === 2) { const size = number(); if (at + size > bytes.length) throw new Error('protobuf'); list.push([key >> 3, bytes.subarray(at, at += size)]); }
+        else throw new Error('protobuf');
+      }
+      return list;
+    };
+    const text = bytes => bytes ? new TextDecoder().decode(bytes) : '';
+    const base32 = bytes => { const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'; let out = '', value = 0, bits = 0; for (const byte of bytes) { value = value << 8 | byte; bits += 8; while (bits >= 5) { out += letters[value >>> bits - 5 & 31]; bits -= 5; } value &= 31; } return bits ? out + letters[value << 5 - bits & 31] : out; };
+    try {
+      const entries = []; let skipped = 0;
+      for (const [field, value] of fields(Uint8Array.from(atob(data.replace(/ /g, '+')), c => c.charCodeAt(0)))) {
+        if (field !== 1) continue;
+        const row = Object.fromEntries(fields(value)), secret = row[1] && base32(row[1]), name = text(row[2]), issuer = text(row[3]) || (name.includes(':') ? name.split(':')[0] : ''), username = name.slice(name.indexOf(':') + 1).trim();
+        // Counter-based codes (HOTP) have no equivalent in the vault.
+        const algorithm = {0: 'SHA1', 1: 'SHA1', 2: 'SHA256', 3: 'SHA512'}[row[4] || 0];
+        const totp = 'otpauth://totp/' + encodeURIComponent((issuer ? issuer + ':' : '') + username) + '?secret=' + secret + '&issuer=' + encodeURIComponent(issuer) + '&algorithm=' + algorithm + '&digits=' + (row[5] === 2 ? 8 : 6);
+        if (!secret || row[6] === 1 || !algorithm || !parseTotp(totp)) { skipped++; continue; }
+        entries.push({title: issuer || username || 'Code à usage unique', username, password: '', url: '', notes: '', totp, folder: ''});
+      }
+      return {entries, skipped};
+    } catch { return null; }
+  }
+
   async function totpCode(config, now = Date.now()) {
     const seconds = Math.floor(now / 1000), counter = Math.floor(seconds / config.period);
     const message = new ArrayBuffer(8);
@@ -8642,7 +8684,7 @@ const WolfGuardVaultTools = (() => {
 
   const entryKey = entry => [entry.title, entry.username, entry.url].map(value => String(value || '').trim().toLowerCase()).join('\u0001');
 
-  return Object.freeze({base32Decode, parseTotp, totpCode, passwordStrength, sha1Hex, pwnedCount, parseCSV, mapCredentialRows, exportTable, entryKey});
+  return Object.freeze({base32Decode, parseTotp, parseMigration, totpCode, passwordStrength, sha1Hex, pwnedCount, parseCSV, mapCredentialRows, exportTable, entryKey});
 })();
 
 ;
@@ -8655,7 +8697,8 @@ const WolfGuardVaultTools = (() => {
 function openVaultImport() {
   modal('Importer des accès', `
     <p class="muted">Exporte tes mots de passe depuis Bitwarden, KeePass, 1Password, Chrome, Edge ou Firefox au format CSV (ou Bitwarden en JSON non chiffré, KeePass 2 en XML), puis choisis le fichier. Il est lu dans ton navigateur, chiffré à l’import et jamais conservé. <strong>Supprime ensuite le fichier exporté : il contient tes mots de passe en clair.</strong></p>
-    <div class="field"><label for="vaultImportFile">Fichier exporté</label><input id="vaultImportFile" type="file" accept=".csv,.json,.xml,text/csv,text/plain,application/json,text/xml"></div>
+    <div class="field"><label for="vaultImportFile">Fichier exporté</label><input id="vaultImportFile" type="file" accept=".csv,.json,.xml,text/csv,text/plain,application/json,text/xml,image/*" multiple></div>
+    <p class="muted">Google Authenticator : menu Transférer des comptes → Exporter, puis choisis ici la photo du ou des QR codes. Supprime la photo ensuite.</p><div></div>
     <div id="vaultImportPreview" class="muted" role="status" aria-live="polite"></div>
     <div class="actions"><button class="primary" id="vaultImportRun" disabled>Importer</button><button class="secondary" data-wg-click="closeModal()">Annuler</button></div>`);
   const key = state.vaultKey, folderId = normalFolder();
@@ -8664,13 +8707,34 @@ function openVaultImport() {
   $('#vaultImportFile').onchange = async event => {
     ready = [];
     run.disabled = true;
-    const file = event.target.files[0];
+    const files = [...event.target.files].slice(0, 20), file = files[0];
     if (!file) { preview.textContent = ''; return; }
+    if (files.every(entry => entry.type.startsWith('image/'))) {
+      preview.textContent = 'Lecture du QR code…';
+      try {
+        const mapped = {entries: [], skipped: 0};
+        for (const entry of files) {
+          const text = await readQRImage(entry);
+          if (!text) throw new Error('Aucun QR code trouvé dans « ' + entry.name + ' ». Reprends la photo de plus près.');
+          const config = WolfGuardVaultTools.parseTotp(/^otpauth:/i.test(text) ? text : ''), found = config ? {entries: [{title: config.issuer || config.label || 'Code à usage unique', username: config.label.split(':').pop().trim(), password: '', url: '', notes: '', totp: text, folder: ''}], skipped: 0} : WolfGuardVaultTools.parseMigration(text);
+          if (!found) throw new Error('Ce QR code n’est pas un export de Google Authenticator.');
+          mapped.entries.push(...found.entries); mapped.skipped += found.skipped;
+        }
+        await prepare(mapped);
+      } catch (error) { preview.textContent = error.message; }
+      return;
+    }
     if (file.size > 5 * 1024 * 1024) { preview.textContent = 'Fichier trop volumineux (5 Mo maximum).'; return; }
     preview.textContent = 'Lecture du fichier…';
     try {
       const mapped = WolfGuardVaultTools.mapCredentialRows(WolfGuardVaultTools.exportTable(await file.text()));
       if (!mapped.entries.length) { preview.textContent = 'Aucun accès reconnu. Vérifie que le fichier est un export avec les colonnes nom, identifiant et mot de passe.'; return; }
+      await prepare(mapped);
+    } catch (error) {
+      preview.textContent = error.message || 'Lecture du fichier impossible.';
+    }
+  };
+  async function prepare(mapped) {
       const existing = new Set();
       for (const item of await all('items')) {
         if (item.type !== 'vault' || item.deletedAt || item.secretsRestricted) continue;
@@ -8691,10 +8755,7 @@ function openVaultImport() {
         + (mapped.skipped ? ', ' + mapped.skipped + ' ligne' + (mapped.skipped > 1 ? 's' : '') + ' sans identifiant ni mot de passe (ignorées)' : '')
         + (invalidTotp ? ', ' + invalidTotp + ' secret TOTP invalide (non importé)' : '') + '.</p>' + (list ? '<ul>' + list + (ready.length > 5 ? '<li>…</li>' : '') + '</ul>' : '');
       run.disabled = !ready.length;
-    } catch (error) {
-      preview.textContent = error.message || 'Lecture du fichier impossible.';
-    }
-  };
+  }
   run.onclick = async () => {
     if (!itemActionSessionValid(key) || !ready.length) return;
     run.disabled = true;
@@ -8721,6 +8782,26 @@ function openVaultImport() {
       $('#vaultImportFile').disabled = false;
     }
   };
+}
+
+// Sites of the open vault that offer codes or security keys while their entry holds no code. The public list
+// (2fa.directory) ships with the application: no site name leaves the browser.
+async function openTwoFactorAudit() {
+  const key = state.vaultKey;
+  modal('Double authentification disponible', '<div id="twoFactorAudit" role="status">' + skeletonHTML('Comparaison de tes accès…', 4) + '</div>');
+  const host = $('#twoFactorAudit');
+  try {
+    const list = await (await fetch('data/totp-sites.json')).json(), sites = new Set(list.sites), found = [];
+    for (const item of await all('items')) {
+      if (item.type !== 'vault' || isDeleted(item) || item.secretsRestricted) continue;
+      const data = await vaultData(item, false);
+      if (data.locked || data.totp || !data.url) continue;
+      let name = ''; try { name = new URL(/^[a-z]+:\/\//i.test(data.url) ? data.url : 'https://' + data.url).hostname.toLowerCase(); } catch { continue; }
+      for (let part = name; part.includes('.'); part = part.slice(part.indexOf('.') + 1)) if (sites.has(part)) { found.push({id: item.id, title: item.title || part, username: data.username, site: part}); break; }
+    }
+    if (!host.isConnected || !itemActionSessionValid(key)) return;
+    host.innerHTML = found.length ? '<p>' + found.length + ' accès sans code enregistré ici, sur des sites qui proposent la double authentification. Si tu utilises déjà une autre application, rien à faire.</p><ul class="threat-results">' + found.map(row => '<li class="threat-item"><strong>' + esc(row.title) + '</strong><span>' + esc([row.username, row.site].filter(Boolean).join(' · ')) + ' <a href="https://2fa.directory/fr/?q=' + encodeURIComponent(row.site) + '" target="_blank" rel="noopener noreferrer">Comment l’activer ↗</a></span></li>').join('') + '</ul><p class="muted">Liste 2fa.directory du ' + new Date(list.date).toLocaleDateString('fr-FR') + '.</p>' : '<p>Aucun accès concerné.</p>';
+  } catch (error) { if (host.isConnected) host.textContent = error.message || 'Comparaison impossible.'; }
 }
 
 ;
@@ -8770,6 +8851,53 @@ const WolfGuardShare = (() => {
 // encrypted in the browser, the link works once and expires on its own.
 // Same one-time link for a memo: its text, converted to Markdown in the browser, is encrypted and shared read-only.
 const MEMO_SHARE_LIMIT = 16000;
+const SHARE_DIALOG_END = `
+      <div class="field"><label for="shareDuration">Validité</label><select id="shareDuration"><option value="3600000">1 heure</option><option value="86400000" selected>24 heures</option><option value="604800000">7 jours</option></select></div>
+      <div id="shareResult" role="status" aria-live="polite"></div>
+      <div class="actions"><button class="primary" id="shareCreate">Créer le lien</button><button class="secondary" data-wg-click="closeModal()">Fermer</button></div>`;
+// Encrypts the payload, creates the link and shows it with its copy and cancel buttons.
+async function createShareLink(key, payload, copyWith) {
+  const out = $('#shareResult'), button = $('#shareCreate');
+  if (!itemActionSessionValid(key)) return;
+  button.disabled = true;
+  out.textContent = 'Création du lien…';
+  try {
+    const sealed = await WolfGuardShare.seal(payload);
+    const created = await WolfGuardCloud.agentRequest('share/create', {cipher: sealed.cipher, duration: Number($('#shareDuration').value)});
+    const url = WolfGuardShare.link(location.origin, created.id, sealed.key);
+    out.replaceChildren();
+    const input = document.createElement('input');
+    input.id = 'shareLink'; input.readOnly = true; input.value = url; input.setAttribute('aria-label', 'Lien de partage');
+    const copy = document.createElement('button');
+    copy.type = 'button'; copy.className = 'secondary'; copy.id = 'shareCopy'; copy.textContent = 'Copier le lien';
+    copy.onclick = async () => { copy.textContent = (await copyWith(url)) ? 'Copié' : 'Réessayer'; };
+    const revoke = document.createElement('button');
+    revoke.type = 'button'; revoke.className = 'secondary'; revoke.id = 'shareRevoke'; revoke.textContent = 'Annuler ce lien';
+    revoke.onclick = async () => {
+      revoke.disabled = true;
+      try { await WolfGuardCloud.agentRequest('share/revoke', {id: created.id}); out.textContent = 'Lien annulé : il ne fonctionne plus.'; }
+      catch (error) { revoke.disabled = false; out.textContent = error.message || 'Annulation impossible.'; }
+    };
+    const note = document.createElement('p');
+    note.className = 'muted';
+    note.textContent = 'Valable jusqu’au ' + new Date(created.expiresAt).toLocaleString('fr-FR') + ', ou jusqu’à la première ouverture.';
+    out.append(input, document.createElement('br'), copy, ' ', revoke, note);
+    input.select();
+  } catch (error) {
+    out.textContent = error.message || 'Création impossible.';
+    button.disabled = false;
+  }
+}
+// A secret typed for one person, without saving it in the vault.
+function openSecretShare() {
+  const key = state.vaultKey;
+  modal('Secret à lecture unique', '<p class="muted">Le lien ne fonctionne qu’une fois, puis il est détruit. Le texte est chiffré dans ton navigateur et n’est gardé nulle part ailleurs.</p><div class="field"><label for="secretShareText">Texte à envoyer</label><textarea id="secretShareText" rows="5" maxlength="10000" autocomplete="off" spellcheck="false"></textarea></div>' + SHARE_DIALOG_END);
+  $('#shareCreate').onclick = () => {
+    const text = $('#secretShareText').value;
+    if (!text.trim()) { $('#shareResult').textContent = 'Écris d’abord le texte à envoyer.'; $('#secretShareText').focus(); return; }
+    createShareLink(key, {title: 'Secret', fields: {notes: text}}, copySecret);
+  };
+}
 function openMemoShare(itemId) {
   const key = state.vaultKey;
   (async () => {
@@ -8779,35 +8907,8 @@ function openMemoShare(itemId) {
     const markdown = memoBlocksToMarkdown(htmlToMemoBlocks(html), item.title || 'Fiche');
     if (markdown.length > MEMO_SHARE_LIMIT) { appNotify('Cette fiche est trop longue pour un lien (' + markdown.length.toLocaleString('fr-FR') + ' caractères, maximum ' + MEMO_SHARE_LIMIT.toLocaleString('fr-FR') + '). Exporte-la en PDF.', {kind: 'warning'}); return; }
     modal('Partager la fiche avec un lien à usage unique', `
-      <p class="muted">« ${esc(item.title || 'Fiche')} » est envoyée en lecture seule, chiffrée dans ton navigateur : le serveur ne peut pas la lire. Le lien ne fonctionne qu’une fois, puis il est détruit.</p>
-      <div class="field"><label for="shareDuration">Validité</label><select id="shareDuration"><option value="3600000">1 heure</option><option value="86400000" selected>24 heures</option><option value="604800000">7 jours</option></select></div>
-      <div id="shareResult" role="status" aria-live="polite"></div>
-      <div class="actions"><button class="primary" id="shareCreate">Créer le lien</button><button class="secondary" data-wg-click="closeModal()">Fermer</button></div>`);
-    $('#shareCreate').onclick = async () => {
-      const out = $('#shareResult'), button = $('#shareCreate');
-      if (!itemActionSessionValid(key)) return;
-      button.disabled = true;
-      out.textContent = 'Création du lien…';
-      try {
-        const sealed = await WolfGuardShare.seal({title: item.title || '', document: markdown});
-        const created = await WolfGuardCloud.agentRequest('share/create', {cipher: sealed.cipher, duration: Number($('#shareDuration').value)});
-        const url = WolfGuardShare.link(location.origin, created.id, sealed.key);
-        out.replaceChildren();
-        const input = document.createElement('input');
-        input.id = 'shareLink'; input.readOnly = true; input.value = url; input.setAttribute('aria-label', 'Lien de partage');
-        const copy = document.createElement('button');
-        copy.type = 'button'; copy.className = 'secondary'; copy.id = 'shareCopy'; copy.textContent = 'Copier le lien';
-        copy.onclick = async () => { copy.textContent = (await copyText(url)) ? 'Copié' : 'Réessayer'; };
-        const note = document.createElement('p');
-        note.className = 'muted';
-        note.textContent = 'Valable jusqu’au ' + new Date(created.expiresAt).toLocaleString('fr-FR') + ', ou jusqu’à la première ouverture.';
-        out.append(input, document.createElement('br'), copy, note);
-        input.select();
-      } catch (error) {
-        out.textContent = error.message || 'Création impossible.';
-        button.disabled = false;
-      }
-    };
+      <p class="muted">« ${esc(item.title || 'Fiche')} » est envoyée en lecture seule, chiffrée dans ton navigateur : le serveur ne peut pas la lire. Le lien ne fonctionne qu’une fois, puis il est détruit.</p>`+SHARE_DIALOG_END);
+    $('#shareCreate').onclick = () => createShareLink(key, {title: item.title || '', document: markdown}, copyText);
   })().catch(() => appNotify('Partage impossible pour le moment.', {kind: 'error'}));
 }
 
@@ -8822,44 +8923,12 @@ function openVaultShare(itemId) {
     if (!fields.length) { appNotify('Cet accès ne contient aucun champ à partager.', {kind: 'error'}); return; }
     modal('Partager avec un lien à usage unique', `
       <p class="muted">Le lien ne fonctionne qu’une fois : dès que la personne l’ouvre, il est détruit. Les champs sont chiffrés dans ton navigateur et la clé reste dans le lien, le serveur ne peut pas les lire. Envoie ce lien par un canal différent de celui du mot de passe habituel.</p>
-      <fieldset class="share-fields"><legend>Champs à partager</legend>${fields.map(([name, label]) => '<label><input type="checkbox" class="share-field" value="' + name + '"' + (name !== 'notes' ? ' checked' : '') + '> ' + esc(label) + '</label>').join('')}</fieldset>
-      <div class="field"><label for="shareDuration">Validité</label><select id="shareDuration"><option value="3600000">1 heure</option><option value="86400000" selected>24 heures</option><option value="604800000">7 jours</option></select></div>
-      <div id="shareResult" role="status" aria-live="polite"></div>
-      <div class="actions"><button class="primary" id="shareCreate">Créer le lien</button><button class="secondary" data-wg-click="closeModal()">Fermer</button></div>`);
+      <fieldset class="share-fields"><legend>Champs à partager</legend>${fields.map(([name, label]) => '<label><input type="checkbox" class="share-field" value="' + name + '"' + (name !== 'notes' ? ' checked' : '') + '> ' + esc(label) + '</label>').join('')}</fieldset>`+SHARE_DIALOG_END);
     $('#shareCreate').onclick = async () => {
       const chosen = [...document.querySelectorAll('.share-field:checked')].map(box => box.value);
-      const out = $('#shareResult'), button = $('#shareCreate');
+      const out = $('#shareResult');
       if (!chosen.length) { out.textContent = 'Choisis au moins un champ à partager.'; return; }
-      if (!itemActionSessionValid(key)) return;
-      button.disabled = true;
-      out.textContent = 'Création du lien…';
-      try {
-        const payload = {title: item.title || '', fields: Object.fromEntries(fields.filter(field => chosen.includes(field[0])).map(field => [field[0], field[2]]))};
-        const sealed = await WolfGuardShare.seal(payload);
-        const created = await WolfGuardCloud.agentRequest('share/create', {cipher: sealed.cipher, duration: Number($('#shareDuration').value)});
-        const url = WolfGuardShare.link(location.origin, created.id, sealed.key);
-        out.replaceChildren();
-        const input = document.createElement('input');
-        input.id = 'shareLink'; input.readOnly = true; input.value = url; input.setAttribute('aria-label', 'Lien de partage');
-        const copy = document.createElement('button');
-        copy.type = 'button'; copy.className = 'secondary'; copy.id = 'shareCopy'; copy.textContent = 'Copier le lien';
-        copy.onclick = async () => { copy.textContent = (await copySecret(url)) ? 'Copié' : 'Réessayer'; };
-        const revoke = document.createElement('button');
-        revoke.type = 'button'; revoke.className = 'secondary'; revoke.id = 'shareRevoke'; revoke.textContent = 'Annuler ce lien';
-        revoke.onclick = async () => {
-          revoke.disabled = true;
-          try { await WolfGuardCloud.agentRequest('share/revoke', {id: created.id}); out.textContent = 'Lien annulé : il ne fonctionne plus.'; }
-          catch (error) { revoke.disabled = false; out.textContent = error.message || 'Annulation impossible.'; }
-        };
-        const note = document.createElement('p');
-        note.className = 'muted';
-        note.textContent = 'Valable jusqu’au ' + new Date(created.expiresAt).toLocaleString('fr-FR') + ', ou jusqu’à la première ouverture.';
-        out.append(input, document.createElement('br'), copy, ' ', revoke, note);
-        input.select();
-      } catch (error) {
-        out.textContent = error.message || 'Création impossible.';
-        button.disabled = false;
-      }
+      createShareLink(key, {title: item.title || '', fields: Object.fromEntries(fields.filter(field => chosen.includes(field[0])).map(field => [field[0], field[2]]))}, copySecret);
     };
   })().catch(() => appNotify('Partage impossible pour le moment.', {kind: 'error'}));
 }
@@ -9367,13 +9436,19 @@ async function autofillAnswer(request){
   if(!state.vaultKey)return {error:'Déverrouille WolfGuard pour remplir.'};
   const host=String(request?.host||'').toLowerCase(),protocol=request?.protocol==='http:'?'http:':'https:';
   if(!/^[a-z0-9.-]{1,253}$/.test(host))return {error:'Site invalide.'};
-  const entries=[];
+  const save=request?.save,entries=[];
   for(const item of await all('items')){
     if(item.type!=='vault'||isDeleted(item)||item.secretsRestricted)continue;
     const data=await vaultData(item,false);
     if(!autofillHostMatches(data.url,host,protocol))continue;
+    if(save&&data.username===String(save.username||''))return {error:'Ce compte est déjà dans le coffre. Change son mot de passe dans WolfGuard.'};
     if(request.id===item.id)return data.locked?{error:'Accès protégé de bout en bout : ouvre-le d’abord dans WolfGuard.'}:{username:data.username,password:data.password};
     entries.push({id:item.id,title:item.title||'Sans titre',username:data.username});
+  }
+  if(save){
+    const username=String(save.username||'').slice(0,300),password=String(save.password||'').slice(0,1000);if(!password)return {error:'Aucun mot de passe saisi.'};
+    await put('items',{id:uid(),type:'vault',title:String(save.title||'').trim().slice(0,120)||host,vaultBlobEnc:await encSecret(JSON.stringify({username,password,url:protocol+'//'+host,host:'',notes:'',totp:'',custom:[]})),encryptionVersion:2,tags:[],folderId:workspaceRootFolder('vault'),favorite:false,createdAt:now(),updatedAt:now()});
+    return {saved:'Compte enregistré dans le coffre.'};
   }
   return request.id?{error:'Accès introuvable pour ce site.'}:{entries};
 }
@@ -10534,6 +10609,7 @@ function prepareReaderContent(item) {
   item = cleanMemoCitationItem(item);
   const holder = document.createElement('div');
   holder.innerHTML = documentHTML(item.content);
+  for (const block of holder.querySelectorAll('details')) block.open = false;
   const titleKey = value => String(value || '').replace(/\s+/g, ' ').trim().toLocaleLowerCase('fr');
   const removeDuplicate = node => {
     // Keep destinations for links to an introduction hidden only in this view.
@@ -11349,9 +11425,10 @@ function networkToolNavigationButton(tool, icon, label) {
   return '<button type="button" data-network-tool="' + tool + '" ' + (networkToolsView.tool === tool ? 'aria-current="page"' : '') + '>' + networkToolIcon(icon) + '<span>' + label + '</span></button>';
 }
 async function renderNetworkTools() {
-  if (!['ip', 'hash', 'text', 'domain'].includes(networkToolsView.tool)) networkToolsView.tool = 'ip';
+  if (!['ip', 'hash', 'text', 'domain', 'suspect'].includes(networkToolsView.tool)) networkToolsView.tool = 'ip';
   if (networkToolsView.tool === 'text') return renderTextTools();
   if (networkToolsView.tool === 'domain') return renderDomainTool();
+  if (networkToolsView.tool === 'suspect') return renderSuspectTool();
   $('#content').innerHTML = '<div class="toolbox-network-workspace"><div id="detailHost">' + (networkToolsView.tool === 'hash' ? renderHashVerifierHTML() : renderNetworkAnalysisHTML()) + '</div></div>';
   if (networkToolsView.tool === 'hash') initHashVerifierTool();
   else initNetworkAnalysisTool();
@@ -12127,7 +12204,97 @@ const textInspect = (() => {
       '', 'Trajet (' + hops.length + ' serveur(s), du premier au dernier) :', ...hops].join('\n');
   }
 
-  return Object.freeze({jwt, time, cron, chmod, regex, mail});
+  // X.509 certificate or PKCS#10 request. Only what is read below is decoded; the signature is not verified.
+  const OIDS = {'2.5.4.3': 'CN', '2.5.4.6': 'C', '2.5.4.7': 'L', '2.5.4.8': 'ST', '2.5.4.10': 'O', '2.5.4.11': 'OU', '1.2.840.113549.1.9.1': 'E-mail', '1.2.840.113549.1.1.1': 'RSA', '1.2.840.10045.2.1': 'Courbe elliptique', '1.3.101.112': 'Ed25519', '1.2.840.113549.1.1.5': 'SHA-1 avec RSA', '1.2.840.113549.1.1.11': 'SHA-256 avec RSA', '1.2.840.113549.1.1.12': 'SHA-384 avec RSA', '1.2.840.113549.1.1.13': 'SHA-512 avec RSA', '1.2.840.113549.1.1.10': 'RSA-PSS', '1.2.840.10045.4.3.2': 'SHA-256 avec ECDSA', '1.2.840.10045.4.3.3': 'SHA-384 avec ECDSA', '1.2.840.10045.3.1.7': 'P-256', '1.3.132.0.34': 'P-384', '1.3.132.0.35': 'P-521', '1.3.6.1.5.5.7.3.1': 'serveur web', '1.3.6.1.5.5.7.3.2': 'client', '1.3.6.1.5.5.7.3.3': 'signature de code', '1.3.6.1.5.5.7.3.4': 'e-mail'};
+  function der(bytes, at = 0, depth = 0) {
+    const tag = bytes[at]; let size = bytes[at + 1], start = at + 2;
+    if (size & 128) { const count = size & 127; if (!count || count > 4) throw new Error('longueur'); size = 0; for (let i = 0; i < count; i++) size = size * 256 + bytes[start++]; }
+    const end = start + size;
+    if (!(end <= bytes.length) || depth > 30) throw new Error('structure');
+    const node = {tag, bytes: bytes.subarray(start, end), kids: []};
+    if (tag & 32) for (let next = start; next < end;) { const kid = der(bytes, next, depth + 1); node.kids.push(kid); next = kid.end; }
+    node.end = end;
+    return node;
+  }
+  function oid(node) {
+    const b = node.bytes, parts = [Math.min(2, Math.floor(b[0] / 40))]; parts.push(b[0] - parts[0] * 40);
+    let n = 0;
+    for (const byte of b.subarray(1)) { n = n * 128 + (byte & 127); if (!(byte & 128)) { parts.push(n); n = 0; } }
+    const text = parts.join('.');
+    return OIDS[text] || text;
+  }
+  const derText = node => node.tag === 30 ? new TextDecoder('utf-16be').decode(node.bytes) : new TextDecoder().decode(node.bytes);
+  const derName = node => node.kids.flatMap(set => set.kids).map(pair => oid(pair.kids[0]) + ' = ' + derText(pair.kids[1])).join(', ') || '(vide)';
+  function derDate(node) {
+    const t = derText(node), full = node.tag === 23 ? (Number(t.slice(0, 2)) < 50 ? '20' : '19') + t : t;
+    return Date.UTC(+full.slice(0, 4), full.slice(4, 6) - 1, +full.slice(6, 8), +full.slice(8, 10), +full.slice(10, 12), +full.slice(12, 14) || 0);
+  }
+  const hexText = bytes => [...bytes].map(b => b.toString(16).padStart(2, '0')).join(':').toUpperCase();
+  function extensions(list) {
+    const lines = [];
+    for (const row of list) {
+      const id = oid(row.kids[0]), value = der(row.kids.at(-1).bytes);
+      if (id === '2.5.29.17') lines.push('Noms couverts : ' + value.kids.map(n => n.tag === 0x87 ? (n.bytes.length === 4 ? [...n.bytes].join('.') : hexText(n.bytes)) : n.tag === 0xa4 ? derName(n.kids[0]) : derText(n)).join(', '));
+      else if (id === '2.5.29.19') lines.push('Autorité de certification : ' + (value.kids[0]?.tag === 1 && value.kids[0].bytes[0] ? 'oui' : 'non'));
+      else if (id === '2.5.29.37') lines.push('Usage : ' + value.kids.map(oid).join(', '));
+    }
+    return lines;
+  }
+  function cert(text, now = Date.now()) {
+    if (/PRIVATE KEY/.test(text)) throw new Error('C’est une clé privée : ne la colle nulle part. Si elle est déjà partie ailleurs, remplace-la.');
+    const blocks = [...text.matchAll(/-----BEGIN ([A-Z0-9 ]+)-----([\s\S]+?)-----END/g)].map(m => [m[1], m[2]]);
+    if (!blocks.length) blocks.push(['', text]);
+    return blocks.slice(0, 20).map(([label, body]) => {
+      let root, info;
+      try { root = der(Uint8Array.from(atob(body.replace(/\s+/g, '')), c => c.charCodeAt(0))); info = root.kids[0].kids; if (info.length < 3) throw new Error(); }
+      catch { throw new Error('Certificat illisible : colle tout le texte, de -----BEGIN à -----END.'); }
+      try {
+        // A request starts with its version, then the subject and the key; a certificate has its dates before the subject.
+        const request = /REQUEST/.test(label) || info[0].tag === 2 && info[1].tag === 48 && info[3]?.tag !== 48, out = [request ? 'Demande de certificat (CSR)' : 'Certificat', ''];
+        let key, ext;
+        if (request) {
+          out.push('Demandé pour : ' + derName(info[1])); key = info[2];
+          ext = info[3]?.kids.find(a => oid(a.kids[0]) === '1.2.840.113549.1.9.14')?.kids[1].kids[0].kids;
+        } else {
+          const f = info[0].tag === 0xa0 ? info.slice(1) : info, [from, to] = f[3].kids.map(derDate);
+          out.push('Délivré à : ' + derName(f[4]), 'Délivré par : ' + derName(f[2]), 'Valable du ' + local(new Date(from)), 'Jusqu’au ' + local(new Date(to)) + ' (' + ago(now - to) + ')',
+            'État : ' + (now > to ? 'EXPIRÉ' : now < from ? 'pas encore valable' : 'dans ses dates'), 'Numéro de série : ' + hexText(f[0].bytes));
+          if (derName(f[4]) === derName(f[2])) out.push('Auto-signé : aucun navigateur ne lui fait confiance sans réglage.');
+          key = f[5]; ext = f.find(n => n.tag === 0xa3)?.kids[0].kids;
+        }
+        const kind = oid(key.kids[0].kids[0]), param = key.kids[0].kids[1];
+        let bits = '';
+        if (kind === 'RSA') { const n = der(key.kids[1].bytes.subarray(1)).kids[0].bytes; const size = (n.length - (n[0] ? 0 : 1)) * 8; bits = ' ' + size + ' bits' + (size < 2048 ? ' (trop courte)' : ''); }
+        else if (param?.tag === 6) bits = ' ' + oid(param);
+        const signature = oid(root.kids[1].kids[0]);
+        out.push('Clé : ' + kind + bits, 'Signature : ' + signature + (/SHA-1/.test(signature) ? ' (dépassée)' : ''), ...extensions(ext || []));
+        return out.join('\n');
+      } catch { throw new Error('Ce fichier n’a pas la forme d’un certificat ou d’une demande.'); }
+    }).join('\n\n———\n\n');
+  }
+
+  // Same value, same marker everywhere, so the log stays readable.
+  function anon(text) {
+    const marks = new Map(), totals = {};
+    const mark = (kind, value) => { const id = kind + '|' + value.toLowerCase(); if (!marks.has(id)) marks.set(id, kind + '-' + (totals[kind] = (totals[kind] || 0) + 1)); return marks.get(id); };
+    const first = /^\s*masquer\s*:\s*(.+)\r?\n/i.exec(text), names = first ? first[1].split(/[,;]/).map(n => n.trim()).filter(n => n.length > 1) : [];
+    let out = first ? text.slice(first[0].length) : text;
+    out = out.replace(/\beyJ[\w-]+\.[\w-]+\.[\w-]*/g, 'JETON').replace(/\b(Bearer|Basic)\s+[\w.+/=-]{8,}/gi, '$1 JETON')
+      .replace(/\b(password|passwd|pwd|mot de passe|secret|token|api[_-]?key|apikey)(["']?\s*[:=]\s*)("[^"]*"|'[^']*'|[^\s,;&]+)/gi, '$1$2SECRET')
+      .replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, v => mark('MAIL', v))
+      .replace(/\bS-1-5-21(?:-\d+){3,}/g, v => mark('SID', v))
+      .replace(/\b[0-9a-f]{2}(?:([:-])[0-9a-f]{2})(?:\1[0-9a-f]{2}){4}\b/gi, v => mark('MAC', v))
+      .replace(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g, v => v.split('.').every(n => n < 256) ? mark('IP', v) : v)
+      .replace(/(?<![\w:])(?:[0-9a-f]{1,4}:){2,7}[0-9a-f]{1,4}(?![\w:])|(?<![\w:])(?:[0-9a-f]{1,4}:){1,6}:(?:[0-9a-f]{1,4}(?::[0-9a-f]{1,4}){0,5})?(?![\w:])/gi, v => /^\d\d:\d\d:\d\d$/.test(v) ? v : mark('IP', v))
+      .replace(/(\\Users\\|\/home\/|\/Users\/)([^\\/\s"':;,]+)/gi, (all, path, v) => path + mark('COMPTE', v))
+      .replace(/\b(user(?:name)?|utilisateur|login|account(?: name)?|compte|nom du compte)(["']?\s*[:=]\s*["']?)([\w.\\$-]+)/gi, (all, label, sep, v) => label + sep + mark('COMPTE', v))
+      .replace(/\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:local|lan|internal|corp|home|intra)\b/gi, v => mark('MACHINE', v));
+    for (const name of names) out = out.replace(new RegExp(name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), () => mark('NOM', name));
+    const count = Object.entries(totals).map(([kind, n]) => n + ' ' + kind).join(', ');
+    return '# Masqué : ' + (count || 'rien trouvé') + '. Relis avant d’envoyer : un nom écrit librement peut rester.\n' + out;
+  }
+
+  return Object.freeze({jwt, time, cron, chmod, regex, mail, cert, anon});
 })();
 
 ;
@@ -12251,7 +12418,9 @@ const TEXT_TOOL_FORMATS = {
   cron: {label: 'Cron', help: 'Cinq champs (minute heure jour mois jour-de-semaine) ou @daily, @hourly… Explication et prochaines exécutions.', actions: {inspect: 'Expliquer'}},
   chmod: {label: 'chmod', help: 'Mode en chiffres (755, 4755) ou en lettres (rwxr-xr-x) : traduction et explication.', actions: {inspect: 'Expliquer'}},
   regex: {label: 'Regex', help: 'Première ligne : l’expression (ou /expression/drapeaux). Lignes suivantes : le texte à tester.', actions: {inspect: 'Tester'}},
-  mail: {label: 'En-têtes mail', help: 'Colle les en-têtes d’un message (Afficher l’original) : expéditeur réel, SPF, DKIM, DMARC, trajet et signes d’hameçonnage.', actions: {inspect: 'Analyser'}}
+  mail: {label: 'En-têtes mail', help: 'Colle les en-têtes d’un message (Afficher l’original) : expéditeur réel, SPF, DKIM, DMARC, trajet et signes d’hameçonnage.', actions: {inspect: 'Analyser'}},
+  cert: {label: 'Certificat', help: 'Colle un certificat ou une demande (CSR) au format PEM. Lu dans ton navigateur. Ne colle jamais une clé privée.', actions: {inspect: 'Lire'}},
+  anon: {label: 'Masquer un journal', help: 'Remplace adresses IP, e-mails, comptes, cartes réseau et mots de passe par des repères (IP-1, MAIL-1…). Pour masquer aussi des noms, écris-les en première ligne : « masquer: Dupont, SRV01 ».', actions: {inspect: 'Masquer'}}
 };
 const textToolState = {format: 'base64', action: 'encode', indentation: '2', input: '', output: '', hasResult: false, error: ''};
 
@@ -12265,7 +12434,7 @@ function resetTextTools() {
 function renderTextTools() {
   const model = textToolState, format = TEXT_TOOL_FORMATS[model.format], key = state.vaultKey;
   $('#content').innerHTML = '<div class="toolbox-network-workspace"><div id="detailHost"><section class="network-tools-page text-tools-page" aria-labelledby="textToolTitle">' +
-    '<header class="network-tool-heading"><span class="toolbox-page-symbol" aria-hidden="true">' + networkToolIcon('code') + '</span><div><h2 id="textToolTitle">Décodeur et formateur</h2><p>Base64, URL, JSON, XML, JWT, dates, cron, chmod, regex et en-têtes de mail.</p></div><button type="button" class="secondary workspace-icon" id="textToolReset" title="Effacer les textes" aria-label="Effacer les textes">' + networkToolIcon('reset') + '</button></header>' +
+    '<header class="network-tool-heading"><span class="toolbox-page-symbol" aria-hidden="true">' + networkToolIcon('code') + '</span><div><h2 id="textToolTitle">Décodeur et formateur</h2><p>Base64, URL, JSON, XML, JWT, dates, cron, chmod, regex, en-têtes de mail, certificats et journaux à masquer.</p></div><button type="button" class="secondary workspace-icon" id="textToolReset" title="Effacer les textes" aria-label="Effacer les textes">' + networkToolIcon('reset') + '</button></header>' +
     '<form id="textToolForm" novalidate><div class="text-tool-controls"><div class="text-tool-formats" role="group" aria-label="Format du texte">' +
     Object.entries(TEXT_TOOL_FORMATS).map(([id, entry]) => '<button type="button" data-text-format="' + id + '" aria-pressed="' + (model.format === id) + '">' + entry.label + '</button>').join('') +
     '</div><label class="text-tool-choice" for="textToolAction">Opération<select id="textToolAction">' + Object.entries(format.actions).map(([id, label]) => '<option value="' + id + '" ' + (model.action === id ? 'selected' : '') + '>' + label + '</option>').join('') +
@@ -12445,6 +12614,82 @@ function renderDomainTool() {
       if (!host.isConnected) return;
       host.innerHTML = ''; error.textContent = failure.message || 'Vérification impossible.'; error.hidden = false;
     } finally { domainTool.busy = false; }
+  };
+}
+
+;
+/* js/views/tools/suspect-tools.js */
+'use strict';
+
+// Outils > Lien, QR code et IP: a suspicious link or address is opened by the API, never by this browser; a QR code is
+// read here and only shown.
+const suspectTool = {value: '', html: '', busy: false};
+
+// Text of a QR code in an image, or null. The library is loaded on first use.
+async function readQRImage(file) {
+  if (!file || file.size > 20 * 1024 * 1024) throw new Error('Choisis une image de moins de 20 Mo.');
+  const [image] = await Promise.all([createImageBitmap(file).catch(() => { throw new Error('Image illisible.'); }), loadAppScript('vendor/jsqr-1.4.0.js')]);
+  // A large screenshot is often read better at a smaller size.
+  for (const side of [1600, 900, 450]) {
+    const scale = Math.min(1, side / Math.max(image.width, image.height)), canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(image.width * scale)); canvas.height = Math.max(1, Math.round(image.height * scale));
+    const context = canvas.getContext('2d', {willReadFrequently: true});
+    context.fillStyle = '#fff'; context.fillRect(0, 0, canvas.width, canvas.height); context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    const code = jsQR(context.getImageData(0, 0, canvas.width, canvas.height).data, canvas.width, canvas.height);
+    if (code?.data) return code.data;
+  }
+  return null;
+}
+
+function suspectLinkHTML(result) {
+  const date = result.created ? new Date(result.created).toLocaleDateString('fr-FR') : null;
+  return '<section class="domain-check-panel"><h3>' + (result.flags.length ? result.flags.length + ' signe(s) à regarder' : 'Aucun signe suspect trouvé') + '</h3>' +
+    (result.flags.length ? '<ul class="domain-checks">' + result.flags.map(flag => '<li class="domain-check-row is-warn"><span class="domain-check-status">Attention</span><div><strong>' + esc(flag) + '</strong></div></li>').join('') + '</ul>' : '') +
+    '<dl class="network-result-list">' + networkResultRow('Site final', result.host) + networkResultRow('Domaine créé le', date || 'Inconnu') + networkResultRow('Titre de la page', result.page?.title || '—') + '</dl></section>' +
+    '<section class="domain-check-panel"><h3>Chemin suivi</h3><ol class="suspect-hops">' + result.hops.map(hop => '<li><code>' + esc(hop.url) + '</code> ' + esc(hop.error || 'réponse ' + hop.status) + '</li>').join('') + '</ol><p class="access-help">Aucun signe ne veut pas dire sans danger. Le site a vu une visite du serveur, pas la tienne.</p></section>';
+}
+function suspectAddressHTML(result) {
+  return '<section class="domain-check-panel"><h3>' + esc(result.ip) + ' : ' + (result.bad ? 'signalée comme malveillante' : 'aucun signalement') + '</h3><dl class="network-result-list">' + networkResultRow('Propriétaire', [result.owner, result.country].filter(Boolean).join(', ') || 'Inconnu') + '</dl><ul class="domain-checks">' +
+    result.sources.map(row => '<li class="domain-check-row is-' + (row.bad ? 'fail' : row.bad === null ? 'warn' : 'ok') + '"><span class="domain-check-status">' + (row.bad ? 'Signalée' : row.bad === null ? 'Inconnu' : 'Rien') + '</span><div><strong>' + esc(row.name) + '</strong><p class="domain-fix">' + esc(row.detail) + '</p></div></li>').join('') + '</ul></section>';
+}
+
+function renderSuspectTool() {
+  const cloud = typeof WolfGuardCloud !== 'undefined' && !!WolfGuardCloud.hasSession?.();
+  $('#content').innerHTML = '<div class="toolbox-network-workspace"><div id="detailHost"><div class="network-tools-page">' +
+    '<header class="network-tool-heading">' + workspaceNavigationButton() + '<span class="toolbox-page-symbol" aria-hidden="true">' + networkToolIcon('radar') + '</span><div><h2>Lien, QR code et IP</h2><p>Un lien ou une adresse suspects sont ouverts par le serveur, jamais par ton navigateur. Un QR code est lu sur ton appareil, sans l’ouvrir.</p></div></header>' +
+    '<form id="suspectForm" class="network-unified-form" novalidate><div class="network-primary-fields">' + networkFieldHTML('suspect', 'Lien ou adresse IP', suspectTool.value, 'https://… ou 203.0.113.10') +
+    '<button type="submit" class="primary network-submit"' + (cloud ? '' : ' disabled') + '>' + networkToolIcon('analyze') + 'Analyser</button></div>' +
+    '<label class="suspect-image">Image d’un QR code (ou colle une capture ici)<input type="file" id="suspectImage" accept="image/*"></label>' +
+    '<p id="suspectError" class="network-error" role="alert"' + (cloud ? ' hidden' : '') + '>' + (cloud ? '' : 'L’analyse demande l’espace en ligne. La lecture d’un QR code marche ici.') + '</p></form>' +
+    '<section class="network-tool-results" aria-label="Résultats"><div id="suspectResult" aria-live="polite">' + suspectTool.html + '</div></section></div></div></div>';
+  const form = $('#suspectForm'), input = form.querySelector('input[type=text]'), error = $('#suspectError'), host = $('#suspectResult');
+  const fail = message => { error.textContent = message; error.hidden = false; };
+  const show = html => { suspectTool.html = html; if (host.isConnected) host.innerHTML = html; };
+  async function image(file) {
+    if (!file) return;
+    error.hidden = true;
+    try {
+      const text = await readQRImage(file);
+      if (!text) return fail('Aucun QR code trouvé dans cette image.');
+      // The secret of a two-factor code must not end up on screen.
+      if (/^otpauth/i.test(text)) return fail('Ce QR code contient un code à usage unique : ajoute-le dans le coffre-fort, bouton Importer.');
+      if (/^https?:/i.test(text)) { input.value = text; suspectTool.value = text; }
+      show('<section class="domain-check-panel"><h3>Contenu du QR code</h3><p><code class="suspect-code">' + esc(text) + '</code></p>' + (/^https?:/i.test(text) ? '<p class="access-help">Rien n’a été ouvert. Appuie sur Analyser pour vérifier ce lien.</p>' : '') + '</section>');
+    } catch (problem) { fail(problem.message); }
+  }
+  $('#suspectImage').onchange = event => image(event.target.files[0]);
+  form.onpaste = event => { const file = [...event.clipboardData.files].find(item => item.type.startsWith('image/')); if (file) { event.preventDefault(); image(file); } };
+  form.onsubmit = async event => {
+    event.preventDefault();
+    if (suspectTool.busy) return;
+    let value = input.value.trim(); suspectTool.value = value;
+    if (!value) return fail('Colle un lien ou une adresse IP.');
+    const address = /^[\d.]+$/.test(value) || /^[0-9a-f:]+$/i.test(value) && value.includes(':');
+    if (!address && !/^[a-z]+:/i.test(value)) value = 'https://' + value;
+    error.hidden = true; suspectTool.busy = true; host.innerHTML = skeletonHTML('Analyse en cours…', 4);
+    try { show(address ? suspectAddressHTML(await WolfGuardCloud.agentRequest('ip-check', {value})) : suspectLinkHTML(await WolfGuardCloud.agentRequest('link-check', {value}))); }
+    catch (problem) { show(''); if (host.isConnected) fail(problem.message || 'Analyse impossible.'); }
+    finally { suspectTool.busy = false; }
   };
 }
 
@@ -13372,7 +13617,7 @@ const scanInsights = (() => {
     const string=(value,max=500)=>String(value??'').slice(0,max),count=value=>Number.isSafeInteger(value)&&value>=0?value:0;
     const findings=(Array.isArray(raw.findings)?raw.findings:[]).slice(0,60).flatMap(item=>{
       const match=/^CERT(?:FR|A|IST)-[0-9]{4}-(AVI|ALE)-[0-9]{3,5}$/.exec(item?.reference||'');if(!match)return [];
-      return [{reference:item.reference,kind:match[1]==='ALE'?'alerte':'avis',url:'https://cert.cyber.gouv.fr/'+(match[1]==='ALE'?'alerte':'avis')+'/'+item.reference+'/',title:string(item.title,300),product:string(item.product,160),version:string(item.version,100),source:string(item.source,160),evidence:string(item.evidence,400),applicability:item.applicability==='version-in-range'?'version-in-range':'needs-verification',modifiedAt:string(item.modifiedAt,50),summary:string(item.summary,1800),solution:string(item.solution,1800),closed:!!item.closed,affected:(item.affected||[]).slice(0,20).map(value=>string(value,1800)),cves:(item.cves||[]).filter(value=>typeof value==='string'&&/^CVE-[0-9]{4}-[0-9]{4,9}$/.test(value)).slice(0,100),risks:(item.risks||[]).slice(0,12).map(value=>string(value,300))}];
+      return [{reference:item.reference,kind:match[1]==='ALE'?'alerte':'avis',url:'https://cert.cyber.gouv.fr/'+(match[1]==='ALE'?'alerte':'avis')+'/'+item.reference+'/',title:string(item.title,300),product:string(item.product,160),version:string(item.version,100),source:string(item.source,160),evidence:string(item.evidence,400),applicability:item.applicability==='version-in-range'?'version-in-range':'needs-verification',modifiedAt:string(item.modifiedAt,50),summary:string(item.summary,1800),solution:string(item.solution,1800),closed:!!item.closed,affected:(item.affected||[]).slice(0,20).map(value=>string(value,1800)),cves:(item.cves||[]).filter(value=>typeof value==='string'&&/^CVE-[0-9]{4}-[0-9]{4,9}$/.test(value)).slice(0,100),exploited:(item.exploited||[]).filter(value=>/^CVE-[0-9]{4}-[0-9]{4,9}$/.test(value)).slice(0,20),epss:Number(item.epss)>0?Math.min(1,Number(item.epss)):0,risks:(item.risks||[]).slice(0,12).map(value=>string(value,300))}];
     });
     return {provider:'CERT-FR',status:['ready','partial','stale','unavailable','loading','no-products'].includes(raw.status)?raw.status:'unavailable',checkedAt:string(raw.checkedAt,50),catalogCheckedAt:string(raw.catalogCheckedAt,50),message:string(raw.message,700),bulletinsExamined:count(raw.bulletinsExamined),candidates:count(raw.candidates),omitted:count(raw.omitted),findingsOmitted:count(raw.findingsOmitted),failures:count(raw.failures),productsTotal:count(raw.productsTotal),stale:!!raw.stale,products:(raw.products||[]).slice(0,20).map(value=>({name:string(value.name,160),version:string(value.version,100)})),findings};
   }
@@ -13383,7 +13628,7 @@ const scanInsights = (() => {
     const findings=data?.findings||[];
     const inRange=findings.filter(item=>item.applicability==='version-in-range');
     const recap=inRange.length?'<div class="certfr-recap"><div class="certfr-recap-head"><span class="certfr-pill" data-tone="high">'+inRange.length+' correspondance(s) avec la plage publiée</span><span class="certfr-pill">'+(findings.length-inRange.length)+' à vérifier</span></div></div>':'';
-    const cards=findings.map((item,index)=>'<details class="certfr-finding" '+(index<2?'open':'')+' data-applicability="'+item.applicability+'"><summary><span class="certfr-kind">'+(item.kind==='alerte'?'Alerte CERT-FR':'Avis CERT-FR')+(item.closed?' · clôturée':'')+'</span><strong>'+esc(item.product)+(item.version?' · '+esc(item.version):' · Version non fournie')+'</strong><span class="certfr-applicability">'+(item.applicability==='version-in-range'?'Version dans la plage publiée':'Applicabilité à vérifier')+'</span>'+(item.cves.length?'<span class="certfr-cve-count">'+item.cves.length+' CVE</span>':'')+'</summary><div class="certfr-body"><h3>'+esc(item.title)+'</h3><p>'+esc(item.summary)+'</p><p><b>Observation :</b> '+esc(item.evidence)+' · '+esc(item.source)+'</p><p><b>Versions concernées :</b> '+item.affected.map(value=>esc(value)).join(' ; ')+'</p>'+(item.risks.length?'<p><b>Risques décrits :</b> '+item.risks.map(value=>esc(value)).join(' ; ')+'</p>':'')+'<p>'+esc(item.solution)+'</p>'+(item.cves.length?'<p><b>CVE citées ('+item.cves.length+') :</b> applicabilité par produit à vérifier.</p>':'')+'<div class="certfr-links"><a href="'+item.url+'" target="_blank" rel="noopener noreferrer">Ouvrir '+esc(item.reference)+' sur le CERT-FR ↗</a>'+item.cves.map(cve=>'<a href="https://www.cve.org/CVERecord?id='+cve+'" target="_blank" rel="noopener noreferrer">'+cve+'</a>').join('')+'</div></div></details>').join('');
+    const cards=findings.map((item,index)=>'<details class="certfr-finding" '+(index<2?'open':'')+' data-applicability="'+item.applicability+'"><summary><span class="certfr-kind">'+(item.kind==='alerte'?'Alerte CERT-FR':'Avis CERT-FR')+(item.closed?' · clôturée':'')+'</span><strong>'+esc(item.product)+(item.version?' · '+esc(item.version):' · Version non fournie')+'</strong><span class="certfr-applicability">'+(item.applicability==='version-in-range'?'Version dans la plage publiée':'Applicabilité à vérifier')+'</span>'+(item.cves.length?'<span class="certfr-cve-count">'+item.cves.length+' CVE</span>':'')+exploitHTML(item)+'</summary><div class="certfr-body"><h3>'+esc(item.title)+'</h3><p>'+esc(item.summary)+'</p><p><b>Observation :</b> '+esc(item.evidence)+' · '+esc(item.source)+'</p><p><b>Versions concernées :</b> '+item.affected.map(value=>esc(value)).join(' ; ')+'</p>'+(item.risks.length?'<p><b>Risques décrits :</b> '+item.risks.map(value=>esc(value)).join(' ; ')+'</p>':'')+'<p>'+esc(item.solution)+'</p>'+(item.cves.length?'<p><b>CVE citées ('+item.cves.length+') :</b> applicabilité par produit à vérifier.</p>':'')+'<div class="certfr-links"><a href="'+item.url+'" target="_blank" rel="noopener noreferrer">Ouvrir '+esc(item.reference)+' sur le CERT-FR ↗</a>'+item.cves.map(cve=>'<a href="https://www.cve.org/CVERecord?id='+cve+'" target="_blank" rel="noopener noreferrer">'+cve+'</a>').join('')+'</div></div></details>').join('');
     return '<section class="certfr-panel" aria-labelledby="certfrTitle" data-certfr-state="'+status+'"><header><div><span class="wgscan-kicker">SOURCE OFFICIELLE · ANSSI</span><h2 id="certfrTitle">'+titles[status]+'</h2></div><button type="button" id="wgScanRefreshCERTFR">Actualiser les avis</button><a href="https://cert.cyber.gouv.fr/" target="_blank" rel="noopener noreferrer">CERT-FR ↗</a></header><p role="status">'+esc(data?.message||(status==='loading'?'Rapprochement des produits observés avec les avis et alertes en ligne.':'Aucune consultation enregistrée pour ce rapport.'))+'</p>'+(when?'<p class="certfr-coverage">Consultation : '+esc(when)+' · '+data.bulletinsExamined+' bulletin(s) examiné(s) / '+data.candidates+' candidat(s) · '+data.products.length+' produit(s) analysé(s) / '+data.productsTotal+(data.findingsOmitted?' · '+data.findingsOmitted+' correspondance(s) supplémentaire(s) hors de la limite du rapport':'')+(data.failures?' · '+data.failures+' bulletin(s) indisponible(s)':'')+'</p>':'')+recap+(data?.products.length?'<p class="certfr-products">'+data.products.map(product=>'<span>'+esc(product.name)+(product.version?' '+esc(product.version):' · version inconnue')+'</span>').join('')+'</p>':'')+cards+'<p class="wgscan-note">Correspondance fondée sur les observations et les versions publiées. Les conditions d’exploitation, les correctifs rétroportés et les règles non interprétables doivent être vérifiés dans le bulletin. La consultation est limitée à 20 produits et 20 bulletins ; elle ne constitue pas un inventaire exhaustif.</p></section>';
   }
   return {definitions,severity,overview,empty,mapping,bindMapping,audit,passiveMatches,certfrData,certfr};
@@ -14412,7 +14657,7 @@ const AGENT_REACHABLE_MS=16*60*1000,AGENT_REPORT_FRESH_MS=17*60*1000;
 
 window.WolfGuardAgentProtection=(()=>{
   const names={'collect-logs':'Journal de l’agent','av-install':'Installation du moteur','av-scan':'Analyse des disques','av-update':'Actualisation des signatures','av-pause':'Suspension de la surveillance','av-resume':'Activation de la surveillance',refresh:'Collecte de l’état'};
-  const MAINTENANCE={'tool-diagnose':'Diagnostic de l’agent','tool-services':'Liste des services','tool-processes':'Liste des processus','tool-events':'Lecture du journal Windows','tool-updates':'Recherche de mises à jour','tool-admins':'Liste des administrateurs','svc-start':'Démarrage du service','svc-stop':'Arrêt du service','svc-restart':'Redémarrage du service','proc-kill':'Arrêt du processus','winget-upgrade':'Mise à jour du logiciel','winget-install':'Installation du logiciel','winget-uninstall':'Désinstallation du logiciel','windows-update':'Mises à jour Windows','tool-hunt':'Recherche de traces suspectes','tool-evidence':'Dossier de preuves','tool-search':'Recherche de menace','tool-drivers':'Lecture des pilotes','tool-shares':'Lecture des partages','tool-wifi':'Lecture des réseaux Wi-Fi','tool-dns':'Comparaison des DNS','net-isolate':'Isolement du réseau','net-release':'Retour sur le réseau','harden-on':'Durcissement','harden-off':'Annulation du durcissement','lost-mode':'PC perdu ou volé','file-quarantine':'Mise en quarantaine'};
+  const MAINTENANCE={'winget-fix':'Mise à jour d’un logiciel vulnérable','lan-devices':'Relevé des appareils du réseau','lan-upnp':'Ports ouverts par UPnP','lan-snmp':'Lecture d’un switch','lan-defaults':'Test des mots de passe d’usine','tool-diagnose':'Diagnostic de l’agent','tool-services':'Liste des services','tool-processes':'Liste des processus','tool-events':'Lecture du journal Windows','tool-updates':'Recherche de mises à jour','tool-admins':'Liste des administrateurs','svc-start':'Démarrage du service','svc-stop':'Arrêt du service','svc-restart':'Redémarrage du service','proc-kill':'Arrêt du processus','winget-upgrade':'Mise à jour du logiciel','winget-install':'Installation du logiciel','winget-uninstall':'Désinstallation du logiciel','windows-update':'Mises à jour Windows','tool-hunt':'Recherche de traces suspectes','tool-evidence':'Dossier de preuves','tool-search':'Recherche de menace','tool-drivers':'Lecture des pilotes','tool-shares':'Lecture des partages','tool-wifi':'Lecture des réseaux Wi-Fi','tool-dns':'Comparaison des DNS','net-isolate':'Isolement du réseau','net-release':'Retour sur le réseau','harden-on':'Durcissement','harden-off':'Annulation du durcissement','lost-mode':'PC perdu ou volé','file-quarantine':'Mise en quarantaine'};
   const argument=action=>{const [name,...rest]=action.split(':'),value=rest.join(':');if(!value||name==='lost-mode')return '';if(name!=='file-quarantine')return ' · '+value;try{return ' · '+new TextDecoder().decode(Uint8Array.from(atob(value.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0)));}catch{return '';}};
   const states={queued:'En attente du poste',running:'En cours',completed:'Confirmée par le poste',failed:'Échec signalé par le poste',expired:'Expirée',cancelled:'Annulée'};
   const time=value=>value?new Date(value).toLocaleString('fr-FR'):'Non renseigné';
@@ -14707,8 +14952,79 @@ window.WolfGuardThreatResponse = (() => {
       setTimeout(() => URL.revokeObjectURL(url), 60000);
     } catch (error) { if (!signal.aborted) appNotify(error.message || 'PDF indisponible.', {kind: 'error'}); }
   }
-  return {openSearch, report, indicator, reportDefinition};
+  return {openSearch, answer, report, indicator, reportDefinition};
 })();
+
+;
+/* js/ui/network-devices.js */
+'use strict';
+
+// Poste record → Outils → « Réseau »: known devices, connected objects apart, advice and public advisories around the
+// survey of agent/lan.mjs. Known devices are kept by card address in the shared settings.
+window.WolfGuardNetworkDevices = (() => {
+  const KEY = 'knownNetworkDevices', OBJECTS = ['Caméra', 'Objet connecté'];
+  let known = null;
+  const load = async () => { known = (await get('settings', KEY))?.value?.macs || {}; };
+  const isKnown = row => !row.mac || !!known?.[row.mac];
+  async function setKnown(row, value) {
+    await load();
+    const macs = {...known};
+    if (value) macs[row.mac] = String(row.name || row.product || row.kind || '').slice(0, 80); else delete macs[row.mac];
+    await put('settings', {key: KEY, value: {macs}});
+    known = macs;
+  }
+  // Advice drawn only from what the survey saw on this one network.
+  function advice(rows) {
+    const objects = rows.filter(row => OBJECTS.includes(row.kind)), computers = rows.filter(row => ['PC Windows', 'Linux ou serveur', 'NAS'].includes(row.kind)), list = [];
+    if (objects.length && computers.length) list.push(objects.length + ' caméra(s) ou objet(s) connecté(s) partagent le réseau de tes ordinateurs : mets-les sur un Wi-Fi ou un VLAN à part.');
+    if (rows.some(row => /Telnet|FTP/.test(row.alerts))) list.push('Telnet et FTP envoient les mots de passe en clair : coupe-les et utilise SSH ou SFTP.');
+    if (rows.some(row => /SNMP/.test(row.alerts))) list.push('Change le mot « public » de SNMP ou coupe SNMP sur les appareils signalés.');
+    if (rows.some(row => /Réglages sans HTTPS/.test(row.alerts))) list.push('Active HTTPS pour les pages de réglage signalées, surtout si des invités sont sur ce réseau.');
+    if (rows.some(row => /dépassé/.test(row.alerts))) list.push('TLS 1.0 ou 1.1 encore accepté : une mise à jour de l’appareil règle souvent le problème.');
+    const unknown = rows.filter(row => !isKnown(row)).length;
+    if (unknown) list.push(unknown + ' appareil(s) pas encore reconnu(s) : marque « Connu » ceux que tu identifies, mets les invités sur un Wi-Fi invité.');
+    return list;
+  }
+  // Conflicts and unknown devices first, connected objects together.
+  const rank = row => row.kind === 'Conflit d’adresse' ? 0 : !isKnown(row) ? 1 : OBJECTS.includes(row.kind) ? 2 : 3;
+  const sorted = rows => [...rows].sort((a, b) => rank(a) - rank(b));
+  const summary = rows => {
+    const list = advice(rows), objects = rows.filter(row => OBJECTS.includes(row.kind));
+    return (list.length ? '<ul class="network-advice">' + list.map(text => '<li>' + esc(text) + '</li>').join('') + '</ul>' : '') +
+      (objects.length ? '<p class="network-objects"><strong>Caméras et objets connectés</strong> ' + objects.map(row => '<span class="agent-activity-badge" data-tone="info">' + esc((row.name || row.product || row.kind) + ' · ' + row.address) + '</span>').join(' ') + '</p>' : '');
+  };
+  async function advisories(commandId, signal) {
+    modal('Failles connues de ces appareils', '<p role="status" id="deviceAdvisories">Comparaison avec les avis du CERT-FR…</p>');
+    const host = $('#deviceAdvisories');
+    try {
+      const data = await WolfGuardCloud.agentRequest('edr/device-advisories?id=' + encodeURIComponent(commandId), undefined, {signal});
+      if (!host.isConnected) return;
+      const rows = data.findings || [];
+      host.outerHTML = rows.length ? '<ul class="threat-results">' + rows.slice(0, 40).map(item => '<li class="threat-item" data-state="' + (item.exploited?.length || item.applicability === 'version-in-range' ? 'found' : 'clear') + '"><strong>' + esc(item.product) + ' · ' + esc(item.source) + '</strong><span>' + exploitHTML(item) + ' ' + esc(item.title) + ' <a href="' + esc(item.url) + '" target="_blank" rel="noopener noreferrer">Lire l’avis ↗</a></span></li>').join('') + '</ul><p class="muted">Un avis sur une marque ne prouve pas que ton modèle est touché : compare la version dans l’avis.</p>'
+        : '<p>' + esc(data.status === 'no-products' ? 'Aucun appareil n’a donné une marque reconnue.' : data.message || 'Aucun avis trouvé.') + '</p>';
+    } catch (error) { if (host.isConnected) host.textContent = error.message; }
+  }
+  // Ports of the public address, tested from outside by the API.
+  async function publicScan(signal) {
+    modal('Ton adresse publique vue d’Internet', '<p role="status" id="publicScan">Test des ports depuis l’extérieur, environ 10 secondes…</p>');
+    const host = $('#publicScan');
+    try {
+      const data = await WolfGuardCloud.agentRequest('public-scan', {}, {signal});
+      if (!host.isConnected) return;
+      const open = data.ports.filter(row => row.open);
+      host.outerHTML = '<p>Adresse testée : <code>' + esc(data.address) + '</code>, celle de ta connexion actuelle.</p>' + (open.length
+        ? '<ul class="threat-results">' + open.map(row => '<li class="threat-item" data-state="found"><strong>Port ' + row.port + ' ouvert</strong><span>' + esc(row.name) + '. Ferme-le dans ta box si tu ne l’as pas voulu.</span></li>').join('') + '</ul>'
+        : '<p>Aucun des ' + data.ports.length + ' ports testés n’est ouvert.</p>') + '<p class="muted">Ports testés : ' + data.ports.map(row => row.port).join(', ') + '.</p>';
+    } catch (error) { if (host.isConnected) host.textContent = error.message; }
+  }
+  return {load, isKnown, setKnown, sorted, summary, advisories, publicScan, advice};
+})();
+
+// « Déjà exploitée » (CISA KEV) and the probability of an attack (EPSS), next to an advisory.
+function exploitHTML(item) {
+  return (item.exploited?.length ? '<span class="agent-activity-badge" data-tone="bad" title="' + esc(item.exploited.join(', ')) + '">Déjà exploitée</span> ' : '') +
+    (item.epss > 0 ? '<span class="agent-activity-badge" data-tone="' + (item.epss >= 0.1 ? 'bad' : 'info') + '" title="Probabilité d’attaque dans les 30 jours (EPSS)">Risque d’attaque ' + (item.epss < 0.01 ? '< 1' : Math.round(item.epss * 100)) + ' %</span>' : '');
+}
 
 ;
 /* js/ui/agent-maintenance.js */
@@ -14723,6 +15039,8 @@ window.WolfGuardAgentMaintenance=(()=>{
   const CHECK=[['tool-drivers','Pilotes et BIOS'],['tool-shares','Partages ouverts'],['tool-wifi','Réseaux Wi-Fi'],['tool-dns','DNS et VPN']];
   const HARDEN=[['harden-on:lsass','Protéger LSASS'],['harden-off:lsass','Annuler LSASS'],['harden-on:llmnr','Couper LLMNR et NetBIOS'],['harden-off:llmnr','Annuler LLMNR et NetBIOS'],['harden-on:anssi','Appliquer le durcissement'],['harden-off:anssi','Annuler le durcissement']];
   const URGENT=[['net-isolate','Isoler du réseau'],['net-release','Remettre sur le réseau'],['lost-mode','PC perdu ou volé']];
+  // Survey of the network around the poste, every system (capability endpoint-network-v1, agent/lan.mjs).
+  const NETWORK=[['lan-devices','Appareils du réseau'],['lan-upnp','Ports ouverts par UPnP'],['lan-snmp:?','Ports d’un switch…'],['lan-defaults:?','Mots de passe d’usine…']];
   const QUESTIONS={
     'net-isolate':'Couper ce poste du réseau ? Internet, partages et imprimantes ne marcheront plus. Seul WolfGuard reste joignable. Si le poste perd WolfGuard, l’isolement s’annule tout seul.',
     'net-release':'Remettre ce poste sur le réseau, avec son pare-feu d’avant ?',
@@ -14746,6 +15064,10 @@ window.WolfGuardAgentMaintenance=(()=>{
     'tool-shares':[['check','Partage'],['ok','État'],['detail','Détail']],
     'tool-wifi':[['name','Réseau'],['ok','État'],['kind','Type'],['security','Protection'],['channel','Canal'],['signal','Signal'],['detail','Détail']],
     'tool-dns':[['name','Serveur'],['address','Adresse'],['time','Temps moyen'],['detail','Détail']],
+    'lan-devices':[['known','Connu'],['address','Adresse'],['name','Nom'],['maker','Fabricant'],['kind','Type'],['product','Modèle'],['ports','Ports ouverts'],['alerts','À regarder']],
+    'lan-upnp':[['port','Port Internet'],['protocol','Protocole'],['address','Appareil'],['internal','Port interne'],['name','Nom']],
+    'lan-snmp':[['name','Port'],['state','État'],['speed','Vitesse'],['down','Reçu'],['up','Envoyé'],['errors','Erreurs']],
+    'lan-defaults':[['name','Page'],['ok','État'],['detail','Résultat']],
     'harden-on':[['name','Réglage'],['ok','État'],['value','Valeur'],['expected','Attendue']],
     'harden-off':[['name','Réglage'],['value','Valeur']]
   };
@@ -14753,6 +15075,7 @@ window.WolfGuardAgentMaintenance=(()=>{
   const LEVELS={1:'Critique',2:'Erreur',3:'Avertissement'},RESULTS={2:'Installée',3:'Installée avec erreurs',4:'Échec',5:'Annulée'};
   const PACKAGE=/^[A-Za-z0-9][A-Za-z0-9_.+-]{0,99}$/;
   const kind=action=>action.split(':')[0];
+  const PRIVATE=/^(?:10(?:\.\d{1,3}){3}|192\.168(?:\.\d{1,3}){2}|172\.(?:1[6-9]|2\d|3[01])(?:\.\d{1,3}){2})$/;
   function cell(key,value){
     if(key==='ok')return value?'OK':'À regarder';
     if(key==='memory')return Math.round(value/1048576).toLocaleString('fr-FR')+' Mo';
@@ -14770,6 +15093,7 @@ window.WolfGuardAgentMaintenance=(()=>{
     }
     if(list==='tool-processes'&&row.pid)return [['proc-kill:'+row.pid,'Arrêter','Arrêter « '+row.name+' » (PID '+row.pid+') ? Le travail non enregistré dans ce programme sera perdu.']];
     if(list==='tool-updates'&&row.source==='winget'&&PACKAGE.test(row.id||''))return [['winget-upgrade:'+row.id,'Mettre à jour']];
+    if(list==='lan-devices'&&row.address&&row.kind!=='Conflit d’adresse')return [...(/SNMP/.test(row.alerts)?[['lan-snmp:'+row.address,'Ports du switch']]:[]),...(/(?:^|, )(?:80|443|8080|8443)(?:,|$)/.test(row.ports)?[['lan-defaults:'+row.address,'Mot de passe d’usine ?']]:[])];
     return [];
   }
   function create({signal,can}){
@@ -14781,7 +15105,7 @@ window.WolfGuardAgentMaintenance=(()=>{
       agent=value;
       if(host!==target){
         host=target;
-        host.onclick=event=>{if(event.target.closest('[data-maint-report]')&&list){WolfGuardThreatResponse.report(agent,list.rows,signal);return;}const button=event.target.closest('[data-maint]');if(button&&!button.disabled)run(button.dataset.maint,button.dataset.confirm||'');};
+        host.onclick=event=>{const mark=event.target.closest('[data-maint-known]');if(mark&&list){const row=list.rows.find(item=>item.mac===mark.dataset.maintKnown);if(row){mark.disabled=true;WolfGuardNetworkDevices.setKnown(row,!WolfGuardNetworkDevices.isKnown(row)).then(draw,problem=>appNotify(problem.message,{kind:'error'}));}return;}if(event.target.closest('[data-maint-advisories]')&&list){WolfGuardNetworkDevices.advisories(list.id,signal);return;}if(event.target.closest('[data-maint-public]')){WolfGuardNetworkDevices.publicScan(signal);return;}if(event.target.closest('[data-maint-report]')&&list){WolfGuardThreatResponse.report(agent,list.rows,signal);return;}const button=event.target.closest('[data-maint]');if(button&&!button.disabled)run(button.dataset.maint,button.dataset.confirm||'');};
         host.oninput=event=>{if(event.target.matches('[data-maint-filter]')&&list){list.query=event.target.value.toLocaleLowerCase('fr');drawRows();}};
       }
       draw();
@@ -14796,6 +15120,10 @@ window.WolfGuardAgentMaintenance=(()=>{
         const typed=(await appPrompt('Chemin complet du fichier sur ce poste (exemple : C:\\Users\\Marie\\Downloads\\facture.exe) :','',{title:agent.name,confirmLabel:'Mettre en quarantaine'}))?.trim().replace(/^"|"$/g,'');if(!typed)return;
         const bytes=new TextEncoder().encode(typed);if(!/^[a-z]:\\/i.test(typed)||bytes.length>600){appNotify('Saisis le chemin complet du fichier, avec la lettre du disque.');return;}
         action='file-quarantine:'+btoa(String.fromCharCode(...bytes)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+      }else if(/^lan-.*:\?$/.test(action)){
+        const address=(await appPrompt(action.startsWith('lan-snmp')?'Adresse du switch ou de la box (exemple : 192.168.1.2) :':'Adresse de l’appareil à tester (exemple : 192.168.1.20) :','',{title:agent.name,confirmLabel:'Continuer'}))?.trim();if(!address)return;
+        if(!PRIVATE.test(address)){appNotify('Saisis une adresse du réseau local, par exemple 192.168.1.20.');return;}
+        action=action.slice(0,-1)+address;
       }else if(/:\?$/.test(action)){
         const install=action.startsWith('winget-install');
         const id=(await appPrompt(install?'Identifiant winget du logiciel à installer (exemple : Mozilla.Firefox) :':'Identifiant winget du logiciel à désinstaller :','',{title:agent.name,confirmLabel:install?'Installer':'Désinstaller'}))?.trim();
@@ -14805,6 +15133,7 @@ window.WolfGuardAgentMaintenance=(()=>{
         question=install?'':'Désinstaller « '+id+' » de ce poste ?';
       }
       if(action==='windows-update')question='Télécharger et installer les mises à jour Windows sur ce poste ? Il ne sera pas redémarré automatiquement.';
+      if(action.startsWith('lan-defaults:'))question='Essayer six mots de passe d’usine sur '+action.slice(13)+' ? À faire seulement si cet appareil t’appartient. Il peut bloquer la connexion quelques minutes.';
       if(!question)question=QUESTIONS[action]||'';
       if(question&&!await appConfirm(question,{title:agent.name,confirmLabel:'Confirmer',danger:/^(svc-stop|proc-kill|winget-uninstall|net-isolate|lost-mode)/.test(action)}))return;
       const target=agent.id,current={action,status:'sending',message:'Envoi au poste…',then:list&&/^(svc-|proc-|winget-|windows-update)/.test(action)&&/^tool-(services|processes|updates)$/.test(list.action)?list.action:null};
@@ -14824,7 +15153,7 @@ window.WolfGuardAgentMaintenance=(()=>{
           if(answer.status==='running')current.message='En cours sur le poste…';
           if(['completed','failed','expired','cancelled'].includes(answer.status)){
             current.message=answer.result?.message||(answer.status==='expired'?'Le poste n’a pas répondu à temps.':answer.status==='cancelled'?'Action annulée.':'Terminé.');
-            if(Array.isArray(answer.result?.rows)&&COLUMNS[kind(current.action)])list={action:current.action,rows:answer.result.rows,query:''};
+            if(Array.isArray(answer.result?.rows)&&COLUMNS[kind(current.action)]){list={id:current.id,action:current.action,rows:answer.result.rows,query:''};if(current.action==='lan-devices'){await WolfGuardNetworkDevices.load().catch(()=>{});await macVendor.load();}}
             draw();
             // A change on a row reads its list again, so the table shows the new state.
             if(answer.status==='completed'&&current.then)run(current.then,'');
@@ -14846,18 +15175,19 @@ window.WolfGuardAgentMaintenance=(()=>{
         const group=(title,rows)=>'<p class="agent-maint-group">'+title+'</p><div class="agent-maint-buttons">'+rows.map(([action,label])=>button(action,label)).join('')+'</div>';
         html+=group('Enquêter',INVESTIGATE)+group('Vérifier',CHECK)+group('Durcir (annulable)',HARDEN)+group('Urgence',URGENT);
       }else if(windows)html+='<p class="muted agent-maint-group">Mets à jour l’agent de ce poste pour enquêter, le durcir ou l’isoler.</p>';
+      if(agent.capabilities.includes('endpoint-network-v1'))html+='<p class="agent-maint-group">Réseau</p><div class="agent-maint-buttons">'+NETWORK.map(([action,label])=>button(action,label)).join('')+'<button type="button" class="settings-btn" data-maint-public>Mon adresse vue d’Internet</button></div>';
       if(job)html+='<p class="agent-maint-status" role="status" data-state="'+esc(job.status)+'">'+esc(job.message)+'</p>';
       if(list){
-        const label=([...READ,...INVESTIGATE,...CHECK,...HARDEN].find(([action])=>action===list.action||action===kind(list.action)+':?')||[,'Résultat'])[1];
-        html+='<div class="agent-maint-list"><div class="agent-maint-head"><strong>'+esc(label)+'</strong><input type="search" data-maint-filter placeholder="Filtrer" aria-label="Filtrer la liste" value="'+esc(list.query)+'">'+(list.action==='tool-evidence'?'<button type="button" class="settings-btn" data-maint-report>Rapport d’incident PDF</button>':'')+'</div><div class="agent-maint-scroll"><table class="agent-maint-table"><thead><tr>'+COLUMNS[kind(list.action)].map(([,title])=>'<th>'+title+'</th>').join('')+'<th aria-label="Actions"></th></tr></thead><tbody data-maint-rows></tbody></table></div></div>';
+        const label=([...READ,...INVESTIGATE,...CHECK,...HARDEN,...NETWORK].find(([action])=>action===list.action||action===kind(list.action)+':?')||[,'Résultat'])[1];
+        html+='<div class="agent-maint-list"><div class="agent-maint-head"><strong>'+esc(label)+'</strong><input type="search" data-maint-filter placeholder="Filtrer" aria-label="Filtrer la liste" value="'+esc(list.query)+'">'+(list.action==='tool-evidence'?'<button type="button" class="settings-btn" data-maint-report>Rapport d’incident PDF</button>':'')+(list.action==='lan-devices'?'<button type="button" class="settings-btn" data-maint-advisories>Chercher leurs failles</button>':'')+'</div>'+(list.action==='lan-devices'?WolfGuardNetworkDevices.summary(list.rows):'')+'<div class="agent-maint-scroll"><table class="agent-maint-table"><thead><tr>'+COLUMNS[kind(list.action)].map(([,title])=>'<th>'+title+'</th>').join('')+'<th aria-label="Actions"></th></tr></thead><tbody data-maint-rows></tbody></table></div></div>';
       }
       host.innerHTML=html;
       drawRows();
     }
     function drawRows(){
       const body=host?.querySelector('[data-maint-rows]');if(!body||!list)return;
-      const columns=COLUMNS[kind(list.action)],rows=list.rows.filter(row=>!list.query||Object.values(row).join(' ').toLocaleLowerCase('fr').includes(list.query));
-      body.innerHTML=rows.length?rows.map(row=>'<tr'+(row.ok===false?' data-state="warning"':'')+'>'+columns.map(([key])=>'<td>'+esc(cell(key,row[key]))+'</td>').join('')+'<td class="agent-maint-actions">'+rowActions(list.action,row).map(([action,label,question])=>button(action,label,question)).join('')+'</td></tr>').join(''):'<tr><td colspan="'+(columns.length+1)+'" class="muted">'+(list.rows.length?'Aucune ligne ne correspond au filtre.':'Liste vide.')+'</td></tr>';
+      const columns=COLUMNS[kind(list.action)],devices=list.action==='lan-devices',rows=(devices?WolfGuardNetworkDevices.sorted(list.rows).map(row=>({...row,maker:macVendor.label(row.mac)})):list.rows).filter(row=>!list.query||Object.values(row).join(' ').toLocaleLowerCase('fr').includes(list.query));
+      body.innerHTML=rows.length?rows.map(row=>'<tr'+(row.ok===false?' data-state="warning"':'')+'>'+columns.map(([key])=>'<td>'+(key==='known'?(row.mac?'<button type="button" class="settings-btn" data-maint-known="'+esc(row.mac)+'" aria-pressed="'+WolfGuardNetworkDevices.isKnown(row)+'">'+(WolfGuardNetworkDevices.isKnown(row)?'Connu':'Inconnu')+'</button>':'—'):esc(cell(key,row[key])))+'</td>').join('')+'<td class="agent-maint-actions">'+rowActions(list.action,row).map(([action,label,question])=>button(action,label,question)).join('')+'</td></tr>').join(''):'<tr><td colspan="'+(columns.length+1)+'" class="muted">'+(list.rows.length?'Aucune ligne ne correspond au filtre.':'Liste vide.')+'</td></tr>';
     }
     signal.addEventListener('abort',()=>{job=null;host=null;},{once:true});
     return {show};
@@ -15518,7 +15848,7 @@ const agentsWorkspace = (() => {
       const view=vulnView,data=view.id===detailAgentId?view.data:null,findings=(data?.findings||[]).filter(item=>item.source===SYSTEM_SOURCE);
       const body=view.error?'<p class="agent-software-empty" role="alert">'+esc(view.error)+'</p>'
         :!data?.available?'<p class="agent-software-empty" role="status">'+(view.loading?'Analyse avec les avis du CERT-FR…':data?.reason==='no-software'?'Aucun inventaire reçu pour l’instant : l’analyse commence dès que l’agent l’a envoyé.':'Analyse pas encore disponible.')+'</p>'
-        :findings.length?[...findings].sort((a,b)=>(b.applicability==='version-in-range')-(a.applicability==='version-in-range')).map(item=>{const [label,tone]=APPLICABILITY[item.applicability]||APPLICABILITY['needs-verification'];return '<div class="agent-adv-row"><span class="agent-sys-pill" data-tone="'+tone+'">'+label+'</span><details><summary><strong>'+esc(item.title)+'</strong><code>'+esc(item.reference)+'</code></summary>'+advisoryHTML(item)+'</details><a class="agent-fix" href="'+esc(item.url)+'" target="_blank" rel="noopener noreferrer">Lire l’avis ↗</a></div>';}).join('')
+        :findings.length?[...findings].sort((a,b)=>(b.applicability==='version-in-range')-(a.applicability==='version-in-range')).map(item=>{const [label,tone]=APPLICABILITY[item.applicability]||APPLICABILITY['needs-verification'];return '<div class="agent-adv-row"><span class="agent-sys-pill" data-tone="'+tone+'">'+label+'</span><details><summary><strong>'+esc(item.title)+'</strong><code>'+esc(item.reference)+'</code> '+exploitHTML(item)+'</summary>'+advisoryHTML(item)+'</details><a class="agent-fix" href="'+esc(item.url)+'" target="_blank" rel="noopener noreferrer">Lire l’avis ↗</a></div>';}).join('')
         :'<p class="agent-software-empty">Aucun avis sur le système dans les bulletins examinés. Cela ne prouve pas qu’il est sans faille.</p>';
       const bad=findings.filter(item=>item.applicability==='version-in-range').length;
       const count=!data?.available?'':'<span class="agent-sys-pill" data-tone="'+(bad?'bad':findings.length?'warn':'ok')+'">'+(bad?bad+' · version concernée':findings.length?findings.length+' à vérifier':'Aucun avis')+'</span>';
@@ -15752,7 +16082,7 @@ const agentsWorkspace = (() => {
     // One advisory, as shown under the software it concerns.
     function advisoryHTML(item){
       const [label,tone]=APPLICABILITY[item.applicability]||['À vérifier','warn'];
-      return '<div class="agent-vuln-body agent-vuln-item"><div class="agent-vuln-itemhead"><span class="agent-vuln-kind">'+(item.kind==='alerte'?'Alerte':'Avis')+'</span><strong>'+esc(item.title)+'</strong><span class="agent-activity-badge" data-tone="'+(tone==='bad'?'bad':'info')+'">'+label+'</span></div><dl><div><dt>Référence</dt><dd><a href="'+esc(item.url)+'" target="_blank" rel="noopener noreferrer">'+esc(item.reference)+'</a></dd></div>'
+      return '<div class="agent-vuln-body agent-vuln-item"><div class="agent-vuln-itemhead"><span class="agent-vuln-kind">'+(item.kind==='alerte'?'Alerte':'Avis')+'</span><strong>'+esc(item.title)+'</strong><span class="agent-activity-badge" data-tone="'+(tone==='bad'?'bad':'info')+'">'+label+'</span>'+exploitHTML(item)+'</div><dl><div><dt>Référence</dt><dd><a href="'+esc(item.url)+'" target="_blank" rel="noopener noreferrer">'+esc(item.reference)+'</a></dd></div>'
         +((item.cves||[]).length?'<div><dt>CVE</dt><dd>'+item.cves.slice(0,8).map(cve=>'<code>'+esc(cve)+'</code>').join(' ')+((item.cves||[]).length>8?' …':'')+'</dd></div>':'')
         +((item.affected||[]).length?'<div><dt>Versions concernées</dt><dd>'+item.affected.slice(0,4).map(esc).join(' · ')+'</dd></div>':'')
         +((item.risks||[]).length?'<div><dt>Risques</dt><dd>'+item.risks.slice(0,4).map(esc).join(' · ')+'</dd></div>':'')+'</dl>'
@@ -15762,6 +16092,24 @@ const agentsWorkspace = (() => {
       const name=normalized(row.name),version=normalized(row.version||'');
       return findings.filter(item=>{const product=normalized(item.product||'');return product&&(name===product||name.startsWith(product+' ')||product.startsWith(name+' '))&&(!item.version||!version||normalized(item.version)===version);});
     }
+    // Updates the program through winget, by its name; the answer of the poste is shown next to the button.
+    let fixView={id:null,name:'',busy:false,text:''};
+    function fixHTML(row){
+      const agent=agents.find(item=>item.id===detailAgentId);if(!agent?.capabilities?.includes('endpoint-network-v1')||agent.platform!=='win32'||!can('edr.manage',agent))return '';
+      const mine=fixView.id===agent.id&&fixView.name===row.name;
+      return '<p class="agent-software-foot"><button type="button" class="agent-fix" data-software-fix="'+esc(row.name)+'" '+(fixView.busy?'disabled':'')+'>Corriger : mettre à jour</button>'+(mine?' <span role="status">'+esc(fixView.text)+'</span>':'')+'</p>';
+    }
+    async function fixSoftware(name){
+      const id=detailAgentId;if(!await appConfirm('Mettre à jour « '+name+' » sur ce poste ? Le logiciel peut se fermer.',{confirmLabel:'Mettre à jour'}))return;
+      let bytes=new TextEncoder().encode(name).slice(0,60);
+      const mine=fixView={id,name,busy:true,text:'En attente du poste…'},repaint=()=>{if(fixView===mine&&live())paintSoftware();};repaint();
+      try{
+        const sent=await WolfGuardCloud.agentRequest('edr/command',{agentId:id,action:'winget-fix:'+btoa(String.fromCharCode(...bytes)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')},{signal});
+        const reply=await WolfGuardThreatResponse.answer(sent.id,signal);if(!reply)return;
+        mine.text=(reply.result?.message||'Le poste n’a pas répondu à temps.')+(reply.status==='completed'?' L’analyse se met à jour après le prochain inventaire.':'');
+      }catch(error){mine.text=error.message;}
+      mine.busy=false;repaint();
+    }
     function softwareHTML(){
       const view=softwareView,data=view.data;
       if(view.loading&&!data)return '<p class="agent-software-empty" role="status">Chargement de l’inventaire…</p>';
@@ -15769,16 +16117,16 @@ const agentsWorkspace = (() => {
       if(!data?.available)return '<p class="agent-software-empty">Aucun inventaire reçu pour l’instant. Les agents récents envoient leur liste de logiciels dans l’heure qui suit leur démarrage.</p>';
       const findings=vulnView.id===softwareView.id&&vulnView.data?.available?(vulnView.data.findings||[]).filter(item=>item.source!==SYSTEM_SOURCE):[],analysed=vulnView.id===softwareView.id&&!!vulnView.data?.available,used=new Set();
       const query=normalized(view.query);
-      const enriched=data.items.filter(row=>!query||normalized(row.name+' '+row.publisher+' '+row.version).includes(query)).map(row=>{const list=softwareFindings(row,findings);for(const item of list)used.add(item);return {row,list,bad:list.some(item=>item.applicability==='version-in-range')};});
+      const enriched=data.items.filter(row=>!query||normalized(row.name+' '+row.publisher+' '+row.version).includes(query)).map(row=>{const list=softwareFindings(row,findings);for(const item of list)used.add(item);return {row,list,bad:list.some(item=>item.applicability==='version-in-range'),exploited:list.some(item=>item.exploited?.length)};});
       const withAdvisories=enriched.filter(item=>item.list.length).length;
-      const rows=(view.onlyRisk?enriched.filter(item=>item.list.length):enriched).slice().sort((a,b)=>Number(b.bad)-Number(a.bad)||Number(b.list.length>0)-Number(a.list.length>0));
+      const rows=(view.onlyRisk?enriched.filter(item=>item.list.length):enriched).slice().sort((a,b)=>Number(b.bad)-Number(a.bad)||Number(b.exploited)-Number(a.exploited)||Number(b.list.length>0)-Number(a.list.length>0));
       const badge=item=>!item.list.length?'<span class="agent-sw-ok">'+(analysed?'Aucun avis':'—')+'</span>':item.bad?'<span class="agent-activity-badge" data-tone="bad">'+item.list.filter(entry=>entry.applicability==='version-in-range').length+' avis · version concernée</span>':'<span class="agent-activity-badge" data-tone="info">'+item.list.length+' à vérifier</span>';
-      const cells=item=>'<span title="'+esc(item.row.name)+'">'+esc(item.row.name)+'</span><span><code>'+esc(item.row.version||'—')+'</code></span><span title="'+esc(item.row.publisher)+'">'+esc(item.row.publisher||'—')+'</span><span class="agent-sw-security">'+badge(item)+'</span>';
+      const cells=item=>'<span title="'+esc(item.row.name)+'">'+esc(item.row.name)+'</span><span><code>'+esc(item.row.version||'—')+'</code></span><span title="'+esc(item.row.publisher)+'">'+esc(item.row.publisher||'—')+'</span><span class="agent-sw-security">'+(item.exploited?'<span class="agent-activity-badge" data-tone="bad">Déjà exploitée</span> ':'')+badge(item)+'</span>';
       const orphans=findings.filter(item=>!used.has(item)&&!query);
       return '<div class="agent-software-bar"><label class="agent-software-search">'+settingsIcon('search')+'<input type="search" data-software-search placeholder="Rechercher un logiciel, un éditeur ou une version" value="'+esc(view.query)+'" aria-label="Rechercher dans les logiciels"></label>'
         +(analysed?'<button type="button" class="agent-chip" data-software-risk aria-pressed="'+!!view.onlyRisk+'">Avec avis de sécurité ('+withAdvisories+')</button>':'')
         +'<span>'+rows.length+' sur '+data.total+' logiciel'+(data.total>1?'s':'')+(data.truncated?' (liste limitée à '+data.items.length+')':'')+'</span><span>Relevé du '+esc(timestamp(data.collectedAt))+'</span></div>'
-        +(rows.length?'<div class="agent-software-table" role="table"><div class="agent-software-head" role="row"><span>Logiciel</span><span>Version</span><span>Éditeur</span><span>Sécurité</span></div>'+rows.map(item=>item.list.length?'<details class="agent-sw-risk" data-risk="'+(item.bad?'bad':'warn')+'"><summary role="row" class="agent-sw-line">'+cells(item)+'</summary>'+item.list.map(advisoryHTML).join('')+'</details>':'<div role="row">'+cells(item)+'</div>').join('')+'</div>':'<p class="agent-software-empty">Aucun logiciel ne correspond.</p>')
+        +(rows.length?'<div class="agent-software-table" role="table"><div class="agent-software-head" role="row"><span>Logiciel</span><span>Version</span><span>Éditeur</span><span>Sécurité</span></div>'+rows.map(item=>item.list.length?'<details class="agent-sw-risk" data-risk="'+(item.bad?'bad':'warn')+'"><summary role="row" class="agent-sw-line">'+cells(item)+'</summary>'+fixHTML(item.row)+item.list.map(advisoryHTML).join('')+'</details>':'<div role="row">'+cells(item)+'</div>').join('')+'</div>':'<p class="agent-software-empty">Aucun logiciel ne correspond.</p>')
         +(orphans.length?'<details class="agent-sw-orphans"><summary>'+orphans.length+' autre'+(orphans.length>1?'s':'')+' avis sans logiciel exactement identifié</summary>'+orphans.map(item=>'<div class="agent-sw-orphan"><strong>'+esc(item.product)+(item.version?' '+esc(item.version):'')+'</strong>'+advisoryHTML(item)+'</div>').join('')+'</details>':'')
         +'<p class="agent-software-foot"><button type="button" class="agent-fix" data-vuln-refresh '+(vulnView.loading?'disabled':'')+'>'+(vulnView.loading?'Analyse…':'Relancer l’analyse')+'</button></p>';
     }
@@ -16171,6 +16519,8 @@ const agentsWorkspace = (() => {
       const revoke=event.target.closest('[data-record-revoke]');if(revoke){if(!revoke.disabled)revokeAgent(revoke.dataset.recordRevoke);return;}
       const riskToggle = event.target.closest('[data-software-risk]');
       if (riskToggle) { softwareView.onlyRisk = !softwareView.onlyRisk; paintSoftware(); return; }
+      const fixButton = event.target.closest('[data-software-fix]');
+      if (fixButton) { fixSoftware(fixButton.dataset.softwareFix); return; }
       const refreshVulns = event.target.closest('[data-vuln-refresh]');
       if (refreshVulns) { if (!refreshVulns.disabled) syncVulns(true); return; }
       const paneButton = event.target.closest('[data-journal-pane]');
@@ -16249,7 +16599,7 @@ const agentsWorkspace = (() => {
 const appScriptRevision = new URL(document.currentScript?.src || location.href).searchParams.get('wg') || '';
 const appScriptLoads = new Map();
 // Filled by the build with the SHA-384 of every file loaded on demand: the browser refuses a file that differs.
-const appScriptIntegrity = {"js/views/site/website.js":"sha384-9o4SdY2KwWUVITaYjVx9yZSrU7ndvcFa64Dte2ex1HXN2BgJbIQJaJMrLlN2LIs2","js/data/aoe4-civilizations.js":"sha384-bgFoVvcWhPezKDbPrftDJZ66tcy/phOnaJXRLhUq8ez17hDFHkOX0PPj57ObiFLr","vendor/hash-wasm-4.12.0-md5.min.js":"sha384-jn7ABecBE192vLooQu4ESl94lGm9VZq8dPxZCl0zlaqx/hxcLKhfEW9mpy8G4j1s","vendor/hash-wasm-4.12.0-sha1.min.js":"sha384-sjYIO4kzgsgPCRLx+UkW0gDaXDBAEDPhwequJyreYGCdgGvIIHMk+cSQjVkhauMc","vendor/hash-wasm-4.12.0-sha256.min.js":"sha384-Wgjx+8tLxXJSOx0qsuYHWUruquWEGSmkfn24UY1UGLJpwzCAMKZ3kbRI89jpYIVm","vendor/hash-wasm-4.12.0-sha384.min.js":"sha384-JHuNIlLKalxbeggacbO/uNYfaZsp9waYHDn3DOhIZ9QtiEgg8pZcFoRAskf+H3JF","vendor/hash-wasm-4.12.0-sha512.min.js":"sha384-+wVluXb6shQ1JDZWaQ+1XjXfYY4cr9Xc7apPl6+OivKfZLo/6gZ+23C5zRTDXhXQ"};
+const appScriptIntegrity = {"js/views/site/website.js":"sha384-9o4SdY2KwWUVITaYjVx9yZSrU7ndvcFa64Dte2ex1HXN2BgJbIQJaJMrLlN2LIs2","js/data/aoe4-civilizations.js":"sha384-bgFoVvcWhPezKDbPrftDJZ66tcy/phOnaJXRLhUq8ez17hDFHkOX0PPj57ObiFLr","vendor/hash-wasm-4.12.0-md5.min.js":"sha384-jn7ABecBE192vLooQu4ESl94lGm9VZq8dPxZCl0zlaqx/hxcLKhfEW9mpy8G4j1s","vendor/hash-wasm-4.12.0-sha1.min.js":"sha384-sjYIO4kzgsgPCRLx+UkW0gDaXDBAEDPhwequJyreYGCdgGvIIHMk+cSQjVkhauMc","vendor/hash-wasm-4.12.0-sha256.min.js":"sha384-Wgjx+8tLxXJSOx0qsuYHWUruquWEGSmkfn24UY1UGLJpwzCAMKZ3kbRI89jpYIVm","vendor/hash-wasm-4.12.0-sha384.min.js":"sha384-JHuNIlLKalxbeggacbO/uNYfaZsp9waYHDn3DOhIZ9QtiEgg8pZcFoRAskf+H3JF","vendor/hash-wasm-4.12.0-sha512.min.js":"sha384-+wVluXb6shQ1JDZWaQ+1XjXfYY4cr9Xc7apPl6+OivKfZLo/6gZ+23C5zRTDXhXQ","vendor/jsqr-1.4.0.js":"sha384-b5Ya4Bq3qCyz39m2ISh+4DxjAIljdeFwK/BsXLuj9gugaNwAcj/ia15fxNZL9Nlx"};
 function loadAppScript(path) {
   if (!appScriptLoads.has(path))
     appScriptLoads.set(path, new Promise((resolve, reject) => {
@@ -17698,7 +18048,7 @@ const TOOLBOX_TOOLS = [{
   id: 'text',
   section: 'tools',
   title: 'Décodeur et formateur',
-  description: 'Base64, JSON, JWT, dates, cron, regex, mails',
+  description: 'Base64, JSON, JWT, certificats, journaux, mails',
   category: 'Texte',
   icon: 'code'
 }, {
@@ -17708,6 +18058,13 @@ const TOOLBOX_TOOLS = [{
   description: 'Audit complet avec note et corrections',
   category: 'Réseau',
   icon: 'membership'
+}, {
+  id: 'suspect',
+  section: 'tools',
+  title: 'Lien, QR code et IP',
+  description: 'Vérifier sans ouvrir',
+  category: 'Réseau',
+  icon: 'radar'
 }];
 
 function toolboxIcon(tool) {
@@ -17715,6 +18072,7 @@ function toolboxIcon(tool) {
   if (tool.id === 'passive') return networkToolIcon('activity');
   if (tool.id === 'active') return networkToolIcon('radar');
   if (tool.id === 'text') return networkToolIcon('code');
+  if (tool.id === 'suspect') return networkToolIcon('radar');
   if (tool.id === 'domain') return networkToolIcon('membership');
   return tool.icon === 'hash' ? networkToolIcon('hash') : workspaceSectionIcon(tool.icon)
 }
@@ -18365,10 +18723,10 @@ window.workspaceSchema = (() => {
       card(2, 0, 'globe', 'GitHub Pages', 'wolfguard.wavetools.fr', 'violet', ['le site', 'agents Windows', 'agents Linux, Mac', 'signatures']),
       card(0, 1, 'screen', 'Navigateur', 'Chez toi · chiffre sur l’appareil', 'blue', ['Mémo', 'Coffre-fort (bout en bout)', 'Outils · Projet', 'Sécurité', 'Site web : WaveTools, Boutique', 'Comptes et droits', 'GitHub · Clés API'], 1),
       card(1, 1, 'server', 'API wolfguard-api', 'Cloudflare · gratuit', 'amber', ['Connexion', 'Sessions', 'Comptes', 'Droits par section', 'Coffre', 'Partages', 'Postes', 'Prise en main', 'Scans', 'CERT-FR', 'Site web', 'Journal', 'État du service', 'Domaine OVH']),
-      card(2, 1, 'screen', 'Postes (agent)', 'Windows · Linux · macOS', 'green', ['Pare-feu', 'Defender', 'Antivirus ClamAV', 'Anti-ransomware', 'Filtrage web', 'IP dangereuses', 'Clés USB', 'Quarantaine', 'Inventaire', 'Clés BitLocker', 'Écran, terminal', 'Fichiers', 'Maintenance, isolement', 'Mise à jour auto']),
+      card(2, 1, 'screen', 'Postes (agent)', 'Windows · Linux · macOS', 'green', ['Pare-feu', 'Defender', 'Antivirus ClamAV', 'Anti-ransomware', 'Filtrage web', 'IP dangereuses', 'Clés USB', 'Quarantaine', 'Inventaire', 'Clés BitLocker', 'Écran, terminal', 'Fichiers', 'Maintenance, isolement', 'Relevé du réseau', 'Mise à jour auto']),
       card(0, 2, 'screen', 'Téléphone', 'Chez toi · Authenticator', 'blue', ['code à 6 chiffres'], 1),
       card(1, 2, 'base', 'Base D1', 'Cloudflare · 500 Mo gratuits', 'amber', ['comptes', 'coffre', 'postes', 'scans', 'journal', 'site web'], 3),
-      card(2, 2, 'globe', 'Services publics', 'Internet · gratuits', 'gray', ['CERT-FR', 'OVH', 'URLhaus', 'Spamhaus']),
+      card(2, 2, 'globe', 'Services publics', 'Internet · gratuits', 'gray', ['CERT-FR', 'CISA et EPSS', 'OVH', 'URLhaus', 'Spamhaus', 'GreyNoise, SANS']),
 
       arrow([[460, 102], [660, 102]], 'violet', {dashed: true}), note(560, 88, ['git push']),
       arrow([[1100, 102], [1300, 102]], 'violet', {dashed: true}), note(1200, 88, ['publie le site']),

@@ -40,6 +40,39 @@ const WolfGuardVaultTools = (() => {
     return {secret, digits, period, algorithm, issuer, label};
   }
 
+  // Google Authenticator export: the link of its QR code carries a small protobuf message with every account.
+  function parseMigration(link) {
+    let data;
+    try { data = new URL(link).searchParams.get('data'); } catch { return null; }
+    if (!/^otpauth-migration:\/\/offline/i.test(link) || !data) return null;
+    const fields = bytes => {
+      const list = []; let at = 0;
+      const number = () => { let value = 0, scale = 1, byte; do { if (at >= bytes.length || scale > 2 ** 49) throw new Error('protobuf'); byte = bytes[at++]; value += (byte & 127) * scale; scale *= 128; } while (byte & 128); return value; };
+      while (at < bytes.length) {
+        const key = number(), type = key & 7;
+        if (type === 0) list.push([key >> 3, number()]);
+        else if (type === 2) { const size = number(); if (at + size > bytes.length) throw new Error('protobuf'); list.push([key >> 3, bytes.subarray(at, at += size)]); }
+        else throw new Error('protobuf');
+      }
+      return list;
+    };
+    const text = bytes => bytes ? new TextDecoder().decode(bytes) : '';
+    const base32 = bytes => { const letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'; let out = '', value = 0, bits = 0; for (const byte of bytes) { value = value << 8 | byte; bits += 8; while (bits >= 5) { out += letters[value >>> bits - 5 & 31]; bits -= 5; } value &= 31; } return bits ? out + letters[value << 5 - bits & 31] : out; };
+    try {
+      const entries = []; let skipped = 0;
+      for (const [field, value] of fields(Uint8Array.from(atob(data.replace(/ /g, '+')), c => c.charCodeAt(0)))) {
+        if (field !== 1) continue;
+        const row = Object.fromEntries(fields(value)), secret = row[1] && base32(row[1]), name = text(row[2]), issuer = text(row[3]) || (name.includes(':') ? name.split(':')[0] : ''), username = name.slice(name.indexOf(':') + 1).trim();
+        // Counter-based codes (HOTP) have no equivalent in the vault.
+        const algorithm = {0: 'SHA1', 1: 'SHA1', 2: 'SHA256', 3: 'SHA512'}[row[4] || 0];
+        const totp = 'otpauth://totp/' + encodeURIComponent((issuer ? issuer + ':' : '') + username) + '?secret=' + secret + '&issuer=' + encodeURIComponent(issuer) + '&algorithm=' + algorithm + '&digits=' + (row[5] === 2 ? 8 : 6);
+        if (!secret || row[6] === 1 || !algorithm || !parseTotp(totp)) { skipped++; continue; }
+        entries.push({title: issuer || username || 'Code à usage unique', username, password: '', url: '', notes: '', totp, folder: ''});
+      }
+      return {entries, skipped};
+    } catch { return null; }
+  }
+
   async function totpCode(config, now = Date.now()) {
     const seconds = Math.floor(now / 1000), counter = Math.floor(seconds / config.period);
     const message = new ArrayBuffer(8);
@@ -193,5 +226,5 @@ const WolfGuardVaultTools = (() => {
 
   const entryKey = entry => [entry.title, entry.username, entry.url].map(value => String(value || '').trim().toLowerCase()).join('\u0001');
 
-  return Object.freeze({base32Decode, parseTotp, totpCode, passwordStrength, sha1Hex, pwnedCount, parseCSV, mapCredentialRows, exportTable, entryKey});
+  return Object.freeze({base32Decode, parseTotp, parseMigration, totpCode, passwordStrength, sha1Hex, pwnedCount, parseCSV, mapCredentialRows, exportTable, entryKey});
 })();

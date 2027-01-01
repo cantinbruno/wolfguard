@@ -57,7 +57,20 @@ const families = [
   ['java', /\b(?:java|jdk|jre|openjdk)\b/i],
   ['forticlient', /\bforticlient\b/i],
   ['vmware-tools', /\bvmware tools\b/i],
-  ['eset', /\beset\b/i]
+  ['eset', /\beset\b/i],
+  // Boxes, NAS and printers found on the network.
+  ['synology', /\b(?:synology|diskstation)\b/i],
+  ['qnap', /\bqnap\b/i],
+  ['mikrotik', /\b(?:mikrotik|routeros)\b/i],
+  ['zyxel', /\bzyxel\b/i],
+  ['ubiquiti', /\b(?:ubiquiti|unifi)\b/i],
+  ['netgear', /\bnetgear\b/i],
+  ['d-link', /\bd-?link\b/i],
+  ['tp-link', /\btp-?link\b/i],
+  ['lexmark', /\blexmark\b/i],
+  ['xerox', /\bxerox\b/i],
+  ['hp-printer', /\b(?:laserjet|officejet|deskjet|pagewide)\b/i],
+  ['hikvision', /\bhikvision\b/i]
 ];
 const vendors = {
   'apache-httpd': 'apache',
@@ -244,7 +257,7 @@ export function normalizeBulletin(raw, kind, modifiedAt) {
         .map(item => item?.name)
         .filter(id => typeof id === 'string' && /^CVE-[0-9]{4}-[0-9]{4,9}$/.test(id))
     )
-  ].slice(0, 100);
+  ].slice(0, 300);
   return {
     reference: id,
     kind,
@@ -274,7 +287,8 @@ async function writeCache(env, key, value) {
     /* Public-cache failure must not erase a scan. */
   }
 }
-async function fetchJSON(env, url, limit, deadline) {
+const fetchJSON = async (env, url, limit, deadline) => JSON.parse(await fetchText(env, url, limit, deadline));
+async function fetchText(env, url, limit, deadline) {
   const timeout = Math.min(7000, deadline - Date.now());
   if (timeout <= 0) throw new Error('Délai de consultation atteint.');
   const fetcher = env.LOCAL_TEST_ORIGIN && typeof env.CERTFR_FETCH === 'function' ? env.CERTFR_FETCH : fetch;
@@ -302,10 +316,59 @@ async function fetchJSON(env, url, limit, deadline) {
       all.set(part, offset);
       offset += part.length;
     }
-    return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(all));
+    return new TextDecoder('utf-8', { fatal: true }).decode(all);
   } finally {
     clearTimeout(timer);
   }
+}
+// Two public lists put the dangerous advisories first: CISA KEV (flaws already used in attacks) and FIRST EPSS
+// (probability of an attack within 30 days). Only CVE numbers leave the Worker. Without these lists the findings stay as they are.
+const KEV = 'https://raw.githubusercontent.com/cisagov/kev-data/develop/known_exploited_vulnerabilities.json',
+  EPSS = 'https://api.first.org/data/v1/epss?limit=100&cve=',
+  EXPLOITED = 'public/cert-fr/exploited-v1.json';
+export const findingOrder = (a, b) =>
+  (a.applicability === 'version-in-range' ? 0 : 1) - (b.applicability === 'version-in-range' ? 0 : 1) ||
+  (b.exploited?.length ? 1 : 0) - (a.exploited?.length ? 1 : 0) ||
+  (a.kind === 'alerte' ? 0 : 1) - (b.kind === 'alerte' ? 0 : 1) ||
+  (b.epss || 0) - (a.epss || 0) ||
+  b.modifiedAt.localeCompare(a.modifiedAt);
+async function markExploited(env, findings, now, deadline) {
+  if (!findings.length) return true;
+  let saved = await readCache(env, EXPLOITED),
+    complete = true;
+  const fresh = saved?.version === VERSION && now >= saved.fetchedAt && now - saved.fetchedAt < 24 * HOUR;
+  if (!fresh)
+    try {
+      const list = (await fetchText(env, KEV, 8 * 1024 * 1024, deadline)).match(/"cveID"\s*:\s*"CVE-\d{4}-\d{4,9}"/g) || [];
+      if (!list.length) throw new Error('Liste KEV vide.');
+      saved = { version: VERSION, fetchedAt: now, kev: list.map(text => text.slice(text.indexOf('CVE-'), -1)), epss: {} };
+    } catch {
+      complete = false;
+      saved = { version: VERSION, fetchedAt: saved?.fetchedAt || 0, kev: saved?.kev || [], epss: saved?.epss || {} };
+    }
+  const kev = new Set(saved.kev),
+    missing = [...new Set([...findings].sort(findingOrder).flatMap(item => item.cves))].filter(cve => saved.epss[cve] === undefined);
+  // shortcut: 400 CVE per consultation, the rest is asked at the next one.
+  const batches = [0, 100, 200, 300].map(at => missing.slice(at, at + 100)).filter(batch => batch.length);
+  const answers = await Promise.all(
+    batches.map(async batch => {
+      try {
+        const rows = (await fetchJSON(env, EPSS + batch.join(','), 1024 * 1024, deadline)).data;
+        for (const cve of batch) saved.epss[cve] = -1;
+        for (const row of rows) if (batch.includes(row?.cve) && Number(row.epss) >= 0) saved.epss[row.cve] = Math.min(1, Number(row.epss));
+        return true;
+      } catch {
+        return false;
+      }
+    })
+  );
+  if (answers.includes(false)) complete = false;
+  for (const item of findings) {
+    item.exploited = item.cves.filter(cve => kev.has(cve)).slice(0, 20);
+    item.epss = Math.max(0, ...item.cves.map(cve => saved.epss[cve] ?? 0));
+  }
+  if (saved.fetchedAt && (!fresh || answers.includes(true))) await writeCache(env, EXPLOITED, saved);
+  return complete;
 }
 let catalogChecked = 0;
 async function catalog(env, now, deadline) {
@@ -492,12 +555,8 @@ export async function consultCERTFR(report, env, now = Date.now(), { offset = 0 
   }
   // The bulletin cache (up to 4 MB) is rewritten only when this analysis fetched a new or updated bulletin.
   if (detailsChanged) await writeCache(env, DETAILS, { version: VERSION, entries: Object.fromEntries(keep) });
-  base.findings.sort(
-    (a, b) =>
-      (a.applicability === 'version-in-range' ? 0 : 1) - (b.applicability === 'version-in-range' ? 0 : 1) ||
-      (a.kind === 'alerte' ? 0 : 1) - (b.kind === 'alerte' ? 0 : 1) ||
-      b.modifiedAt.localeCompare(a.modifiedAt)
-  );
+  base.exploitChecked = await markExploited(env, base.findings, now, deadline);
+  base.findings.sort(findingOrder);
   base.findingsTotal = base.findings.length;
   const bounded = [];
   let analysisBytes = new TextEncoder().encode(JSON.stringify({ ...base, findings: [] })).length;

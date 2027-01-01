@@ -14975,6 +14975,10 @@ html:has(.agents-tool-panel[open]) {overflow: hidden}
 .threat-item[data-state="found"] span {color:var(--ui-danger);font-weight:600}
 .threat-item[data-state="clear"] span {color:var(--ui-success)}
 .threat-item[data-state="failed"] span {color:var(--ui-warning)}
+.network-advice {margin:10px 14px;padding:10px 12px 10px 28px;border:1px solid var(--ui-border);border-left:3px solid var(--ui-warning);border-radius:8px;line-height:1.6}
+.network-objects {margin:10px 14px;line-height:2}
+.agent-maint-table [data-maint-known] {white-space:nowrap}
+.agent-maint-table td:has([data-maint-known]) + td {white-space:nowrap}
 
 /* css/website.css */
 /* Site web: a console for the website hosted in a GitHub repository. */
@@ -16328,6 +16332,9 @@ html:has(.agents-tool-panel[open]) {overflow: hidden}
 .reader-code .sh-option{color:#1d5fbf}
 .reader-code .sh-command{color:#7a3fc2}
 .reader-code .sh-keyword{color:#b42318}
+.reader-rich-content details,#richEditor details {margin:12px 0;padding:8px 14px;border:1px solid var(--ui-border);border-radius:10px}
+.reader-rich-content details>summary,#richEditor details>summary {cursor:pointer;font-weight:600;padding:4px 0}
+.reader-rich-content details[open]>summary,#richEditor details[open]>summary {margin-bottom:6px}
 
 /* css/protocol-polish.css */
 /* Network reference follows the dark-blue and pink tools workspace. */

@@ -123,7 +123,7 @@ def run():
             page.locator('.workspace-section-button[data-section=tools]').click()
             page.wait_for_function('()=>!sectionTransition.active')
             expect(page.locator('#toolboxShell')).to_be_visible()
-            assert page.locator('[data-toolbox-nav]').count()==4
+            assert page.locator('[data-toolbox-nav]').count()==5
             # The domain check needs the online workspace: local only, it says so and does not send anything.
             page.locator('[data-toolbox-nav=domain]').click();page.wait_for_function('()=>!sectionTransition.active')
             expect(page.locator('#domainError')).to_contain_text('espace en ligne');expect(page.locator('#domainForm button[type=submit]')).to_be_disabled()

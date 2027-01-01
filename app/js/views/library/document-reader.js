@@ -28,6 +28,7 @@ function prepareReaderContent(item) {
   item = cleanMemoCitationItem(item);
   const holder = document.createElement('div');
   holder.innerHTML = documentHTML(item.content);
+  for (const block of holder.querySelectorAll('details')) block.open = false;
   const titleKey = value => String(value || '').replace(/\s+/g, ' ').trim().toLocaleLowerCase('fr');
   const removeDuplicate = node => {
     // Keep destinations for links to an introduction hidden only in this view.

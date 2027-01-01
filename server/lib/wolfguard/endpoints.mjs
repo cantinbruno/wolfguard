@@ -13,7 +13,7 @@ import {
   DEFAULT_ENDPOINT_POLICY,
   ENDPOINT_COMMANDS,
   ENDPOINT_FIXES,
-  AGENT_LOG_MAX_CHARS, webFilterPolicy, endpointTool, toolRows, RESPONSE_TOOLS
+  AGENT_LOG_MAX_CHARS, webFilterPolicy, endpointTool, toolRows, RESPONSE_TOOLS, NETWORK_TOOLS
 } from './endpoint-spec.mjs';
 
 // Command results listed in the console never carry a journal, only its presence.
@@ -24,7 +24,7 @@ const withoutLogs = result => {
 };
 import { antivirusCommand } from './antivirus-spec.mjs';
 import { retainRecentLogs, LOG_RETENTION_MS } from './retention.mjs';
-import { consultCERTFR } from './certfr.mjs';
+import { consultCERTFR, findingOrder } from './certfr.mjs';
 import { requestIP } from './access.mjs';
 import { logEvent } from './journal.mjs';
 
@@ -465,7 +465,7 @@ export async function handleEndpointAPI(request, env, now, h) {
     if (continuing) {
       const seen = new Set(kept.findings.map(item => item.reference + '|' + item.product + '|' + item.version)),
         findings = [...kept.findings, ...result.findings.filter(item => !seen.has(item.reference + '|' + item.product + '|' + item.version))]
-          .sort((a, b) => (a.applicability === 'version-in-range' ? 0 : 1) - (b.applicability === 'version-in-range' ? 0 : 1))
+          .sort(findingOrder)
           .slice(0, 150);
       result = {
         ...result,
@@ -523,6 +523,23 @@ export async function handleEndpointAPI(request, env, now, h) {
       updatedAt: row.updated_at,
       result
     });
+  }
+  if (path === '/api/edr/device-advisories' && request.method === 'GET') {
+    // Boxes, NAS and printers of the last network survey, matched against the CERT-FR bulletins like installed software.
+    const commandId = url.searchParams.get('id');
+    if (!idOK(commandId)) fail(400, 'Action invalide.');
+    const row = await env.DB.prepare("SELECT * FROM endpoint_commands WHERE id=? AND action='lan-devices' AND status='completed'").bind(commandId).first();
+    if (!row) fail(404, 'Relevé du réseau introuvable.');
+    await permit(row.agent_id, 'edr.manage');
+    requirePermission(user, 'edr.manage', fail, now);
+    const rows = (await open(row.result_cipher, row.id + ':endpoint-result')).rows || [];
+    return json(
+      await consultCERTFR(
+        { software: rows.filter(item => item.product).map(item => ({ name: item.product, version: /\b\d+(?:\.\d+){1,3}\b/.exec(item.product)?.[0] || '', source: item.address })) },
+        env,
+        now
+      )
+    );
   }
   if (path === '/api/edr/events' && request.method === 'GET') {
     const id = url.searchParams.get('agentId');
@@ -769,6 +786,8 @@ export async function handleEndpointAPI(request, env, now, h) {
       fail(409, 'Mets à jour cet agent pour utiliser la maintenance à distance.');
     if (tool && RESPONSE_TOOLS.includes(tool.name) && !metadata.capabilities?.includes('endpoint-response-v1'))
       fail(409, 'Mets à jour cet agent pour utiliser cette action (Windows uniquement).');
+    if (tool && NETWORK_TOOLS.includes(tool.name) && !metadata.capabilities?.includes('endpoint-network-v1'))
+      fail(409, 'Mets à jour cet agent pour utiliser cette action.');
     if (ownAntivirus) {
       const row = await env.DB.prepare('SELECT snapshot_cipher FROM endpoint_states WHERE agent_id=? AND generation=?')
         .bind(agent.id, agent.generation)
