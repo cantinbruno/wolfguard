@@ -4298,6 +4298,10 @@ function evaluateCompliance(snapshot, now = Date.now(), context = {}) {
   yes('autoLogon', 'access', 'Ouverture de session automatique', 2, 'autoLogon', {good: 'no', passText: 'Aucune ouverture de session automatique.', failText: 'Une session s’ouvre sans mot de passe.', advice: 'Désactive l’ouverture automatique de session.', fix: {action: 'fix-autologon', label: 'Désactiver', needs: 'remediation', warning: 'Le poste demandera un mot de passe au démarrage.'}});
   yes('guest', 'access', 'Compte invité', 1, 'guestEnabled', {good: 'no', passText: 'Le compte invité est désactivé.', failText: 'Le compte invité est activé.', advice: 'Désactive le compte invité.', bad: 'warn', fix: {action: 'fix-guest', label: 'Désactiver', needs: 'remediation'}});
   yes('cfa', 'protection', 'Dossiers protégés (Defender)', 1, 'cfaEnabled', {good: 'yes', passText: 'Seuls les logiciels reconnus peuvent modifier les documents.', failText: 'Un rançongiciel peut chiffrer Documents, Images et Bureau.', advice: 'Active l’accès contrôlé aux dossiers de Windows Defender.', bad: 'warn', fix: {action: 'fix-cfa-on', label: 'Activer', needs: 'remediation', warning: 'Un logiciel ancien peut être bloqué en enregistrant dans Documents : il s’autorise depuis Sécurité Windows.'}});
+  // Reported by recent agents only: nothing is shown for the others.
+  if (['yes', 'no'].includes(posture?.lsassProtected)) yes('lsass', 'access', 'Protection de LSASS', 1, 'lsassProtected', {good: 'yes', passText: 'Les mots de passe en mémoire sont protégés.', failText: 'Un programme administrateur peut lire les mots de passe en mémoire.', advice: 'Active la protection LSASS (Windows 11 22H2 ou plus récent).', bad: 'warn', fix: {action: 'harden-on:lsass', label: 'Protéger', needs: 'enforce', warning: 'Un vieux lecteur de carte ou logiciel de connexion peut cesser de marcher. Effet au redémarrage.'}});
+  if (['yes', 'no'].includes(posture?.llmnrDisabled)) yes('llmnr', 'access', 'LLMNR et NetBIOS', 1, 'llmnrDisabled', {good: 'yes', passText: 'LLMNR est coupé.', failText: 'LLMNR peut servir à voler des identifiants sur le réseau local.', advice: 'Coupe LLMNR et NetBIOS.', bad: 'warn', fix: {action: 'harden-on:llmnr', label: 'Couper', needs: 'enforce', warning: 'Un vieil appareil trouvé par son nom peut devenir introuvable. Effet au redémarrage.'}});
+  if (posture?.networkIsolated === 'yes') add('isolated', 'protection', 'Poste isolé du réseau', 0, 'fail', 'Seul WolfGuard reste joignable depuis ce poste.', 'Remets-le sur le réseau une fois l’incident réglé.', {action: 'net-release', label: 'Remettre en réseau', needs: 'enforce', warning: 'Le pare-feu d’avant sera remis.'});
   // A choice, not a fault: weight 0, so it never lowers the score.
   yes('usb', 'access', 'Clés et disques USB', 0, 'usbStorageBlocked', {good: 'yes', passText: 'Les clés et disques USB sont refusés.', failText: 'Les clés et disques USB sont autorisés.', advice: 'Bloque-les si ce poste ne doit pas en recevoir.', bad: 'pass', fix: {action: 'fix-usb-block', label: 'Bloquer les clés USB', needs: 'remediation', warning: 'Les clés et disques USB seront refusés dès leur prochain branchement. Clavier et souris restent utilisables.'}});
   yes('smb1', 'access', 'Protocole SMBv1', 2, 'smb1Enabled', {good: 'no', passText: 'SMBv1 est désactivé.', failText: 'SMBv1, protocole obsolète, est activé.', advice: 'Désactive SMBv1.', fix: {action: 'fix-smb1', label: 'Désactiver SMBv1', needs: 'remediation', warning: 'Les très anciens appareils qui utilisent SMBv1 ne pourront plus se connecter.'}});
@@ -6545,7 +6549,7 @@ try{
   return 'set -eu\numask 077\nstage=$(mktemp -d "${TMPDIR:-/tmp}/WolfGuard-uninstall.XXXXXXXX")\ntrap \'rm -rf -- "$stage"\' EXIT\ncurl --fail --location --proto \'=https\' --connect-timeout 10 --max-time 40 '+quote(url.href)+' -o "$stage/Uninstaller.sh"\nif command -v sha256sum >/dev/null 2>&1;then actual=$(sha256sum "$stage/Uninstaller.sh"|cut -d \' \' -f1);else actual=$(shasum -a 256 "$stage/Uninstaller.sh"|cut -d \' \' -f1);fi\n[ "$actual" = '+quote(hash)+' ] || { echo "Empreinte du desinstalleur invalide" >&2;exit 1; }\nsh "$stage/Uninstaller.sh" --check\nprintf %s '+quote(helper)+' > "$stage/helper.sh"\n'+(platform==='darwin'?'launchctl submit -l "fr.wavetools.wolfguard.uninstall.$$" --'+env:'if command -v systemd-run >/dev/null 2>&1 && systemd-run --user --collect --unit="wolfguard-uninstall-$$"'+env+';then :;elif systemctl --user is-active --quiet wolfguard-agent.service 2>/dev/null;then echo "Impossible de lancer la desinstallation hors du service" >&2;exit 1;else nohup'+env+' </dev/null >"$stage/launch.log" 2>&1 & fi')+'\ntrap - EXIT\nprintf "%s\\n" WOLFGUARD_UNINSTALL_READY\n';
 }
 
-const hashes={"WolfGuard-Uninstaller.ps1.txt":"b36e3c6dbf10e9af094d91ada2b81581e65d80c5962d83d45ae490e6adece02d","WolfGuard-Uninstaller.sh.txt":"cf73c65442aa12b8df08c973f1c926a9beba2678b60f2d85fcf5ad87914eb290"};
+const hashes={"WolfGuard-Uninstaller.ps1.txt":"2bc0c5272b07c93d7a5f1945e464c577c1429aa589ea96548903b645d1d04b2a","WolfGuard-Uninstaller.sh.txt":"cf73c65442aa12b8df08c973f1c926a9beba2678b60f2d85fcf5ad87914eb290"};
 return Object.freeze({command:(platform,baseURL)=>uninstallCommand(platform,hashes,baseURL)});
 })();
 
@@ -14408,10 +14412,11 @@ const AGENT_REACHABLE_MS=16*60*1000,AGENT_REPORT_FRESH_MS=17*60*1000;
 
 window.WolfGuardAgentProtection=(()=>{
   const names={'collect-logs':'Journal de l’agent','av-install':'Installation du moteur','av-scan':'Analyse des disques','av-update':'Actualisation des signatures','av-pause':'Suspension de la surveillance','av-resume':'Activation de la surveillance',refresh:'Collecte de l’état'};
-  const MAINTENANCE={'tool-diagnose':'Diagnostic de l’agent','tool-services':'Liste des services','tool-processes':'Liste des processus','tool-events':'Lecture du journal Windows','tool-updates':'Recherche de mises à jour','tool-admins':'Liste des administrateurs','svc-start':'Démarrage du service','svc-stop':'Arrêt du service','svc-restart':'Redémarrage du service','proc-kill':'Arrêt du processus','winget-upgrade':'Mise à jour du logiciel','winget-install':'Installation du logiciel','winget-uninstall':'Désinstallation du logiciel','windows-update':'Mises à jour Windows'};
+  const MAINTENANCE={'tool-diagnose':'Diagnostic de l’agent','tool-services':'Liste des services','tool-processes':'Liste des processus','tool-events':'Lecture du journal Windows','tool-updates':'Recherche de mises à jour','tool-admins':'Liste des administrateurs','svc-start':'Démarrage du service','svc-stop':'Arrêt du service','svc-restart':'Redémarrage du service','proc-kill':'Arrêt du processus','winget-upgrade':'Mise à jour du logiciel','winget-install':'Installation du logiciel','winget-uninstall':'Désinstallation du logiciel','windows-update':'Mises à jour Windows','tool-hunt':'Recherche de traces suspectes','tool-evidence':'Dossier de preuves','tool-search':'Recherche de menace','tool-drivers':'Lecture des pilotes','tool-shares':'Lecture des partages','tool-wifi':'Lecture des réseaux Wi-Fi','tool-dns':'Comparaison des DNS','net-isolate':'Isolement du réseau','net-release':'Retour sur le réseau','harden-on':'Durcissement','harden-off':'Annulation du durcissement','lost-mode':'PC perdu ou volé','file-quarantine':'Mise en quarantaine'};
+  const argument=action=>{const [name,...rest]=action.split(':'),value=rest.join(':');if(!value||name==='lost-mode')return '';if(name!=='file-quarantine')return ' · '+value;try{return ' · '+new TextDecoder().decode(Uint8Array.from(atob(value.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0)));}catch{return '';}};
   const states={queued:'En attente du poste',running:'En cours',completed:'Confirmée par le poste',failed:'Échec signalé par le poste',expired:'Expirée',cancelled:'Annulée'};
   const time=value=>value?new Date(value).toLocaleString('fr-FR'):'Non renseigné';
-  const actionName=action=>names[action]||(action.startsWith('av-restore:')?'Restauration du fichier':action.startsWith('av-delete:')?'Suppression de la copie':MAINTENANCE[action.split(':')[0]]?MAINTENANCE[action.split(':')[0]]+(action.includes(':')?' · '+action.slice(action.indexOf(':')+1):''):action);
+  const actionName=action=>names[action]||(action.startsWith('av-restore:')?'Restauration du fichier':action.startsWith('av-delete:')?'Suppression de la copie':MAINTENANCE[action.split(':')[0]]?MAINTENANCE[action.split(':')[0]]+argument(action):action);
   function create({signal,can,onRefresh}){
     let host=null,mode='protection',model=null,id=null,controller=null,revision=0,busy=false,confirming=false,draft=null,draftRevision=0,commands=[],last=0,historyWork=null,historyStale=true,message='',error='',query='',submittedId=null;
     const active=()=>!signal.aborted&&id&&can('edr.read',model?.agent);
@@ -14615,6 +14620,97 @@ window.WolfGuardAgentProtection=(()=>{
 })();
 
 ;
+/* js/ui/threat-response.js */
+'use strict';
+
+// Incident response on the web side: search of one threat on every poste, and the PDF incident report of a poste.
+window.WolfGuardThreatResponse = (() => {
+  // Same shapes as ENDPOINT_TOOLS['tool-search'] in server/lib/wolfguard/endpoint-spec.mjs, which checks again.
+  function indicator(text) {
+    let value = String(text || '').trim().toLowerCase().replace(/\[\.\]/g, '.').replace(/^hxxp/, 'http');
+    value = value.replace(/^https?:\/\//, '').split(/[/?#]/)[0].replace(/^www\./, '');
+    if (/^(?:[a-f0-9]{32}|[a-f0-9]{40}|[a-f0-9]{64})$/.test(value)) return {value, kind: 'Empreinte'};
+    if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(value)) return value.split('.').every(part => Number(part) <= 255) ? {value, kind: 'Adresse IP'} : null;
+    if (/^[0-9a-f:]{3,39}$/.test(value) && value.includes(':')) return {value, kind: 'Adresse IP'};
+    return /^(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{1,62}$/.test(value) ? {value, kind: 'Domaine'} : null;
+  }
+  // Waits for the answer of one poste; the server expires an action nobody picked up.
+  async function answer(id, signal) {
+    for (;;) {
+      await new Promise(resolve => setTimeout(resolve, 4000));
+      if (signal.aborted) return null;
+      const reply = await WolfGuardCloud.agentRequest('edr/command-result?id=' + encodeURIComponent(id), undefined, {signal});
+      if (!['queued', 'running'].includes(reply.status)) return reply;
+    }
+  }
+  function openSearch({agents, signal}) {
+    const ready = agents.filter(agent => agent.online && agent.capabilities?.includes('endpoint-response-v1'));
+    const skipped = agents.length - ready.length;
+    modal('Chercher une menace', '<p>Cherche un fichier, une adresse ou un site sur tes postes Windows connectés.</p><div class="threat-search"><input id="threatValue" type="text" placeholder="Empreinte, adresse IP ou domaine" aria-label="Empreinte, adresse IP ou domaine" autocomplete="off" spellcheck="false"><button type="button" class="primary" id="threatRun">Chercher</button></div><p class="muted" id="threatStatus" role="status">' + (ready.length ? ready.length + ' poste(s) prêt(s)' + (skipped ? ', ' + skipped + ' ignoré(s) : hors ligne, agent à mettre à jour ou autre système' : '') + '.' : 'Aucun poste prêt : il faut un poste Windows connecté avec un agent à jour.') + '</p><ul class="threat-results" id="threatResults"></ul><div class="actions"><button class="secondary" data-wg-click="closeModal()">Fermer</button></div>');
+    const input = $('#threatValue'), run = $('#threatRun'), status = $('#threatStatus'), list = $('#threatResults');
+    run.disabled = !ready.length;
+    input.onkeydown = event => { if (event.key === 'Enter' && !run.disabled) run.click(); };
+    run.onclick = async () => {
+      const target = indicator(input.value);
+      if (!target) { status.textContent = 'Saisis une empreinte (MD5, SHA-1 ou SHA-256), une adresse IP ou un domaine.'; input.focus(); return; }
+      run.disabled = true; let done = 0, found = 0;
+      status.textContent = target.kind + ' ' + target.value + ' : réponses 0 / ' + ready.length;
+      list.innerHTML = ready.map((agent, index) => '<li class="threat-item" data-threat="' + index + '"><strong>' + esc(agent.name) + '</strong><span>En attente du poste…</span></li>').join('');
+      await Promise.all(ready.map(async (agent, index) => {
+        const item = list.querySelector('[data-threat="' + index + '"]'), text = item.querySelector('span');
+        try {
+          const sent = await WolfGuardCloud.agentRequest('edr/command', {agentId: agent.id, action: 'tool-search:' + target.value}, {signal});
+          const reply = await answer(sent.id, signal), rows = reply?.result?.rows || [];
+          if (reply?.status === 'completed') {
+            item.dataset.state = rows.length ? 'found' : 'clear'; if (rows.length) found++;
+            text.textContent = rows.length ? rows.slice(0, 5).map(row => row.kind + ' : ' + row.name + ' (' + row.detail + ')').join(' · ') : reply.result.message;
+          } else { item.dataset.state = 'failed'; text.textContent = reply?.result?.message || 'Le poste n’a pas répondu à temps.'; }
+        } catch (error) { if (signal.aborted) return; item.dataset.state = 'failed'; text.textContent = error.message; }
+        done++;
+        if (status.isConnected) status.textContent = target.kind + ' ' + target.value + ' : réponses ' + done + ' / ' + ready.length + (found ? '. Trouvé sur ' + found + ' poste(s).' : done === ready.length ? '. Aucune trace trouvée.' : '');
+      }));
+      if (run.isConnected) run.disabled = false;
+    };
+    input.focus();
+  }
+  // Document of the report. rows: the evidence table; events: alerts of the poste; note: what the user wrote.
+  function reportDefinition({name, note, rows, events, digest, generated}) {
+    const muted = '#5c6c7c', day = value => value ? new Date(value).toLocaleString('fr-FR') : '';
+    const sections = [...new Set(rows.map(row => row.section))];
+    const table = (headers, widths, body) => ({table: {headerRows: 1, widths, body: [headers.map(text => ({text, bold: true, color: muted, fontSize: 8})), ...body]}, layout: 'lightHorizontalLines', margin: [0, 4, 0, 14]});
+    const heading = text => ({text, fontSize: 13, bold: true, margin: [0, 8, 0, 6]});
+    return {
+      pageSize: 'A4', pageMargins: [36, 40, 36, 44], compress: true,
+      info: {title: 'Rapport d’incident · ' + name, author: 'WolfGuard', creator: 'WolfGuard'},
+      defaultStyle: {font: 'Roboto', fontSize: 9, color: '#152638'},
+      footer: (page, total) => ({margin: [36, 12, 36, 0], columns: [{text: 'Généré le ' + generated, fontSize: 7, color: muted}, {text: page + ' / ' + total, fontSize: 7, color: muted, alignment: 'right'}]}),
+      content: [
+        {text: 'Rapport d’incident', fontSize: 20, bold: true}, {text: 'Poste ' + name, fontSize: 12, margin: [0, 2, 0, 10]},
+        heading('Ce qui s’est passé'), {text: note || 'Non renseigné.', margin: [0, 0, 0, 10]},
+        heading('Alertes récentes'),
+        events.length ? table(['Date', 'Alerte', 'Détail'], [80, 130, '*'], events.slice(0, 40).map(event => [day(event.occurredAt), event.title || '', [event.resource, event.detail].filter(Boolean).join(' · ').slice(0, 400)])) : {text: 'Aucune alerte enregistrée.', margin: [0, 0, 0, 10]},
+        ...sections.flatMap(section => { const part = rows.filter(row => row.section === section); return [heading(section + ' (' + part.length + ')'), table(['Élément', 'Détail', 'Date'], [150, '*', 80], part.map(row => [String(row.name || ''), String(row.detail || ''), day(row.at)]))]; }),
+        {text: 'Empreinte SHA-256 des relevés : ' + digest, fontSize: 7, color: muted}
+      ]
+    };
+  }
+  async function report(agent, rows, signal) {
+    const note = await appPrompt('Que s’est-il passé ? (ce texte ouvre le rapport)', '', {title: 'Rapport d’incident : ' + agent.name, confirmLabel: 'Créer le PDF'});
+    if (note === null || note === undefined) return;
+    try {
+      const {events = []} = await WolfGuardCloud.agentRequest('edr/events?agentId=' + encodeURIComponent(agent.id), undefined, {signal});
+      const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(rows))));
+      const digest = [...hash].map(byte => byte.toString(16).padStart(2, '0')).join('');
+      const content = await webScanPDF.render(() => reportDefinition({name: agent.name, note: note.trim(), rows, events, digest, generated: new Date().toLocaleString('fr-FR')}));
+      const url = URL.createObjectURL(new Blob([content], {type: 'application/pdf'})), link = document.createElement('a');
+      link.href = url; link.download = 'WolfGuard-incident-' + new Date().toISOString().slice(0, 10) + '.pdf'; link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch (error) { if (!signal.aborted) appNotify(error.message || 'PDF indisponible.', {kind: 'error'}); }
+  }
+  return {openSearch, report, indicator, reportDefinition};
+})();
+
+;
 /* js/ui/agent-maintenance.js */
 'use strict';
 
@@ -14622,6 +14718,19 @@ window.WolfGuardAgentProtection=(()=>{
 // ENDPOINT_TOOLS); the poste answers with a short message and, for the lists, a table read through /api/edr/command-result.
 window.WolfGuardAgentMaintenance=(()=>{
   const READ=[['tool-diagnose','Diagnostiquer l’agent'],['tool-services','Services'],['tool-processes','Processus'],['tool-events:System','Journal système'],['tool-events:Application','Journal des applications'],['tool-updates','Mises à jour disponibles'],['tool-admins','Administrateurs locaux']];
+  // Incident response, Windows agents with the endpoint-response-v1 capability (agent/response.ps1).
+  const INVESTIGATE=[['tool-hunt','Traces suspectes'],['tool-evidence','Dossier de preuves'],['tool-search:?','Chercher une menace…'],['file-quarantine:?','Mettre un fichier en quarantaine…']];
+  const CHECK=[['tool-drivers','Pilotes et BIOS'],['tool-shares','Partages ouverts'],['tool-wifi','Réseaux Wi-Fi'],['tool-dns','DNS et VPN']];
+  const HARDEN=[['harden-on:lsass','Protéger LSASS'],['harden-off:lsass','Annuler LSASS'],['harden-on:llmnr','Couper LLMNR et NetBIOS'],['harden-off:llmnr','Annuler LLMNR et NetBIOS'],['harden-on:anssi','Appliquer le durcissement'],['harden-off:anssi','Annuler le durcissement']];
+  const URGENT=[['net-isolate','Isoler du réseau'],['net-release','Remettre sur le réseau'],['lost-mode','PC perdu ou volé']];
+  const QUESTIONS={
+    'net-isolate':'Couper ce poste du réseau ? Internet, partages et imprimantes ne marcheront plus. Seul WolfGuard reste joignable. Si le poste perd WolfGuard, l’isolement s’annule tout seul.',
+    'net-release':'Remettre ce poste sur le réseau, avec son pare-feu d’avant ?',
+    'lost-mode':'Le poste redémarrera dans une minute et demandera la clé BitLocker. Le travail non enregistré sera perdu. La clé est dans la fiche, Protection et conformité. Pour revenir à la normale ensuite : « Activer BitLocker ».',
+    'harden-on:lsass':'Protéger les mots de passe gardés en mémoire ? Un vieux lecteur de carte ou logiciel de connexion peut cesser de marcher. Effet au redémarrage.',
+    'harden-on:llmnr':'Couper LLMNR et NetBIOS ? Un vieil appareil trouvé par son nom peut devenir introuvable. Effet au redémarrage.',
+    'harden-on:anssi':'Appliquer 12 réglages inspirés des recommandations de l’ANSSI, plus LSASS, LLMNR et NetBIOS ? Essaie d’abord sur un seul poste. « Annuler le durcissement » remet les valeurs d’avant.'
+  };
   const COLUMNS={
     'tool-diagnose':[['check','Point'],['ok','État'],['detail','Détail']],
     'tool-services':[['label','Service'],['state','État'],['start','Démarrage']],
@@ -14629,7 +14738,16 @@ window.WolfGuardAgentMaintenance=(()=>{
     'tool-events':[['at','Date'],['level','Niveau'],['source','Source'],['message','Message']],
     'tool-updates':[['name','Logiciel'],['version','Installée'],['available','Disponible'],['source','Origine']],
     'tool-admins':[['name','Compte'],['kind','Type'],['source','Origine']],
-    'windows-update':[['name','Mise à jour'],['result','Résultat']]
+    'windows-update':[['name','Mise à jour'],['result','Résultat']],
+    'tool-hunt':[['kind','Type'],['name','Élément'],['why','Raison'],['detail','Détail']],
+    'tool-evidence':[['section','Rubrique'],['name','Élément'],['detail','Détail'],['at','Date']],
+    'tool-search':[['kind','Type'],['name','Élément'],['detail','Détail']],
+    'tool-drivers':[['name','Matériel'],['version','Installé'],['date','Date'],['available','Mise à jour']],
+    'tool-shares':[['check','Partage'],['ok','État'],['detail','Détail']],
+    'tool-wifi':[['name','Réseau'],['ok','État'],['kind','Type'],['security','Protection'],['channel','Canal'],['signal','Signal'],['detail','Détail']],
+    'tool-dns':[['name','Serveur'],['address','Adresse'],['time','Temps moyen'],['detail','Détail']],
+    'harden-on':[['name','Réglage'],['ok','État'],['value','Valeur'],['expected','Attendue']],
+    'harden-off':[['name','Réglage'],['value','Valeur']]
   };
   const WORDS={Running:'En marche',Stopped:'Arrêté',Paused:'En pause','Start Pending':'Démarrage…','Stop Pending':'Arrêt…',Auto:'Automatique',Manual:'Manuel',Disabled:'Désactivé',Boot:'Démarrage',System:'Système',windows:'Windows Update',winget:'winget'};
   const LEVELS={1:'Critique',2:'Erreur',3:'Avertissement'},RESULTS={2:'Installée',3:'Installée avec erreurs',4:'Échec',5:'Annulée'};
@@ -14640,6 +14758,7 @@ window.WolfGuardAgentMaintenance=(()=>{
     if(key==='memory')return Math.round(value/1048576).toLocaleString('fr-FR')+' Mo';
     if(key==='level')return LEVELS[value]||String(value);
     if(key==='result')return RESULTS[value]||String(value);
+    if(key==='time')return value<0?'—':value+' ms';
     if(key==='at')return value?new Date(value).toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'}):'';
     return WORDS[value]||String(value??'');
   }
@@ -14662,14 +14781,22 @@ window.WolfGuardAgentMaintenance=(()=>{
       agent=value;
       if(host!==target){
         host=target;
-        host.onclick=event=>{const button=event.target.closest('[data-maint]');if(button&&!button.disabled)run(button.dataset.maint,button.dataset.confirm||'');};
+        host.onclick=event=>{if(event.target.closest('[data-maint-report]')&&list){WolfGuardThreatResponse.report(agent,list.rows,signal);return;}const button=event.target.closest('[data-maint]');if(button&&!button.disabled)run(button.dataset.maint,button.dataset.confirm||'');};
         host.oninput=event=>{if(event.target.matches('[data-maint-filter]')&&list){list.query=event.target.value.toLocaleLowerCase('fr');drawRows();}};
       }
       draw();
     }
     async function run(action,question){
       if(busy()||!agent)return;
-      if(/:\?$/.test(action)){
+      if(action==='tool-search:?'){
+        const typed=await appPrompt('Empreinte de fichier, adresse IP ou domaine à chercher sur ce poste :','',{title:agent.name,confirmLabel:'Chercher'});if(!typed)return;
+        const target=WolfGuardThreatResponse.indicator(typed);if(!target){appNotify('Saisis une empreinte (MD5, SHA-1, SHA-256), une adresse IP ou un domaine.');return;}
+        action='tool-search:'+target.value;
+      }else if(action==='file-quarantine:?'){
+        const typed=(await appPrompt('Chemin complet du fichier sur ce poste (exemple : C:\\Users\\Marie\\Downloads\\facture.exe) :','',{title:agent.name,confirmLabel:'Mettre en quarantaine'}))?.trim().replace(/^"|"$/g,'');if(!typed)return;
+        const bytes=new TextEncoder().encode(typed);if(!/^[a-z]:\\/i.test(typed)||bytes.length>600){appNotify('Saisis le chemin complet du fichier, avec la lettre du disque.');return;}
+        action='file-quarantine:'+btoa(String.fromCharCode(...bytes)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+      }else if(/:\?$/.test(action)){
         const install=action.startsWith('winget-install');
         const id=(await appPrompt(install?'Identifiant winget du logiciel à installer (exemple : Mozilla.Firefox) :':'Identifiant winget du logiciel à désinstaller :','',{title:agent.name,confirmLabel:install?'Installer':'Désinstaller'}))?.trim();
         if(!id)return;
@@ -14678,8 +14805,9 @@ window.WolfGuardAgentMaintenance=(()=>{
         question=install?'':'Désinstaller « '+id+' » de ce poste ?';
       }
       if(action==='windows-update')question='Télécharger et installer les mises à jour Windows sur ce poste ? Il ne sera pas redémarré automatiquement.';
-      if(question&&!await appConfirm(question,{title:agent.name,confirmLabel:'Confirmer',danger:/^(svc-stop|proc-kill|winget-uninstall)/.test(action)}))return;
-      const target=agent.id,current={action,status:'sending',message:'Envoi au poste…',then:list&&action.split(':')[0]!==list.action&&!action.startsWith('tool-')?list.action:null};
+      if(!question)question=QUESTIONS[action]||'';
+      if(question&&!await appConfirm(question,{title:agent.name,confirmLabel:'Confirmer',danger:/^(svc-stop|proc-kill|winget-uninstall|net-isolate|lost-mode)/.test(action)}))return;
+      const target=agent.id,current={action,status:'sending',message:'Envoi au poste…',then:list&&/^(svc-|proc-|winget-|windows-update)/.test(action)&&/^tool-(services|processes|updates)$/.test(list.action)?list.action:null};
       job=current;draw();
       try{const sent=await WolfGuardCloud.agentRequest('edr/command',{agentId:target,action},{signal});current.id=sent.id;current.status='queued';current.message='En attente du poste. Il répond à son prochain contact (quelques secondes à quelques minutes).';}
       catch(problem){current.status='failed';current.message=problem.message;}
@@ -14714,10 +14842,14 @@ window.WolfGuardAgentMaintenance=(()=>{
       const windows=agent.platform==='win32',posix=!windows&&agent.capabilities?.includes('endpoint-tools-posix-v1');
       let html='<p class="agent-maint-group">Consulter</p><div class="agent-maint-buttons">'+READ.filter(([action])=>windows||action==='tool-diagnose'||posix&&action!=='tool-events:Application').map(([action,label])=>button(action,label)).join('')+'</div>';
       if(windows)html+='<p class="agent-maint-group">Agir</p><div class="agent-maint-buttons">'+button('windows-update','Installer les mises à jour Windows')+button('winget-install:?','Installer un logiciel…')+button('winget-uninstall:?','Désinstaller un logiciel…')+'</div>';
+      if(windows&&agent.capabilities.includes('endpoint-response-v1')){
+        const group=(title,rows)=>'<p class="agent-maint-group">'+title+'</p><div class="agent-maint-buttons">'+rows.map(([action,label])=>button(action,label)).join('')+'</div>';
+        html+=group('Enquêter',INVESTIGATE)+group('Vérifier',CHECK)+group('Durcir (annulable)',HARDEN)+group('Urgence',URGENT);
+      }else if(windows)html+='<p class="muted agent-maint-group">Mets à jour l’agent de ce poste pour enquêter, le durcir ou l’isoler.</p>';
       if(job)html+='<p class="agent-maint-status" role="status" data-state="'+esc(job.status)+'">'+esc(job.message)+'</p>';
       if(list){
-        const label=(READ.find(([action])=>action===list.action)||[,'Résultat'])[1];
-        html+='<div class="agent-maint-list"><div class="agent-maint-head"><strong>'+esc(label)+'</strong><input type="search" data-maint-filter placeholder="Filtrer" aria-label="Filtrer la liste" value="'+esc(list.query)+'"></div><div class="agent-maint-scroll"><table class="agent-maint-table"><thead><tr>'+COLUMNS[kind(list.action)].map(([,title])=>'<th>'+title+'</th>').join('')+'<th aria-label="Actions"></th></tr></thead><tbody data-maint-rows></tbody></table></div></div>';
+        const label=([...READ,...INVESTIGATE,...CHECK,...HARDEN].find(([action])=>action===list.action||action===kind(list.action)+':?')||[,'Résultat'])[1];
+        html+='<div class="agent-maint-list"><div class="agent-maint-head"><strong>'+esc(label)+'</strong><input type="search" data-maint-filter placeholder="Filtrer" aria-label="Filtrer la liste" value="'+esc(list.query)+'">'+(list.action==='tool-evidence'?'<button type="button" class="settings-btn" data-maint-report>Rapport d’incident PDF</button>':'')+'</div><div class="agent-maint-scroll"><table class="agent-maint-table"><thead><tr>'+COLUMNS[kind(list.action)].map(([,title])=>'<th>'+title+'</th>').join('')+'<th aria-label="Actions"></th></tr></thead><tbody data-maint-rows></tbody></table></div></div>';
       }
       host.innerHTML=html;
       drawRows();
@@ -14785,7 +14917,7 @@ const agentsWorkspace = (() => {
     <div class="agents-console">
       <section class="agents-fleet" aria-label="Liste des agents">
         <div id="agentsActiveFilters" class="agents-active-filters" aria-label="Filtres appliqués" hidden></div>
-        <div class="agents-group-toolbar"><div class="agents-quick"><div class="agents-search-filter"><label for="agentsSearch">Rechercher</label><div class="agents-search">${settingsIcon('search')}<input id="agentsSearch" type="search" placeholder="Rechercher un poste…"></div></div><details class="agents-filters-menu" id="agentsFiltersMenu"><summary>Filtres</summary><div><div><label for="agentsFilter">Connexion</label><select id="agentsFilter"><option value="all">Toutes les connexions</option><option value="online">Connectés</option><option value="offline">Hors ligne</option></select></div><div><label for="agentsPlatform">Système</label><select id="agentsPlatform"><option value="all">Tous les systèmes</option><option value="win32">Windows</option><option value="linux">Linux</option><option value="darwin">macOS</option></select></div><div><label for="agentsProtection">Protection</label><select id="agentsProtection"><option value="all">Tous les états</option><option value="protected">Protégés</option><option value="attention">À protéger</option><option value="unknown">À confirmer</option><option value="unsupported">Non intégrée</option><option value="alerts">Avec alertes</option></select></div></div></details><div class="agents-filter-actions"><button type="button" id="agentsRefresh" aria-label="Actualiser les agents" title="Actualiser les agents">${settingsIcon('refresh-cw')}</button><button type="button" id="agentsClearFilters" title="Effacer les filtres" aria-label="Effacer les filtres">${settingsIcon('x')}</button></div></div><span class="agents-bar-sep" aria-hidden="true"></span><span id="agentsGroupCount"></span><span class="agents-bar-sep" aria-hidden="true"></span><button type="button" id="agentsGroupCreate">${settingsIcon('folder-plus')}Nouvelle section</button><button type="button" id="agentsGroupsExpand" class="agents-bar-icon" aria-label="Tout déplier" title="Tout déplier"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 6 5 5 5-5"/><path d="m7 13 5 5 5-5"/></svg></button><button type="button" id="agentsGroupsCollapse" class="agents-bar-icon" aria-label="Tout replier" title="Tout replier"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m17 11-5-5-5 5"/><path d="m17 18-5-5-5 5"/></svg></button><div class="agents-heading-actions agents-table-actions"><button type="button" id="agentsOverview">${settingsIcon('layout-dashboard')}État du parc</button><button type="button" id="agentsPendingBtn" aria-expanded="false" aria-controls="agentsPending">${settingsIcon('clock')}Postes en attente<span class="agents-pending-count" id="agentsPendingCount" hidden>0</span></button><button type="button" id="agentsManage" class="agents-primary">${settingsIcon('plus')}Ajouter un poste</button></div></div>
+        <div class="agents-group-toolbar"><div class="agents-quick"><div class="agents-search-filter"><label for="agentsSearch">Rechercher</label><div class="agents-search">${settingsIcon('search')}<input id="agentsSearch" type="search" placeholder="Rechercher un poste…"></div></div><details class="agents-filters-menu" id="agentsFiltersMenu"><summary>Filtres</summary><div><div><label for="agentsFilter">Connexion</label><select id="agentsFilter"><option value="all">Toutes les connexions</option><option value="online">Connectés</option><option value="offline">Hors ligne</option></select></div><div><label for="agentsPlatform">Système</label><select id="agentsPlatform"><option value="all">Tous les systèmes</option><option value="win32">Windows</option><option value="linux">Linux</option><option value="darwin">macOS</option></select></div><div><label for="agentsProtection">Protection</label><select id="agentsProtection"><option value="all">Tous les états</option><option value="protected">Protégés</option><option value="attention">À protéger</option><option value="unknown">À confirmer</option><option value="unsupported">Non intégrée</option><option value="alerts">Avec alertes</option></select></div></div></details><div class="agents-filter-actions"><button type="button" id="agentsRefresh" aria-label="Actualiser les agents" title="Actualiser les agents">${settingsIcon('refresh-cw')}</button><button type="button" id="agentsClearFilters" title="Effacer les filtres" aria-label="Effacer les filtres">${settingsIcon('x')}</button></div></div><span class="agents-bar-sep" aria-hidden="true"></span><span id="agentsGroupCount"></span><span class="agents-bar-sep" aria-hidden="true"></span><button type="button" id="agentsGroupCreate">${settingsIcon('folder-plus')}Nouvelle section</button><button type="button" id="agentsGroupsExpand" class="agents-bar-icon" aria-label="Tout déplier" title="Tout déplier"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m7 6 5 5 5-5"/><path d="m7 13 5 5 5-5"/></svg></button><button type="button" id="agentsGroupsCollapse" class="agents-bar-icon" aria-label="Tout replier" title="Tout replier"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m17 11-5-5-5 5"/><path d="m17 18-5-5-5 5"/></svg></button><div class="agents-heading-actions agents-table-actions"><button type="button" id="agentsThreatSearch">${settingsIcon('search')}Chercher une menace</button><button type="button" id="agentsOverview">${settingsIcon('layout-dashboard')}État du parc</button><button type="button" id="agentsPendingBtn" aria-expanded="false" aria-controls="agentsPending">${settingsIcon('clock')}Postes en attente<span class="agents-pending-count" id="agentsPendingCount" hidden>0</span></button><button type="button" id="agentsManage" class="agents-primary">${settingsIcon('plus')}Ajouter un poste</button></div></div>
         <div class="agents-mobile-sort"><label for="agentsMobileSort">Trier par</label><select id="agentsMobileSort">${columns.map(([field,label])=>'<option value="'+field+'">'+label+'</option>').join('')}</select><button type="button" id="agentsMobileDirection" aria-label="Inverser le sens du tri">↑</button></div>
         <div class="agents-selection-bar"><label class="agents-select-all"><input type="checkbox" id="agentsSelectAll"><span id="agentsSelectionCount" role="status" aria-live="polite">Sélectionner les postes affichés</span></label><div class="agents-selection-actions" id="agentsSelectionActions" hidden><select id="agentsBulkCommand" aria-label="Commande pour les postes sélectionnés"><option value="">Action groupée…</option><option value="update">Mettre à jour les agents</option><option value="uninstall">Désinstaller les agents</option><optgroup label="Corriger">${Object.entries(BULK_FIXES).map(([value,label])=>'<option value="'+value+'">'+label+'</option>').join('')}</optgroup><option value="export">Exporter la sélection en CSV</option></select><button type="button" id="agentsBulkRun" disabled>Appliquer</button><button type="button" id="agentsClearSelection">Effacer</button></div></div>
         <div class="agents-bulk-feedback" id="agentsBulkFeedback" hidden><div><p id="agentsBulkStatus" role="status" aria-live="polite"></p><button type="button" id="agentsBulkCancel" hidden>Arrêter la file</button></div><details id="agentsBulkResults" hidden><summary>Résultats par poste</summary><ul></ul></details></div>
@@ -14800,6 +14932,7 @@ const agentsWorkspace = (() => {
     </div><dialog id="agentDetailsPanel" class="agents-tool-panel agent-details-panel" aria-labelledby="agentDetailsTitle" aria-describedby="agentDetailsTarget" hidden><header class="agents-tool-heading agent-record-heading"><span class="agent-record-heading-icon" aria-hidden="true">${settingsIcon('monitor')}</span><div><span class="agents-eyebrow">PARC INFORMATIQUE / FICHE DU POSTE</span><span class="agents-visually-hidden" id="agentDetailsTarget"></span><h2 id="agentDetailsTitle"></h2></div><div class="agent-record-heading-actions"><button type="button" id="agentDetailsRefresh">${settingsIcon('refresh-cw')}<span>Actualiser</span></button><button type="button" id="agentDetailsClose" autofocus>${settingsIcon('x')}<span>Retour aux postes</span></button></div></header><div id="agentDetailsBody" class="agent-details-body"></div></dialog>`;
     find('#agentsManage').hidden = !can('agents.pair');
     find('#agentsOverview').onclick = () => fleetOverview.open();
+    find('#agentsThreatSearch').hidden=!workspaceModules.allows('edr');find('#agentsThreatSearch').onclick=()=>WolfGuardThreatResponse.openSearch({agents:agents.filter(agent=>!agent.local&&can('edr.manage',agent)),signal});
     find('#agentsManage').onclick = () => openAgentsInterface({onAdded:agent=>{if(!live())return;if(!agents.some(row=>row.id===agent.id))agents.push(agent);draw();openDetails(agent.id);}});
 
     function protection(agent) {
@@ -18232,7 +18365,7 @@ window.workspaceSchema = (() => {
       card(2, 0, 'globe', 'GitHub Pages', 'wolfguard.wavetools.fr', 'violet', ['le site', 'agents Windows', 'agents Linux, Mac', 'signatures']),
       card(0, 1, 'screen', 'Navigateur', 'Chez toi · chiffre sur l’appareil', 'blue', ['Mémo', 'Coffre-fort (bout en bout)', 'Outils · Projet', 'Sécurité', 'Site web : WaveTools, Boutique', 'Comptes et droits', 'GitHub · Clés API'], 1),
       card(1, 1, 'server', 'API wolfguard-api', 'Cloudflare · gratuit', 'amber', ['Connexion', 'Sessions', 'Comptes', 'Droits par section', 'Coffre', 'Partages', 'Postes', 'Prise en main', 'Scans', 'CERT-FR', 'Site web', 'Journal', 'État du service', 'Domaine OVH']),
-      card(2, 1, 'screen', 'Postes (agent)', 'Windows · Linux · macOS', 'green', ['Pare-feu', 'Defender', 'Antivirus ClamAV', 'Anti-ransomware', 'Filtrage web', 'IP dangereuses', 'Clés USB', 'Quarantaine', 'Inventaire', 'Clés BitLocker', 'Écran, terminal', 'Fichiers', 'Maintenance', 'Mise à jour auto']),
+      card(2, 1, 'screen', 'Postes (agent)', 'Windows · Linux · macOS', 'green', ['Pare-feu', 'Defender', 'Antivirus ClamAV', 'Anti-ransomware', 'Filtrage web', 'IP dangereuses', 'Clés USB', 'Quarantaine', 'Inventaire', 'Clés BitLocker', 'Écran, terminal', 'Fichiers', 'Maintenance, isolement', 'Mise à jour auto']),
       card(0, 2, 'screen', 'Téléphone', 'Chez toi · Authenticator', 'blue', ['code à 6 chiffres'], 1),
       card(1, 2, 'base', 'Base D1', 'Cloudflare · 500 Mo gratuits', 'amber', ['comptes', 'coffre', 'postes', 'scans', 'journal', 'site web'], 3),
       card(2, 2, 'globe', 'Services publics', 'Internet · gratuits', 'gray', ['CERT-FR', 'OVH', 'URLhaus', 'Spamhaus']),

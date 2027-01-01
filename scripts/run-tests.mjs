@@ -37,6 +37,7 @@ const suites={
     ['python','workspace_weight_test.py'],
     ['python','rights_matrix_test.py'],
     ['python','agent_compliance_test.py'],
+    ['python','agent_response_test.py'],
     ['python','memo_features_test.py'],
     ['python','theme_test.py'],
     ['python','timeout_test.py'],
@@ -84,6 +85,7 @@ const suites={
     ['python','rights_matrix_test.py'],
     ['python','agent_journal_test.py'],
     ['python','agent_compliance_test.py'],
+    ['python','agent_response_test.py'],
     ['python','memo_features_test.py']
   ],
   'node': [

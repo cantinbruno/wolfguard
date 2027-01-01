@@ -22,10 +22,27 @@ export const ENDPOINT_TOOLS = {
   'winget-upgrade': PACKAGE,
   'winget-install': PACKAGE,
   'winget-uninstall': PACKAGE,
-  'windows-update': null
+  'windows-update': null,
+  // Incident response (agent/response.ps1, Windows only, capability endpoint-response-v1).
+  'tool-hunt': null,
+  'tool-evidence': null,
+  'tool-drivers': null,
+  'tool-shares': null,
+  'tool-wifi': null,
+  'tool-dns': null,
+  'tool-search': /^(?:[A-Fa-f0-9]{32}|[A-Fa-f0-9]{40}|[A-Fa-f0-9]{64}|[0-9]{1,3}(?:\.[0-9]{1,3}){3}|(?=[0-9A-Fa-f]*:)[0-9A-Fa-f:]{3,39}|(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z][a-z0-9-]{1,62})$/,
+  'net-isolate': null,
+  'net-release': null,
+  'harden-on': /^(lsass|llmnr|anssi)$/,
+  'harden-off': /^(lsass|llmnr|anssi)$/,
+  // The identifier of the BitLocker recovery key WolfGuard holds, added by the server: without one the action is refused.
+  'lost-mode': /^[0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}$/,
+  // Path of the file, in base64url.
+  'file-quarantine': /^[A-Za-z0-9_-]{6,900}$/
 };
+export const RESPONSE_TOOLS = ['tool-hunt', 'tool-evidence', 'tool-drivers', 'tool-shares', 'tool-wifi', 'tool-dns', 'tool-search', 'net-isolate', 'net-release', 'harden-on', 'harden-off', 'lost-mode', 'file-quarantine'];
 export function endpointTool(value) {
-  if (typeof value !== 'string' || value.length > 130) return null;
+  if (typeof value !== 'string' || value.length > (value.startsWith('file-quarantine:') ? 920 : value.startsWith('tool-search:') ? 270 : 130)) return null;
   const at = value.indexOf(':'),
     name = at < 0 ? value : value.slice(0, at),
     arg = at < 0 ? '' : value.slice(at + 1);
@@ -126,7 +143,10 @@ export const POSTURE_TRI_FIELDS = [
   'cfaEnabled',
   'usbStorageBlocked',
   'sshRootLogin',
-  'autoUpdates'
+  'autoUpdates',
+  'networkIsolated',
+  'lsassProtected',
+  'llmnrDisabled'
 ];
 export function endpointPosture(value) {
   if (!value || typeof value !== 'object') return null;

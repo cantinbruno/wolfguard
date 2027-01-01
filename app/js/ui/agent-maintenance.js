@@ -4,6 +4,19 @@
 // ENDPOINT_TOOLS); the poste answers with a short message and, for the lists, a table read through /api/edr/command-result.
 window.WolfGuardAgentMaintenance=(()=>{
   const READ=[['tool-diagnose','Diagnostiquer l’agent'],['tool-services','Services'],['tool-processes','Processus'],['tool-events:System','Journal système'],['tool-events:Application','Journal des applications'],['tool-updates','Mises à jour disponibles'],['tool-admins','Administrateurs locaux']];
+  // Incident response, Windows agents with the endpoint-response-v1 capability (agent/response.ps1).
+  const INVESTIGATE=[['tool-hunt','Traces suspectes'],['tool-evidence','Dossier de preuves'],['tool-search:?','Chercher une menace…'],['file-quarantine:?','Mettre un fichier en quarantaine…']];
+  const CHECK=[['tool-drivers','Pilotes et BIOS'],['tool-shares','Partages ouverts'],['tool-wifi','Réseaux Wi-Fi'],['tool-dns','DNS et VPN']];
+  const HARDEN=[['harden-on:lsass','Protéger LSASS'],['harden-off:lsass','Annuler LSASS'],['harden-on:llmnr','Couper LLMNR et NetBIOS'],['harden-off:llmnr','Annuler LLMNR et NetBIOS'],['harden-on:anssi','Appliquer le durcissement'],['harden-off:anssi','Annuler le durcissement']];
+  const URGENT=[['net-isolate','Isoler du réseau'],['net-release','Remettre sur le réseau'],['lost-mode','PC perdu ou volé']];
+  const QUESTIONS={
+    'net-isolate':'Couper ce poste du réseau ? Internet, partages et imprimantes ne marcheront plus. Seul WolfGuard reste joignable. Si le poste perd WolfGuard, l’isolement s’annule tout seul.',
+    'net-release':'Remettre ce poste sur le réseau, avec son pare-feu d’avant ?',
+    'lost-mode':'Le poste redémarrera dans une minute et demandera la clé BitLocker. Le travail non enregistré sera perdu. La clé est dans la fiche, Protection et conformité. Pour revenir à la normale ensuite : « Activer BitLocker ».',
+    'harden-on:lsass':'Protéger les mots de passe gardés en mémoire ? Un vieux lecteur de carte ou logiciel de connexion peut cesser de marcher. Effet au redémarrage.',
+    'harden-on:llmnr':'Couper LLMNR et NetBIOS ? Un vieil appareil trouvé par son nom peut devenir introuvable. Effet au redémarrage.',
+    'harden-on:anssi':'Appliquer 12 réglages inspirés des recommandations de l’ANSSI, plus LSASS, LLMNR et NetBIOS ? Essaie d’abord sur un seul poste. « Annuler le durcissement » remet les valeurs d’avant.'
+  };
   const COLUMNS={
     'tool-diagnose':[['check','Point'],['ok','État'],['detail','Détail']],
     'tool-services':[['label','Service'],['state','État'],['start','Démarrage']],
@@ -11,7 +24,16 @@ window.WolfGuardAgentMaintenance=(()=>{
     'tool-events':[['at','Date'],['level','Niveau'],['source','Source'],['message','Message']],
     'tool-updates':[['name','Logiciel'],['version','Installée'],['available','Disponible'],['source','Origine']],
     'tool-admins':[['name','Compte'],['kind','Type'],['source','Origine']],
-    'windows-update':[['name','Mise à jour'],['result','Résultat']]
+    'windows-update':[['name','Mise à jour'],['result','Résultat']],
+    'tool-hunt':[['kind','Type'],['name','Élément'],['why','Raison'],['detail','Détail']],
+    'tool-evidence':[['section','Rubrique'],['name','Élément'],['detail','Détail'],['at','Date']],
+    'tool-search':[['kind','Type'],['name','Élément'],['detail','Détail']],
+    'tool-drivers':[['name','Matériel'],['version','Installé'],['date','Date'],['available','Mise à jour']],
+    'tool-shares':[['check','Partage'],['ok','État'],['detail','Détail']],
+    'tool-wifi':[['name','Réseau'],['ok','État'],['kind','Type'],['security','Protection'],['channel','Canal'],['signal','Signal'],['detail','Détail']],
+    'tool-dns':[['name','Serveur'],['address','Adresse'],['time','Temps moyen'],['detail','Détail']],
+    'harden-on':[['name','Réglage'],['ok','État'],['value','Valeur'],['expected','Attendue']],
+    'harden-off':[['name','Réglage'],['value','Valeur']]
   };
   const WORDS={Running:'En marche',Stopped:'Arrêté',Paused:'En pause','Start Pending':'Démarrage…','Stop Pending':'Arrêt…',Auto:'Automatique',Manual:'Manuel',Disabled:'Désactivé',Boot:'Démarrage',System:'Système',windows:'Windows Update',winget:'winget'};
   const LEVELS={1:'Critique',2:'Erreur',3:'Avertissement'},RESULTS={2:'Installée',3:'Installée avec erreurs',4:'Échec',5:'Annulée'};
@@ -22,6 +44,7 @@ window.WolfGuardAgentMaintenance=(()=>{
     if(key==='memory')return Math.round(value/1048576).toLocaleString('fr-FR')+' Mo';
     if(key==='level')return LEVELS[value]||String(value);
     if(key==='result')return RESULTS[value]||String(value);
+    if(key==='time')return value<0?'—':value+' ms';
     if(key==='at')return value?new Date(value).toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'}):'';
     return WORDS[value]||String(value??'');
   }
@@ -44,14 +67,22 @@ window.WolfGuardAgentMaintenance=(()=>{
       agent=value;
       if(host!==target){
         host=target;
-        host.onclick=event=>{const button=event.target.closest('[data-maint]');if(button&&!button.disabled)run(button.dataset.maint,button.dataset.confirm||'');};
+        host.onclick=event=>{if(event.target.closest('[data-maint-report]')&&list){WolfGuardThreatResponse.report(agent,list.rows,signal);return;}const button=event.target.closest('[data-maint]');if(button&&!button.disabled)run(button.dataset.maint,button.dataset.confirm||'');};
         host.oninput=event=>{if(event.target.matches('[data-maint-filter]')&&list){list.query=event.target.value.toLocaleLowerCase('fr');drawRows();}};
       }
       draw();
     }
     async function run(action,question){
       if(busy()||!agent)return;
-      if(/:\?$/.test(action)){
+      if(action==='tool-search:?'){
+        const typed=await appPrompt('Empreinte de fichier, adresse IP ou domaine à chercher sur ce poste :','',{title:agent.name,confirmLabel:'Chercher'});if(!typed)return;
+        const target=WolfGuardThreatResponse.indicator(typed);if(!target){appNotify('Saisis une empreinte (MD5, SHA-1, SHA-256), une adresse IP ou un domaine.');return;}
+        action='tool-search:'+target.value;
+      }else if(action==='file-quarantine:?'){
+        const typed=(await appPrompt('Chemin complet du fichier sur ce poste (exemple : C:\\Users\\Marie\\Downloads\\facture.exe) :','',{title:agent.name,confirmLabel:'Mettre en quarantaine'}))?.trim().replace(/^"|"$/g,'');if(!typed)return;
+        const bytes=new TextEncoder().encode(typed);if(!/^[a-z]:\\/i.test(typed)||bytes.length>600){appNotify('Saisis le chemin complet du fichier, avec la lettre du disque.');return;}
+        action='file-quarantine:'+btoa(String.fromCharCode(...bytes)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+      }else if(/:\?$/.test(action)){
         const install=action.startsWith('winget-install');
         const id=(await appPrompt(install?'Identifiant winget du logiciel à installer (exemple : Mozilla.Firefox) :':'Identifiant winget du logiciel à désinstaller :','',{title:agent.name,confirmLabel:install?'Installer':'Désinstaller'}))?.trim();
         if(!id)return;
@@ -60,8 +91,9 @@ window.WolfGuardAgentMaintenance=(()=>{
         question=install?'':'Désinstaller « '+id+' » de ce poste ?';
       }
       if(action==='windows-update')question='Télécharger et installer les mises à jour Windows sur ce poste ? Il ne sera pas redémarré automatiquement.';
-      if(question&&!await appConfirm(question,{title:agent.name,confirmLabel:'Confirmer',danger:/^(svc-stop|proc-kill|winget-uninstall)/.test(action)}))return;
-      const target=agent.id,current={action,status:'sending',message:'Envoi au poste…',then:list&&action.split(':')[0]!==list.action&&!action.startsWith('tool-')?list.action:null};
+      if(!question)question=QUESTIONS[action]||'';
+      if(question&&!await appConfirm(question,{title:agent.name,confirmLabel:'Confirmer',danger:/^(svc-stop|proc-kill|winget-uninstall|net-isolate|lost-mode)/.test(action)}))return;
+      const target=agent.id,current={action,status:'sending',message:'Envoi au poste…',then:list&&/^(svc-|proc-|winget-|windows-update)/.test(action)&&/^tool-(services|processes|updates)$/.test(list.action)?list.action:null};
       job=current;draw();
       try{const sent=await WolfGuardCloud.agentRequest('edr/command',{agentId:target,action},{signal});current.id=sent.id;current.status='queued';current.message='En attente du poste. Il répond à son prochain contact (quelques secondes à quelques minutes).';}
       catch(problem){current.status='failed';current.message=problem.message;}
@@ -96,10 +128,14 @@ window.WolfGuardAgentMaintenance=(()=>{
       const windows=agent.platform==='win32',posix=!windows&&agent.capabilities?.includes('endpoint-tools-posix-v1');
       let html='<p class="agent-maint-group">Consulter</p><div class="agent-maint-buttons">'+READ.filter(([action])=>windows||action==='tool-diagnose'||posix&&action!=='tool-events:Application').map(([action,label])=>button(action,label)).join('')+'</div>';
       if(windows)html+='<p class="agent-maint-group">Agir</p><div class="agent-maint-buttons">'+button('windows-update','Installer les mises à jour Windows')+button('winget-install:?','Installer un logiciel…')+button('winget-uninstall:?','Désinstaller un logiciel…')+'</div>';
+      if(windows&&agent.capabilities.includes('endpoint-response-v1')){
+        const group=(title,rows)=>'<p class="agent-maint-group">'+title+'</p><div class="agent-maint-buttons">'+rows.map(([action,label])=>button(action,label)).join('')+'</div>';
+        html+=group('Enquêter',INVESTIGATE)+group('Vérifier',CHECK)+group('Durcir (annulable)',HARDEN)+group('Urgence',URGENT);
+      }else if(windows)html+='<p class="muted agent-maint-group">Mets à jour l’agent de ce poste pour enquêter, le durcir ou l’isoler.</p>';
       if(job)html+='<p class="agent-maint-status" role="status" data-state="'+esc(job.status)+'">'+esc(job.message)+'</p>';
       if(list){
-        const label=(READ.find(([action])=>action===list.action)||[,'Résultat'])[1];
-        html+='<div class="agent-maint-list"><div class="agent-maint-head"><strong>'+esc(label)+'</strong><input type="search" data-maint-filter placeholder="Filtrer" aria-label="Filtrer la liste" value="'+esc(list.query)+'"></div><div class="agent-maint-scroll"><table class="agent-maint-table"><thead><tr>'+COLUMNS[kind(list.action)].map(([,title])=>'<th>'+title+'</th>').join('')+'<th aria-label="Actions"></th></tr></thead><tbody data-maint-rows></tbody></table></div></div>';
+        const label=([...READ,...INVESTIGATE,...CHECK,...HARDEN].find(([action])=>action===list.action||action===kind(list.action)+':?')||[,'Résultat'])[1];
+        html+='<div class="agent-maint-list"><div class="agent-maint-head"><strong>'+esc(label)+'</strong><input type="search" data-maint-filter placeholder="Filtrer" aria-label="Filtrer la liste" value="'+esc(list.query)+'">'+(list.action==='tool-evidence'?'<button type="button" class="settings-btn" data-maint-report>Rapport d’incident PDF</button>':'')+'</div><div class="agent-maint-scroll"><table class="agent-maint-table"><thead><tr>'+COLUMNS[kind(list.action)].map(([,title])=>'<th>'+title+'</th>').join('')+'<th aria-label="Actions"></th></tr></thead><tbody data-maint-rows></tbody></table></div></div>';
       }
       host.innerHTML=html;
       drawRows();

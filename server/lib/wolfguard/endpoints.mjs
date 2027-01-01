@@ -13,7 +13,7 @@ import {
   DEFAULT_ENDPOINT_POLICY,
   ENDPOINT_COMMANDS,
   ENDPOINT_FIXES,
-  AGENT_LOG_MAX_CHARS, webFilterPolicy, endpointTool, toolRows
+  AGENT_LOG_MAX_CHARS, webFilterPolicy, endpointTool, toolRows, RESPONSE_TOOLS
 } from './endpoint-spec.mjs';
 
 // Command results listed in the console never carry a journal, only its presence.
@@ -756,10 +756,19 @@ export async function handleEndpointAPI(request, env, now, h) {
   }
   if (path === '/api/edr/command') {
     const ownAntivirus = antivirusCommand(data.action);
+    if (data.action === 'lost-mode') {
+      // The poste will ask for its BitLocker key at the next start: refused unless WolfGuard holds one for the system disk.
+      const row = await env.DB.prepare('SELECT keys_cipher FROM endpoint_recovery_keys WHERE agent_id=?').bind(agent.id).first();
+      const key = row && (await open(row.keys_cipher, agent.id + ':endpoint-recovery')).find(item => /^C:/i.test(item.drive));
+      if (!key) fail(409, 'Aucune clé BitLocker de ce poste n’est enregistrée dans WolfGuard : le mode perdu le rendrait inutilisable.');
+      data.action = 'lost-mode:' + key.id.replace(/[{}]/g, '');
+    }
     const tool = endpointTool(data.action);
     if (!ENDPOINT_COMMANDS.includes(data.action) && !ownAntivirus && !tool) fail(400, 'Action de protection inconnue.');
     if (tool && !metadata.capabilities?.includes('endpoint-tools-v1'))
       fail(409, 'Mets à jour cet agent pour utiliser la maintenance à distance.');
+    if (tool && RESPONSE_TOOLS.includes(tool.name) && !metadata.capabilities?.includes('endpoint-response-v1'))
+      fail(409, 'Mets à jour cet agent pour utiliser cette action (Windows uniquement).');
     if (ownAntivirus) {
       const row = await env.DB.prepare('SELECT snapshot_cipher FROM endpoint_states WHERE agent_id=? AND generation=?')
         .bind(agent.id, agent.generation)
@@ -820,7 +829,8 @@ export async function handleEndpointAPI(request, env, now, h) {
     if (!insert.meta.changes)
       fail(409, 'Le poste, les droits ou les actions en attente ont changé. Actualise avant de réessayer.');
     // Reading actions change nothing on the poste.
-    if (!/^(tool-|refresh$|collect-logs$|quick-scan$)/.test(data.action)) await logProtection('action demandée : ' + data.action);
+    if (!/^(tool-|refresh$|collect-logs$|quick-scan$)/.test(data.action)) 
+      await logProtection('action demandée : ' + (tool?.name === 'file-quarantine' ? 'quarantaine de ' + new TextDecoder().decode(Uint8Array.from(atob(tool.arg.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0))) : tool?.name === 'lost-mode' ? tool.name : data.action));
     return json({ id, status: 'queued' }, 201);
   }
   fail(404, 'Adresse de protection inconnue.');

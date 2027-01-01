@@ -291,6 +291,7 @@ export async function handleAgentAPI(request, env, now, h) {
           'endpoint-dnsfilter-v1',
           'endpoint-tools-v1',
           'endpoint-tools-posix-v1',
+          'endpoint-response-v1',
           'remote-direct-v1',
           'auto-update-v1',
           'self-uninstall-v1'

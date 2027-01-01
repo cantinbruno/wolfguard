@@ -568,3 +568,10 @@ html:has(.agents-tool-panel[open]) {overflow: hidden}
 .agent-quarantine-day{margin:14px 0 6px;font-size:.8125rem;text-transform:capitalize;color:var(--muted,#64748b)}
 .agent-quarantine-hash{font-size:.75rem;overflow-wrap:anywhere}
 .agent-quarantine-hash code{font-size:.7rem}
+.threat-search {display:flex;gap:8px;margin:12px 0}
+.threat-search input {flex:1;min-width:0;padding:9px 12px;border:1px solid var(--ui-border);border-radius:8px;background:var(--ui-page);color:var(--ui-text)}
+.threat-results {list-style:none;margin:0;padding:0;max-height:50vh;overflow:auto}
+.threat-item {display:grid;grid-template-columns:minmax(110px,.4fr) 1fr;gap:12px;padding:9px 4px;border-bottom:1px solid var(--ui-border);overflow-wrap:anywhere}
+.threat-item[data-state="found"] span {color:var(--ui-danger);font-weight:600}
+.threat-item[data-state="clear"] span {color:var(--ui-success)}
+.threat-item[data-state="failed"] span {color:var(--ui-warning)}

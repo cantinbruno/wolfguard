@@ -48,5 +48,6 @@ if ($legacy -and $legacy.Principal.UserId -in @($identity.Name, $identity.User.V
 }
 Remove-ItemProperty -LiteralPath 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name WolfGuardAgent -ErrorAction SilentlyContinue
 if (Test-Path -LiteralPath 'HKCU:\Software\Classes\wolfguard-agent') { Remove-Item -LiteralPath 'HKCU:\Software\Classes\wolfguard-agent' -Recurse -Force }
+if ($isAdmin -and (Test-Path -LiteralPath (Join-Path $env:SystemRoot 'WolfGuard\firewall-before.wfw'))) { & (Join-Path $env:SystemRoot 'System32\netsh.exe') advfirewall import (Join-Path $env:SystemRoot 'WolfGuard\firewall-before.wfw') | Out-Null }
 foreach ($target in $targets) { if (Test-Path -LiteralPath $target) { Remove-Item -LiteralPath $target -Recurse -Force } }
 Write-Host 'WolfGuard Agent désinstallé pour cet utilisateur. Révoque aussi son accès depuis la fiche du poste.'

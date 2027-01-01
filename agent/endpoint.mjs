@@ -8,13 +8,15 @@ import {createHash} from 'node:crypto';
 import {setTimeout as delay} from 'node:timers/promises';
 import {fixedProcess} from './network.mjs';
 import {runPosixTool} from './maintenance-posix.mjs';
-import {endpointPolicy,endpointSnapshot,softwareInventory,DEFAULT_ENDPOINT_POLICY,ENDPOINT_COMMANDS,ENDPOINT_FIXES,endpointTool} from '../server/lib/wolfguard/endpoint-spec.mjs';
+import {endpointPolicy,endpointSnapshot,softwareInventory,DEFAULT_ENDPOINT_POLICY,ENDPOINT_COMMANDS,ENDPOINT_FIXES,endpointTool,RESPONSE_TOOLS} from '../server/lib/wolfguard/endpoint-spec.mjs';
 import {antivirusCommand} from '../server/lib/wolfguard/antivirus-spec.mjs';
 import {collectPosixInventory} from './inventory-posix.mjs';
 import {getAntivirusManager} from './antivirus.mjs';
 import {hostname,userInfo,homedir} from 'node:os';
 import {collectAgentLogs} from './recent-log.mjs';
 import {AGENT_VERSION} from './version.mjs';
+import {SystemWatch} from './watch.mjs';
+import {snapshotFile,within} from './antivirus-store.mjs';
 
 // Slow Windows checks (BitLocker, TPM, updates, SMB) run about once an hour; their last values are reused between runs.
 const DEEP_FIELDS=['diskEncryption','secureBoot','tpm','smb1Enabled','guestEnabled','lastUpdateAt','pendingUpdates','localAdmins'];
@@ -88,7 +90,60 @@ export function toolMessage(name,out){
   if(name==='tool-updates'&&detail==='NO_WINGET')return 'Mises à jour Windows recherchées. winget est absent de ce poste.';
   return TOOL_DONE[name]+(detail&&name.startsWith('winget-')?' '+detail:'');
 }
-async function runTool(tool,{platform,run,signal,antivirus}){
+// Incident response: response.ps1 has one fixed branch per action, and the argument matched the pattern of endpoint-spec.mjs.
+const RESPONSE_DONE={'tool-hunt':'Recherche de traces terminée.','tool-evidence':'Preuves rassemblées.','tool-drivers':'Pilotes et BIOS lus.','tool-shares':'Partages lus.','tool-wifi':'Réseaux Wi-Fi lus.','tool-dns':'Serveurs DNS comparés.','net-isolate':'Poste isolé : seul WolfGuard reste joignable.','net-release':'Poste de nouveau relié au réseau.','harden-on':'Protection appliquée.','harden-off':'Réglages d’origine remis.','lost-mode':'Le poste redémarre dans une minute et demandera la clé BitLocker.'};
+const RESPONSE_FAILED={ADMIN_REQUIRED:TOOL_FAILED.ADMIN_REQUIRED,ALREADY_ISOLATED:'Ce poste est déjà isolé.',NOT_ISOLATED:'Ce poste n’est pas isolé.',AGENT_NOT_FOUND:'Programme de l’agent non reconnu : rien n’a été changé.',COPY_FAILED:'Le pare-feu actuel n’a pas pu être sauvegardé : rien n’a été changé.',RESTORE_FAILED:'Le pare-feu d’origine n’a pas pu être remis.',BITLOCKER_OFF:'BitLocker n’est pas actif sur ce poste : rien n’a été changé.',NO_RECOVERY_KEY:'La clé BitLocker gardée par WolfGuard n’ouvre plus ce disque : rien n’a été changé.',LOST_MODE_FAILED:'Windows a refusé le mode perdu.',WINDOWS_TOO_OLD:'Cette protection demande Windows 11 22H2 ou plus récent.'};
+async function respond(action,arg,{run,signal,timeout=90000}){
+  try{return JSON.parse((await run('powershell.exe',['-NoLogo','-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',fileURLToPath(new URL('./response.ps1',import.meta.url)),'-Action',action,...(arg?['-Arg',arg]:[])],{signal,timeout,maxBytes:900000})).replace(/^\uFEFF/,''));}
+  catch{return null;}
+}
+// Rows kept until the answer fits in what the server accepts.
+export function boundedRows(value,max=200000){
+  const rows=[];let size=0;
+  for(const row of Array.isArray(value)?value:[]){size+=Buffer.byteLength(JSON.stringify(row))+1;if(size>max)break;rows.push(row);}
+  return rows;
+}
+async function reachable(origin,signal){
+  for(let attempt=0;attempt<4;attempt++){
+    try{const answer=await fetch(origin+'/api/status',{signal:AbortSignal.any([...(signal?[signal]:[]),AbortSignal.timeout(8000)])});if(answer.ok)return true;}catch{}
+    await delay(3000,undefined,{signal}).catch(()=>{});
+  }
+  return false;
+}
+async function quarantineFile(encoded,{antivirus,platform}){
+  const file=Buffer.from(encoded,'base64url').toString('utf8'),manager=antivirus||getAntivirusManager();
+  const refuse=message=>({ok:false,code:'FAILED',message});
+  if(!path.isAbsolute(file)||/[\u0000-\u001f]/.test(file))return refuse('Chemin de fichier invalide.');
+  const target=path.resolve(file),kept=platform==='win32'?[process.env.SystemRoot||'C:\\Windows',process.execPath&&path.dirname(process.execPath)]:['/bin','/sbin','/usr','/lib','/etc','/System'];
+  // Moving a file of Windows or of the agent would break the poste.
+  if([...kept,path.dirname(fileURLToPath(import.meta.url))].filter(Boolean).some(root=>within(target,root)))return refuse('Ce fichier appartient au système ou à l’agent : il n’est pas déplacé.');
+  try{
+    await manager.load?.();await manager.prepare?.();
+    const record=await manager.store.quarantine(await snapshotFile(target,manager.scope),'Mis en quarantaine à la demande',manager.scope);manager.event?.(record);
+    return record.status==='quarantined'?{ok:true,code:'DONE',message:'Fichier en quarantaine : '+path.basename(target)+'. Il peut être restauré depuis la fiche.'}:refuse(record.message||'Le fichier n’a pas pu être déplacé.');
+  }catch(error){return refuse(error.code==='ENOENT'?'Fichier introuvable sur ce poste.':String(error.message).slice(0,300));}
+}
+async function runResponse({name,arg},{platform,run,signal,antivirus,origin}){
+  if(name==='file-quarantine')return quarantineFile(arg,{antivirus,platform});
+  if(platform!=='win32')return {ok:false,code:'UNSUPPORTED',message:'Cette action est disponible sur Windows uniquement.'};
+  const out=await respond(name.replace(/^tool-/,''),arg,{run,signal,timeout:name==='tool-search'||name==='tool-drivers'?300000:120000});
+  if(!out)return {ok:false,code:'ACTION_FAILED',message:'Windows n’a pas répondu à temps.'};
+  const detail=String(out.detail||'');
+  if(!out.ok)return {ok:false,code:'FAILED',message:RESPONSE_FAILED[detail]||'Échec'+(detail?' : '+detail.slice(0,300):'.')};
+  // An isolated poste that cannot reach WolfGuard could never be freed from here: the firewall is put back at once.
+  if(name==='net-isolate'&&!await reachable(origin,signal)){
+    const back=await respond('net-release','',{run,signal});
+    return {ok:false,code:'FAILED',message:back?.ok?'Isolement annulé : WolfGuard n’était plus joignable depuis ce poste.':'WolfGuard n’est plus joignable et le pare-feu n’a pas pu être remis. Interviens sur le poste.'};
+  }
+  const rows=boundedRows(out.rows);
+  const message=name==='tool-search'?(rows.length?rows.length+' trace(s) trouvée(s).':'Aucune trace trouvée.')+' '+detail
+    :name.startsWith('harden-')?(out.code==='NOTHING'?'Rien à changer.':RESPONSE_DONE[name]+' '+detail+' réglage(s), complets après un redémarrage.')
+    :name==='tool-wifi'&&detail==='NO_SCAN'?'Réseaux mémorisés lus. Aucun réseau à portée : pas de carte Wi-Fi, ou localisation Windows désactivée.'
+    :RESPONSE_DONE[name]+(rows.length<(out.rows||[]).length?' Liste raccourcie.':'');
+  return {ok:true,code:String(out.code||'').slice(0,40),message,rows};
+}
+async function runTool(tool,{platform,run,signal,antivirus,origin}){
+  if(RESPONSE_TOOLS.includes(tool.name))return runResponse(tool,{platform,run,signal,antivirus,origin});
   if(tool.name==='tool-diagnose')return diagnose({platform,run,signal,antivirus});
   if(platform!=='win32')return runPosixTool(tool,{platform,run,signal});
   // Under the 20 minutes an action stays assigned to the poste (WAKE_MS on the server).
@@ -98,14 +153,14 @@ async function runTool(tool,{platform,run,signal,antivirus}){
   catch{return {ok:false,code:'ACTION_FAILED',message:'Windows n’a pas répondu à temps.'};}
   return {ok:out?.ok===true,code:String(out?.code||'').slice(0,40),message:toolMessage(tool.name,out),rows:Array.isArray(out?.rows)?out.rows:[]};
 }
-export async function executeEndpointAction(action,policy=DEFAULT_ENDPOINT_POLICY,{platform=process.platform,run=fixedProcess,signal,antivirus}={}){
+export async function executeEndpointAction(action,policy=DEFAULT_ENDPOINT_POLICY,{platform=process.platform,run=fixedProcess,signal,antivirus,origin='https://wolfguard-api.wgapi-k4x7q2.workers.dev'}={}){
   if(antivirusCommand(action)){
     const manager=antivirus||getAntivirusManager();
     if(platform!=='win32'&&!await manager.engine.paths().catch(()=>null))return {ok:false,code:'ENGINE_REQUIRED',message:'Installe ClamAV sur ce poste (bouton « Configurer la protection complète ») pour activer WolfGuard Antivirus.'};
     return manager.execute(action,{signal});
   }
   const tool=endpointTool(action);
-  if(tool)return runTool(tool,{platform,run,signal,antivirus});
+  if(tool)return runTool(tool,{platform,run,signal,antivirus,origin});
   if(!ENDPOINT_COMMANDS.includes(action))throw new Error('Action de protection inconnue.');
   if(action==='harden'){
     if(platform!=='win32')return executePosixEndpoint(action,policy,{platform,run,signal});
@@ -208,7 +263,7 @@ export async function interruptionEvent(file,now=Date.now(),read=readFile){
 async function writeRunState(file,clean){
   try{await mkdir(path.dirname(file),{recursive:true});await writeFile(file,JSON.stringify({lastAt:Date.now(),clean}),{mode:0o600});}catch{}
 }
-export async function runEndpointProtection(client,{signal,wakeHandler=null,baseline=false,onStatus=()=>{},collect=collectEndpoint,execute=executeEndpointAction,intervalMs=30000,onReport=()=>{},antivirus=process.platform==='win32'&&collect===collectEndpoint&&execute===executeEndpointAction?getAntivirusManager():null,software=collect===collectEndpoint?collectSoftware:null,recovery=collect===collectEndpoint&&process.platform==='win32'?collectRecoveryKeys:null,stateFile=collect===collectEndpoint?runStatePath():null,webfilter=collect===collectEndpoint&&execute===executeEndpointAction?applyWebFilter:null,dns=webfilter===applyWebFilter&&stateFile?new DnsFilterController({run:fixedProcess,stateFile:path.join(path.dirname(stateFile),'dns-filter.json')}):null}={}){
+export async function runEndpointProtection(client,{signal,wakeHandler=null,baseline=false,onStatus=()=>{},collect=collectEndpoint,execute=executeEndpointAction,intervalMs=30000,onReport=()=>{},antivirus=process.platform==='win32'&&collect===collectEndpoint&&execute===executeEndpointAction?getAntivirusManager():null,software=collect===collectEndpoint?collectSoftware:null,recovery=collect===collectEndpoint&&process.platform==='win32'?collectRecoveryKeys:null,stateFile=collect===collectEndpoint?runStatePath():null,webfilter=collect===collectEndpoint&&execute===executeEndpointAction?applyWebFilter:null,dns=webfilter===applyWebFilter&&stateFile?new DnsFilterController({run:fixedProcess,stateFile:path.join(path.dirname(stateFile),'dns-filter.json')}):null,watch=stateFile&&process.platform==='win32'?new SystemWatch({file:path.join(path.dirname(stateFile),'watch-state.json'),collect:({signal})=>respond('watch','',{run:fixedProcess,signal})}):null}={}){
   let webFilterReport=null,dnsCode='',hostsCode='',webFilterDone='',dnsNote='',webFilterAt=0,webFilterNote='',webFilterFails=0,softwareAt=0,softwareDigest='',softwareSentAt=0,inventorySentAt=0,baselineAt=0,baselineNote='',recoveryAt=0,recoverySent='',recoverySentAt=0,asrApplied=null,firewallApplied=null,engineApplied=null;
   // The platform baseline (firewall, Defender, hardening, updates…) is applied on start and re-applied every 6 hours when the poste is in protect mode.
   const baselineAuto=baseline===true;
@@ -231,6 +286,7 @@ export async function runEndpointProtection(client,{signal,wakeHandler=null,base
       if(snapshot.wolfguardAntivirus)snapshot={...snapshot,wolfguardAntivirus:{...snapshot.wolfguardAntivirus,commandId:pending?.id||''}};
       // What the web filter really does on this poste (state of the previous cycle), shown on the poste record.
       if(webFilterReport)snapshot={...snapshot,webFilter:webFilterReport};
+      if(watch)try{for(const event of await watch.events({signal}))alerts.push(event);}catch(error){if(signal?.aborted)break;}
       const dnsEvents=dns?dns.events():[];
       const events=[...alerts.observe(snapshot),...dnsEvents,...snapshot.events.filter(row=>sent.get(row.id)!==JSON.stringify(row))].slice(0,100);
       const report=boundedEndpointReport(snapshot,events,appliedRevision);
@@ -336,7 +392,7 @@ export async function runEndpointProtection(client,{signal,wakeHandler=null,base
             await client.post('edr/result',{id:command.id,lease:command.lease,...result},{signal});
           })().catch(()=>{if(!jobSignal.aborted)onStatus('Le résultat antivirus doit être confirmé par le prochain relevé.',{state:'protection-warning'});}).finally(()=>{if(pending===job)pending=null;});
         }else{
-          let result;try{result=await execute(command.action,policy,{signal});}catch{result={ok:false,message:'L’action de protection n’a pas été confirmée.'};}
+          let result;try{result=await execute(command.action,policy,{signal,...(client.origin?{origin:client.origin}:{})});}catch{result={ok:false,message:'L’action de protection n’a pas été confirmée.'};}
           await client.post('edr/result',{id:command.id,lease:command.lease,...result},{signal});lastAttempt=0;
           if(command.action==='fix-bitlocker')recoveryAt=0;
         }

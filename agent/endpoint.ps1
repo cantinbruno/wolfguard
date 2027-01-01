@@ -62,7 +62,7 @@ if($Operation -eq 'fix'){
       'rdp'{Set-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server' -Name fDenyTSConnections -Value 1;Disable-NetFirewallRule -DisplayGroup 'Remote Desktop','Bureau à distance' -ErrorAction SilentlyContinue;$message='Bureau à distance désactivé.'}
       'guest'{Get-Guest|Disable-LocalUser -ErrorAction Stop;$message='Compte invité désactivé.'}
       'autologon'{Set-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon' -Name AutoAdminLogon -Value '0';Remove-ItemProperty -Path 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon' -Name DefaultPassword -ErrorAction SilentlyContinue;$message='Ouverture de session automatique désactivée.'}
-      'firewall-off'{Get-NetFirewallProfile|ForEach-Object{Set-NetFirewallProfile -Name $_.Name -Enabled False};$message='Pare-feu désactivé.'}
+      'firewall-off'{if(Test-Path 'HKLM:\SOFTWARE\WolfGuard\Isolation'){throw 'ISOLATED'};Get-NetFirewallProfile|ForEach-Object{Set-NetFirewallProfile -Name $_.Name -Enabled False};$message='Pare-feu désactivé.'}
       'firewall-on'{Get-NetFirewallProfile|ForEach-Object{Set-NetFirewallProfile -Name $_.Name -Enabled True};$message='Pare-feu activé.'}
       'cfa-on'{Set-MpPreference -EnableControlledFolderAccess Enabled -ErrorAction Stop;$message='Dossiers protégés activés : seuls les logiciels reconnus peuvent modifier Documents, Images et Bureau.'}
       # USB storage driver: 4 = not loaded (keys and disks refused, keyboards and mice unaffected), 3 = loaded on demand.
@@ -75,6 +75,8 @@ if($Operation -eq 'fix'){
         else{Enable-BitLocker -MountPoint $drive -EncryptionMethod XtsAes256 -UsedSpaceOnly -TpmProtector -SkipHardwareTest|Out-Null}
         $key=(Get-BitLockerVolume -MountPoint $drive).KeyProtector|Where-Object KeyProtectorType -eq 'RecoveryPassword'|Select-Object -First 1
         if(-not $key){Add-BitLockerKeyProtector -MountPoint $drive -RecoveryPasswordProtector|Out-Null;$key=(Get-BitLockerVolume -MountPoint $drive).KeyProtector|Where-Object KeyProtectorType -eq 'RecoveryPassword'|Select-Object -First 1}
+        # The lost mode removes the TPM protector: without it the key is asked at every start.
+        if(-not @((Get-BitLockerVolume -MountPoint $drive).KeyProtector|Where-Object{[string]$_.KeyProtectorType -like 'Tpm*'}).Count){Add-BitLockerKeyProtector -MountPoint $drive -TpmProtector|Out-Null}
         $message='BitLocker activé. La clé de récupération arrive dans la fiche du poste (Protection et conformité).'
       }
       {$_ -in 'asr-audit','asr-block','asr-off'}{
@@ -324,6 +326,9 @@ if($Deep){try{$volume=Get-BitLockerVolume -MountPoint $env:SystemDrive -ErrorAct
 if($Deep){try{$guest=Get-Guest;if($guest){$posture.guestEnabled=if($guest.Enabled){'yes'}else{'no'}}}catch{}}
 if($Deep){try{$posture.smb1Enabled=if((Get-SmbServerConfiguration -ErrorAction Stop).EnableSMB1Protocol){'yes'}else{'no'}}catch{}}
 try{$posture.usbStorageBlocked=if((Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\USBSTOR' -Name Start -ErrorAction Stop).Start -eq 4){'yes'}else{'no'}}catch{}
+try{$posture.networkIsolated=if(Test-Path 'HKLM:\SOFTWARE\WolfGuard\Isolation'){'yes'}else{'no'}}catch{}
+try{$ppl=(Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Lsa' -ErrorAction Stop).RunAsPPL;$posture.lsassProtected=if($ppl -in 1,2){'yes'}else{'no'}}catch{}
+try{$multicast=Get-ItemProperty 'HKLM:\SOFTWARE\Policies\Microsoft\Windows NT\DNSClient' -ErrorAction SilentlyContinue;$posture.llmnrDisabled=if($multicast -and $multicast.EnableMulticast -eq 0){'yes'}else{'no'}}catch{}
 try{$posture.listeningPorts=@(Get-NetTCPConnection -State Listen -ErrorAction Stop).Count}catch{}
 if($Deep){try{$posture.localAdmins=@(Get-LocalGroupMember -SID 'S-1-5-32-544' -ErrorAction Stop).Count}catch{}}
 try{
