@@ -39,6 +39,7 @@ const suites={
     ['python','agent_compliance_test.py'],
     ['python','agent_response_test.py'],
     ['python','network_tools_test.py'],
+    ['python','projet_shared_test.py'],
     ['python','memo_features_test.py'],
     ['python','theme_test.py'],
     ['python','timeout_test.py'],
@@ -88,6 +89,7 @@ const suites={
     ['python','agent_compliance_test.py'],
     ['python','agent_response_test.py'],
     ['python','network_tools_test.py'],
+    ['python','projet_shared_test.py'],
     ['python','memo_features_test.py']
   ],
   'node': [

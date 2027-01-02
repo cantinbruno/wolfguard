@@ -29,9 +29,19 @@ function sharedConflict() {
   const error=new Error('Une autre personne a modifié les mêmes données. Ton brouillon est conservé ; enregistre-le en copie ou rouvre la fiche pour voir sa version actuelle.');
   error.code='SHARED_CONFLICT';return error;
 }
+// Projet ideas: everybody edits this one list, so it is merged idea by idea. The order is the one of whoever moved something.
+function mergeIdeas(base,local,remote) {
+  const index=list=>new Map(list.map(idea=>[idea.id,idea])),b=index(base),l=index(local),r=index(remote);
+  const common=list=>list.map(idea=>idea.id).filter(id=>b.has(id)&&l.has(id)&&r.has(id));
+  const [first,second]=sameValue(common(local),common(base))?[remote,local]:[local,remote];
+  return [...new Set([...first,...second].map(idea=>idea.id))]
+    .filter(id=>!b.has(id)||(l.has(id)&&r.has(id)))
+    .map(id=>!l.has(id)?r.get(id):!r.has(id)||!sameValue(l.get(id),b.get(id))?l.get(id):r.get(id));
+}
 function mergeRecord(base,local,remote,store) {
   if (sameValue(local,base)) return remote;
   if (sameValue(remote,base)||sameValue(local,remote)) return local;
+  if (store==='settings' && (local||remote)?.key==='projet.ideas' && [local?.value,remote?.value].every(Array.isArray)) return {...remote,value:mergeIdeas(base?.value||[],local.value,remote.value)};
   if (!base || !local || !remote) throw sharedConflict();
   const result={};
   for (const key of new Set([...Object.keys(base),...Object.keys(local),...Object.keys(remote)])) {

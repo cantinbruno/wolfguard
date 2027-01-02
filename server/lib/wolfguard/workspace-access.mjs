@@ -267,12 +267,25 @@ export async function projectWorkspace(source, user, master, delivery, now) {
         row =>
           user.role === 'admin' ||
           (row.key === 'ecommerce' && can(user, 'ecommerce.read', now)) ||
+          (row.key === 'projet.ideas' && can(user, 'projet.read', now)) ||
           /^(?:memo-[a-z-]+-version|procedure-[a-z-]+-version|autoLockMinutes|theme|fontSize|density)$/.test(row.key)
       )
       .map(row => structuredClone(row)),
     activity: source.activity.filter(row => row.itemId && itemIds.has(row.itemId)).map(row => structuredClone(row))
   };
 }
+// Written by any account and shown to all of them: only the expected fields, within the limits of the form.
+const validIdeas = ideas =>
+  Array.isArray(ideas) &&
+  ideas.length <= 500 &&
+  new Set(ideas.map(idea => idea?.id)).size === ideas.length &&
+  ideas.every(
+    idea =>
+      Object.keys(idea || {}).every(key => ['id', 'title', 'note'].includes(key)) &&
+      typeof idea?.id === 'string' && /^[\w-]{1,64}$/.test(idea.id) &&
+      typeof idea.title === 'string' && idea.title.trim() && idea.title.length <= 120 &&
+      (idea.note === undefined || (typeof idea.note === 'string' && idea.note.length <= 1000))
+  );
 function denied(fail) {
   fail(403, 'Cette modification dépasse les droits accordés à ton compte.', { code: 'PERMISSION_DENIED' });
 }
@@ -386,14 +399,16 @@ export async function mergeScopedWorkspace(source, visible, wanted, user, master
     }
   }
   // Preferences remain local for members. Shared settings are owner-controlled, except the sales figures, which
-  // follow their own right. The API keys and the GitHub token never leave the owner's account.
+  // follow their own right, and the Projet ideas, common to every account. The API keys and the GitHub token never leave the owner's account.
   if (user.role === 'admin') output.settings = structuredClone(wanted.settings);
   else {
-    const sales = rows => rows.find(row => row.key === 'ecommerce'),
-      after = sales(wanted.settings);
-    if (after && !same(sales(visible.settings), after)) {
-      if (!can(user, 'ecommerce.edit', now)) denied(fail);
-      output.settings = [...source.settings.filter(row => row.key !== 'ecommerce'), structuredClone(after)];
+    output.settings = source.settings;
+    for (const [key, right] of [['ecommerce', 'ecommerce.edit'], ['projet.ideas', 'projet.edit']]) {
+      const after = wanted.settings.find(row => row.key === key);
+      if (!after || same(visible.settings.find(row => row.key === key), after)) continue;
+      if (!can(user, right, now)) denied(fail);
+      if (key === 'projet.ideas' && !validIdeas(after.value)) fail(400, 'Liste d’idées invalide.');
+      output.settings = [...output.settings.filter(row => row.key !== key), structuredClone(after)];
     }
   }
   const knownActivity = new Set(source.activity.map(row => row.id)),

@@ -22,7 +22,6 @@ export const PERMISSION_SECTIONS = [
   ['website', 'Site web · WaveTools'],
   ['shop', 'Site web · Boutique'],
   ['ecommerce', 'Site web · Ventes'],
-  ['projet', 'Projet'],
   ['domain', 'Domaine'],
   ['github', 'GitHub'],
   ['schema', 'Schéma']
@@ -59,7 +58,6 @@ const GROUP_ACTIONS = {
   access: ['read', 'manage', 'disconnect', 'block', 'unblock'],
   data: ['read'],
   website: ['read', 'edit', 'publish'],
-  projet: ['read', 'edit'],
   shop: ['read', 'edit', 'publish'],
   ecommerce: ['read', 'edit'],
   domain: ['read', 'edit'],
@@ -100,7 +98,7 @@ export const PERMISSION_ACTIONS = PERMISSION_SECTIONS.flatMap(([section, label])
   (GROUP_ACTIONS[section] || []).map(action => [section + '.' + action, ACTION_LABELS[action], section, label])
 );
 // Sections added after v2 shipped: policies saved without them still load, with these rights denied.
-const LATER_SECTIONS = ['data', 'website', 'shop', 'projet', 'ecommerce', 'domain', 'github', 'schema'];
+const LATER_SECTIONS = ['data', 'website', 'shop', 'ecommerce', 'domain', 'github', 'schema'];
 export const LEVEL_ACTIONS = { read: {}, write: {} };
 // A section at 'write' implies every action key of that group; 'read' keeps
 // only the read-side keys. Derived at load time so both stay in sync.
@@ -208,7 +206,7 @@ export function userRole(user) {
 const own = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key);
 const validId = id => typeof id === 'string' && /^[A-Za-z0-9_-]{1,200}$/.test(id);
 // Rights of a removed section: policies and groups saved with them still load, the rights are simply dropped.
-const RETIRED = ['marche.read'];
+const RETIRED = ['marche.read', 'projet.read', 'projet.edit'];
 function withoutRetired(input) {
   if (!input) return input;
   const list = value => (Array.isArray(value) ? value.filter(key => !RETIRED.includes(key)) : value),
@@ -366,6 +364,8 @@ export function can(user, key, now = Date.now()) {
   const policy = user?.permissions;
   if (!policy) return false;
   if (policy.expiresAt !== null && policy.expiresAt <= now) return false;
+  // The Projet tab is one list shared by every account: it is not a right that can be taken away.
+  if (key === 'projet.read' || key === 'projet.edit') return true;
   if (policy.actionRules?.[key] === 'deny') return false;
   if (policy.actionRules?.[key] === 'allow') return true;
   if (Object.keys(policy.actionRules || {}).length || policy.legacyGrants || policy.grants) {

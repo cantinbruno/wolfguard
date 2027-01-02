@@ -335,3 +335,27 @@ test('each part has its own right: sales follow theirs, API keys and the GitHub 
   const saved=await merge(user(allowed({ecommerce:'write'})));
   assert.deepEqual(saved.settings.find(row=>row.key==='ecommerce').value,{products:[1]});assert.deepEqual(saved.settings.find(row=>row.key==='api.keys').value,{keys:[{enc:'x'}]});
 });
+
+test('the Projet ideas are common to every account, and only well-formed ideas are accepted',async()=>{
+  const now=Date.now(),guest=user(profilePolicy('guest')),expired=user(normalizePolicy({...profilePolicy('guest'),expiresAt:now-1}));
+  const idea={id:'i1',title:'Idée',note:''},source={version:2,items:[],folders:[],activity:[],settings:[{key:'projet.ideas',value:[idea]},{key:'api.keys',value:{keys:[]}}]};
+  const view=account=>projectWorkspace(source,account,null,null,now),keys=async account=>(await view(account)).settings.map(row=>row.key);
+  assert.deepEqual(await keys(guest),['projet.ideas']);assert.deepEqual(await keys(expired),[]);
+  const save=async(account,value)=>mergeScopedWorkspace(source,await view(account),{...await view(account),settings:[{key:'projet.ideas',value},{key:'api.keys',value:{keys:['x']}}]},account,null,null,now,status=>{throw new Error(String(status));});
+  const saved=await save(guest,[{id:'i2',title:'Autre'},idea]);
+  assert.deepEqual(saved.settings.find(row=>row.key==='projet.ideas').value.map(row=>row.id),['i2','i1']);
+  assert.deepEqual(saved.settings.find(row=>row.key==='api.keys').value,{keys:[]});
+  for(const wrong of ['x',[{id:'"><img>',title:'a'}],[{id:'a',title:'x'.repeat(121)}],[{id:'a',title:'a',html:'b'}],[idea,idea],[null]])await assert.rejects(save(guest,wrong),/400/);
+  await assert.rejects(save(expired,[]),/403/);
+});
+
+test('two people changing the ideas at once both keep their change',async()=>{
+  const {mergeWorkspace}=await import('../../browser/shared-workspace.js');
+  const idea=(id,title=id)=>({id,title}),space=value=>({items:[],folders:[],activity:[],settings:value?[{key:'projet.ideas',value}]:[]});
+  const merge=(base,local,remote)=>mergeWorkspace(space(base),space(local),space(remote)).settings[0].value.map(row=>row.title);
+  const base=[idea('a'),idea('b'),idea('c')];
+  assert.deepEqual(merge(base,[...base,idea('d')],[...base,idea('e')]).sort(),['a','b','c','d','e']);
+  assert.deepEqual(merge(base,[idea('a'),idea('b','B')],[idea('c'),idea('a'),idea('b')]),['a','B'],'one deleted c and renamed b, the other moved c');
+  assert.deepEqual(merge(base,[idea('c'),idea('a'),idea('b')],[idea('a','A'),idea('b'),idea('c')]),['c','A','b']);
+  assert.deepEqual(merge(null,[idea('a')],[idea('b')]).sort(),['a','b']);
+});
