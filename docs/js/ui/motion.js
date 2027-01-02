@@ -23,7 +23,11 @@
   };
   const enter = (element, index) => {
     const kind = element.matches('[role=dialog],.modal') ? 'pop' : element.matches('tr,li') ? 'row' : 'block';
-    element.animate(FRAMES[kind], {duration: kind === 'pop' ? 620 : 520, delay: Math.min(index * 45, 700), easing: SPRING, fill: 'backwards'});
+    element.animate(FRAMES[kind], {duration: kind === 'pop' ? 520 : 460, delay: Math.min(index * 20, 300), easing: SPRING, fill: 'backwards'});
+  };
+  // A new section glides in from the side of its tab.
+  window.glideSection = direction => {
+    if (enabled()) document.querySelector('#content')?.animate([{opacity: 0, translate: `${direction * 72}px 0`}, {opacity: 1, translate: '0 0'}], {duration: 420, easing: 'cubic-bezier(.16,1,.3,1)'});
   };
 
   new MutationObserver(records => {
@@ -34,17 +38,18 @@
       for (const node of record.addedNodes) if (node.nodeType === 1 && node.isConnected && !node.closest(STILL)) added.push(node);
     }
     const done = new Set();
-    let index = 0;
-    for (const node of added) {
+    // Read every position first, animate after: alternating both recomputes the layout for each element.
+    let hidden = null;
+    collect: for (const node of added) {
       for (const element of targets(node)) {
-        if (index >= LIMIT) return;
-        if (done.has(element) || gone.has(key(element)) || element.closest(STILL) || element.matches('script,style,link,option,br')) continue;
-        done.add(element);
+        if (done.size >= LIMIT) break collect;
+        if (hidden?.contains(element) || done.has(element) || gone.has(key(element)) || element.closest(STILL) || element.matches('script,style,link,option,br')) continue;
         const box = element.getBoundingClientRect();
-        if (!box.width || !box.height || box.top > innerHeight || box.bottom < 0) continue;
-        enter(element, index++);
+        if (!box.width || !box.height || box.top > innerHeight || box.bottom < 0) { if (box.top > innerHeight) hidden = element; continue; }
+        done.add(element);
       }
     }
+    [...done].forEach(enter);
   }).observe(document.body, {childList: true, subtree: true});
 
   // A ripple and a burst of sparks where a button is pressed, drawn above the page without touching the button.

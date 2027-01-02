@@ -82,8 +82,14 @@ function libraryDocument(item) {
   };
 }
 
+// Extracting the text of every record on each click froze the page. Forgotten when the space is locked.
+const libraryTexts = new Map();
 function libraryText(item) {
-  return itemContentText(libraryDocument(item).content)
+  const source = JSON.stringify(item), known = libraryTexts.get(item.id);
+  if (known?.source === source) return known.text;
+  const text = itemContentText(libraryDocument(item).content);
+  libraryTexts.set(item.id, {source, text});
+  return text;
 }
 
 function normalizeLibraryItem(item) {

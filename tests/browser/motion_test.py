@@ -24,6 +24,14 @@ def run():
                 assert (animated>0)==(motion=='no-preference'),(motion,animated)
                 page.wait_for_timeout(1500);page.evaluate(REDRAW)
                 assert page.evaluate(COUNT)==0,'a redraw must not replay the entrance'
+                # Changing section glides, and an unchanged memo comes back with the same rows instead of a new tree.
+                page.evaluate("()=>{window.keptRow=document.querySelector('#unifiedTree .tree-row');window.glides=0;const glide=window.glideSection;window.glideSection=side=>{glide(side);window.glides=Math.max(window.glides,document.querySelector('#content').getAnimations().length)}}")
+                page.evaluate("()=>openSection('vault')");page.evaluate("()=>openSection('library')");page.wait_for_timeout(800)
+                assert (page.evaluate("()=>window.glides")>0)==(motion=='no-preference'),motion
+                assert page.evaluate("()=>window.keptRow.isConnected"),'an unchanged tree must not be rebuilt'
+                # The text kept in memory to go fast is forgotten on lock.
+                assert page.evaluate("()=>libraryTexts.size")>0
+                page.evaluate("()=>resetPrimaryWorkspaces()");assert page.evaluate("()=>libraryTexts.size")==0
                 assert not errors,errors
             browser.close()
     finally:

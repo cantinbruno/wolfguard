@@ -8,11 +8,11 @@ async function openSection(section, itemId = null, options = {}) {
   if (section === 'home') section = 'library';
   if (!workspaceModules.allows(section)) return false;
   if(isSecurityWorkspace(state.section)&&section!==state.section&&!await agentsWorkspace.beforeLeave())return false;
-  const crossing = primarySectionFor(section) !== primarySectionFor(state.section);
+  const origin = primarySectionFor(state.section), crossing = primarySectionFor(section) !== origin;
   if (!(crossing && state.section === 'library') && !await confirmDiscardChanges()) return false;
   if (section === 'library' && itemId && primaryWorkspaces.memo?.dirty && primaryWorkspaces.memo.state.item !== itemId && !await appConfirm('Quitter le mémo en cours sans enregistrer ses modifications ?')) return false;
   if ($('#app').classList.contains('hidden') && !state.vaultKey) return false;
-  return sectionTransition.navigate(section, async isCurrent => {
+  const opened = await sectionTransition.navigate(section, async isCurrent => {
     if (section === 'library'&&!(itemId&&state.section==='library'&&$('#content > .library-workspace'))&&!canRestoreMemoWorkspace(itemId)&&!window.WolfGuardAccess?.restricted()) await isCurrent.wait(ensureUnifiedLibrary());
     if (!isCurrent()) return false;
     if (portReference) {
@@ -48,6 +48,8 @@ async function openSection(section, itemId = null, options = {}) {
     if (section === 'library') primaryWorkspaces.memo = null;
     await isCurrent.wait(renderWorkspace({isCurrent}));
   });
+  if (opened && crossing) window.glideSection?.(PRIMARY_WORKSPACE_SECTIONS.indexOf(primarySectionFor(section)) < PRIMARY_WORKSPACE_SECTIONS.indexOf(origin) ? -1 : 1);
+  return opened;
 }
 async function isFolderDescendant(candidateId, ancestorId) {
   let current = await get('folders', candidateId);
@@ -476,14 +478,18 @@ function unifiedTreeBodyHTML(folders, items) {
   </div>
   ${renderUnifiedTree(folders,desktopBridge.available?[]:items,workspaceRootFolder(),0,workspaceFolderCounts(folders,items))}`;
 }
+const treeMarkup = new WeakMap();
 async function refreshUnifiedTree() {
   const tree = document.querySelector('#unifiedTree');
   if (!tree || !['library', 'vault'].includes(state.section)) return;
   const section = state.section, {folders, items} = await explorerData();
   if (!tree.isConnected || state.section !== section) return;
+  const html = unifiedTreeBodyHTML(folders, items);
+  if (treeMarkup.get(tree) === html) return; // nothing changed: the kept rows stay as they are
+  treeMarkup.set(tree, html);
   const top = tree.scrollTop;
   for (const node of [...tree.children]) if (node.id !== 'workspaceTreeEmpty') node.remove();
-  tree.insertAdjacentHTML('afterbegin', unifiedTreeBodyHTML(folders, items));
+  tree.insertAdjacentHTML('afterbegin', html);
   tree.scrollTop = top;
 }
 
@@ -493,7 +499,7 @@ async function renderUnifiedExplorer(detailHtml = '', isCurrent = () => true) {
     items
   } = await explorerData();
   if (!isCurrent()) return false;
-  const sec = sectionName();
+  const sec = sectionName(), treeHTML = unifiedTreeBodyHTML(folders, items);
 
   $('#content').innerHTML = `
     <div class="unified-workspace library-workspace">
@@ -513,7 +519,7 @@ async function renderUnifiedExplorer(detailHtml = '', isCurrent = () => true) {
         </div>
 
         <div id="unifiedTree" class="explorer-tree" data-wg-contextmenu="navigationContextMenu(event)">
-          ${unifiedTreeBodyHTML(folders,items)}
+          ${treeHTML}
           <p id="workspaceTreeEmpty" class="workspace-tree-empty" role="status" aria-live="polite" hidden>Aucun résultat.</p>
         </div>`}
       </section>
@@ -524,6 +530,8 @@ async function renderUnifiedExplorer(detailHtml = '', isCurrent = () => true) {
       </section>
     </div>`;
 
+  const tree = $('#unifiedTree');
+  if (tree) treeMarkup.set(tree, treeHTML);
   initWorkspaceSplitter();
   initWorkspaceControls();
   requestAnimationFrame(restoreExplorerScroll);

@@ -13,8 +13,9 @@ function aad(value) {
 }
 
 function base64(bytes) {
+  if (bytes.toBase64) return bytes.toBase64(); // native and much faster: a save must not freeze the page
   let text = '';
-  for (let i = 0; i < bytes.length; i += 8192) text += String.fromCharCode(...bytes.subarray(i, i + 8192));
+  for (let i = 0; i < bytes.length; i += 8192) text += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
   return btoa(text);
 }
 function unbase64(text, max) {

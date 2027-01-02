@@ -15,7 +15,8 @@ async function openItem(id) {
     // Afficher immédiatement : l'ouverture ne dépend plus des statistiques.
     await renderWorkspace({preserveExplorer:state.section==='library'});
 
-    // Statistiques non bloquantes.
+    // Statistiques non bloquantes : la fiche s'affiche avant que l'enregistrement ne commence.
+    await new Promise(done => window.requestIdleCallback ? requestIdleCallback(done, {timeout: 800}) : setTimeout(done, 100));
     try {
       await updateItemRecord(id, record => {
         record.viewCount = (record.viewCount || 0) + 1;

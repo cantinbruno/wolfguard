@@ -25,8 +25,11 @@ const topNavigation = (() => {
       button.classList.toggle('active', selected);
       button.setAttribute('aria-pressed', String(selected));
     }
-    positionIndicator();
-    navigation.querySelector('.workspace-section-button.active')?.scrollIntoView({block:'nearest', inline:'nearest', behavior:'instant'});
+    // Measured with the new view in place: measuring now would lay out the old one for nothing.
+    requestAnimationFrame(() => {
+      positionIndicator();
+      navigation.querySelector('.workspace-section-button.active')?.scrollIntoView({block:'nearest', inline:'nearest', behavior:'instant'});
+    });
     syncMemoDraftIndicator();
   }
   function init() {

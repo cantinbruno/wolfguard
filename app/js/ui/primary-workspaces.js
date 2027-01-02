@@ -20,6 +20,7 @@ const primarySectionFor = section => isSecurityWorkspace(section) ? 'security' :
 const availablePrimarySections = () => PRIMARY_WORKSPACE_SECTIONS.filter(section => workspaceModules.allows(section));
 
 function resetPrimaryWorkspaces() {
+  libraryTexts.clear();
   primaryWorkspaces.memo = null;
   primaryWorkspaces.vault = {
     section: 'vault',
